@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   importanceLabel,
+  isWebLink,
   mapPositionErrors,
   matchLabel,
   methodLabel,
@@ -86,5 +87,13 @@ describe("labels", () => {
     expect(methodLabel({ method: "ai", model: "some-model" })).toBe("Analysed by the AI agent (some-model)");
     expect(methodLabel({ method: "ai", model: null })).toBe("Analysed by the AI agent");
     expect(methodLabel({ method: "basic", model: null })).toBe("Basic analysis (named skills only)");
+  });
+});
+
+describe("isWebLink", () => {
+  it("accepts http and https only", () => {
+    expect(isWebLink("https://contoso.example/about")).toBe(true);
+    expect(isWebLink("HTTP://contoso.example")).toBe(true);
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "/relative", "ftp://x.example", " https://x.example", ""]) expect(isWebLink(bad)).toBe(false);
   });
 });

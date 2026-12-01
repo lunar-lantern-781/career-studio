@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { importanceLabel, matchLabel, methodLabel, splitRequirements, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
+import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 
@@ -39,6 +39,9 @@ export function PositionDetail() {
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
   const [run, setRun] = useState<RunState>({ kind: "idle" });
+  const [brief, setBrief] = useState<ClientBrief | null>(null);
+  const [research, setResearch] = useState<{ kind: "idle" } | { kind: "running" } | { kind: "error"; message: string }>({ kind: "idle" });
+  const briefRef = useRef<HTMLHeadingElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -54,6 +57,7 @@ export function PositionDetail() {
       .then((r) => {
         setLoad({ kind: "ready", position: r.data });
         setAnalysis(r.data.analysis);
+        setBrief(r.data.clientBrief);
       })
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
@@ -84,6 +88,23 @@ export function PositionDetail() {
       const message = describeError(e);
       setRun({ kind: "error", message, needsProfile });
       setAnnouncement(`The analysis could not be done. ${message}`);
+    }
+  };
+
+  const researchClient = async () => {
+    if (research.kind === "running") return;
+    setResearch({ kind: "running" });
+    setAnnouncement("Researching the client…");
+    try {
+      const r = await api.researchClient(id);
+      setBrief(r.data);
+      setResearch({ kind: "idle" });
+      setAnnouncement("Client research finished.");
+      queueMicrotask(() => briefRef.current?.focus());
+    } catch (e) {
+      const message = describeError(e);
+      setResearch({ kind: "error", message });
+      setAnnouncement(`The client could not be researched. ${message}`);
     }
   };
 
@@ -258,6 +279,61 @@ export function PositionDetail() {
                 </ul>
               </div>
             )}
+          </section>
+        )}
+
+        {position.clientName && (
+          <section className="card" aria-labelledby="client-heading">
+            <h2 id="client-heading" ref={briefRef} tabIndex={-1}>
+              About {position.clientName}
+            </h2>
+            {brief ? (
+              <>
+                <p className="description-text">{brief.summary}</p>
+                {brief.sources.length > 0 && (
+                  <div>
+                    <h3 className="small-heading">Sources</h3>
+                    <ul className="source-list" aria-label="Sources">
+                      {brief.sources.map((s) => (
+                        <li key={s.url}>
+                          {isWebLink(s.url) ? (
+                            <a href={s.url} target="_blank" rel="noopener noreferrer">
+                              {s.title}
+                              <span className="sr-only"> (opens in a new tab)</span>
+                            </a>
+                          ) : (
+                            s.title
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <p className="hint">
+                  Found by web search {relativeDay(brief.createdAt)}
+                  {brief.model ? ` (${brief.model})` : ""}. It can be wrong or about a different organisation with the same name: check
+                  the sources. Analyse again to take it into account.
+                </p>
+              </>
+            ) : (
+              <p className="muted">
+                Find out what this client does, so the analysis and later tailoring can take its business into account. Only the
+                client name and job title are sent to OpenAI, which searches the web. Nothing about you is sent.
+              </p>
+            )}
+            {research.kind === "error" && (
+              <div className="notice error" role="alert">
+                <div>
+                  <strong>The client could not be researched.</strong>
+                  <p>{research.message}</p>
+                </div>
+              </div>
+            )}
+            <div>
+              <button type="button" className="btn" onClick={researchClient} disabled={research.kind === "running"} aria-busy={research.kind === "running"}>
+                {research.kind === "running" ? "Researching…" : brief ? "Research again" : `Research ${position.clientName}`}
+              </button>
+            </div>
           </section>
         )}
 

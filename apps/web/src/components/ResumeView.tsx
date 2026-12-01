@@ -1,0 +1,134 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ApiError, api, describeError } from "@/lib/api";
+import { relativeDay } from "@/lib/format";
+import { entryHeading, resumeStats, shownSections, statsLabel } from "@/lib/resumeView";
+import type { Resume } from "@/lib/types";
+import { AppShell } from "./AppShell";
+
+type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; resume: Resume };
+
+/** A resume shown read-only: contact line, then each section with its entries and bullet points. */
+export function ResumeView() {
+  const { id } = useParams<{ id: string }>();
+  const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [reloadToken, setReloadToken] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ kind: "loading" });
+    api
+      .getResume(id, controller.signal)
+      .then((r) => setState({ kind: "ready", resume: r.data }))
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setState(e instanceof ApiError && e.status === 404 ? { kind: "missing" } : { kind: "error", message: describeError(e) });
+      });
+    return () => controller.abort();
+  }, [id, reloadToken]);
+
+  if (state.kind !== "ready") {
+    return (
+      <AppShell>
+        <p>
+          <Link href="/resumes">← All resumes</Link>
+        </p>
+        {state.kind === "loading" && (
+          <div aria-busy="true" aria-label="Loading resume">
+            <div className="skeleton" />
+          </div>
+        )}
+        {state.kind === "missing" && (
+          <div className="empty">
+            <h1>Resume not found</h1>
+            <p className="muted">It may have been deleted.</p>
+          </div>
+        )}
+        {state.kind === "error" && (
+          <div className="notice error" role="alert">
+            <div>
+              <strong>This resume could not be loaded.</strong>
+              <p>{state.message}</p>
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
+                Try again
+              </button>
+            </div>
+          </div>
+        )}
+      </AppShell>
+    );
+  }
+
+  const { resume } = state;
+  const { contact } = resume.content;
+  const sections = shownSections(resume.content);
+  const contactLine = [contact.email, contact.phone, contact.location, contact.linkedin, contact.portfolio].filter((v) => v && v.trim());
+
+  return (
+    <AppShell>
+      <p>
+        <Link href="/resumes">← All resumes</Link>
+      </p>
+      <div className="page-head">
+        <div>
+          <h1>{resume.name}</h1>
+          <p className="muted">
+            {statsLabel(resumeStats(resume.content))} · Updated {relativeDay(resume.updatedAt)}
+          </p>
+        </div>
+      </div>
+
+      <div className="profile">
+        <div className="notice">
+          <div>
+            <strong>Read-only for now</strong>
+            <p className="muted">Editing and Word/PDF download are not built yet. This shows what is stored in this resume.</p>
+          </div>
+        </div>
+
+        <article className="card resume-sheet" aria-label="Resume content">
+          {(contact.fullName || contactLine.length > 0) && (
+            <header className="resume-contact">
+              {contact.fullName && <p className="resume-name">{contact.fullName}</p>}
+              {contactLine.length > 0 && <p className="muted">{contactLine.join(" · ")}</p>}
+            </header>
+          )}
+
+          {sections.length === 0 && <p className="muted">This resume has no content yet.</p>}
+
+          {sections.map((section) => (
+            <section key={section.id} aria-labelledby={`sec-${section.id}`} className="resume-section">
+              <h2 id={`sec-${section.id}`}>{section.title}</h2>
+              {section.entries.map((entry) => {
+                const heading = entryHeading(section, entry);
+                const text = entry.fields.text ?? entry.fields.description ?? "";
+                return (
+                  <div key={entry.id} className="resume-entry">
+                    {heading.title && <h3>{heading.title}</h3>}
+                    {heading.detail && <p className="resume-detail">{heading.detail}</p>}
+                    {text && <p className="description-text">{text}</p>}
+                    {entry.bullets.length > 0 &&
+                      (section.type === "skills" ? (
+                        <p>{entry.bullets.map((b) => b.text).join(", ")}</p>
+                      ) : (
+                        <ul>
+                          {entry.bullets.map((b) => (
+                            <li key={b.id}>{b.text}</li>
+                          ))}
+                        </ul>
+                      ))}
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </article>
+      </div>
+    </AppShell>
+  );
+}

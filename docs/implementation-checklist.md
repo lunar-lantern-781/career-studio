@@ -30,9 +30,10 @@ Each milestone is built, tested and gated before the next begins. `[x]` = done a
 - [x] 1a: Tests: 55 unit, 16 integration, 20 web unit, 12 browser (incl. axe in light, dark and narrow)
 - [x] 1a review changes: role search understands level words ("Senior …"); role list is a dropdown; saved profile shows as labels with Edit / Cancel; related-skill suggestions (ADR 0010)
 - [x] 1c (part): name, current position and current client on the profile; resume upload (.docx/PDF) with basic reader, OpenAI adapter, review step (ADR 0011). OpenAI not yet run against the real service (no key).
-- [ ] 1c (rest): work history and base resume from the upload
+- [x] 1c (rest): work history read by the AI reader and saved as the base resume; read-only resume page (ADR 0013)
 - [x] 3a: Positions (title, client, description) and the job-analysis agent on the Responses API, with basic fallback and enforced guardrails (ADR 0012). Verified against the live service with fictional data.
-- [ ] 3b: tailoring a copy of the base resume from an analysis; learning from approve/reject decisions
+- [x] 3a+: client research by web search, offered to the agent (ADR 0013). Verified live.
+- [ ] 3b: tailoring a copy of the base resume from an analysis and the client brief; learning from approve/reject decisions
 - [ ] 1b: LinkedIn data export import with review step
 
 **Slice 1a gate:** passed 2026-11-30. Awaiting review before slice 1b.

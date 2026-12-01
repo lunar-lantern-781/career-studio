@@ -2,6 +2,7 @@ using CareerStudio.Modules.Identity.Managers;
 using CareerStudio.Modules.Profiles.BusinessObjects;
 using CareerStudio.Modules.Profiles.DataObjects;
 using CareerStudio.Modules.Resumes.DataObjects;
+using CareerStudio.Modules.Resumes.Managers;
 using CareerStudio.Modules.Shared;
 using CareerStudio.Modules.Shared.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -9,16 +10,35 @@ using Microsoft.EntityFrameworkCore;
 namespace CareerStudio.Modules.Profiles.Managers;
 
 /// <summary>Profile use cases. A user has exactly one profile; it is created empty the first time it is read.</summary>
-public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser, RoleCatalog roles, TimeProvider clock)
+public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser, RoleCatalog roles, ResumeManager resumes, TimeProvider clock)
 {
     private const string StaleMessage = "Your profile was changed elsewhere. Reload it before saving again.";
 
     private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
 
+    public const string BaseResumeName = "Base resume";
+
     public async Task<WithETag<ProfileDto>> GetAsync(CancellationToken ct)
     {
         var profile = await FindAsync(ct) ?? await CreateEmptyAsync(ct);
-        return ToResult(profile);
+        return await ToResultAsync(profile, ct);
+    }
+
+    /// <summary>
+    /// Saves the given content as a new resume and makes it the base resume. A previous base resume stays in
+    /// the library, untouched. Returns the profile with its new ETag (the profile row changes).
+    /// </summary>
+    public async Task<WithETag<ProfileDto>> SetBaseResumeAsync(SetBaseResumeRequest request, CancellationToken ct)
+    {
+        if (request.Content is null) throw ValidationFailedException.For("content", "Resume content is required.");
+        var profile = await FindAsync(ct) ?? await CreateEmptyAsync(ct);
+
+        var created = await resumes.CreateAsync(new CreateResumeRequest(BaseResumeName, profile.TargetRole, null, request.Content, null), idempotencyKey: null, ct);
+
+        profile.BaseResumeId = created.Value.Id;
+        profile.UpdatedAt = UtcNow;
+        await db.SaveChangesAsync(ct);
+        return await ToResultAsync(profile, ct);
     }
 
     public async Task<WithETag<ProfileDto>> SaveAsync(SaveProfileRequest request, string? ifMatch, CancellationToken ct)
@@ -69,7 +89,7 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
         catch (DbUpdateConcurrencyException) { throw new StaleETagException(StaleMessage); }
 
         db.ChangeTracker.Clear();
-        return ToResult(await FindAsync(ct) ?? throw new NotFoundException("Profile"));
+        return await ToResultAsync(await FindAsync(ct) ?? throw new NotFoundException("Profile"), ct);
     }
 
     private Task<Profile?> FindAsync(CancellationToken ct) =>
@@ -93,18 +113,28 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
         }
     }
 
-    private WithETag<ProfileDto> ToResult(Profile p) => new(
-        new ProfileDto(
-            p.FullName,
-            p.CurrentTitle,
-            p.CurrentClient,
-            p.TargetRole,
-            p.RoleCode,
-            p.RoleCode is null ? null : roles.TitleOf(p.RoleCode),
-            p.Seniority,
-            p.Skills.OrderBy(s => s.Position)
-                .Select(s => new ProfileSkillDto(s.Id, s.Name, s.Kind, s.Group, s.Level, s.Years, s.IsTopStrength, s.Source))
-                .ToList(),
-            p.UpdatedAt),
-        ETag.From(p.RowVersion));
+    private async Task<WithETag<ProfileDto>> ToResultAsync(Profile p, CancellationToken ct)
+    {
+        // Looked up through the owner, so a stale or foreign id resolves to nothing.
+        var baseResume = p.BaseResumeId is not { } baseId ? null : await db.Resumes.AsNoTracking()
+            .Where(r => r.Id == baseId && r.UserId == currentUser.UserId)
+            .Select(r => new BaseResumeDto(r.Id, r.Name, r.UpdatedAt))
+            .FirstOrDefaultAsync(ct);
+
+        return new(
+            new ProfileDto(
+                baseResume,
+                p.FullName,
+                p.CurrentTitle,
+                p.CurrentClient,
+                p.TargetRole,
+                p.RoleCode,
+                p.RoleCode is null ? null : roles.TitleOf(p.RoleCode),
+                p.Seniority,
+                p.Skills.OrderBy(s => s.Position)
+                    .Select(s => new ProfileSkillDto(s.Id, s.Name, s.Kind, s.Group, s.Level, s.Years, s.IsTopStrength, s.Source))
+                    .ToList(),
+                p.UpdatedAt),
+            ETag.From(p.RowVersion));
+    }
 }

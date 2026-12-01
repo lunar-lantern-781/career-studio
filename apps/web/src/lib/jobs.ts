@@ -35,6 +35,13 @@ export interface JobAnalysis {
   warnings: string[];
 }
 
+export interface ClientBrief {
+  summary: string;
+  sources: { title: string; url: string }[];
+  model: string | null;
+  createdAt: string;
+}
+
 export interface Position {
   id: string;
   title: string;
@@ -42,7 +49,11 @@ export interface Position {
   description: string;
   createdAt: string;
   analysis: JobAnalysis | null;
+  clientBrief: ClientBrief | null;
 }
+
+/** Only ordinary web links are ever rendered as links, whatever the server sent. */
+export const isWebLink = (url: string) => /^https?:\/\//i.test(url);
 
 export const POSITION_LIMITS = { maxTitle: 200, maxClient: 200, minDescription: 50, maxDescription: 20_000 } as const;
 

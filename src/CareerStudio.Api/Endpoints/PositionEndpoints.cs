@@ -30,6 +30,10 @@ public static class PositionEndpoints
         g.MapPost("/{id:guid}/analysis", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.AnalyzeAsync(id, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Looks the client up on the web (AI provider with web search). Costly, so it shares the tighter budget.
+        g.MapPost("/{id:guid}/client-research", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResearchClientAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         return api;
     }
 }

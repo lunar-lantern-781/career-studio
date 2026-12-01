@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using CareerStudio.UnitTests.Profiles;
 
@@ -139,6 +140,93 @@ public class ResumeImportTests(ApiFactory factory)
         var tooLong = await client.SendJsonAsync(HttpMethod.Put, "/api/v1/profile", new { fullName = new string('n', 201), skills = Array.Empty<object>() }, cleared.ETagOf());
         await tooLong.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
         Assert.NotNull((await tooLong.ReadJsonAsync())["errors"]!["fullName"]);
+    }
+
+    private static object Content(string employer = "Northwind Consulting") => new
+    {
+        schemaVersion = 1,
+        contact = new { fullName = "Avery Example", email = "avery@example.com", phone = "", location = "", linkedin = "", portfolio = "" },
+        sections = new object[]
+        {
+            new { id = "sec_sum", type = "summary", title = "Summary", visible = true, entries = new[] { new { id = "ent_sum", fields = new { text = "Backend engineer." }, bullets = Array.Empty<object>() } } },
+            new
+            {
+                id = "sec_exp", type = "experience", title = "Experience", visible = true,
+                entries = new[]
+                {
+                    new
+                    {
+                        id = "ent_1",
+                        fields = new Dictionary<string, string> { ["employer"] = employer, ["client"] = "Contoso Bank", ["title"] = "Lead Backend Engineer", ["start"] = "2022-03", ["current"] = "true" },
+                        bullets = new[] { new { id = "bul_1", text = "Rebuilt the payments ledger." } },
+                    },
+                },
+            },
+        },
+    };
+
+    [Fact]
+    public async Task Setting_a_base_resume_saves_it_as_a_resume_and_links_it_to_the_profile()
+    {
+        var client = await factory.NewUserClientAsync();
+        var before = await client.GetAsync("/api/v1/profile");
+        Assert.Null((await before.ReadJsonAsync())["baseResume"]);
+
+        var response = await client.PostAsJsonAsync("/api/v1/profile/base-resume", new { content = Content() });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEqual(before.ETagOf(), response.ETagOf());
+        var profile = await response.ReadJsonAsync();
+        var baseId = profile["baseResume"]!["id"]!.GetValue<string>();
+        Assert.Equal("Base resume", profile["baseResume"]!["name"]!.GetValue<string>());
+
+        // It is an ordinary resume in the library, with the content as given.
+        var resume = await (await client.GetAsync($"/api/v1/resumes/{baseId}")).ReadJsonAsync();
+        var job = resume["content"]!["sections"]!.AsArray().Single(s => s!["type"]!.GetValue<string>() == "experience")!["entries"]![0]!;
+        Assert.Equal("Northwind Consulting", job["fields"]!["employer"]!.GetValue<string>());
+        Assert.Equal("Rebuilt the payments ledger.", job["bullets"]![0]!["text"]!.GetValue<string>());
+
+        // Saving the profile afterwards (with the ETag the call returned) keeps the link.
+        var save = await client.SendJsonAsync(HttpMethod.Put, "/api/v1/profile", new { fullName = "Avery Example", skills = Array.Empty<object>() }, response.ETagOf());
+        Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+        Assert.Equal(baseId, (await save.ReadJsonAsync())["baseResume"]!["id"]!.GetValue<string>());
+
+        // A second upload becomes the new base; the first stays in the library.
+        var second = await (await client.PostAsJsonAsync("/api/v1/profile/base-resume", new { content = Content("Fabrikam Inc") })).ReadJsonAsync();
+        Assert.NotEqual(baseId, second["baseResume"]!["id"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/resumes/{baseId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_deleted_base_resume_simply_stops_being_the_base_and_other_users_never_see_it()
+    {
+        var client = await factory.NewUserClientAsync();
+        var profile = await (await client.PostAsJsonAsync("/api/v1/profile/base-resume", new { content = Content() })).ReadJsonAsync();
+        var baseId = profile["baseResume"]!["id"]!.GetValue<string>();
+
+        var other = await factory.NewUserClientAsync();
+        await (await other.GetAsync($"/api/v1/resumes/{baseId}")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        Assert.Null((await (await other.GetAsync("/api/v1/profile")).ReadJsonAsync())["baseResume"]);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/v1/resumes/{baseId}/archive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/resumes/{baseId}")).StatusCode);
+        Assert.Null((await (await client.GetAsync("/api/v1/profile")).ReadJsonAsync())["baseResume"]);
+    }
+
+    [Fact]
+    public async Task Base_resume_content_is_validated_like_any_resume()
+    {
+        var client = await factory.NewUserClientAsync();
+
+        var missing = await client.PostAsJsonAsync("/api/v1/profile/base-resume", new { });
+        await missing.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+
+        var invalid = await client.PostAsJsonAsync("/api/v1/profile/base-resume", new
+        {
+            content = new { schemaVersion = 1, contact = new { fullName = "A" }, sections = new[] { new { id = "sec_x", type = "not-a-section", title = "X", visible = true, entries = Array.Empty<object>() } } },
+        });
+        await invalid.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        Assert.Null((await (await client.GetAsync("/api/v1/profile")).ReadJsonAsync())["baseResume"]);
+        Assert.Empty((await (await client.GetAsync("/api/v1/resumes")).ReadJsonAsync())["items"]!.AsArray());
     }
 }
 

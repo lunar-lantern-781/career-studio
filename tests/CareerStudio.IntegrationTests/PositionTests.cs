@@ -155,6 +155,16 @@ public class PositionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Without_an_ai_provider_client_research_is_unavailable_and_says_why()
+    {
+        var client = await factory.NewUserClientAsync();
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        var response = await client.PostAsync($"{Url}/{id}/client-research", null);
+        await response.AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "ai_unavailable");
+        Assert.Contains("not configured", (await response.ReadJsonAsync())["detail"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Positions_require_authentication_and_the_client_header()
     {
         var anonymous = factory.CreateClient();
@@ -176,6 +186,7 @@ public sealed class FakeAgentModel : IAgentModel
     public bool Fail { get; set; }
     public List<string> ToolOutputs { get; } = [];
     public List<string> UserInputs { get; } = [];
+    public List<string[]> ToolsOffered { get; } = [];
 
     public Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct)
     {
@@ -184,6 +195,7 @@ public sealed class FakeAgentModel : IAgentModel
         if (toolResult is null)
         {
             UserInputs.Add(request.Input[0]["content"]!.GetValue<string>());
+            ToolsOffered.Add(request.Tools.Select(t => t.Name).ToArray());
             JsonNode call = new JsonObject { ["type"] = "function_call", ["call_id"] = "call_1", ["name"] = "get_profile", ["arguments"] = "{}" };
             return Task.FromResult(new AgentTurn([call], [new AgentToolCall("call_1", "get_profile", "{}")], null, null));
         }
@@ -192,14 +204,37 @@ public sealed class FakeAgentModel : IAgentModel
     }
 }
 
+/// <summary>Stands in for web research: returns what the test set up and records what it was asked.</summary>
+public sealed class FakeResearcher : CareerStudio.Modules.Jobs.ExternalServices.IClientResearcher
+{
+    public bool IsConfigured => true;
+    public string ModelName => "fake-search-model";
+    public bool Fail { get; set; }
+    public string? Text { get; set; } = "Contoso Bank is a retail bank ([contoso.example](https://contoso.example/about)) with 2 million customers.";
+    public List<(string Client, string Title)> Asked { get; } = [];
+
+    public Task<(string? Text, IReadOnlyList<(string? Title, string? Url)> Sources)> ResearchAsync(string clientName, string jobTitle, CancellationToken ct)
+    {
+        if (Fail) throw new AiProviderException("The AI provider answered 500.");
+        Asked.Add((clientName, jobTitle));
+        IReadOnlyList<(string?, string?)> sources = [("About Contoso", "https://contoso.example/about"), ("Bad link", "javascript:alert(1)")];
+        return Task.FromResult((Text, sources));
+    }
+}
+
 public class AiEnabledFactory : ApiFactory
 {
     public FakeAgentModel Model { get; } = new();
+    public FakeResearcher Researcher { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.ConfigureTestServices(services => services.AddSingleton<IAgentModel>(Model));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IAgentModel>(Model);
+            services.AddSingleton<CareerStudio.Modules.Jobs.ExternalServices.IClientResearcher>(Researcher);
+        });
     }
 }
 
@@ -269,5 +304,64 @@ public class PositionAgentTests(AiEnabledFactory factory) : IClassFixture<AiEnab
             Assert.Contains("C#|must|have", PositionHelpers.Rows(analysis));
         }
         finally { factory.Model.Fail = false; }
+    }
+
+    [Fact]
+    public async Task Client_research_is_stored_cleaned_and_then_offered_to_the_agent()
+    {
+        factory.Model.Fail = false;
+        factory.Model.Answer = """{"summary":"Fits a bank.","requirements":[],"strengths_to_lead":[],"keywords":[]}""";
+        var client = await factory.NewUserClientAsync();
+        await client.SetSkillsAsync("C#");
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+
+        // Before research the agent is offered only the profile.
+        await client.PostAsync($"{Url}/{id}/analysis", null);
+        Assert.Equal(["get_profile"], factory.Model.ToolsOffered.Last());
+        Assert.Null((await (await client.GetAsync($"{Url}/{id}")).ReadJsonAsync())["clientBrief"]);
+
+        var response = await client.PostAsync($"{Url}/{id}/client-research", null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var brief = await response.ReadJsonAsync();
+        Assert.Equal("Contoso Bank is a retail bank with 2 million customers.", brief["summary"]!.GetValue<string>());
+        var source = Assert.Single(brief["sources"]!.AsArray()); // the javascript: link is dropped
+        Assert.Equal(("About Contoso", "https://contoso.example/about"), (source!["title"]!.GetValue<string>(), source["url"]!.GetValue<string>()));
+        Assert.Equal("fake-search-model", brief["model"]!.GetValue<string>());
+
+        // Only the client name and job title were sent: nothing about the person.
+        Assert.Equal(("Contoso Bank", "Senior Backend Engineer"), factory.Researcher.Asked.Last());
+
+        var fetched = await (await client.GetAsync($"{Url}/{id}")).ReadJsonAsync();
+        Assert.Equal(brief["summary"]!.GetValue<string>(), fetched["clientBrief"]!["summary"]!.GetValue<string>());
+
+        await client.PostAsync($"{Url}/{id}/analysis", null);
+        Assert.Equal(["get_profile", "get_client_brief"], factory.Model.ToolsOffered.Last());
+    }
+
+    [Fact]
+    public async Task Client_research_needs_a_client_name_reports_failures_and_is_owner_scoped()
+    {
+        var client = await factory.NewUserClientAsync();
+        var noClient = (await client.CreatePositionAsync("No client role", clientName: null))["id"]!.GetValue<string>();
+        await (await client.PostAsync($"{Url}/{noClient}/client-research", null)).AssertProblemAsync(HttpStatusCode.Conflict, "client_missing");
+
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        var other = await factory.NewUserClientAsync();
+        await (await other.PostAsync($"{Url}/{id}/client-research", null)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+
+        factory.Researcher.Fail = true;
+        try
+        {
+            var failed = await client.PostAsync($"{Url}/{id}/client-research", null);
+            await failed.AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "ai_unavailable");
+            Assert.DoesNotContain("500", (await failed.ReadJsonAsync())["detail"]!.GetValue<string>());
+        }
+        finally { factory.Researcher.Fail = false; }
+
+        var text = factory.Researcher.Text;
+        factory.Researcher.Text = "  ";
+        try { await (await client.PostAsync($"{Url}/{id}/client-research", null)).AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "ai_unavailable"); }
+        finally { factory.Researcher.Text = text; }
+        Assert.Null((await (await client.GetAsync($"{Url}/{id}")).ReadJsonAsync())["clientBrief"]);
     }
 }

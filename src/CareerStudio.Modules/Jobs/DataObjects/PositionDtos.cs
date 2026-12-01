@@ -6,7 +6,12 @@ public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientNam
 
 public sealed record AnalysisSummaryDto(int MatchScore, string Method, DateTime CreatedAt);
 
-public sealed record PositionDto(Guid Id, string Title, string? ClientName, string Description, DateTime CreatedAt, JobAnalysisDto? Analysis);
+public sealed record PositionDto(Guid Id, string Title, string? ClientName, string Description, DateTime CreatedAt, JobAnalysisDto? Analysis, ClientBriefDto? ClientBrief = null);
+
+/// <summary>What the web says about the client. Research, not fact checked by the application; sources are listed so it can be verified.</summary>
+public sealed record ClientBriefDto(string Summary, IReadOnlyList<ClientSourceDto> Sources, string? Model, DateTime CreatedAt);
+
+public sealed record ClientSourceDto(string Title, string Url);
 
 /// <summary>How a position compares with the person's profile.</summary>
 /// <param name="MatchScore">0–100, calculated by the application from <paramref name="Requirements"/> (never by the model).</param>

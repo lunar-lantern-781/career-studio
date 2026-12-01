@@ -1,3 +1,5 @@
+import type { ResumeContent } from "./types";
+
 // Pure profile-editing logic (no React, no network) so it can be unit-tested directly.
 // Limits mirror ProfileLimits on the server, which remains the authority.
 
@@ -16,7 +18,14 @@ export interface ProfileSkillDto {
   source: SkillSource;
 }
 
+export interface BaseResume {
+  id: string;
+  name: string;
+  updatedAt: string;
+}
+
 export interface ProfileDto {
+  baseResume: BaseResume | null;
   fullName: string | null;
   currentTitle: string | null;
   currentClient: string | null;
@@ -338,6 +347,8 @@ export interface ResumeImport {
   skills: { name: string; kind: SkillKind }[];
   method: "ai" | "basic";
   warnings: string[];
+  /** The whole resume as content ready to save, when the reader could read the work history (AI only). */
+  resume: ResumeContent | null;
 }
 
 export interface ImportOptions {

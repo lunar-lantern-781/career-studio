@@ -37,6 +37,8 @@ public sealed class ExportBlockedException(IReadOnlyList<ContentIssue> issues)
     public IReadOnlyList<ContentIssue> Issues { get; } = issues;
 }
 
+public sealed class AiUnavailableException(string message) : AppException(503, "ai_unavailable", message);
+
 public sealed class FileTooLargeException(int maxBytes)
     : AppException(413, "payload_too_large", $"The file is too large. The limit is {maxBytes / (1024 * 1024)} MB.");
 

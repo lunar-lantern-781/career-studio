@@ -181,6 +181,16 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ClientBriefAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClientBriefJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ClientBriefModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("ClientName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -253,6 +263,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
             modelBuilder.Entity("CareerStudio.Modules.Profiles.DataObjects.Profile", b =>
                 {
                     b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BaseResumeId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")

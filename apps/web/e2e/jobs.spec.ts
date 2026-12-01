@@ -168,4 +168,56 @@ test.describe("Jobs", () => {
     await page.getByRole("link", { name: "← All positions" }).click();
     await expect(page).toHaveURL(/\/jobs$/);
   });
+
+  test("client research shows what the client does with its sources, and failures are explained", async ({ page, request }) => {
+    const id = await createPosition(request, unique("Researched role"));
+    await page.goto(`/jobs/${id}`);
+    const about = page.getByRole("region", { name: "About Contoso Bank" });
+    await expect(about.getByText(/Only the client name and job title are sent to OpenAI/)).toBeVisible();
+
+    // No AI key in tests, so the real call is refused with an explanation.
+    await about.getByRole("button", { name: "Research Contoso Bank" }).click();
+    await expect(about.getByRole("alert")).toContainText("Client research needs the AI provider, which is not configured.");
+
+    let sent: string | null = "unset";
+    await page.route("**/api/v1/positions/*/client-research", (route) => {
+      sent = route.request().postData();
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          summary: "Contoso Bank is a retail bank with about 2 million customers.\nIt is moving its payments platform to event-driven services.",
+          sources: [
+            { title: "About Contoso", url: "https://contoso.example/about" },
+            { title: "Not a web link", url: "javascript:alert(1)" },
+          ],
+          model: "example-model",
+          createdAt: new Date().toISOString(),
+        }),
+      });
+    });
+    await about.getByRole("button", { name: "Research Contoso Bank" }).click();
+
+    await expect(about.getByRole("heading", { name: "About Contoso Bank" })).toBeFocused();
+    await expect(about.getByText("Contoso Bank is a retail bank with about 2 million customers.", { exact: false })).toBeVisible();
+    await expect(about.getByRole("alert")).toHaveCount(0);
+    const link = about.getByRole("link", { name: /About Contoso/ });
+    await expect(link).toHaveAttribute("href", "https://contoso.example/about");
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(link).toHaveAttribute("target", "_blank");
+    // Anything that is not an ordinary web address is shown as text, never as a link.
+    await expect(about.getByRole("listitem").filter({ hasText: "Not a web link" })).toBeVisible();
+    await expect(about.getByRole("link", { name: /Not a web link/ })).toHaveCount(0);
+    await expect(about.getByText(/It can be wrong or about a different organisation/)).toBeVisible();
+    await expect(about.getByRole("button", { name: "Research again" })).toBeVisible();
+    expect(sent).toBeNull(); // the browser sends no body: the server reads the client name from the position
+    await expectNoA11yViolations(page);
+  });
+
+  test("a position without a client has nothing to research", async ({ page, request }) => {
+    const id = await createPosition(request, unique("No client role"), null);
+    await page.goto(`/jobs/${id}`);
+    await expect(page.getByRole("heading", { name: "Job description" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Research / })).toHaveCount(0);
+  });
 });

@@ -3,7 +3,8 @@ using CareerStudio.Modules.Profiles.DataObjects;
 namespace CareerStudio.Modules.Profiles.BusinessObjects;
 
 /// <summary>What an extractor (rules or AI) found in resume text, before it is cleaned for display.</summary>
-public sealed record ResumeExtraction(string? FullName, string? CurrentTitle, string? CurrentClient, IReadOnlyList<ImportedSkillDto> Skills);
+/// <param name="Resume">The full resume content, when the extractor can read it (the basic reader cannot).</param>
+public sealed record ResumeExtraction(string? FullName, string? CurrentTitle, string? CurrentClient, IReadOnlyList<ImportedSkillDto> Skills, ImportedResume? Resume = null);
 
 public static class ResumeExtractionRules
 {
@@ -29,7 +30,7 @@ public static class ResumeExtractionRules
             skills.Add(new ImportedSkillDto(name, SkillKinds.All.Contains(kind ?? "") ? kind! : SkillKinds.Technology));
         }
 
-        return new ResumeExtraction(Line(raw.FullName), Line(raw.CurrentTitle), Line(raw.CurrentClient), skills);
+        return new ResumeExtraction(Line(raw.FullName), Line(raw.CurrentTitle), Line(raw.CurrentClient), skills, raw.Resume);
     }
 
     private static string? Line(string? value)

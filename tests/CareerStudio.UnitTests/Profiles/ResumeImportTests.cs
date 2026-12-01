@@ -280,7 +280,7 @@ public class OpenAiResumeExtractorTests
     public async Task Sends_the_resume_with_a_strict_schema_and_reads_the_answer()
     {
         var (extractor, handler) = Create((_, _) => Json(HttpStatusCode.OK, Completion(
-            """{"full_name":"Avery Example","current_title":"Senior Software Engineer","current_client":null,"skills":[{"name":"C#","kind":"technology"},{"name":"Mentoring","kind":"professional"}]}""")));
+            """{"full_name":"Avery Example","current_title":"Senior Software Engineer","current_client":null,"skills":[{"name":"C#","kind":"technology"},{"name":"Mentoring","kind":"professional"}],"resume":{"email":"avery@example.com","phone":null,"location":null,"linkedin":null,"portfolio":null,"summary":"Engineer.","experience":[{"employer":"Northwind","client":"Contoso","title":"Engineer","location":null,"start":"2022-03","end":null,"current":true,"bullets":["Built APIs."]}],"education":[],"certifications":[],"skill_groups":[{"name":"Languages","items":["C#"]}]}}""")));
 
         var result = await extractor.ExtractAsync("Avery Example\nSenior Software Engineer", CancellationToken.None);
 
@@ -288,6 +288,10 @@ public class OpenAiResumeExtractorTests
         Assert.Equal("Senior Software Engineer", result.CurrentTitle);
         Assert.Null(result.CurrentClient);
         Assert.Equal([("C#", "technology"), ("Mentoring", "professional")], result.Skills.Select(s => (s.Name, s.Kind)));
+        var job = Assert.Single(result.Resume!.Experience!);
+        Assert.Equal(("Northwind", "Contoso", "2022-03", true, "Built APIs."), (job.Employer, job.Client, job.Start, job.Current, job.Bullets![0]));
+        Assert.Equal("avery@example.com", result.Resume.Email);
+        Assert.Equal("Languages", result.Resume.SkillGroups![0].Name);
 
         Assert.Equal("https://ai.example.test/v1/chat/completions", handler.Request!.RequestUri!.ToString());
         Assert.Equal("Bearer test-key-not-real", handler.Request.Headers.Authorization!.ToString());
@@ -298,6 +302,11 @@ public class OpenAiResumeExtractorTests
         Assert.Equal("Avery Example\nSenior Software Engineer", body["messages"]![1]!["content"]!.GetValue<string>());
         Assert.Equal("json_schema", body["response_format"]!["type"]!.GetValue<string>());
         Assert.True(body["response_format"]!["json_schema"]!["strict"]!.GetValue<bool>());
+        Assert.Contains("Do not rewrite", body["messages"]![0]!["content"]!.GetValue<string>());
+        Assert.Contains("never invent a month", body["messages"]![0]!["content"]!.GetValue<string>());
+        var schema = body["response_format"]!["json_schema"]!["schema"]!;
+        Assert.Contains("resume", schema["required"]!.AsArray().Select(r => r!.GetValue<string>()));
+        Assert.False(schema["properties"]!["resume"]!["properties"]!["experience"]!["items"]!["additionalProperties"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -390,6 +399,25 @@ public class ResumeImportManagerTests
         Assert.Equal([("SQL Server", "technology"), ("Leadership", "professional")], result.Skills.Select(s => (s.Name, s.Kind)));
         Assert.Contains("Client: Contoso Bank", ai.Received);
         Assert.True(Manager(ai).Options.AiEnabled);
+        Assert.Null(result.Resume); // this answer carried no work history
+    }
+
+    [Fact]
+    public async Task With_ai_the_full_resume_comes_back_as_ready_to_save_content_and_the_basic_reader_offers_none()
+    {
+        var resume = new ImportedResume("avery@example.com", null, null, null, null, "Engineer.",
+            [new ImportedJob("Northwind", "Contoso", "Engineer", null, "2022", null, true, ["Built APIs."])], [], [], []);
+        var ai = new FakeAi(configured: true, _ => new ResumeExtraction("Avery Example", "Engineer", "Contoso", [], resume));
+
+        var result = await Manager(ai).ReadAsync(ResumeFiles.SampleDocx, CancellationToken.None);
+
+        var job = result.Resume!.Sections.Single(s => s.Type == "experience").Entries.Single();
+        Assert.Equal(("Northwind", "Contoso", "Built APIs."), (job.Field("employer"), job.Field("client"), job.Bullets[0].Text));
+        Assert.Equal("Avery Example", result.Resume.Contact.FullName);
+        Assert.Contains(result.Warnings, w => w.Contains("did not include a month"));
+
+        var basic = await Manager(new FakeAi(configured: false)).ReadAsync(ResumeFiles.SampleDocx, CancellationToken.None);
+        Assert.Null(basic.Resume);
     }
 
     [Fact]

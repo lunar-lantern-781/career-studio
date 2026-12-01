@@ -179,3 +179,15 @@ Errors: 422 `validation_failed` (no file, empty file), 413 `payload_too_large` (
   "createdAt": "…", "warnings": [] }
 ```
 Positions are owner-scoped: another user's id is a 404.
+
+## Base resume and client research (ADR 0013)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/profile/base-resume` | `{ "content": ResumeContent }` → saves it as a new resume and returns the profile with a **new ETag**. 422 for missing or invalid content. |
+| POST | `/positions/{id}/client-research` | Web research on the position's client. Returns a `ClientBrief`. 409 `client_missing`; 503 `ai_unavailable` when no provider is configured or it fails. Own rate limit. |
+
+- Profile bodies carry `baseResume: { id, name, updatedAt } | null` (read-only; set only through the call above).
+- `POST /profile/import/resume` responses carry `resume: ResumeContent | null` (non-null only when the AI reader found work history).
+- Position bodies carry `clientBrief: { summary, sources: [{ title, url }], model, createdAt } | null`.
+  `summary` is plain text; every `url` is http(s).

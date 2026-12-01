@@ -26,6 +26,7 @@ import {
   updateSkill,
   validate,
   type DraftErrors,
+  type BaseResume,
   type ProfileDraft,
   type RelatedSkill,
   type RoleMatch,
@@ -35,6 +36,7 @@ import {
   type SkillKind,
   type SkillLevel,
 } from "@/lib/profile";
+import Link from "next/link";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { ResumeImportCard } from "./ResumeImportCard";
@@ -57,6 +59,7 @@ export function ProfileEditor() {
   const [mode, setMode] = useState<"view" | "edit">("edit");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [related, setRelated] = useState<RelatedSkill[]>([]);
+  const [baseResume, setBaseResume] = useState<BaseResume | null>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusAfterMode = useRef(false);
@@ -93,6 +96,7 @@ export function ProfileEditor() {
         const next = fromDto(r.data);
         setDraft(next);
         setSaved(next);
+        setBaseResume(r.data.baseResume);
         setMode(isEmptyProfile(next) ? "edit" : "view");
         setSavedSnapshot(snapshot(next));
         setEtag(r.etag);
@@ -365,6 +369,7 @@ export function ProfileEditor() {
       const next = fromDto(r.data);
       setDraft(next);
       setSaved(next);
+      setBaseResume(r.data.baseResume);
       setSavedSnapshot(snapshot(next));
       setEtag(r.etag);
       setJustSaved(true);
@@ -464,6 +469,20 @@ export function ProfileEditor() {
             </dl>
           </section>
 
+          <section className="card" aria-labelledby="view-base-heading">
+            <h2 id="view-base-heading">Base resume</h2>
+            {baseResume ? (
+              <p>
+                <Link href={`/resumes/${baseResume.id}/edit`}>{baseResume.name}</Link>{" "}
+                <span className="muted">· Tailored resumes are made as copies of this one; it is never changed.</span>
+              </p>
+            ) : (
+              <p className="muted">
+                None yet. Choose Edit profile and upload your resume to save your work history as the base for tailored resumes.
+              </p>
+            )}
+          </section>
+
           <section className="card" aria-labelledby="view-role-heading">
             <h2 id="view-role-heading">Target role</h2>
             <dl className="facts">
@@ -536,6 +555,11 @@ export function ProfileEditor() {
         <ResumeImportCard
           draft={draft}
           announce={setAnnouncement}
+          onBaseResume={(saved, newEtag) => {
+            // Saving the base resume changed the profile row, so later saves must carry its new ETag.
+            setBaseResume(saved);
+            if (newEtag) setEtag(newEtag);
+          }}
           onApply={(next) => {
             edit(() => next);
             setErrors(NO_ERRORS);

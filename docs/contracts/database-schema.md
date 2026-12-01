@@ -153,6 +153,7 @@ Older schema versions are upgraded **on read**; stored revisions are never rewri
 | Id | uniqueidentifier PK | |
 | UserId | uniqueidentifier FK → Users, cascade | unique |
 | FullName, CurrentTitle, CurrentClient | nvarchar(200) null | added by migration `AddProfileIdentity` |
+| BaseResumeId | uniqueidentifier null | the base resume; deliberately not a foreign key (migration `AddBaseResumeAndClientBrief`) |
 | TargetRole | nvarchar(200) null | free text |
 | RoleCode | nvarchar(10) null | role catalogue code (ADR 0009) |
 | Seniority | nvarchar(20) null | |
@@ -185,6 +186,7 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | Title | nvarchar(200) | |
 | ClientName | nvarchar(200) null | |
 | Description | nvarchar(max) | 50–20,000 characters |
+| ClientBriefJson, ClientBriefModel, ClientBriefAt | nvarchar(max) / nvarchar(100) / datetime2, null | checked web research about the client |
 | CreatedAt, UpdatedAt | datetime2 | |
 | RowVersion | rowversion | |
 

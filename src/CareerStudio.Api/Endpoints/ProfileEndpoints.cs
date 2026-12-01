@@ -27,6 +27,13 @@ public static class ProfileEndpoints
             return Results.Ok(result.Value);
         });
 
+        api.MapPost("/profile/base-resume", async (SetBaseResumeRequest body, ProfileManager svc, HttpContext http, CancellationToken ct) =>
+        {
+            var result = await svc.SetBaseResumeAsync(body, ct);
+            ResumeEndpoints.SetETag(http, result.ETag);
+            return Results.Ok(result.Value);
+        });
+
         api.MapGet("/profile/import", (ResumeImportManager svc) => Results.Ok(svc.Options));
 
         // Reads an uploaded resume and returns what it found; stores nothing. The body limit is raised for

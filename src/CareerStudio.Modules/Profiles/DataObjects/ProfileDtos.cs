@@ -1,6 +1,14 @@
+using CareerStudio.Modules.Resumes.BusinessObjects;
+
 namespace CareerStudio.Modules.Profiles.DataObjects;
 
+/// <summary>The resume every tailored copy is made from. It is never changed by tailoring.</summary>
+public sealed record BaseResumeDto(Guid Id, string Name, DateTime UpdatedAt);
+
+public sealed record SetBaseResumeRequest(ResumeContent? Content);
+
 public sealed record ProfileDto(
+    BaseResumeDto? BaseResume,
     string? FullName,
     string? CurrentTitle,
     string? CurrentClient,
@@ -45,7 +53,8 @@ public sealed record ResumeImportDto(
     string? CurrentClient,
     IReadOnlyList<ImportedSkillDto> Skills,
     string Method,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    ResumeContent? Resume = null);
 
 public sealed record ImportedSkillDto(string Name, string Kind);
 

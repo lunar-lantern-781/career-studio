@@ -2,6 +2,7 @@ using CareerStudio.Modules.Shared.Persistence;
 using CareerStudio.Modules.Exports.ExternalServices;
 using CareerStudio.Modules.Ai.ExternalServices;
 using CareerStudio.Modules.Jobs.BusinessObjects;
+using CareerStudio.Modules.Jobs.ExternalServices;
 using CareerStudio.Modules.Jobs.Managers;
 using CareerStudio.Modules.Profiles.BusinessObjects;
 using CareerStudio.Modules.Profiles.ExternalServices;
@@ -44,6 +45,7 @@ public static class ModuleRegistration
         services.AddHttpClient<IResumeAiExtractor, OpenAiResumeExtractor>();
         services.AddScoped<ResumeImportManager>();
         services.AddHttpClient<IAgentModel, OpenAiResponsesModel>();
+        services.AddHttpClient<IClientResearcher, OpenAiClientResearcher>();
         services.AddSingleton(sp => new BasicJobAnalyzer(sp.GetRequiredService<RuleBasedResumeExtractor>()));
         services.AddScoped<PositionManager>();
         return services;

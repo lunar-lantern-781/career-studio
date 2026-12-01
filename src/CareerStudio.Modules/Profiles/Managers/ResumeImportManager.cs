@@ -54,6 +54,9 @@ public sealed class ResumeImportManager(
         if (method == MethodBasic && (extraction.FullName is null || extraction.CurrentTitle is null || extraction.CurrentClient is null))
             warnings.Add("Some details could not be found. Fill in the empty fields yourself.");
 
-        return new ResumeImportDto(extraction.FullName, extraction.CurrentTitle, extraction.CurrentClient, extraction.Skills, method, warnings);
+        var built = ImportedResumeBuilder.Build(extraction.FullName, extraction.Resume);
+        warnings.AddRange(built.Warnings);
+
+        return new ResumeImportDto(extraction.FullName, extraction.CurrentTitle, extraction.CurrentClient, extraction.Skills, method, warnings, built.Content);
     }
 }

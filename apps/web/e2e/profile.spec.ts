@@ -478,6 +478,97 @@ test.describe("Profile", () => {
       await expectNoA11yViolations(page);
     });
 
+    test("the work history can be saved as the base resume, which is then shown read-only", async ({ page }) => {
+      // The AI reader is what returns work history; tests have no key, so its answer is supplied here.
+      const entry = (id: string, fields: Record<string, string>, bullets: string[]) => ({
+        id,
+        fields,
+        bullets: bullets.map((text, i) => ({ id: `${id}_b${i}`, text })),
+      });
+      const resume = {
+        schemaVersion: 1,
+        contact: { fullName: "Avery Example", email: "avery@example.com", phone: "", location: "Springfield, IL", linkedin: "", portfolio: "" },
+        sections: [
+          { id: "sec_sum", type: "summary", title: "Summary", visible: true, entries: [entry("ent_sum", { text: "Backend engineer with ten years in financial services." }, [])] },
+          { id: "sec_sk", type: "skills", title: "Skills", visible: true, entries: [entry("ent_sk", { name: "Languages" }, ["C#", "TypeScript"])] },
+          {
+            id: "sec_exp",
+            type: "experience",
+            title: "Experience",
+            visible: true,
+            entries: [
+              entry("ent_1", { employer: "Northwind Consulting", client: "Contoso Bank", title: "Lead Backend Engineer", start: "2022-03", current: "true" }, [
+                "Rebuilt the payments ledger as event-driven services.",
+                "Mentored five engineers.",
+              ]),
+              entry("ent_2", { employer: "Fabrikam Inc", title: "Software Developer", start: "2016-06", end: "2022-02" }, ["Maintained order systems."]),
+            ],
+          },
+          { id: "sec_edu", type: "education", title: "Education", visible: true, entries: [entry("ent_e", { institution: "State University", degree: "BSc", field: "Computer Science" }, [])] },
+        ],
+      };
+      await page.route("**/api/v1/profile/import/resume", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            fullName: "Avery Example",
+            currentTitle: "Lead Backend Engineer",
+            currentClient: "Contoso Bank",
+            skills: [{ name: "C#", kind: "technology" }],
+            method: "ai",
+            warnings: ["1 date did not include a month and was left blank. Months are never guessed."],
+            resume,
+          }),
+        }),
+      );
+      await open(page);
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+
+      await expect(review(page).getByText("Read with AI.", { exact: false })).toBeVisible();
+      await expect(review(page).getByText("1 date did not include a month", { exact: false })).toBeVisible();
+      const base = review(page).getByRole("checkbox", { name: /Save this resume as my base resume \(2 positions, 3 bullet points\)/ });
+      await expect(base).toBeChecked();
+      await expectNoA11yViolations(page);
+
+      const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/profile/base-resume") && r.status() === 200);
+      await review(page).getByRole("button", { name: "Add to profile" }).click();
+      await saved;
+      await expect(page.getByText("Your base resume is saved.", { exact: false })).toBeVisible();
+
+      // Saving the base resume changed the profile on the server; the form must still save cleanly afterwards.
+      await save(page);
+      await expectSavedView(page);
+      const baseCard = page.getByRole("region", { name: "Base resume" });
+      await baseCard.getByRole("link", { name: "Base resume" }).click();
+
+      await expect(page).toHaveURL(/\/resumes\/[0-9a-f-]{36}\/edit$/);
+      await expect(page.getByRole("heading", { name: "Base resume", level: 1 })).toBeVisible();
+      await expect(page.getByText("2 positions, 3 bullet points · Updated today")).toBeVisible();
+      await expect(page.getByText("Read-only for now")).toBeVisible();
+      const sheet = page.getByRole("article", { name: "Resume content" });
+      await expect(sheet.getByText("avery@example.com · Springfield, IL")).toBeVisible();
+      await expect(sheet.getByRole("heading", { name: "Lead Backend Engineer · Northwind Consulting" })).toBeVisible();
+      await expect(sheet.getByText("Client: Contoso Bank · Mar 2022 – Present")).toBeVisible();
+      await expect(sheet.getByText("Jun 2016 – Feb 2022")).toBeVisible();
+      await expect(sheet.getByRole("listitem")).toHaveText(["Rebuilt the payments ledger as event-driven services.", "Mentored five engineers.", "Maintained order systems."]);
+      await expect(sheet.getByText("C#, TypeScript")).toBeVisible();
+      await expect(sheet.getByRole("heading", { name: "BSc, Computer Science · State University" })).toBeVisible();
+      await expectNoA11yViolations(page);
+    });
+
+    test("without the AI reader there is no base resume to save, and the page says why", async ({ page }) => {
+      await open(page);
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+      await expect(review(page).getByText("Basic reading cannot read your work history, so there is no base resume to save.", { exact: false })).toBeVisible();
+      await expect(review(page).getByRole("checkbox", { name: /base resume/ })).toHaveCount(0);
+
+      await page.goto("/resumes/00000000-0000-7000-8000-0000000000ff/edit");
+      await expect(page.getByRole("heading", { name: "Resume not found" })).toBeVisible();
+    });
+
     test("shows what would be replaced, what is already there, and can be discarded", async ({ page }) => {
       const current = await page.request.get("/api/v1/profile");
       await page.request.put("/api/v1/profile", {

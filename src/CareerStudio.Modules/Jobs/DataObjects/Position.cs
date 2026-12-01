@@ -12,6 +12,10 @@ public sealed class Position
     public string Title { get; set; } = "";
     public string? ClientName { get; set; }
     public string Description { get; set; } = "";
+    /// <summary>Checked web research about the client (a <c>ClientBrief</c> as JSON), if it has been run.</summary>
+    public string? ClientBriefJson { get; set; }
+    public string? ClientBriefModel { get; set; }
+    public DateTime? ClientBriefAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
@@ -39,6 +43,7 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         e.Property(x => x.Title).HasMaxLength(200).IsRequired();
         e.Property(x => x.ClientName).HasMaxLength(200);
         e.Property(x => x.Description).IsRequired();
+        e.Property(x => x.ClientBriefModel).HasMaxLength(100);
         e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         e.HasIndex(x => new { x.UserId, x.CreatedAt });

@@ -18,6 +18,8 @@ public sealed class Profile
     /// <summary>Catalogue code of the chosen role (see RoleCatalog), if the role was picked from it.</summary>
     public string? RoleCode { get; set; }
     public string? Seniority { get; set; }
+    /// <summary>The base resume, if one has been set. Not a foreign key: if that resume is deleted this simply stops resolving.</summary>
+    public Guid? BaseResumeId { get; set; }
     public List<ProfileSkill> Skills { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

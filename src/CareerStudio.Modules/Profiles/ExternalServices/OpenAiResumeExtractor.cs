@@ -15,7 +15,7 @@ public sealed class OpenAiOptions
     /// <summary>Default taken from the examples in OpenAI's current guides; override with OpenAI:Model if your account differs.</summary>
     public string Model { get; set; } = "gpt-6.2-astra";
     public string BaseUrl { get; set; } = "https://api.openai.com/v1/";
-    public int TimeoutSeconds { get; set; } = 60;
+    public int TimeoutSeconds { get; set; } = 120;
 }
 
 /// <summary>
@@ -38,6 +38,11 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
         - skills: distinct skills named in the resume, most prominent first, at most 60. Use short conventional names
           ("SQL Server", "ASP.NET Core"). kind is "technology" for tools, languages and platforms, "professional" for
           abilities such as leadership or communication, and "knowledge" for subject areas such as finance or healthcare.
+        - resume: the content of the resume itself, copied faithfully. Do not rewrite, shorten, merge or improve any wording.
+          experience: every position, in the order the resume lists them, each with its bullet points word for word.
+          client is the end client for that position if the resume names one, otherwise null. current is true only for a position held now.
+          Dates are "YYYY-MM". If the resume gives a year without a month, use null: never invent a month.
+          skill_groups: the resume's own skills section, group by group (name may be "" if the list has no heading).
         """;
 
     private static readonly JsonNode Schema = JsonNode.Parse(
@@ -45,11 +50,82 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["full_name", "current_title", "current_client", "skills"],
+          "required": ["full_name", "current_title", "current_client", "resume", "skills"],
           "properties": {
             "full_name": { "type": ["string", "null"] },
             "current_title": { "type": ["string", "null"] },
             "current_client": { "type": ["string", "null"] },
+            "resume": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["email", "phone", "location", "linkedin", "portfolio", "summary", "experience", "education", "certifications", "skill_groups"],
+              "properties": {
+                "email": { "type": ["string", "null"] },
+                "phone": { "type": ["string", "null"] },
+                "location": { "type": ["string", "null"] },
+                "linkedin": { "type": ["string", "null"] },
+                "portfolio": { "type": ["string", "null"] },
+                "summary": { "type": ["string", "null"] },
+                "experience": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["employer", "client", "title", "location", "start", "end", "current", "bullets"],
+                    "properties": {
+                      "employer": { "type": ["string", "null"] },
+                      "client": { "type": ["string", "null"] },
+                      "title": { "type": ["string", "null"] },
+                      "location": { "type": ["string", "null"] },
+                      "start": { "type": ["string", "null"] },
+                      "end": { "type": ["string", "null"] },
+                      "current": { "type": "boolean" },
+                      "bullets": { "type": "array", "items": { "type": "string" } }
+                    }
+                  }
+                },
+                "education": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["institution", "degree", "field", "graduation", "honors"],
+                    "properties": {
+                      "institution": { "type": ["string", "null"] },
+                      "degree": { "type": ["string", "null"] },
+                      "field": { "type": ["string", "null"] },
+                      "graduation": { "type": ["string", "null"] },
+                      "honors": { "type": ["string", "null"] }
+                    }
+                  }
+                },
+                "certifications": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "issuer", "earned"],
+                    "properties": {
+                      "name": { "type": ["string", "null"] },
+                      "issuer": { "type": ["string", "null"] },
+                      "earned": { "type": ["string", "null"] }
+                    }
+                  }
+                },
+                "skill_groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "items"],
+                    "properties": {
+                      "name": { "type": ["string", "null"] },
+                      "items": { "type": "array", "items": { "type": "string" } }
+                    }
+                  }
+                }
+              }
+            },
             "skills": {
               "type": "array",
               "items": {
@@ -66,7 +142,7 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
         }
         """)!;
 
-    private sealed record Answer(string? FullName, string? CurrentTitle, string? CurrentClient, List<AnswerSkill>? Skills);
+    private sealed record Answer(string? FullName, string? CurrentTitle, string? CurrentClient, List<AnswerSkill>? Skills, ImportedResume? Resume);
     private sealed record AnswerSkill(string? Name, string? Kind);
 
     private static readonly JsonSerializerOptions AnswerJson = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
@@ -110,7 +186,8 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
             var answer = JsonSerializer.Deserialize<Answer>(content, AnswerJson) ?? throw new AiExtractionException("The AI provider returned an empty answer.");
             return new ResumeExtraction(
                 answer.FullName, answer.CurrentTitle, answer.CurrentClient,
-                (answer.Skills ?? []).Where(s => s is not null).Select(s => new ImportedSkillDto(s.Name ?? "", s.Kind ?? "")).ToList());
+                (answer.Skills ?? []).Where(s => s is not null).Select(s => new ImportedSkillDto(s.Name ?? "", s.Kind ?? "")).ToList(),
+                answer.Resume);
         }
         catch (AiExtractionException) { throw; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

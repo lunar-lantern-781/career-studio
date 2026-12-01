@@ -9,7 +9,7 @@ import type {
   SaveResult,
   Template,
 } from "./types";
-import type { JobAnalysis, Position, PositionSummary, toCreateBody } from "./jobs";
+import type { ClientBrief, JobAnalysis, Position, PositionSummary, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
@@ -182,6 +182,10 @@ export const api = {
     form.append("file", file, file.name);
     return request<ResumeImport>("POST", "/profile/import/resume", { form, signal });
   },
+  /** Saves the content as a new resume and makes it the base resume. Returns the profile and its new ETag. */
+  setBaseResume(content: ResumeContent) {
+    return request<ProfileDto>("POST", "/profile/base-resume", { body: { content } });
+  },
   relatedSkills(names: string[], signal?: AbortSignal) {
     return request<{ items: RelatedSkill[] }>("POST", "/skills/related", { body: { names }, signal });
   },
@@ -198,6 +202,10 @@ export const api = {
     return request<void>("DELETE", `/positions/${id}`);
   },
   /** Compares the position with the profile. With an AI key configured this runs the agent and can take a while. */
+  /** Looks the position's client up on the web. Sends only the client name and job title. */
+  researchClient(id: string) {
+    return request<ClientBrief>("POST", `/positions/${id}/client-research`);
+  },
   analyzePosition(id: string, signal?: AbortSignal) {
     return request<JobAnalysis>("POST", `/positions/${id}/analysis`, { signal });
   },

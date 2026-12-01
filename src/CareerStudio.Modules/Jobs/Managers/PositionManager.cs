@@ -3,6 +3,7 @@ using CareerStudio.Modules.Ai.ExternalServices;
 using CareerStudio.Modules.Identity.Managers;
 using CareerStudio.Modules.Jobs.BusinessObjects;
 using CareerStudio.Modules.Jobs.DataObjects;
+using CareerStudio.Modules.Jobs.ExternalServices;
 using CareerStudio.Modules.Profiles.BusinessObjects;
 using CareerStudio.Modules.Resumes.BusinessObjects;
 using CareerStudio.Modules.Shared;
@@ -20,6 +21,7 @@ public sealed class PositionManager(
     ICareerStudioDb db,
     ICurrentUser currentUser,
     IAgentModel model,
+    IClientResearcher researcher,
     BasicJobAnalyzer basic,
     RelatedSkills related,
     TimeProvider clock,
@@ -112,7 +114,8 @@ public sealed class PositionManager(
             {
                 var agentProfile = new AgentProfile(profile!.CurrentTitle, profile.TargetRole, profile.Seniority,
                     skills.Select(s => new AgentProfileSkill(s.Name, s.Kind, s.Level, s.Years, s.IsTopStrength)).ToList());
-                var (analysis, run) = await JobAnalysisAgent.RunAsync(model, agentProfile, position.Title, position.ClientName, position.Description, ct);
+                var brief = position.ClientBriefJson is null ? null : JsonSerializer.Deserialize<ClientBrief>(position.ClientBriefJson, Json)?.Summary;
+                var (analysis, run) = await JobAnalysisAgent.RunAsync(model, agentProfile, position.Title, position.ClientName, position.Description, ct, brief);
                 raw = analysis;
                 method = MethodAi;
                 modelName = model.ModelName;
@@ -140,8 +143,50 @@ public sealed class PositionManager(
         return ToDto(row, warnings);
     }
 
+    /// <summary>
+    /// Looks the position's client up on the web and stores a checked brief on the position. Only the client
+    /// name and job title leave the system. There is no non-AI fallback: without a provider this is unavailable.
+    /// </summary>
+    public async Task<ClientBriefDto> ResearchClientAsync(Guid id, CancellationToken ct)
+    {
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        if (string.IsNullOrWhiteSpace(position.ClientName))
+            throw new StateConflictException("client_missing", "This position has no client name to research.");
+        if (!researcher.IsConfigured)
+            throw new AiUnavailableException("Client research needs the AI provider, which is not configured.");
+
+        ClientBrief brief;
+        try
+        {
+            var (text, sources) = await researcher.ResearchAsync(position.ClientName, position.Title, ct);
+            brief = ClientBriefRules.Clean(text, sources);
+        }
+        catch (AiProviderException e)
+        {
+            logger.LogWarning("Client research failed: {Reason}", e.Message);
+            throw new AiUnavailableException("The client could not be researched just now. Try again in a moment.");
+        }
+        if (brief.Summary.Length == 0)
+            throw new AiUnavailableException("The research came back empty. Try again in a moment.");
+
+        position.ClientBriefJson = JsonSerializer.Serialize(brief, Json);
+        position.ClientBriefModel = researcher.ModelName;
+        position.ClientBriefAt = position.UpdatedAt = UtcNow;
+        await db.SaveChangesAsync(ct);
+        return ToBriefDto(position)!;
+    }
+
+    public bool ResearchEnabled => researcher.IsConfigured;
+
+    private static ClientBriefDto? ToBriefDto(Position p)
+    {
+        if (p.ClientBriefJson is null || p.ClientBriefAt is null) return null;
+        var brief = JsonSerializer.Deserialize<ClientBrief>(p.ClientBriefJson, Json);
+        return brief is null ? null : new ClientBriefDto(brief.Summary, brief.Sources.Select(s => new ClientSourceDto(s.Title, s.Url)).ToList(), p.ClientBriefModel, p.ClientBriefAt.Value);
+    }
+
     private static PositionDto ToDto(Position p, JobAnalysisDto? analysis) =>
-        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis);
+        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p));
 
     private static JobAnalysisDto ToDto(PositionAnalysis row, IReadOnlyList<string> warnings)
     {
