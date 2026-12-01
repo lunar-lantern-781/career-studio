@@ -1,0 +1,45 @@
+using CareerStudio.Modules.Resumes.BusinessObjects;
+
+namespace CareerStudio.Modules.Shared;
+
+/// <summary>Base for expected failures. The API maps these to RFC 7807 responses in one place.</summary>
+public abstract class AppException(int status, string code, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+    public string Code { get; } = code;
+}
+
+public sealed class NotFoundException(string what = "Resource")
+    : AppException(404, "not_found", $"{what} was not found.");
+
+public sealed class StateConflictException(string code, string message) : AppException(409, code, message);
+
+public sealed class StaleETagException(string? message = null)
+    : AppException(412, "stale_etag", message ?? "This resume was changed elsewhere. Reload it or save your edits as a copy.");
+
+public sealed class IfMatchRequiredException()
+    : AppException(428, "if_match_required", "An If-Match header with the current ETag is required.");
+
+public sealed class BadRequestException(string code, string message) : AppException(400, code, message);
+
+public sealed class ValidationFailedException(IReadOnlyDictionary<string, string[]> errors)
+    : AppException(422, "validation_failed", "One or more values are invalid.")
+{
+    public IReadOnlyDictionary<string, string[]> Errors { get; } = errors;
+
+    public static ValidationFailedException For(string path, string message) =>
+        new(new Dictionary<string, string[]> { [path] = [message] });
+}
+
+public sealed class ExportBlockedException(IReadOnlyList<ContentIssue> issues)
+    : AppException(422, "export_blocked", "Resolve the blocking issues before exporting.")
+{
+    public IReadOnlyList<ContentIssue> Issues { get; } = issues;
+}
+
+public sealed class FileTooLargeException(int maxBytes)
+    : AppException(413, "payload_too_large", $"The file is too large. The limit is {maxBytes / (1024 * 1024)} MB.");
+
+public sealed class UnsupportedFileException(string message) : AppException(415, "unsupported_file", message);
+
+public sealed class UnreadableFileException(string message) : AppException(422, "file_unreadable", message);

@@ -1,0 +1,52 @@
+namespace CareerStudio.Modules.Profiles.DataObjects;
+
+public sealed record ProfileDto(
+    string? FullName,
+    string? CurrentTitle,
+    string? CurrentClient,
+    string? TargetRole,
+    string? RoleCode,
+    string? RoleTitle,
+    string? Seniority,
+    IReadOnlyList<ProfileSkillDto> Skills,
+    DateTime UpdatedAt);
+
+public sealed record ProfileSkillDto(
+    Guid Id, string Name, string Kind, string? Group, string Level, int? Years, bool TopStrength, string Source);
+
+/// <summary>Replaces the whole profile. Skills keep their id when it is sent back; skills left out are removed.</summary>
+public sealed record SaveProfileRequest(string? TargetRole, string? RoleCode, string? Seniority, List<SaveProfileSkill>? Skills)
+{
+    public string? FullName { get; init; }
+    public string? CurrentTitle { get; init; }
+    public string? CurrentClient { get; init; }
+}
+
+public sealed record SaveProfileSkill(
+    Guid? Id, string? Name, string? Kind, string? Group, string? Level, int? Years, bool TopStrength, string? Source);
+
+/// <summary><c>Seniority</c> is set when the search dropped a level word (e.g. "senior") to find the role.</summary>
+public sealed record RoleMatchDto(string Code, string Title, string? MatchedTitle, string? Seniority);
+
+public sealed record RoleSkillDto(string Name, string Kind, string? Group, bool Hot, bool InDemand);
+
+public sealed record RoleSkillsDto(string Code, string Title, string Source, IReadOnlyList<RoleSkillDto> Skills);
+
+public sealed record RelatedSkillsRequest(List<string?>? Names);
+
+/// <summary><c>Because</c> names the person's own skills that led to this suggestion.</summary>
+public sealed record RelatedSkillDto(string Name, string Kind, IReadOnlyList<string> Because);
+
+/// <summary>What was read from an uploaded resume. A proposal only: nothing is stored until the profile is saved.</summary>
+/// <param name="Method"><c>ai</c> when the AI provider read it, <c>basic</c> for the built-in rules.</param>
+public sealed record ResumeImportDto(
+    string? FullName,
+    string? CurrentTitle,
+    string? CurrentClient,
+    IReadOnlyList<ImportedSkillDto> Skills,
+    string Method,
+    IReadOnlyList<string> Warnings);
+
+public sealed record ImportedSkillDto(string Name, string Kind);
+
+public sealed record ResumeImportOptionsDto(bool AiEnabled, int MaxBytes, IReadOnlyList<string> Accepted);

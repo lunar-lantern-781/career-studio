@@ -1,0 +1,28 @@
+using CareerStudio.Modules.Exports.DataObjects;
+using CareerStudio.Modules.Identity.DataObjects;
+using CareerStudio.Modules.Jobs.DataObjects;
+using CareerStudio.Modules.Profiles.DataObjects;
+using CareerStudio.Modules.Resumes.DataObjects;
+using CareerStudio.Modules.Templates.DataObjects;
+using Microsoft.EntityFrameworkCore;
+
+namespace CareerStudio.Modules.Shared.Persistence;
+
+public sealed class CareerStudioDbContext(DbContextOptions<CareerStudioDbContext> options)
+    : DbContext(options), ICareerStudioDb
+{
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Resume> Resumes => Set<Resume>();
+    public DbSet<ResumeRevision> ResumeRevisions => Set<ResumeRevision>();
+    public DbSet<Template> Templates => Set<Template>();
+    public DbSet<ExportJob> ExportJobs => Set<ExportJob>();
+    public DbSet<Artifact> Artifacts => Set<Artifact>();
+    public DbSet<Profile> Profiles => Set<Profile>();
+    public DbSet<ProfileSkill> ProfileSkills => Set<ProfileSkill>();
+    public DbSet<Position> Positions => Set<Position>();
+    public DbSet<PositionAnalysis> PositionAnalyses => Set<PositionAnalysis>();
+
+    // Each module keeps its table mapping next to its data objects (…/DataObjects/*Configuration).
+    protected override void OnModelCreating(ModelBuilder b) =>
+        b.ApplyConfigurationsFromAssembly(typeof(CareerStudioDbContext).Assembly);
+}

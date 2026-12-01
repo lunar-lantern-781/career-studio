@@ -1,0 +1,38 @@
+using System.Text.Json.Nodes;
+
+namespace CareerStudio.Modules.Ai.ExternalServices;
+
+/// <summary>
+/// One request/response exchange with a model that can ask for tools. The agent loop
+/// (<see cref="BusinessObjects.AgentRunner"/>) is ours; this is only the provider call, so another
+/// provider can be swapped in without touching the loop or any tool.
+/// </summary>
+public interface IAgentModel
+{
+    /// <summary>False when no provider key is configured.</summary>
+    bool IsConfigured { get; }
+
+    /// <summary>The model name requests are sent to (recorded with results for provenance).</summary>
+    string ModelName { get; }
+
+    Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct);
+}
+
+/// <param name="Input">Conversation items in the provider's wire format (messages, prior output, tool results).</param>
+/// <param name="OutputSchema">JSON Schema the final answer must follow.</param>
+public sealed record AgentRequest(
+    string Instructions,
+    IReadOnlyList<JsonNode> Input,
+    IReadOnlyList<AgentToolDefinition> Tools,
+    string OutputName,
+    JsonNode OutputSchema);
+
+public sealed record AgentToolDefinition(string Name, string Description, JsonNode Parameters);
+
+/// <param name="OutputItems">Everything the model returned, to be replayed unchanged on the next turn.</param>
+public sealed record AgentTurn(IReadOnlyList<JsonNode> OutputItems, IReadOnlyList<AgentToolCall> ToolCalls, string? Text, string? Refusal);
+
+public sealed record AgentToolCall(string CallId, string Name, string ArgumentsJson);
+
+/// <summary>The provider failed or answered unusably. The message is ours and safe to log and show.</summary>
+public sealed class AiProviderException(string message, Exception? inner = null) : Exception(message, inner);

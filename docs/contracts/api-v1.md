@@ -1,0 +1,181 @@
+# API contract — `/api/v1` (Release 1.0)
+
+JSON over HTTP. Errors are RFC 7807 `application/problem+json` with extra members
+`code` (stable machine code), `traceId`, and, where relevant, `errors` / `issues`.
+
+Conventions
+- **Auth**: every route requires an authenticated user (V1: `LocalSingleUser` scheme). Unknown or
+  not-owned IDs → `404`.
+- **CSRF guard**: `POST`/`PUT`/`PATCH`/`DELETE` must send header `X-CareerStudio-Client: web`,
+  otherwise `400 csrf_header_missing`.
+- **Concurrency**: resume representations carry `ETag: "<token>"`. Mutations of an existing resume
+  require `If-Match`; missing → `428`, stale → `412`.
+- **Correlation**: `X-Correlation-Id` is echoed or generated on every response.
+- Routes marked ➕ are additions to the spec's route table (see requirements-analysis §3 #6).
+
+| Method / route | Behaviour | Success |
+|----------------|-----------|---------|
+| `GET /resumes?search=&sort=updated\|name&status=active\|archived&page=1&pageSize=20` | Paginated owned resumes; search matches name and target role | `200 { items, page, pageSize, total }` |
+| `POST /resumes` | Create draft. Header `Idempotency-Key` (optional, ≤100 chars): a repeat returns the original resume | `201` (or `200` on replay) + `ETag`, body = Resume |
+| `GET /resumes/{id}` | Current revision, content, design, issues | `200` + `ETag`, body = Resume |
+| `PUT /resumes/{id}` | Save snapshot (`If-Match` required) | `200` + new `ETag`, body = SaveResult |
+| ➕ `PATCH /resumes/{id}` | Rename / change target role without touching content (`If-Match` required) | `200` + `ETag`, body = ResumeSummary |
+| `POST /resumes/{id}/duplicate` | Copy `revisionId` (default: current) to a new resume | `201` + `ETag`, body = Resume |
+| `POST /resumes/{id}/archive` | Archive (idempotent) | `200` ResumeSummary |
+| ➕ `POST /resumes/{id}/restore` | Un-archive (idempotent) | `200` ResumeSummary |
+| `GET /resumes/{id}/revisions` | Immutable versions, newest first | `200 { items: [{ id, revisionNo, createdAt, createdBy }] }` |
+| `DELETE /resumes/{id}` | Permanent delete; resume must be archived (`409 not_archived` otherwise) | `204` |
+| `GET /templates` | Active template versions and defaults | `200 { items: [Template] }` |
+| `POST /resumes/{id}/exports` | Freeze and render a revision | `202` + `Location`, body = ExportJob |
+| `GET /exports/{id}` | Status, warnings, artifacts | `200` ExportJob |
+| ➕ `POST /exports/{id}/cancel` | Cancel a queued job (`409` if already running/finished) | `200` ExportJob |
+| ➕ `POST /exports/{id}/retry` | Re-queue a failed job; an existing DOCX is reused so only conversion reruns | `202` ExportJob |
+| ➕ `POST /exports/{id}/accept-overflow` | Explicitly accept a page-target overflow | `200` ExportJob |
+| `GET /artifacts/{id}/download` | Authorized file stream (`Content-Disposition: attachment`; `?inline=1` for page images) | `200` |
+
+Health (unversioned, unauthenticated): `GET /health/live`, `GET /health/ready`.
+
+## Shapes
+
+```jsonc
+// Resume
+{ "id": "…", "name": "Senior Developer", "targetRole": null, "status": "draft",
+  "revisionId": "…", "revisionNo": 4, "updatedAt": "2026-11-30T10:00:00Z",
+  "content": { /* ContentJson */ }, "design": { /* DesignJson */ },
+  "issues": [ Issue ] }
+
+// ResumeSummary (list item)
+{ "id": "…", "name": "…", "targetRole": null, "status": "draft", "revisionNo": 4,
+  "updatedAt": "…", "etag": "…",
+  "latestExport": { "jobId": "…", "revisionNo": 3, "pageCount": 2,
+                    "artifacts": [ { "id": "…", "format": "pdf" } ] } | null }
+
+// POST /resumes
+{ "name": "Untitled resume", "targetRole": null, "templateKey": "compact-ats",
+  "content": null, "design": null }   // content/design optional ("save as copy")
+
+// PUT /resumes/{id}
+{ "name": "Senior Developer", "content": { … }, "design": { … } }
+
+// SaveResult
+{ "revisionId": "…", "revisionNo": 5, "updatedAt": "…", "design": { … }, "issues": [ Issue ] }
+
+// Issue
+{ "code": "contact.name_required", "severity": "error|warning", "message": "…",
+  "sectionId": null, "entryId": null, "field": "fullName" }
+
+// POST /resumes/{id}/exports
+{ "revisionId": null, "formats": ["docx","pdf"], "overflowPolicy": "block|accept" }
+
+// ExportJob
+{ "id": "…", "resumeId": "…", "revisionId": "…", "revisionNo": 5, "isCurrentRevision": true,
+  "status": "queued|running|ready|failed|cancelled", "errorCode": null,
+  "pageCount": 2, "pageTarget": 2, "overflow": false, "overflowAccepted": false,
+  "warnings": [ { "code": "…", "message": "…" } ],
+  "artifacts": [ { "id": "…", "format": "docx|pdf|png", "pageNo": null, "fileName": "…",
+                   "bytes": 12345, "downloadUrl": "/api/v1/artifacts/…/download" } ] }
+
+// Template
+{ "key": "compact-ats", "version": 1, "name": "Compact ATS", "defaults": { /* DesignJson */ } }
+```
+
+## Error catalogue
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | `malformed_request`, `csrf_header_missing` | Unparseable JSON, wrong types, missing guard header |
+| 401 | `unauthenticated` | No authenticated user |
+| 404 | `not_found` | Missing **or not owned** |
+| 409 | `not_archived`, `invalid_state`, `overflow_not_accepted` | State conflict |
+| 412 | `stale_etag` | `If-Match` does not match — client keeps local edits, offers reload / save as copy |
+| 422 | `validation_failed` (`errors: { path: [msg] }`), `export_blocked` (`issues`) | Structural validation failure; export blocked by content errors |
+| 428 | `if_match_required` | Missing `If-Match` |
+| 429 | `rate_limited` | Rate limit exceeded |
+| 503 | `renderer_unavailable` | Renderer cannot be reached (export job error code / health) |
+
+## Profile (added 2026-11-30, ADR 0008)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/profile` | The caller's profile; created empty on first read. Returns `ETag`. |
+| PUT | `/profile` | Replaces the profile. `If-Match` required (428 missing, 412 stale). 422 with `errors` keyed by path, e.g. `skills[2].name`. |
+| GET | `/roles?search=` | Up to 10 roles whose job titles contain every query word. Fewer than 2 characters returns no items. |
+| GET | `/roles/{code}/skills` | Suggested skills for a role, in-demand technologies first. 404 for an unknown code. |
+
+```jsonc
+// Profile
+{ "targetRole": "Software Engineer", "roleCode": "15-1252.00", "roleTitle": "Software Developers",
+  "seniority": "senior",            // entry | mid | senior | lead | principal | executive | null
+  "skills": [{ "id": "…", "name": "C#",
+               "kind": "technology", // technology | professional | knowledge
+               "group": "Development environment software", // optional catalogue category
+               "level": "expert",    // beginner | intermediate | advanced | expert
+               "years": 12,          // 0–60 or null
+               "topStrength": true,  // at most 10 per profile
+               "source": "role" }],  // manual | role | linkedin | resume
+  "updatedAt": "…" }
+// PUT body: targetRole, roleCode, seniority, skills[]. A skill sent with its id keeps that id;
+// one without (or with an id that is not the caller's) is created; skills left out are removed.
+// Limits: 200 skills, names 1–80 characters and unique ignoring case.
+
+// GET /roles?search=senior software engineer →
+//   { "items": [{ "code": "15-1252.00", "title": "Software Developers",
+//                 "matchedTitle": "Senior Software Engineer", "seniority": "senior" }] }
+// Level words (senior, sr, junior, jr, lead, principal, staff, entry, mid) are set aside when the
+// catalogue has no title containing them; "seniority" is then the level they imply, otherwise null.
+// GET /roles/{code}/skills → { "code", "title", "source": "O*NET 31.0",
+//   "skills": [{ "name", "kind", "group", "hot", "inDemand" }] }
+```
+
+### Related skills (ADR 0010)
+`POST /skills/related` with `{ "names": ["ASP.NET", "C#"] }` (at most 200 names; 422 beyond that) →
+`{ "items": [{ "name": "Entity Framework", "kind": "technology", "because": ["ASP.NET"] }] }`.
+Reads only; nothing is stored. Up to 18 items, most-supported first. `source` on a profile skill may now also be `related`.
+
+### Seniority in role search
+See the `GET /roles` example above: `seniority` is non-null only when a level word was set aside.
+
+### Profile details and resume import (ADR 0011)
+Profile bodies (GET and PUT) also carry `fullName`, `currentTitle` and `currentClient` (each up to 200
+characters, null when empty). Omitting them on PUT clears them, like every other field.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/profile/import` | `{ "aiEnabled": false, "maxBytes": 5242880, "accepted": [".docx", ".pdf"] }` |
+| POST | `/profile/import/resume` | `multipart/form-data` with one part named `file`. Returns a proposal; stores nothing. Own rate limit (429). |
+
+```jsonc
+// 200
+{ "fullName": "Avery Example", "currentTitle": "Senior Software Engineer", "currentClient": "Contoso Bank",
+  "skills": [{ "name": "ASP.NET Core", "kind": "technology" }],   // at most 60
+  "method": "basic",                                              // or "ai"
+  "warnings": ["Some details could not be found. Fill in the empty fields yourself."] }
+```
+Errors: 422 `validation_failed` (no file, empty file), 413 `payload_too_large` (over 5 MB),
+415 `unsupported_file` (content is neither a PDF nor a Word document), 422 `file_unreadable`
+(damaged, password-protected, or no text).
+
+## Positions and analysis (ADR 0012)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/positions` | `{ "items": [PositionSummary], "aiEnabled": bool }`, newest first (at most 200). |
+| POST | `/positions` | `{ title, clientName?, description }` → 201. Title 1–200, client ≤ 200, description 50–20,000 characters. 409 `limit_reached` at 200 positions. |
+| GET | `/positions/{id}` | Position with its latest analysis (or `analysis: null`). |
+| DELETE | `/positions/{id}` | 204; analyses go with it. |
+| POST | `/positions/{id}/analysis` | Compares with the caller's current profile, stores and returns a new analysis. 409 `profile_empty` when the profile has no skills. Own rate limit (429). May take tens of seconds with AI. |
+
+```jsonc
+// Analysis
+{ "id": "…", "matchScore": 63,            // 0–100, calculated by the application
+  "summary": "…",
+  "requirements": [{ "skill": "SQL Server", "importance": "must",   // must | nice
+                     "status": "have",                              // have | missing — decided by the application
+                     "profileSkill": "Microsoft SQL Server",       // the person's own skill that covers it, or null
+                     "evidence": "Requirements: C#, ASP.NET Core and SQL Server." }],
+  "strengthsToLead": ["C#"], "keywords": ["banking"],
+  "method": "ai",                         // ai | basic
+  "model": "gpt-6.2-astra",               // null for basic
+  "createdAt": "…", "warnings": [] }
+```
+Positions are owner-scoped: another user's id is a 404.

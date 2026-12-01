@@ -1,0 +1,287 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, api, describeError } from "@/lib/api";
+import { relativeDay } from "@/lib/format";
+import { importanceLabel, matchLabel, methodLabel, splitRequirements, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
+import { AppShell } from "./AppShell";
+import { ConfirmDialog } from "./Dialog";
+
+type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
+type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
+
+function RequirementList({ label, items, have }: { label: string; items: Requirement[]; have: boolean }) {
+  return (
+    <ul className="req-list" aria-label={label}>
+      {items.map((r) => (
+        <li key={r.skill} className={have ? "have" : "missing"}>
+          <div className="req-main">
+            <strong>{r.skill}</strong>
+            <span className={`badge ${r.importance}`}>{importanceLabel(r.importance)}</span>
+          </div>
+          {have && r.profileSkill && r.profileSkill.toLowerCase() !== r.skill.toLowerCase() && (
+            <span className="req-note">Covered by your skill: {r.profileSkill}</span>
+          )}
+          {r.evidence && <span className="req-note">From the description: “{r.evidence}”</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One position: its description, and how it compares with the profile. */
+export function PositionDetail() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const [load, setLoad] = useState<LoadState>({ kind: "loading" });
+  const [reloadToken, setReloadToken] = useState(0);
+  const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
+  const [run, setRun] = useState<RunState>({ kind: "idle" });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const resultRef = useRef<HTMLHeadingElement>(null);
+  const focusResult = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad({ kind: "loading" });
+    api
+      .getPosition(id, controller.signal)
+      .then((r) => {
+        setLoad({ kind: "ready", position: r.data });
+        setAnalysis(r.data.analysis);
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoad(e instanceof ApiError && e.status === 404 ? { kind: "missing" } : { kind: "error", message: describeError(e) });
+      });
+    return () => controller.abort();
+  }, [id, reloadToken]);
+
+  useEffect(() => {
+    if (focusResult.current && analysis) {
+      focusResult.current = false;
+      resultRef.current?.focus();
+    }
+  }, [analysis]);
+
+  const analyze = async () => {
+    if (run.kind === "running") return;
+    setRun({ kind: "running" });
+    setAnnouncement("Comparing the position with your profile…");
+    try {
+      const r = await api.analyzePosition(id);
+      focusResult.current = true;
+      setAnalysis(r.data);
+      setRun({ kind: "idle" });
+      setAnnouncement(`Analysis finished: ${r.data.matchScore} percent match.`);
+    } catch (e) {
+      const needsProfile = e instanceof ApiError && e.code === "profile_empty";
+      const message = describeError(e);
+      setRun({ kind: "error", message, needsProfile });
+      setAnnouncement(`The analysis could not be done. ${message}`);
+    }
+  };
+
+  const remove = async () => {
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await api.deletePosition(id);
+      router.push("/jobs");
+    } catch (e) {
+      setDeleteError(describeError(e));
+      setDeleteBusy(false);
+    }
+  };
+
+  if (load.kind !== "ready") {
+    return (
+      <AppShell>
+        <p>
+          <Link href="/jobs">← All positions</Link>
+        </p>
+        {load.kind === "loading" && (
+          <div aria-busy="true" aria-label="Loading position">
+            <div className="skeleton" />
+          </div>
+        )}
+        {load.kind === "missing" && (
+          <div className="empty">
+            <h1>Position not found</h1>
+            <p className="muted">It may have been deleted.</p>
+          </div>
+        )}
+        {load.kind === "error" && (
+          <div className="notice error" role="alert">
+            <div>
+              <strong>This position could not be loaded.</strong>
+              <p>{load.message}</p>
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
+                Try again
+              </button>
+            </div>
+          </div>
+        )}
+      </AppShell>
+    );
+  }
+
+  const { position } = load;
+  const split = analysis ? splitRequirements(analysis.requirements) : null;
+
+  return (
+    <AppShell>
+      <p>
+        <Link href="/jobs">← All positions</Link>
+      </p>
+      <div className="page-head">
+        <div>
+          <h1>{position.title}</h1>
+          <p className="muted">
+            {position.clientName ? `${position.clientName} · ` : ""}Added {relativeDay(position.createdAt)}
+          </p>
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn btn-primary" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
+            {run.kind === "running" ? "Analysing…" : analysis ? "Analyse again" : "Analyse against my profile"}
+          </button>
+          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <div className="profile">
+        {run.kind === "error" && (
+          <div className="notice error" role="alert">
+            <div>
+              <strong>The analysis could not be done.</strong>
+              <p>{run.message}</p>
+            </div>
+            {run.needsProfile && (
+              <div className="actions">
+                <Link className="btn btn-sm" href="/profile">
+                  Go to your profile
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!analysis && run.kind !== "error" && (
+          <div className="notice">
+            <div>
+              <strong>Not analysed yet</strong>
+              <p className="muted">Choose “Analyse against my profile” to see which requirements your skills cover and which they do not.</p>
+            </div>
+          </div>
+        )}
+
+        {analysis && split && (
+          <section className="card" aria-labelledby="analysis-heading">
+            <h2 id="analysis-heading" ref={resultRef} tabIndex={-1}>
+              How you match
+            </h2>
+            <div className="score-row">
+              <div className="score" aria-label={`${analysis.matchScore} percent match`}>
+                <span className="score-number">{analysis.matchScore}%</span>
+                <span className="score-label">{matchLabel(analysis.matchScore, analysis.requirements.length)}</span>
+              </div>
+              <div className="score-text">
+                {analysis.summary && <p>{analysis.summary}</p>}
+                <p className="hint">
+                  {methodLabel(analysis)} · {relativeDay(analysis.createdAt)}. The score is the share of requirements your profile
+                  covers, with required ones counting double.
+                </p>
+              </div>
+            </div>
+
+            {analysis.warnings.length > 0 && (
+              <div className="notice warning">
+                <div>
+                  {analysis.warnings.map((w) => (
+                    <p key={w}>{w}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="req-columns">
+              <div>
+                <h3>You have ({split.have.length})</h3>
+                {split.have.length === 0 ? <p className="muted">None of the requirements are in your profile.</p> : <RequirementList label="Requirements you have" items={split.have} have />}
+              </div>
+              <div>
+                <h3>Gaps ({split.missing.length})</h3>
+                {split.missing.length === 0 ? (
+                  <p className="muted">No gaps found.</p>
+                ) : (
+                  <>
+                    <RequirementList label="Requirements you are missing" items={split.missing} have={false} />
+                    <p className="hint">
+                      If you do have one of these, add it to <Link href="/profile">your profile</Link> and analyse again. Gaps are
+                      never added for you.
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {analysis.strengthsToLead.length > 0 && (
+              <div className="skill-group">
+                <h3>Lead with these</h3>
+                <ul className="skill-labels" aria-label="Skills to lead with">
+                  {analysis.strengthsToLead.map((s) => (
+                    <li key={s} className="skill-label top">
+                      <strong>{s}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {analysis.keywords.length > 0 && (
+              <div className="skill-group">
+                <h3>Words used in the description</h3>
+                <ul className="skill-labels" aria-label="Keywords">
+                  {analysis.keywords.map((k) => (
+                    <li key={k} className="skill-label">
+                      {k}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
+
+        <section className="card" aria-labelledby="description-heading">
+          <h2 id="description-heading">Job description</h2>
+          <p className="description-text">{position.description}</p>
+        </section>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this position?"
+        message={`“${position.title}” and its analysis will be deleted. This cannot be undone.`}
+        confirmLabel="Delete position"
+        danger
+        busy={deleteBusy}
+        error={deleteError}
+        onConfirm={remove}
+        onClose={() => setConfirmDelete(false)}
+      />
+
+      <div className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
+    </AppShell>
+  );
+}

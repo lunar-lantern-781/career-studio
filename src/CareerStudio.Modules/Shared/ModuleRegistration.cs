@@ -1,0 +1,51 @@
+using CareerStudio.Modules.Shared.Persistence;
+using CareerStudio.Modules.Exports.ExternalServices;
+using CareerStudio.Modules.Ai.ExternalServices;
+using CareerStudio.Modules.Jobs.BusinessObjects;
+using CareerStudio.Modules.Jobs.Managers;
+using CareerStudio.Modules.Profiles.BusinessObjects;
+using CareerStudio.Modules.Profiles.ExternalServices;
+using CareerStudio.Modules.Profiles.Managers;
+using CareerStudio.Modules.Resumes.Managers;
+using CareerStudio.Modules.Templates.Managers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace CareerStudio.Modules.Shared;
+
+public static class ModuleRegistration
+{
+    /// <summary>Registers persistence, storage and application services shared by the API and the worker.</summary>
+    public static IServiceCollection AddCareerStudioCore(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+
+        services.AddDbContext<CareerStudioDbContext>(options =>
+        {
+            var connectionString = configuration.GetConnectionString("CareerStudio")
+                ?? throw new InvalidOperationException("ConnectionStrings:CareerStudio is not configured.");
+            options.UseSqlServer(connectionString);
+        });
+        services.AddScoped<ICareerStudioDb>(sp => sp.GetRequiredService<CareerStudioDbContext>());
+        services.AddScoped<DatabaseInitializer>();
+
+        services.Configure<StorageOptions>(configuration.GetSection("Storage"));
+        services.AddSingleton<IArtifactStore, FileSystemArtifactStore>();
+
+        services.AddScoped<TemplateManager>();
+        services.AddScoped<ResumeManager>();
+        services.AddSingleton(_ => RoleCatalog.Default);
+        services.AddSingleton(_ => RelatedSkills.Default);
+        services.AddScoped<ProfileManager>();
+        services.AddSingleton(sp => new RuleBasedResumeExtractor(sp.GetRequiredService<RoleCatalog>(), sp.GetRequiredService<RelatedSkills>()));
+        services.Configure<OpenAiOptions>(configuration.GetSection("OpenAI"));
+        services.AddHttpClient<IResumeAiExtractor, OpenAiResumeExtractor>();
+        services.AddScoped<ResumeImportManager>();
+        services.AddHttpClient<IAgentModel, OpenAiResponsesModel>();
+        services.AddSingleton(sp => new BasicJobAnalyzer(sp.GetRequiredService<RuleBasedResumeExtractor>()));
+        services.AddScoped<PositionManager>();
+        return services;
+    }
+}

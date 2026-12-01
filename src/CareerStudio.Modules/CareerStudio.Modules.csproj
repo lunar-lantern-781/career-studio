@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Profiles/BusinessObjects/Data/role-catalog.json.gz" />
+    <EmbeddedResource Include="Profiles/BusinessObjects/Data/related-skills.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CareerStudio.UnitTests" />
+  </ItemGroup>
+</Project>

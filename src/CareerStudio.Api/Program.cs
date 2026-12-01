@@ -1,0 +1,131 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using CareerStudio.Api.Auth;
+using CareerStudio.Api.Endpoints;
+using CareerStudio.Api.Http;
+using CareerStudio.Modules.Shared.Persistence;
+using CareerStudio.Modules.Identity.Managers;
+using CareerStudio.Modules.Shared;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ---- Logging: structured JSON outside development. Request/response bodies are never logged. ----
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(o => o.IncludeScopes = true);
+}
+
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1024 * 1024);
+
+// ---- Core services ----
+builder.Services.AddCareerStudioCore(builder.Configuration);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+
+// ---- Errors: RFC 7807 everywhere ----
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
+{
+    var status = ctx.ProblemDetails.Status ?? ctx.HttpContext.Response.StatusCode;
+    ctx.ProblemDetails.Extensions.TryAdd("code", ProblemCodes.ForStatus(status));
+    ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;
+});
+builder.Services.AddExceptionHandler<ProblemExceptionHandler>();
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+
+// ---- Authentication (ADR 0003) ----
+var auth = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
+if (auth.Mode == AuthOptions.ModeLocalSingleUser)
+{
+    if (!builder.Environment.IsDevelopment() && !auth.AllowLocalSingleUserOutsideDevelopment)
+    {
+        throw new InvalidOperationException(
+            "Auth:Mode=LocalSingleUser has no credentials and is only allowed in the Development environment. " +
+            "Configure a real authentication scheme, or set Auth:AllowLocalSingleUserOutsideDevelopment=true " +
+            "for a deployment that is not reachable from any network you do not fully control.");
+    }
+
+    builder.Services.AddAuthentication(LocalSingleUserHandler.SchemeName)
+        .AddScheme<AuthenticationSchemeOptions, LocalSingleUserHandler>(LocalSingleUserHandler.SchemeName, null);
+}
+else if (!builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException("Auth:Mode is not configured. Supported in V1: LocalSingleUser.");
+}
+
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+// ---- CORS: empty allowlist by default; the web app calls the API through a same-origin rewrite ----
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
+{
+    if (allowedOrigins.Length > 0)
+        p.WithOrigins(allowedOrigins).AllowAnyMethod()
+            .WithHeaders("Content-Type", "If-Match", "Idempotency-Key", ApiMiddleware.ClientHeader, ApiMiddleware.CorrelationHeader)
+            .WithExposedHeaders("ETag", "Location", ApiMiddleware.CorrelationHeader);
+}));
+
+// ---- Rate limiting (429) ----
+var permitsPerMinute = builder.Configuration.GetValue("RateLimit:PermitsPerMinute", 600);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+    {
+        if (context.Request.Path.StartsWithSegments("/health")) return RateLimitPartition.GetNoLimiter("health");
+        var key = context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        });
+    });
+    // Uploads are costlier (file parsing, and an AI call when configured), so they get their own, tighter budget.
+    var importsPerMinute = builder.Configuration.GetValue("RateLimit:ImportsPerMinute", 10);
+    o.AddPolicy(ProfileEndpoints.ImportRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        "imports:" + (context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = importsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    o.OnRejected = async (ctx, _) =>
+    {
+        ctx.HttpContext.Response.Headers.RetryAfter = "60";
+        await ProblemCodes.WriteAsync(ctx.HttpContext, 429, "rate_limited", "Too many requests. Try again shortly.");
+    };
+});
+
+builder.Services.AddHealthChecks().AddDbContextCheck<CareerStudioDbContext>("database", tags: ["ready"]);
+
+var app = builder.Build();
+
+app.UseCorrelationId();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseSecurityHeaders();
+app.UseCors();
+app.UseClientHeaderGuard();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
+
+app.MapGroup("/api/v1").MapResumeEndpoints().MapProfileEndpoints().MapPositionEndpoints();
+
+// ---- Database: migrate + seed reference data ----
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(
+        migrate: app.Configuration.GetValue("Database:MigrateOnStartup", false),
+        seedLocalUser: auth.Mode == AuthOptions.ModeLocalSingleUser);
+}
+
+app.Run();
+
+public partial class Program;

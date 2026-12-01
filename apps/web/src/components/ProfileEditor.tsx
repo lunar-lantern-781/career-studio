@@ -1,0 +1,1001 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ApiError, api, describeError } from "@/lib/api";
+import {
+  KIND_LABELS,
+  LEVELS,
+  LIMITS,
+  PERSON_FIELDS,
+  SENIORITIES,
+  addSkill,
+  applyServerErrors,
+  becauseLabel,
+  canMarkTop,
+  fromDto,
+  groupForView,
+  hasSkill,
+  highlightParts,
+  isEmptyProfile,
+  removeSkill,
+  seniorityLabel,
+  skillMeta,
+  snapshot,
+  toSaveBody,
+  topStrengthCount,
+  updateSkill,
+  validate,
+  type DraftErrors,
+  type ProfileDraft,
+  type RelatedSkill,
+  type RoleMatch,
+  type RoleSkill,
+  type RoleSkills,
+  type SkillDraft,
+  type SkillKind,
+  type SkillLevel,
+} from "@/lib/profile";
+import { AppShell } from "./AppShell";
+import { ConfirmDialog } from "./Dialog";
+import { ResumeImportCard } from "./ResumeImportCard";
+
+type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
+type Suggestions = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: RoleSkills };
+
+const NO_ERRORS: DraftErrors = { skills: {}, count: 0 };
+const KINDS: SkillKind[] = ["technology", "professional", "knowledge"];
+const COLLAPSED_TECH = 24;
+const newKey = () => crypto.randomUUID();
+
+/** Profile — what the system knows about your skills. Later features (imports, tailoring) read from here. */
+export function ProfileEditor() {
+  const [load, setLoad] = useState<LoadState>({ kind: "loading" });
+  const [reloadToken, setReloadToken] = useState(0);
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
+  const [saved, setSaved] = useState<ProfileDraft | null>(null);
+  // A saved profile is shown as plain labels; "Edit profile" switches to the form.
+  const [mode, setMode] = useState<"view" | "edit">("edit");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [related, setRelated] = useState<RelatedSkill[]>([]);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusAfterMode = useRef(false);
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+  const [etag, setEtag] = useState<string | null>(null);
+  const [errors, setErrors] = useState<DraftErrors>(NO_ERRORS);
+  const [formMessages, setFormMessages] = useState<string[]>([]);
+  const [conflict, setConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+
+  const [roleMatches, setRoleMatches] = useState<RoleMatch[] | null>(null);
+  const [roleSearchError, setRoleSearchError] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const [activeRole, setActiveRole] = useState(-1);
+  const [suggestions, setSuggestions] = useState<Suggestions>({ kind: "idle" });
+  const [showAllTech, setShowAllTech] = useState(false);
+
+  const [newName, setNewName] = useState("");
+  const [newKind, setNewKind] = useState<SkillKind>("technology");
+  const [addError, setAddError] = useState<string | null>(null);
+  const addInputRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  // ---- Load ----
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad({ kind: "loading" });
+    api
+      .getProfile(controller.signal)
+      .then((r) => {
+        const next = fromDto(r.data);
+        setDraft(next);
+        setSaved(next);
+        setMode(isEmptyProfile(next) ? "edit" : "view");
+        setSavedSnapshot(snapshot(next));
+        setEtag(r.etag);
+        setErrors(NO_ERRORS);
+        setFormMessages([]);
+        setConflict(false);
+        setJustSaved(false);
+        setRoleMatches(null);
+        setLoad({ kind: "ready" });
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setLoad({ kind: "error", message: describeError(e) });
+      });
+    return () => controller.abort();
+  }, [reloadToken]);
+
+  const dirty = draft !== null && snapshot(draft) !== savedSnapshot;
+
+  // Leaving with unsaved edits asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const edit = useCallback((change: (d: ProfileDraft) => ProfileDraft) => {
+    setDraft((d) => (d ? change(d) : d));
+    setJustSaved(false);
+  }, []);
+
+  // ---- Role search (debounced; only after the person types) ----
+  const [roleQuery, setRoleQuery] = useState<string | null>(null);
+  useEffect(() => {
+    if (roleQuery === null) return;
+    const q = roleQuery.trim();
+    if (q.length < 2) {
+      setRoleMatches(null);
+      setSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    setSearching(true);
+    const t = setTimeout(() => {
+      api
+        .searchRoles(q, controller.signal)
+        .then((r) => {
+          const items = r.data.items;
+          setRoleMatches(items);
+          setActiveRole(-1);
+          setRoleSearchError(null);
+          setSearching(false);
+          setAnnouncement(
+            items.length === 0
+              ? "No matching role."
+              : `${items.length} matching ${items.length === 1 ? "role" : "roles"}. Use the arrow keys to choose one.`,
+          );
+        })
+        .catch((e: unknown) => {
+          if (controller.signal.aborted) return;
+          setRoleMatches(null);
+          setRoleSearchError(describeError(e));
+          setSearching(false);
+        });
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
+  }, [roleQuery]);
+
+  // ---- Suggestions for the chosen role ----
+  const roleCode = draft?.roleCode ?? null;
+  const [suggestionToken, setSuggestionToken] = useState(0);
+  useEffect(() => {
+    if (!roleCode) {
+      setSuggestions({ kind: "idle" });
+      return;
+    }
+    const controller = new AbortController();
+    setSuggestions({ kind: "loading" });
+    setShowAllTech(false);
+    api
+      .getRoleSkills(roleCode, controller.signal)
+      .then((r) => setSuggestions({ kind: "ready", data: r.data }))
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setSuggestions({ kind: "error", message: describeError(e) });
+      });
+    return () => controller.abort();
+  }, [roleCode, suggestionToken]);
+
+  const chooseRole = (match: RoleMatch) => {
+    edit((d) => ({
+      ...d,
+      targetRole: match.matchedTitle ?? match.title,
+      roleCode: match.code,
+      roleTitle: match.title,
+      // A level word in what was typed ("Senior …") fills in seniority, unless one is already chosen.
+      seniority: d.seniority || match.seniority || "",
+    }));
+    setRoleQuery(null);
+    setRoleMatches(null);
+    setRoleOpen(false);
+    setActiveRole(-1);
+    setAnnouncement(`Showing skill suggestions for ${match.title}.`);
+  };
+
+  const roleListOpen = roleOpen && roleQuery !== null && roleQuery.trim().length >= 2;
+  const roleOptions = roleListOpen && !roleSearchError && roleMatches ? roleMatches : [];
+
+  const onRoleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      if (roleListOpen) e.preventDefault();
+      setRoleOpen(false);
+      setActiveRole(-1);
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!roleListOpen) {
+        setRoleOpen(true);
+        if (roleQuery === null) setRoleQuery(draft?.targetRole ?? "");
+        return;
+      }
+      if (roleOptions.length === 0) return;
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActiveRole((i) => (i === -1 && step === -1 ? roleOptions.length - 1 : (i + step + roleOptions.length) % roleOptions.length));
+      return;
+    }
+    if (e.key === "Enter" && roleListOpen && activeRole >= 0 && roleOptions[activeRole]) {
+      e.preventDefault();
+      chooseRole(roleOptions[activeRole]);
+    }
+  };
+
+  const clearRole = () => {
+    edit((d) => ({ ...d, roleCode: null, roleTitle: null }));
+    setAnnouncement("Skill suggestions hidden.");
+  };
+
+  // A chosen chip leaves its group, so keyboard focus moves to the first chip still in that group
+  // (or to the section heading if the group is now empty).
+  const focusGroup = (id: string) =>
+    setTimeout(
+      () => (document.querySelector<HTMLElement>(`#${id} .chip`) ?? document.getElementById("suggest-heading"))?.focus(),
+      0,
+    );
+
+  const addSuggestion = (s: RoleSkill) => {
+    if (!draft) return;
+    const result = addSkill(draft.skills, { name: s.name, kind: s.kind, group: s.group, source: "role" }, newKey);
+    if (result.ok) {
+      edit((d) => ({ ...d, skills: result.skills }));
+      setAnnouncement(`Added ${s.name} to your skills.`);
+      focusGroup(`sg-role-${s.kind}`);
+    } else {
+      setAnnouncement(result.reason);
+      setFormMessages([result.reason]);
+    }
+  };
+
+  const deselect = (skill: SkillDraft) => {
+    edit((d) => ({ ...d, skills: removeSkill(d.skills, skill.key) }));
+    setAnnouncement(`Removed ${skill.name || "skill"} from your skills.`);
+    focusGroup("sg-selected");
+  };
+
+  const addManual = (e: FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    const result = addSkill(draft.skills, { name: newName, kind: newKind, source: "manual" }, newKey);
+    if (!result.ok) {
+      setAddError(result.reason);
+      addInputRef.current?.focus();
+      return;
+    }
+    edit((d) => ({ ...d, skills: result.skills }));
+    setAnnouncement(`Added ${result.skills.at(-1)!.name} to your skills.`);
+    setNewName("");
+    setAddError(null);
+    addInputRef.current?.focus();
+  };
+
+  const remove = (skill: SkillDraft) => {
+    edit((d) => ({ ...d, skills: removeSkill(d.skills, skill.key) }));
+    setAnnouncement(`Removed ${skill.name || "skill"} from your skills.`);
+    addInputRef.current?.focus();
+  };
+
+  const patchSkill = (key: string, patch: Partial<Omit<SkillDraft, "key" | "id">>) =>
+    edit((d) => ({ ...d, skills: updateSkill(d.skills, key, patch) }));
+
+  // ---- Related skills: what usually goes with the skills already listed ----
+  const skillNamesKey = mode === "edit" && draft ? draft.skills.map((s) => s.name.trim()).filter(Boolean).join("\n") : "";
+  useEffect(() => {
+    if (!skillNamesKey) {
+      setRelated([]);
+      return;
+    }
+    const controller = new AbortController();
+    const t = setTimeout(() => {
+      api
+        .relatedSkills(skillNamesKey.split("\n"), controller.signal)
+        .then((r) => setRelated(r.data.items))
+        .catch(() => {
+          // Optional help: if it cannot be fetched, keep what is shown and let the person carry on.
+        });
+    }, 300);
+    return () => {
+      clearTimeout(t);
+      controller.abort();
+    };
+  }, [skillNamesKey]);
+
+  const addRelated = (r: RelatedSkill) => {
+    if (!draft) return;
+    const result = addSkill(draft.skills, { name: r.name, kind: r.kind, source: "related" }, newKey);
+    if (result.ok) {
+      edit((d) => ({ ...d, skills: result.skills }));
+      setRelated((list) => list.filter((x) => x.name !== r.name));
+      setAnnouncement(`Added ${r.name} to your skills.`);
+      focusGroup("sg-related");
+    } else {
+      setAnnouncement(result.reason);
+      setFormMessages([result.reason]);
+    }
+  };
+
+  // ---- View / edit ----
+  const switchMode = (next: "view" | "edit") => {
+    focusAfterMode.current = true;
+    setMode(next);
+  };
+  useEffect(() => {
+    if (!focusAfterMode.current) return;
+    focusAfterMode.current = false;
+    (mode === "view" ? editButtonRef.current : headingRef.current)?.focus();
+  }, [mode]);
+
+  const discardEdits = () => {
+    if (!saved) return;
+    setDraft(saved);
+    setErrors(NO_ERRORS);
+    setFormMessages([]);
+    setRoleQuery(null);
+    setRoleMatches(null);
+    setNewName("");
+    setAddError(null);
+    setConfirmDiscard(false);
+    setJustSaved(false);
+    setAnnouncement("Changes discarded.");
+    switchMode("view");
+  };
+
+  // ---- Save ----
+  const save = async () => {
+    if (!draft || !etag || saving) return;
+    const local = validate(draft);
+    setErrors(local);
+    setFormMessages([]);
+    if (local.count > 0) {
+      setAnnouncement(`Not saved. Fix ${local.count} ${local.count === 1 ? "problem" : "problems"} first.`);
+      queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const r = await api.saveProfile(toSaveBody(draft), etag);
+      const next = fromDto(r.data);
+      setDraft(next);
+      setSaved(next);
+      setSavedSnapshot(snapshot(next));
+      setEtag(r.etag);
+      setJustSaved(true);
+      if (!isEmptyProfile(next)) switchMode("view");
+      setAnnouncement("Profile saved.");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 412) {
+        setConflict(true);
+        setAnnouncement("Not saved. Your profile was changed elsewhere.");
+      } else if (e instanceof ApiError && e.status === 422) {
+        const mapped = applyServerErrors(draft, e.errors);
+        setErrors(mapped.errors);
+        setFormMessages(mapped.other.length > 0 || mapped.errors.count > 0 ? mapped.other : [e.message]);
+        setAnnouncement("Not saved. Some values were rejected.");
+      } else {
+        setFormMessages([`Not saved. ${describeError(e)}`]);
+        setAnnouncement(`Not saved. ${describeError(e)}`);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const grouped = useMemo(() => {
+    if (suggestions.kind !== "ready") return null;
+    return KINDS.map((kind) => ({ kind, items: suggestions.data.skills.filter((s) => s.kind === kind) })).filter((g) => g.items.length > 0);
+  }, [suggestions]);
+
+  // ---- Render ----
+  if (load.kind !== "ready" || !draft) {
+    return (
+      <AppShell>
+        <div className="page-head">
+          <h1>Profile</h1>
+        </div>
+        {load.kind === "error" ? (
+          <div className="notice error" role="alert">
+            <div>
+              <strong>Your profile could not be loaded.</strong>
+              <p>{load.message}</p>
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
+                Try again
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div aria-busy="true" aria-label="Loading profile">
+            <div className="skeleton" style={{ marginBottom: 10 }} />
+            <div className="skeleton" />
+          </div>
+        )}
+      </AppShell>
+    );
+  }
+
+  if (mode === "view") {
+    const groups = groupForView(draft.skills);
+    return (
+      <AppShell>
+        <div className="page-head">
+          <div>
+            <h1>Profile</h1>
+            <p className="muted">What Career Studio knows about your skills. Resumes will start from this.</p>
+          </div>
+          <button
+            ref={editButtonRef}
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setJustSaved(false);
+              switchMode("edit");
+            }}
+          >
+            Edit profile
+          </button>
+        </div>
+
+        <div className="profile">
+          {justSaved && (
+            <div className="notice success">
+              <div>
+                <strong>Profile saved.</strong>
+              </div>
+            </div>
+          )}
+          <section className="card" aria-labelledby="view-about-heading">
+            <h2 id="view-about-heading">About you</h2>
+            <dl className="facts">
+              {PERSON_FIELDS.map(({ field, label }) => (
+                <div key={field}>
+                  <dt>{label}</dt>
+                  <dd>{draft[field].trim() || <span className="muted">Not set</span>}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="card" aria-labelledby="view-role-heading">
+            <h2 id="view-role-heading">Target role</h2>
+            <dl className="facts">
+              <div>
+                <dt>Job title</dt>
+                <dd>{draft.targetRole.trim() || <span className="muted">Not set</span>}</dd>
+              </div>
+              <div>
+                <dt>Seniority</dt>
+                <dd>{seniorityLabel(draft.seniority) || <span className="muted">Not set</span>}</dd>
+              </div>
+              {draft.roleTitle && (
+                <div>
+                  <dt>Role used for suggestions</dt>
+                  <dd>{draft.roleTitle}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          <section className="card" aria-labelledby="view-skills-heading">
+            <h2 id="view-skills-heading">Skills</h2>
+            {groups.length === 0 ? (
+              <p className="muted">No skills yet. Choose Edit profile to add some.</p>
+            ) : (
+              groups.map((g) => (
+                <div key={g.title} className="skill-group">
+                  <h3>
+                    {g.title} <span className="muted">({g.skills.length})</span>
+                  </h3>
+                  <ul className="skill-labels" aria-label={g.title}>
+                    {g.skills.map((s) => (
+                      <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}`}>
+                        <strong>{s.name}</strong>
+                        <span className="skill-meta">{skillMeta(s)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            )}
+          </section>
+        </div>
+
+        <div className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </div>
+      </AppShell>
+    );
+  }
+
+  const tops = topStrengthCount(draft.skills);
+  const canCancel = saved !== null && !isEmptyProfile(saved);
+  const status = saving ? "Saving…" : dirty ? "Unsaved changes" : justSaved ? "Saved" : "No unsaved changes";
+
+  return (
+    <AppShell>
+      <div className="page-head">
+        <div>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {canCancel ? "Edit profile" : "Profile"}
+          </h1>
+          <p className="muted">
+            Tell Career Studio what you are good at. Your skills are kept here, separately from any one resume.
+          </p>
+        </div>
+      </div>
+
+      <div ref={formRef} className="profile">
+        <ResumeImportCard
+          draft={draft}
+          announce={setAnnouncement}
+          onApply={(next) => {
+            edit(() => next);
+            setErrors(NO_ERRORS);
+          }}
+        />
+
+        {/* ---- About you ---- */}
+        <section className="card" aria-labelledby="about-heading">
+          <h2 id="about-heading">About you</h2>
+          <div className="field-row three">
+            {PERSON_FIELDS.map(({ field, label }) => (
+              <div className="field" key={field}>
+                <label htmlFor={`about-${field}`}>{label}</label>
+                <input
+                  id={`about-${field}`}
+                  className="input"
+                  value={draft[field]}
+                  maxLength={LIMITS.maxPersonText}
+                  autoComplete={field === "fullName" ? "name" : field === "currentTitle" ? "organization-title" : "organization"}
+                  aria-invalid={errors[field] ? true : undefined}
+                  aria-describedby={errors[field] ? `about-${field}-error` : field === "currentClient" ? "about-client-hint" : undefined}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    edit((d) => ({ ...d, [field]: value }));
+                  }}
+                />
+                {field === "currentClient" && !errors[field] && (
+                  <span id="about-client-hint" className="hint">
+                    The client you work for now, or your employer.
+                  </span>
+                )}
+                {errors[field] && (
+                  <span id={`about-${field}-error`} className="field-msg error">
+                    <span className="tag">Error:</span> {errors[field]}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ---- Role ---- */}
+        <section className="card" aria-labelledby="role-heading">
+          <h2 id="role-heading">Target role</h2>
+          <p className="hint">The position you are aiming for. It can differ from your current one.</p>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="target-role">Job title</label>
+              <div className="combo">
+                <input
+                  id="target-role"
+                  className="input"
+                  role="combobox"
+                  aria-expanded={roleListOpen}
+                  aria-controls="role-listbox"
+                  aria-autocomplete="list"
+                  aria-activedescendant={activeRole >= 0 && roleOptions[activeRole] ? `role-option-${activeRole}` : undefined}
+                  value={draft.targetRole}
+                  maxLength={LIMITS.maxTargetRole}
+                  autoComplete="off"
+                  aria-invalid={errors.targetRole ? true : undefined}
+                  aria-describedby="target-role-hint"
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    edit((d) => ({ ...d, targetRole: value }));
+                    setRoleQuery(value);
+                    setRoleOpen(true);
+                    setActiveRole(-1);
+                  }}
+                  onKeyDown={onRoleKeyDown}
+                  onBlur={() => {
+                    setRoleOpen(false);
+                    setActiveRole(-1);
+                  }}
+                />
+                <div className="combo-popup" hidden={!roleListOpen}>
+                  {roleSearchError ? (
+                    <p className="combo-note field-msg error">
+                      <span className="tag">Error:</span> Roles could not be searched. {roleSearchError}
+                    </p>
+                  ) : roleMatches === null ? (
+                    <p className="combo-note">Searching roles…</p>
+                  ) : roleMatches.length === 0 ? (
+                    <p className="combo-note">No matching role. You can keep your own title and add skills by hand below.</p>
+                  ) : (
+                    <p className="combo-head" aria-hidden="true">
+                      Matching roles
+                    </p>
+                  )}
+                  <ul id="role-listbox" role="listbox" aria-label="Matching roles" aria-busy={searching} hidden={roleOptions.length === 0}>
+                    {roleOptions.map((m, i) => (
+                      <li
+                        key={m.code}
+                        id={`role-option-${i}`}
+                        role="option"
+                        aria-selected={i === activeRole}
+                        // Keep focus in the input so choosing with the mouse does not close the list first.
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setActiveRole(i)}
+                        onClick={() => chooseRole(m)}
+                      >
+                        <strong>
+                          {highlightParts(m.matchedTitle ?? m.title, roleQuery ?? "").map((part, n) =>
+                            part.hit ? <mark key={n}>{part.text}</mark> : <span key={n}>{part.text}</span>,
+                          )}
+                        </strong>{" "}
+                        {m.matchedTitle && <span className="combo-sub">in {m.title}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  {roleOptions.length > 0 && (
+                    <p className="combo-foot" aria-hidden="true">
+                      <kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to choose · <kbd>Esc</kbd> to close
+                    </p>
+                  )}
+                </div>
+              </div>
+              <span id="target-role-hint" className="hint">
+                Type a title and choose a role from the list to get skill suggestions.
+              </span>
+              {errors.targetRole && (
+                <span className="field-msg error">
+                  <span className="tag">Error:</span> {errors.targetRole}
+                </span>
+              )}
+            </div>
+            <div className="field">
+              <label htmlFor="seniority">
+                Seniority <span className="optional">(optional)</span>
+              </label>
+              <select
+                id="seniority"
+                className="select"
+                value={draft.seniority}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  edit((d) => ({ ...d, seniority: value }));
+                }}
+              >
+                <option value="">Not set</option>
+                {SENIORITIES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {draft.roleCode && (
+            <p className="role-chosen">
+              <span>
+                Suggestions are for <strong>{draft.roleTitle ?? "the selected role"}</strong>.
+              </span>
+              <button type="button" className="btn btn-sm" onClick={clearRole}>
+                Clear role
+              </button>
+            </p>
+          )}
+        </section>
+
+        {/* ---- Suggested skills: what is selected first, then what could be added ---- */}
+        {(draft.skills.length > 0 || related.length > 0 || draft.roleCode) && (
+          <section className="card" aria-labelledby="suggest-heading">
+            <h2 id="suggest-heading" tabIndex={-1}>
+              Suggested skills
+            </h2>
+
+            {draft.skills.length > 0 && (
+              <fieldset id="sg-selected" className="plain chip-group">
+                <legend>Selected ({draft.skills.length})</legend>
+                <p className="hint">These are in your skills. Select one again to take it out.</p>
+                <div className="chips">
+                  {draft.skills.map((s) => (
+                    <button key={s.key} type="button" className="chip" aria-pressed={true} onClick={() => deselect(s)}>
+                      <span aria-hidden="true">✓</span> {s.name.trim() || "new skill"}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {related.length > 0 && (
+              <fieldset id="sg-related" className="plain chip-group">
+                <legend>Goes with your skills</legend>
+                <p className="hint">Often used together with what you have selected. Add only the ones you really know.</p>
+                <div className="chips">
+                  {related.map((r) => (
+                    <button key={r.name} type="button" className="chip" aria-pressed={false} onClick={() => addRelated(r)}>
+                      <span aria-hidden="true">+</span> {r.name}
+                      <span className="chip-flag">{becauseLabel(r.because)}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {draft.roleCode && suggestions.kind === "loading" && <p className="hint">Loading suggestions for the role…</p>}
+            {draft.roleCode && suggestions.kind === "error" && (
+              <div className="notice error" role="alert">
+                <div>
+                  <strong>Suggestions for the role could not be loaded.</strong>
+                  <p>{suggestions.message}</p>
+                </div>
+                <div className="actions">
+                  <button type="button" className="btn btn-sm" onClick={() => setSuggestionToken((n) => n + 1)}>
+                    Try again
+                  </button>
+                </div>
+              </div>
+            )}
+            {draft.roleCode && grouped && suggestions.kind === "ready" && (
+              <>
+                <h3 className="sub-heading">Common for {suggestions.data.title}</h3>
+                <p className="hint">Common for the role, not a statement about you. You can rename a skill after adding it.</p>
+                {grouped.map((g) => {
+                  const isTech = g.kind === "technology";
+                  const open = g.items.filter((s) => !hasSkill(draft.skills, s.name));
+                  const visible = isTech && !showAllTech ? open.slice(0, COLLAPSED_TECH) : open;
+                  if (open.length === 0) return null;
+                  return (
+                    <fieldset key={g.kind} id={`sg-role-${g.kind}`} className="plain chip-group">
+                      <legend>{KIND_LABELS[g.kind]}</legend>
+                      <div className="chips">
+                        {visible.map((s) => (
+                          <button key={s.name} type="button" className="chip" aria-pressed={false} onClick={() => addSuggestion(s)}>
+                            <span aria-hidden="true">+</span> {s.name}
+                            {s.inDemand && <span className="chip-flag">in demand</span>}
+                          </button>
+                        ))}
+                      </div>
+                      {isTech && open.length > COLLAPSED_TECH && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          aria-expanded={showAllTech}
+                          onClick={() => setShowAllTech((v) => !v)}
+                        >
+                          {showAllTech ? "Show fewer" : `Show all ${open.length}`}
+                        </button>
+                      )}
+                    </fieldset>
+                  );
+                })}
+                <p className="hint attribution">
+                  Role suggestions include information from the {suggestions.data.source} Database by the U.S. Department
+                  of Labor, Employment and Training Administration (USDOL/ETA), used under the CC BY 4.0 license. O*NET®
+                  is a trademark of USDOL/ETA. Career Studio has modified this information; USDOL/ETA has not approved,
+                  endorsed, or tested these modifications.
+                </p>
+              </>
+            )}
+          </section>
+        )}
+
+        {/* ---- Your skills ---- */}
+        <section className="card" aria-labelledby="skills-heading">
+          <h2 id="skills-heading">Your skills</h2>
+          <p className="hint" id="skills-summary">
+            {draft.skills.length} {draft.skills.length === 1 ? "skill" : "skills"} · {tops} of {LIMITS.maxTopStrengths} top
+            strengths marked
+          </p>
+
+
+          {draft.skills.length === 0 ? (
+            <div className="empty">
+              <h3>No skills yet</h3>
+              <p className="muted">Pick a role above for suggestions, or add your skills one at a time.</p>
+            </div>
+          ) : (
+            <>
+              <div className="skill-head" aria-hidden="true">
+                <span>Skill</span>
+                <span>Level</span>
+                <span>Years</span>
+                <span>Top strength</span>
+                <span />
+              </div>
+              <ul className="skill-list" aria-label="Your skills">
+                {draft.skills.map((s) => {
+                  const rowErrors = errors.skills[s.key];
+                  const label = s.name.trim() || "new skill";
+                  const topAllowed = canMarkTop(draft.skills, s.key);
+                  return (
+                    <li key={s.key} className="skill-row">
+                      <div className="field">
+                        <input
+                          className="input"
+                          aria-label={`Name of ${label}`}
+                          value={s.name}
+                          maxLength={LIMITS.maxSkillName}
+                          autoComplete="off"
+                          aria-invalid={rowErrors?.name ? true : undefined}
+                          aria-describedby={rowErrors?.name ? `${s.key}-name-error` : undefined}
+                          onChange={(e) => patchSkill(s.key, { name: e.target.value })}
+                        />
+                        <span className="hint">{KIND_LABELS[s.kind]}</span>
+                        {rowErrors?.name && (
+                          <span id={`${s.key}-name-error`} className="field-msg error">
+                            <span className="tag">Error:</span> {rowErrors.name}
+                          </span>
+                        )}
+                      </div>
+                      <select
+                        className="select"
+                        aria-label={`Level for ${label}`}
+                        value={s.level}
+                        onChange={(e) => patchSkill(s.key, { level: e.target.value as SkillLevel })}
+                      >
+                        {LEVELS.map((l) => (
+                          <option key={l.value} value={l.value}>
+                            {l.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="field">
+                        <input
+                          className="input"
+                          inputMode="numeric"
+                          aria-label={`Years of experience with ${label}`}
+                          value={s.years}
+                          maxLength={3}
+                          autoComplete="off"
+                          aria-invalid={rowErrors?.years ? true : undefined}
+                          aria-describedby={rowErrors?.years ? `${s.key}-years-error` : undefined}
+                          onChange={(e) => patchSkill(s.key, { years: e.target.value })}
+                        />
+                        {rowErrors?.years && (
+                          <span id={`${s.key}-years-error`} className="field-msg error">
+                            <span className="tag">Error:</span> {rowErrors.years}
+                          </span>
+                        )}
+                      </div>
+                      <label className="check">
+                        <input
+                          type="checkbox"
+                          checked={s.topStrength}
+                          disabled={!topAllowed}
+                          aria-label={`${label} is a top strength`}
+                          onChange={(e) => patchSkill(s.key, { topStrength: e.target.checked })}
+                        />
+                        <span aria-hidden="true">Top strength</span>
+                      </label>
+                      <button type="button" className="btn btn-sm" aria-label={`Remove ${label}`} onClick={() => remove(s)}>
+                        Remove
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {tops >= LIMITS.maxTopStrengths && (
+                <p className="hint">
+                  You have marked {LIMITS.maxTopStrengths} top strengths, the most allowed. Unmark one to choose another.
+                </p>
+              )}
+            </>
+          )}
+
+          <form className="add-skill" onSubmit={addManual} noValidate>
+            <div className="field grow">
+              <label htmlFor="new-skill">Add a skill</label>
+              <input
+                id="new-skill"
+                ref={addInputRef}
+                className="input"
+                value={newName}
+                maxLength={LIMITS.maxSkillName}
+                autoComplete="off"
+                aria-invalid={addError ? true : undefined}
+                aria-describedby={addError ? "new-skill-error" : undefined}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  setAddError(null);
+                }}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="new-skill-kind">Type</label>
+              <select id="new-skill-kind" className="select" value={newKind} onChange={(e) => setNewKind(e.target.value as SkillKind)}>
+                {KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="submit" className="btn">
+              Add skill
+            </button>
+            {addError && (
+              <span id="new-skill-error" className="field-msg error full">
+                <span className="tag">Error:</span> {addError}
+              </span>
+            )}
+          </form>
+        </section>
+
+        {/* ---- Save ---- */}
+        <div className="save-bar">
+          <div className="save-messages">
+            {conflict && (
+              <div className="notice error" role="alert">
+                <div>
+                  <strong>Your profile was changed elsewhere.</strong>
+                  <p>Reloading shows the latest saved version and discards the edits on this page.</p>
+                </div>
+                <div className="actions">
+                  <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
+                    Reload profile
+                  </button>
+                </div>
+              </div>
+            )}
+            {errors.count > 0 && (
+              <div className="notice error" role="alert">
+                <div>
+                  <strong>
+                    Not saved: {errors.count} {errors.count === 1 ? "problem" : "problems"} to fix.
+                  </strong>
+                  <p>Each one is marked next to its field.</p>
+                </div>
+              </div>
+            )}
+            {formMessages.length > 0 && (
+              <div className="notice error" role="alert">
+                <div>
+                  {formMessages.map((m) => (
+                    <p key={m}>{m}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="save-actions">
+            <span className={`save-status${dirty ? " dirty" : ""}`}>{status}</span>
+            {canCancel && (
+              <button type="button" className="btn" disabled={saving} onClick={() => (dirty ? setConfirmDiscard(true) : discardEdits())}>
+                Cancel
+              </button>
+            )}
+            <button type="button" className="btn btn-primary" disabled={!dirty || saving || conflict} onClick={save}>
+              Save profile
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Discard changes?"
+        message="Your unsaved edits to the profile will be lost."
+        confirmLabel="Discard changes"
+        danger
+        onConfirm={discardEdits}
+        onClose={() => setConfirmDiscard(false)}
+      />
+
+      <div className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </div>
+    </AppShell>
+  );
+}

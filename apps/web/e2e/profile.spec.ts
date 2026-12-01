@@ -1,0 +1,594 @@
+import { expect, test, type Page } from "@playwright/test";
+import { SAMPLE_RESUME, docx, expectNoA11yViolations } from "./helpers";
+
+// The app has one local user, so these tests share one profile: run them one after another and start each from empty.
+test.describe.configure({ mode: "serial" });
+
+const headers = { "X-CareerStudio-Client": "web" };
+
+async function resetProfile(page: Page) {
+  const current = await page.request.get("/api/v1/profile");
+  const response = await page.request.put("/api/v1/profile", {
+    headers: { ...headers, "If-Match": current.headers()["etag"]! },
+    data: { skills: [] },
+  });
+  expect(response.ok()).toBeTruthy();
+}
+
+const skills = (page: Page) => page.getByRole("list", { name: "Your skills" }).getByRole("listitem");
+const saveButton = (page: Page) => page.getByRole("button", { name: "Save profile" });
+
+const editButton = (page: Page) => page.getByRole("button", { name: "Edit profile" });
+const editForm = (page: Page) => page.getByRole("heading", { name: "Your skills" });
+const viewSkills = (page: Page, group: string) => page.getByRole("list", { name: group }).getByRole("listitem");
+
+/** Opens the profile in its form. A saved profile opens as read-only labels first, so this chooses Edit. */
+async function open(page: Page) {
+  await page.goto("/profile");
+  await expect(editForm(page).or(editButton(page))).toBeVisible();
+  if (await editButton(page).isVisible()) await editButton(page).click();
+  await expect(editForm(page)).toBeVisible();
+}
+
+/** After a successful save the profile is shown as labels. */
+async function expectSavedView(page: Page) {
+  await expect(page.getByText("Profile saved.", { exact: true }).first()).toBeVisible();
+  await expect(editButton(page)).toBeFocused();
+  await expect(editForm(page)).toBeHidden();
+}
+
+async function save(page: Page) {
+  const response = page.waitForResponse((r) => r.url().endsWith("/api/v1/profile") && r.request().method() === "PUT");
+  await saveButton(page).click();
+  await response;
+}
+
+test.describe("Profile", () => {
+  test.beforeEach(async ({ page }) => {
+    await resetProfile(page);
+  });
+
+  test("is reachable from the sidebar and starts empty", async ({ page }) => {
+    await page.goto("/resumes");
+    // Navigation is a bar across the top, not a column down the side.
+    const nav = page.getByRole("navigation", { name: "Primary" });
+    const box = (await nav.boundingBox())!;
+    expect(box.y).toBeLessThan(60);
+    expect(box.width).toBeGreaterThan(box.height * 3);
+    await nav.getByRole("link", { name: "Profile" }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
+    await expect(page.getByText("0 skills · 0 of 10 top strengths marked")).toBeVisible();
+    await expect(saveButton(page)).toBeDisabled();
+    await expectNoA11yViolations(page);
+  });
+
+  test("role search suggests skills, which can be selected, rated, saved and reloaded", async ({ page }) => {
+    await open(page);
+
+    // A title with a level word still finds the role, and the list is a dropdown under the field.
+    const title = page.getByRole("combobox", { name: "Job title" });
+    await title.fill("senior software engineer");
+    const matches = page.getByRole("listbox", { name: "Matching roles" });
+    await expect(title).toHaveAttribute("aria-expanded", "true");
+    await matches.getByRole("option", { name: "Senior Software Engineer in Software Developers" }).click();
+    await expect(title).toHaveValue("Senior Software Engineer");
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    await expect(matches).toBeHidden();
+    await expect(page.getByLabel("Seniority")).toHaveValue("senior");
+    await expect(page.getByText("Suggestions are for Software Developers.")).toBeVisible();
+
+    // Choosing a suggestion moves it up into "Selected", ahead of everything still on offer.
+    const tech = page.getByRole("group", { name: "Tools and technologies" });
+    const selected = page.getByRole("group", { name: /^Selected \(\d+\)$/ });
+    await expect(selected).toBeHidden();
+    await tech.getByRole("button", { name: "Python in demand", exact: true }).click();
+    await expect(selected.getByRole("button", { name: "Python", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(tech.getByRole("button", { name: "Python in demand", exact: true })).toBeHidden();
+    await tech.getByRole("button", { name: "Git in demand", exact: true }).click();
+    await page.getByRole("group", { name: "Professional skills" }).getByRole("button", { name: /Critical Thinking/ }).click();
+    await expect(skills(page)).toHaveCount(3);
+
+    await expect(page.getByRole("group", { name: "Selected (3)" }).getByRole("button")).toHaveText([/Python/, /Git/, /Critical Thinking/]);
+
+    // Selecting it again takes it out, and it is back on offer below.
+    await selected.getByRole("button", { name: "Git", exact: true }).click();
+    await expect(skills(page)).toHaveCount(2);
+    await expect(tech.getByRole("button", { name: "Git in demand", exact: true })).toBeVisible();
+
+    // Section order: suggestions first (selected, then the rest), then the detailed list.
+    expect(await page.getByRole("heading", { level: 2 }).allTextContents()).toEqual([
+      "Start from your resume",
+      "About you",
+      "Target role",
+      "Suggested skills",
+      "Your skills",
+    ]);
+
+    // Only the first suggestions are shown until expanded.
+    const before = await tech.getByRole("button", { pressed: false }).count();
+    await tech.getByRole("button", { name: /Show all \d+/ }).click();
+    expect(await tech.getByRole("button", { pressed: false }).count()).toBeGreaterThan(before);
+
+    await page.getByLabel("Level for Python").selectOption("expert");
+    await page.getByLabel("Years of experience with Python").fill("8");
+    await page.getByLabel("Python is a top strength").check();
+    await expect(page.getByText("2 skills · 1 of 10 top strengths marked")).toBeVisible();
+    await expect(page.getByText("Unsaved changes")).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await save(page);
+
+    // Saved: shown as labels, top strength first, with no text boxes.
+    await expectSavedView(page);
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByText("Senior Software Engineer", { exact: true })).toBeVisible();
+    await expect(viewSkills(page, "Top strengths")).toHaveText(["PythonExpert · 8 yrs"]);
+    await expect(viewSkills(page, "Professional skills")).toHaveText(["Critical ThinkingIntermediate"]);
+    await expectNoA11yViolations(page);
+
+    // Still labels after a reload; Edit profile brings the form back with everything in place.
+    await page.reload();
+    await expect(viewSkills(page, "Top strengths")).toHaveCount(1);
+    await editButton(page).click();
+    await expect(page.getByRole("heading", { name: "Edit profile", level: 1 })).toBeFocused();
+    await expect(skills(page)).toHaveCount(2);
+    await expect(page.getByLabel("Job title")).toHaveValue("Senior Software Engineer");
+    await expect(page.getByLabel("Seniority")).toHaveValue("senior");
+    await expect(page.getByLabel("Level for Python")).toHaveValue("expert");
+    await expect(page.getByLabel("Years of experience with Python")).toHaveValue("8");
+    await expect(page.getByLabel("Python is a top strength")).toBeChecked();
+    await expect(page.getByRole("group", { name: "Selected (2)" }).getByRole("button", { name: "Python", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Tools and technologies" }).getByRole("button", { name: /^Python/ })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Clear role" }).click();
+    await expect(page.getByRole("group", { name: "Tools and technologies" })).toBeHidden();
+    await expect(page.getByRole("group", { name: "Selected (2)" })).toBeVisible();
+    await expect(skills(page)).toHaveCount(2);
+  });
+
+  test("the role dropdown works from the keyboard and closes without choosing", async ({ page }) => {
+    await open(page);
+    const title = page.getByRole("combobox", { name: "Job title" });
+    const options = page.getByRole("listbox", { name: "Matching roles" }).getByRole("option");
+
+    await title.fill("registered nurse");
+    await expect(options.first()).toBeVisible();
+    await expect(title).not.toHaveAttribute("aria-activedescendant", /.+/);
+
+    await title.press("ArrowDown");
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await title.press("ArrowDown");
+    await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+    await title.press("ArrowUp");
+    await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(title).toHaveAttribute("aria-activedescendant", "role-option-0");
+
+    // Escape closes the list and keeps what was typed; nothing is chosen.
+    await title.press("Escape");
+    await expect(options.first()).toBeHidden();
+    await expect(title).toHaveValue("registered nurse");
+    await expect(page.getByRole("group", { name: "Tools and technologies" })).toBeHidden();
+
+    // Arrow down reopens it; Enter chooses the highlighted role and focus stays in the field.
+    await title.press("ArrowDown");
+    await expect(options.first()).toBeVisible();
+    await title.press("ArrowDown");
+    const chosen = (await options.nth(0).locator("strong").textContent())!;
+    await title.press("Enter");
+    await expect(title).toHaveValue(chosen);
+    await expect(title).toBeFocused();
+    await expect(page.getByRole("group", { name: "Tools and technologies" })).toBeVisible();
+
+    // A title with no match says so and can still be kept.
+    await title.fill("zzqq wizard of nothing");
+    await expect(page.getByText("No matching role. You can keep your own title and add skills by hand below.")).toBeVisible();
+    await title.blur();
+    await expect(page.locator(".combo-popup")).toBeHidden();
+    await expect(title).toHaveValue("zzqq wizard of nothing");
+  });
+
+  test("skills can be added by hand, renamed and removed, with duplicates refused", async ({ page }) => {
+    await open(page);
+    const add = page.getByLabel("Add a skill");
+
+    await add.fill("  Domain   driven design ");
+    await add.press("Enter");
+    await expect(page.getByLabel("Name of Domain driven design")).toHaveValue("Domain driven design");
+    await expect(add).toHaveValue("");
+    await expect(add).toBeFocused();
+
+    await add.fill("domain driven DESIGN");
+    await page.getByRole("button", { name: "Add skill" }).click();
+    await expect(page.getByText("“domain driven DESIGN” is already in your skills.")).toBeVisible();
+    await expect(add).toHaveAttribute("aria-invalid", "true");
+    await expect(skills(page)).toHaveCount(1);
+
+    await add.fill("Stakeholder management");
+    await page.getByLabel("Type").selectOption("professional");
+    await add.press("Enter");
+    await expect(skills(page)).toHaveCount(2);
+    await expect(skills(page).nth(1)).toContainText("Professional skills");
+
+    await page.getByLabel("Name of Domain driven design").fill("DDD");
+    await page.getByRole("button", { name: "Remove Stakeholder management" }).click();
+    await expect(skills(page)).toHaveCount(1);
+
+    await save(page);
+    await expectSavedView(page);
+    await page.reload();
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["DDDIntermediate"]);
+  });
+
+  test("selecting a skill suggests the ones that go with it", async ({ page }) => {
+    await open(page);
+    const add = page.getByLabel("Add a skill");
+    const goesWith = page.getByRole("group", { name: "Goes with your skills" });
+    await expect(goesWith).toBeHidden();
+
+    await add.fill("ASP.NET");
+    await add.press("Enter");
+    const ef = goesWith.getByRole("button", { name: "Entity Framework with ASP.NET" });
+    await expect(ef).toBeVisible();
+    await expect(goesWith.getByRole("button", { name: "C# with ASP.NET" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // Within the suggestions, what is already selected comes first, then what goes with it.
+    const groups = await page.getByRole("region", { name: "Suggested skills" }).getByRole("group").evaluateAll((els) =>
+      els.map((el) => el.querySelector("legend")?.textContent),
+    );
+    expect(groups).toEqual(["Selected (1)", "Goes with your skills"]);
+
+    await ef.click();
+    await expect(page.getByLabel("Name of Entity Framework", { exact: true })).toBeVisible();
+    await expect(ef).toBeHidden();
+    // What was added brings its own companions, and names what they go with.
+    await expect(goesWith.getByRole("button", { name: /^LINQ with / })).toBeVisible();
+
+    // Removing every skill removes the suggestions.
+    await page.getByRole("button", { name: "Remove Entity Framework" }).click();
+    await page.getByRole("button", { name: "Remove ASP.NET" }).click();
+    await expect(goesWith).toBeHidden();
+  });
+
+  test("editing a saved profile can be cancelled, with a confirmation when there are changes", async ({ page }) => {
+    const current = await page.request.get("/api/v1/profile");
+    await page.request.put("/api/v1/profile", {
+      headers: { ...headers, "If-Match": current.headers()["etag"]! },
+      data: { targetRole: "Data Engineer", skills: [{ name: "Spark" }] },
+    });
+    await page.goto("/profile");
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["SparkIntermediate"]);
+
+    // No changes: Cancel goes straight back.
+    await editButton(page).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(editButton(page)).toBeFocused();
+
+    // With changes: asks first, and "keep editing" keeps them.
+    await editButton(page).click();
+    await page.getByLabel("Name of Spark").fill("Apache Spark");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    const dialog = page.getByRole("dialog", { name: "Discard changes?" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByLabel("Name of Apache Spark")).toHaveValue("Apache Spark");
+
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await dialog.getByRole("button", { name: "Discard changes" }).click();
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["SparkIntermediate"]);
+    await page.reload();
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["SparkIntermediate"]);
+  });
+
+  test("top strengths lead the list when a saved profile is edited", async ({ page }) => {
+    await open(page);
+    const add = page.getByLabel("Add a skill");
+    for (const name of ["Alpha", "Bravo", "Charlie"]) {
+      await add.fill(name);
+      await add.press("Enter");
+    }
+    const names = () => skills(page).getByRole("textbox", { name: /^Name of / }).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+
+    // Ticking the box does not move the row while editing.
+    await page.getByLabel("Charlie is a top strength").check();
+    expect(await names()).toEqual(["Alpha", "Bravo", "Charlie"]);
+
+    await save(page);
+    await expectSavedView(page);
+    await editButton(page).click();
+    expect(await names()).toEqual(["Charlie", "Alpha", "Bravo"]);
+    await expect(page.getByRole("group", { name: "Selected (3)" }).getByRole("button")).toHaveText([/Charlie/, /Alpha/, /Bravo/]);
+
+    // Still first after a reload.
+    await page.reload();
+    await editButton(page).click();
+    expect(await names()).toEqual(["Charlie", "Alpha", "Bravo"]);
+  });
+
+  test("invalid rows block saving and are marked in place", async ({ page }) => {
+    await open(page);
+    let puts = 0;
+    page.on("request", (r) => {
+      if (r.method() === "PUT" && r.url().endsWith("/api/v1/profile")) puts++;
+    });
+    const add = page.getByLabel("Add a skill");
+    await add.fill("Go");
+    await add.press("Enter");
+    await add.fill("Rust");
+    await add.press("Enter");
+
+    await page.getByLabel("Years of experience with Go", { exact: true }).fill("abc");
+    await page.getByLabel("Name of Rust").fill("go");
+    await saveButton(page).click();
+
+    await expect(page.getByText("Not saved: 2 problems to fix.")).toBeVisible();
+    await expect(page.getByText("Enter whole years from 0 to 60.")).toBeVisible();
+    await expect(page.getByText("“go” is listed more than once.")).toBeVisible();
+    await expect(page.getByLabel("Years of experience with Go", { exact: true })).toBeFocused();
+    expect(puts).toBe(0);
+    await expectNoA11yViolations(page);
+
+    await page.getByLabel("Years of experience with Go", { exact: true }).fill("4");
+    await page.getByLabel("Name of go", { exact: true }).fill("Rust");
+    await save(page);
+    await expectSavedView(page);
+    await expect(page.getByText(/Not saved/)).toBeHidden();
+    expect(puts).toBe(1);
+  });
+
+  test("no more than ten top strengths can be marked", async ({ page }) => {
+    const current = await page.request.get("/api/v1/profile");
+    await page.request.put("/api/v1/profile", {
+      headers: { ...headers, "If-Match": current.headers()["etag"]! },
+      data: { skills: Array.from({ length: 11 }, (_, i) => ({ name: `Skill ${i + 1}`, topStrength: i < 10 })) },
+    });
+    await open(page);
+
+    await expect(page.getByText("11 skills · 10 of 10 top strengths marked")).toBeVisible();
+    await expect(page.getByLabel("Skill 11 is a top strength")).toBeDisabled();
+    await page.getByLabel("Skill 1 is a top strength", { exact: true }).uncheck();
+    await expect(page.getByLabel("Skill 11 is a top strength")).toBeEnabled();
+  });
+
+  test("a change made elsewhere is not overwritten", async ({ page }) => {
+    await open(page);
+    await page.getByLabel("Add a skill").fill("Mine");
+    await page.getByLabel("Add a skill").press("Enter");
+
+    // Another tab saves first.
+    const current = await page.request.get("/api/v1/profile");
+    await page.request.put("/api/v1/profile", {
+      headers: { ...headers, "If-Match": current.headers()["etag"]! },
+      data: { skills: [{ name: "Theirs" }] },
+    });
+
+    await save(page);
+    await expect(page.getByText("Your profile was changed elsewhere.", { exact: true })).toBeVisible();
+    await expect(saveButton(page)).toBeDisabled();
+
+    await page.getByRole("button", { name: "Reload profile" }).click();
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["TheirsIntermediate"]);
+  });
+
+  test("a failed save keeps the edits and says so", async ({ page }) => {
+    await open(page);
+    await page.getByLabel("Add a skill").fill("Kept");
+    await page.getByLabel("Add a skill").press("Enter");
+
+    await page.route("**/api/v1/profile", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+    await saveButton(page).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Not saved. Could not reach the server." })).toBeVisible();
+    await expect(page.getByText("Unsaved changes")).toBeVisible();
+    await expect(page.getByLabel("Name of Kept")).toBeVisible();
+
+    await page.unroute("**/api/v1/profile");
+    await save(page);
+    await expectSavedView(page);
+    await expect(page.getByText(/Not saved/)).toBeHidden();
+  });
+
+  test("load failure offers a retry", async ({ page }) => {
+    let fail = true;
+    await page.route("**/api/v1/profile", (route) => (fail ? route.abort() : route.continue()));
+    await page.goto("/profile");
+    await expect(page.getByText("Your profile could not be loaded.")).toBeVisible();
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "Your skills" })).toBeVisible();
+  });
+
+  test("dark mode and narrow screens pass accessibility checks with skills present", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "ocean" })));
+    await open(page);
+    await page.getByLabel("Job title").fill("registered nurse");
+    await expect(page.getByRole("listbox", { name: "Matching roles" }).getByRole("option").first()).toBeVisible();
+    await expectNoA11yViolations(page); // with the dropdown open
+    await page.getByRole("listbox", { name: "Matching roles" }).getByRole("option").first().click();
+    await page.getByRole("group", { name: "Tools and technologies" }).getByRole("button").first().click();
+    await page.getByRole("list", { name: "Your skills" }).getByRole("checkbox").first().check();
+    await expectNoA11yViolations(page);
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expectNoA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+
+    // The read-only view, too.
+    await save(page);
+    await expectSavedView(page);
+    await expectNoA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  });
+
+  test.describe("resume upload", () => {
+    const file = (name = "avery-resume.docx", lines = SAMPLE_RESUME) => ({
+      name,
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: docx(lines),
+    });
+    const review = (page: Page) => page.getByRole("group", { name: /^Found in / });
+
+    test("reads a resume, lets me choose what to keep, and fills the form without saving", async ({ page }) => {
+      await open(page);
+      let saves = 0;
+      page.on("request", (r) => {
+        if (r.method() === "PUT" && r.url().endsWith("/api/v1/profile")) saves++;
+      });
+
+      await expect(page.getByText(/not sent anywhere or stored/)).toBeVisible(); // no AI key in tests
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+
+      await expect(review(page).getByRole("heading", { name: "Found in avery-resume.docx" })).toBeFocused();
+      await expect(review(page).getByText("Read with basic reading", { exact: false })).toBeVisible();
+      await expect(review(page).getByRole("checkbox", { name: "Name: Avery Example" })).toBeChecked();
+      await expect(review(page).getByRole("checkbox", { name: "Current position: Senior Software Engineer" })).toBeChecked();
+      await expect(review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" })).toBeChecked();
+      for (const skill of ["C#", "TypeScript", "ASP.NET Core", "Entity Framework Core", "Docker"])
+        await expect(review(page).getByRole("checkbox", { name: skill, exact: true })).toBeChecked();
+      await expectNoA11yViolations(page);
+
+      // Nothing has touched the form yet.
+      await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
+      await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
+
+      // Leave out one detail and one skill.
+      await review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" }).uncheck();
+      await review(page).getByRole("checkbox", { name: "Docker", exact: true }).uncheck();
+      await review(page).getByRole("button", { name: "Add to profile" }).click();
+
+      await expect(review(page)).toBeHidden();
+      await expect(page.getByText(/Added 2 details and \d+ skills to the form below\./)).toBeVisible();
+      await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Avery Example");
+      await expect(page.getByLabel("Current position")).toHaveValue("Senior Software Engineer");
+      await expect(page.getByLabel("Current client")).toHaveValue("");
+      await expect(page.getByLabel("Name of ASP.NET Core", { exact: true })).toBeVisible();
+      await expect(page.getByLabel("Name of Docker", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Unsaved changes")).toBeVisible();
+      expect(saves).toBe(0);
+
+      // Saving is still my decision; afterwards the details show as labels.
+      await page.getByLabel("Current client").fill("Contoso Bank");
+      await save(page);
+      await expectSavedView(page);
+      const about = page.getByRole("region", { name: "About you" });
+      await expect(about).toContainText("Avery Example");
+      await expect(about).toContainText("Senior Software Engineer");
+      await expect(about).toContainText("Contoso Bank");
+      await expectNoA11yViolations(page);
+    });
+
+    test("shows what would be replaced, what is already there, and can be discarded", async ({ page }) => {
+      const current = await page.request.get("/api/v1/profile");
+      await page.request.put("/api/v1/profile", {
+        headers: { ...headers, "If-Match": current.headers()["etag"]! },
+        data: { fullName: "Avery Example", currentTitle: "Developer", skills: [{ name: "React" }] },
+      });
+      await open(page);
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+
+      await expect(review(page).getByText("Name: Avery Example (already in your profile)")).toBeVisible();
+      await expect(review(page).getByRole("checkbox", { name: /Current position: Senior Software Engineer \(replaces “Developer”\)/ })).toBeChecked();
+      await expect(review(page).getByText(/Already in your profile: React\./)).toBeVisible();
+      await expect(review(page).getByRole("checkbox", { name: "React", exact: true })).toHaveCount(0);
+
+      await review(page).getByRole("button", { name: "Select none" }).click();
+      await review(page).getByRole("checkbox", { name: /Current position/ }).uncheck();
+      await review(page).getByRole("checkbox", { name: /Current client/ }).uncheck();
+      await expect(review(page).getByRole("button", { name: "Add to profile" })).toBeDisabled();
+
+      await review(page).getByRole("button", { name: "Discard" }).click();
+      await expect(review(page)).toBeHidden();
+      await expect(page.getByLabel("Current position")).toHaveValue("Developer");
+      await expect(page.getByText("No unsaved changes")).toBeVisible();
+    });
+
+    test("refuses the wrong kind of file before uploading and explains unreadable ones", async ({ page }) => {
+      await open(page);
+      let uploads = 0;
+      page.on("request", (r) => {
+        if (r.url().endsWith("/api/v1/profile/import/resume")) uploads++;
+      });
+      const input = page.getByLabel("Resume file");
+      const read = page.getByRole("button", { name: "Read resume" });
+
+      await read.click();
+      await expect(page.getByText("Choose your resume file first.")).toBeVisible();
+      await expect(input).toBeFocused();
+
+      await input.setInputFiles({ name: "resume.txt", mimeType: "text/plain", buffer: Buffer.from("Avery Example") });
+      await read.click();
+      await expect(page.getByText("Choose a Word document (.docx) or a PDF.")).toBeVisible();
+      await expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(uploads).toBe(0);
+
+      // Named like a PDF but not one: the server judges by content.
+      await input.setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: Buffer.from("Avery Example, engineer") });
+      await read.click();
+      await expect(page.getByRole("alert").filter({ hasText: "The resume could not be read." })).toContainText("Upload a Word document (.docx) or a PDF.");
+      expect(uploads).toBe(1);
+
+      await input.setInputFiles({ name: "broken.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 not really") });
+      await read.click();
+      await expect(page.getByRole("alert").filter({ hasText: "The resume could not be read." })).toContainText("damaged or password-protected");
+
+      // A good file still works afterwards.
+      await input.setInputFiles(file());
+      await read.click();
+      await expect(review(page)).toBeVisible();
+    });
+
+    test("the review panel passes accessibility checks in dark mode and on a narrow screen", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "sunset" })));
+      await open(page);
+      await page.getByLabel("Resume file").setInputFiles(file("r.docx", ["Some unrelated text about gardening that names no skills whatsoever."]));
+      await page.getByRole("button", { name: "Read resume" }).click();
+      await expect(review(page).getByText("No skills were recognised. You can add them by hand.")).toBeVisible();
+      await expect(review(page).getByText("Name: not found")).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+      await expect(review(page).getByRole("checkbox", { name: "Name: Avery Example" })).toBeVisible();
+      await page.setViewportSize({ width: 390, height: 800 });
+      await expectNoA11yViolations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    });
+  });
+
+  test("a position is analysed against the saved profile end to end", async ({ page }) => {
+    const current = await page.request.get("/api/v1/profile");
+    await page.request.put("/api/v1/profile", {
+      headers: { ...headers, "If-Match": current.headers()["etag"]! },
+      data: { skills: [{ name: "Microsoft SQL Server", topStrength: true }, { name: "C#" }, { name: "Kubernetes" }] },
+    });
+    const created = await page.request.post("/api/v1/positions", {
+      headers,
+      data: {
+        title: "Backend Engineer (end to end)",
+        clientName: "Contoso Bank",
+        description: "Senior Backend Engineer for a banking client.\nRequirements: C#, ASP.NET Core and SQL Server.\nNice to have: Kubernetes, Terraform.",
+      },
+    });
+    const id = ((await created.json()) as { id: string }).id;
+    try {
+      await page.goto(`/jobs/${id}`);
+      await page.getByRole("button", { name: "Analyse against my profile" }).click();
+
+      await expect(page.getByLabel("63 percent match")).toBeVisible();
+      await expect(page.getByText(/Basic analysis \(named skills only\)/)).toBeVisible();
+      await expect(page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem")).toHaveText([/^C#Required/, /^SQL ServerRequired.*Covered by your skill: Microsoft SQL Server/, /^KubernetesNice to have/]);
+      await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^ASP\.NET CoreRequired/, /^TerraformNice to have/]);
+      await expect(page.getByRole("list", { name: "Skills to lead with" }).getByRole("listitem").first()).toHaveText("Microsoft SQL Server");
+
+      // The result is kept: it is there after a reload and summarised in the list.
+      await page.reload();
+      await expect(page.getByLabel("63 percent match")).toBeVisible();
+      await page.getByRole("link", { name: "← All positions" }).click();
+      await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("63% match");
+    } finally {
+      await page.request.delete(`/api/v1/positions/${id}`, { headers });
+    }
+  });
+});

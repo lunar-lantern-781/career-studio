@@ -1,0 +1,200 @@
+# Database schema — Release 1.0
+
+SQL Server, managed by EF Core migrations (`src/CareerStudio.Modules/Shared/Persistence/Migrations`).
+All timestamps are UTC `datetime2`. Primary keys are `uniqueidentifier` (UUID v7, generated in the app).
+V1.1+ entities (Profile, Employment, Evidence, Job, Match …) are intentionally **not** created yet.
+
+## Tables
+
+### Users
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| Email | nvarchar(320) | unique |
+| AuthProviderId | nvarchar(200) | unique; `local:default` for the local single user |
+| CreatedAt | datetime2 | |
+
+### Resumes
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| UserId | uniqueidentifier FK → Users | cascade delete |
+| Name | nvarchar(200) | required, trimmed |
+| TargetRole | nvarchar(200) null | |
+| Status | nvarchar(20) | `draft` \| `archived` |
+| CurrentRevisionId | uniqueidentifier null FK → ResumeRevisions | no action; set in the create transaction |
+| IdempotencyKey | nvarchar(100) null | unique per user (filtered index) |
+| CreatedAt, UpdatedAt | datetime2 | |
+| RowVersion | rowversion | optimistic concurrency; surfaced as the ETag |
+
+Indexes: `IX_Resumes_UserId_UpdatedAt`; unique `(UserId, IdempotencyKey)` where key is not null.
+
+### ResumeRevisions (immutable — insert only)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| ResumeId | uniqueidentifier FK → Resumes | cascade delete |
+| RevisionNo | int | unique with ResumeId, starts at 1 |
+| SchemaVersion | int | content schema version (currently 1) |
+| ContentJson | nvarchar(max) | see "Content schema" |
+| DesignJson | nvarchar(max) | see "Design schema" |
+| CreatedAt | datetime2 | |
+| CreatedBy | nvarchar(100) | `user:{id}` today; future `ai-change:{id}` etc. |
+
+### Templates
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| Key | nvarchar(50) | `compact-ats`, `classic-ats` |
+| Version | int | unique with Key |
+| Name | nvarchar(100) | display name |
+| DefaultsJson | nvarchar(max) | a design document |
+| IsActive | bit | |
+
+### ExportJobs
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| UserId | uniqueidentifier FK → Users | no action |
+| ResumeId | uniqueidentifier FK → Resumes | no action; jobs are deleted explicitly when a resume is permanently deleted |
+| RevisionId | uniqueidentifier FK → ResumeRevisions | no action (frozen revision) |
+| Status | nvarchar(20) | `queued` \| `running` \| `ready` \| `failed` \| `cancelled` |
+| Formats | nvarchar(50) | comma list: `docx,pdf` |
+| OverflowPolicy | nvarchar(10) | `block` \| `accept` |
+| OverflowAccepted | bit | |
+| Attempts | int | |
+| ErrorCode | nvarchar(50) null | e.g. `pdf_conversion_failed`, `renderer_unavailable` |
+| PageCount | int null | from the generated PDF |
+| PageTarget | int null | snapshot of design.pageTarget |
+| WarningsJson | nvarchar(max) null | |
+| LockedUntil | datetime2 null | worker lease; expired leases are re-queued |
+| CreatedAt, StartedAt, CompletedAt | datetime2 | |
+
+Index: `IX_ExportJobs_Status_CreatedAt`.
+
+### Artifacts
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| ExportJobId | uniqueidentifier FK → ExportJobs | cascade delete |
+| Format | nvarchar(10) | `docx` \| `pdf` \| `png` |
+| PageNo | int null | for `png` page images |
+| StorageKey | nvarchar(300) | opaque key in `IArtifactStore`; never a user-supplied path |
+| FileName | nvarchar(200) | sanitized download name |
+| Hash | char(64) | SHA-256 |
+| Bytes | bigint | |
+| PageCount | int null | for `pdf` |
+| CreatedAt, ExpiresAt | datetime2 | |
+
+Index: `IX_Artifacts_ExportJobId`.
+
+## Ownership
+Every read/write is filtered by `UserId` resolved from `ICurrentUser`; child rows are reached only
+through an owned parent. A foreign or unknown ID yields **404** (no existence disclosure).
+
+## Content schema (ContentJson, schemaVersion 1)
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "contact": { "fullName": "", "email": "", "phone": "", "location": "", "linkedin": "", "portfolio": "" },
+  "sections": [
+    {
+      "id": "sec_…",              // stable, client-generated, ^[A-Za-z0-9_-]{1,64}$
+      "type": "summary|experience|education|skills|projects|certifications|custom",
+      "title": "Experience",
+      "visible": true,
+      "entries": [
+        { "id": "ent_…", "fields": { "employer": "…" }, "bullets": [ { "id": "b_…", "text": "…" } ] }
+      ]
+    }
+  ]
+}
+```
+
+Fields per section type (all strings; months are `YYYY-MM`):
+
+| Type | `fields` | `bullets` |
+|------|----------|-----------|
+| summary | `text` (single entry) | — |
+| experience | `employer`, `client`, `title`, `location`, `start`, `end`, `current` (`"true"`/`""`) | responsibilities |
+| education | `institution`, `degree`, `field`, `graduation`, `honors` | — |
+| skills | `name` (group name) | ordered skill tags |
+| projects | `name`, `employmentEntryId`, `start`, `end`, `description`, `technologies` | bullets |
+| certifications | `name`, `issuer`, `earned`, `expires`, `status`, `credentialUrl` | — |
+| custom | `text` | bullets |
+
+Rules: current role ⇒ `end` empty; start ≤ end; overlapping roles are flagged, not rejected.
+Older schema versions are upgraded **on read**; stored revisions are never rewritten.
+
+## Design schema (DesignJson)
+
+```jsonc
+{
+  "templateId": "compact-ats", "templateVersion": 1,
+  "paperSize": "letter|a4",
+  "fontFamily": "Arial|Calibri",
+  "bodyPt": 9,            // 9–12, step 0.5
+  "headingPt": 10,        // 10–14, step 0.5
+  "marginsIn": 0.6,       // 0.5–1.0
+  "lineSpacing": 1.0,     // 1.0–1.3
+  "paragraphSpacingPt": 2,// 0–12
+  "sectionOrder": ["sec_…"],
+  "accentColor": "#000000",
+  "pageTarget": 2         // 1 | 2 | null (flexible)
+}
+```
+
+## Profile tables (added 2026-11-30, migration `AddProfiles`, ADR 0008)
+
+### Profiles (one per user)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| UserId | uniqueidentifier FK → Users, cascade | unique |
+| FullName, CurrentTitle, CurrentClient | nvarchar(200) null | added by migration `AddProfileIdentity` |
+| TargetRole | nvarchar(200) null | free text |
+| RoleCode | nvarchar(10) null | role catalogue code (ADR 0009) |
+| Seniority | nvarchar(20) null | |
+| CreatedAt, UpdatedAt | datetime2 | `UpdatedAt` is written on every save so the row version always changes |
+| RowVersion | rowversion | ETag |
+
+### ProfileSkills
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| ProfileId | uniqueidentifier FK → Profiles, cascade | indexed with Position |
+| Name | nvarchar(80) | unique per profile ignoring case (enforced in validation) |
+| Kind | nvarchar(20) | technology, professional, knowledge |
+| Group | nvarchar(100) null | |
+| Level | nvarchar(20) | |
+| Years | int null | |
+| IsTopStrength | bit | |
+| Source | nvarchar(20) | manual, role, linkedin, resume |
+| Position | int | display order |
+
+Ownership: a profile is always looked up by the caller's `UserId`; there is no route that takes a profile id.
+
+## Position tables (migration `AddPositions`, ADR 0012)
+
+### Positions
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| UserId | uniqueidentifier FK → Users, cascade | indexed with CreatedAt |
+| Title | nvarchar(200) | |
+| ClientName | nvarchar(200) null | |
+| Description | nvarchar(max) | 50–20,000 characters |
+| CreatedAt, UpdatedAt | datetime2 | |
+| RowVersion | rowversion | |
+
+### PositionAnalyses (insert only; the latest is the current one)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| PositionId | uniqueidentifier FK → Positions, cascade | indexed with CreatedAt |
+| Method | nvarchar(20) | ai, basic |
+| Model | nvarchar(100) null | provenance for AI results |
+| MatchScore | int | |
+| ResultJson | nvarchar(max) | the checked analysis |
+| CreatedAt | datetime2 | |

@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CareerStudio.Api/CareerStudio.Api.csproj" />
+    <Project Path="src/CareerStudio.Modules/CareerStudio.Modules.csproj" />
+    <Project Path="src/CareerStudio.Worker/CareerStudio.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CareerStudio.E2E/CareerStudio.E2E.csproj" />
+    <Project Path="tests/CareerStudio.IntegrationTests/CareerStudio.IntegrationTests.csproj" />
+    <Project Path="tests/CareerStudio.UnitTests/CareerStudio.UnitTests.csproj" />
+  </Folder>
+</Solution>
