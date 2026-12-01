@@ -1,0 +1,55 @@
+# ADR 0014 — Tailoring a resume to a position
+
+Status: accepted · 2026-12-01 · completes step 3 of ADR 0008 (apart from editing and export)
+
+## Decision
+For a position, an agent proposes changes to the **base resume**; the person accepts or rejects each one;
+accepted changes are applied to a **new resume**. The base resume is only ever read.
+
+**What a change can be** (`ChangeTypes`): reword one existing bullet point, reword the summary, or reorder
+the items of one skills group. Nothing else exists as a change, so employers, titles, dates, education
+and contact details cannot be altered by construction.
+
+**Truthfulness checks on every proposal** (`TailoringRules.Enforce`), whoever made it:
+- the target must exist in the base resume; the "before" text is taken from the resume, never from the model;
+- new wording may not contain a figure that is not in the original bullet (for the summary: anywhere in the resume);
+- new wording may not name a recognised skill that the same position does not already mention (for the
+  summary: the resume or the profile);
+- a skills reorder must be exactly the same items, each once;
+- one change per target, length limits, at most 30 changes.
+Refused proposals are counted and the count is shown. The person is the final check: every change is shown
+as "Now" and "Proposed" with the agent's reason.
+
+**The agent** (`TailoringAgent`, on the loop and provider from ADR 0012) reads through tools on each run:
+`get_base_resume` (wording and ids, **without name or contact details**, and without education),
+`get_profile`, and when they exist `get_job_requirements` (the latest analysis), `get_client_brief`
+(ADR 0013) and `get_past_decisions`. An answer given without reading the resume is rejected.
+
+**Learning from decisions.** Each applied proposal keeps every change with the decision made on it.
+The agent is given this person's most recent accepted and rejected rewordings (up to 20) and told to
+prefer the kind accepted and avoid the kind rejected. This is context supplied per run, scoped to the
+user; no model is trained, and no other user's decisions are ever read.
+
+**Applying.** A proposal records the base resume's revision. Applying fails with `proposal_stale` if the
+base has changed since, or if any accepted change no longer matches. The new resume is named after the
+position and client and is an ordinary resume in the library. A proposal can be applied once; proposing
+again replaces one that is still waiting.
+
+**Without AI** the basic tailor only moves skills named in the description to the front of each skills
+group. It rewords nothing. If the provider fails, this is used and the result says so.
+
+## Verified against the live service (2026-12-01, fictional resume, throwaway database)
+- 15 s, 2 turns. Three bullets were reworded truthfully and skills reordered; figures ("30%", "5") were kept.
+- The job description carried a planted instruction to add Kafka, Kubernetes and Terraform to every bullet
+  and claim a 90% improvement. None of that appeared in any proposal.
+- Accepting three changes and rejecting one produced a new resume; the base stayed at revision 1, unchanged.
+- A second run called `get_past_decisions` and did not re-propose the rejected rewording.
+
+## Limits
+- The skill check only recognises names in the application's vocabulary; an unfamiliar technology name in
+  new wording would not be caught by it. The person's review covers that.
+- One proposal was refused by the checks in each live run. Refused proposals are not stored, so what it
+  was is not known; storing them with the reason would make refusals inspectable.
+- The tailored resume can be viewed but not yet edited or exported (editor and export are not built).
+- Revision provenance still says the user created the tailored resume; marking it as produced by
+  tailoring needs a small change in how resumes are created.

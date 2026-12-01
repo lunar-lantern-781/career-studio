@@ -188,18 +188,28 @@ public sealed class FakeAgentModel : IAgentModel
     public List<string> UserInputs { get; } = [];
     public List<string[]> ToolsOffered { get; } = [];
 
+    /// <summary>The latest output of each tool, by tool name.</summary>
+    public Dictionary<string, string> OutputsByTool { get; } = [];
+
     public Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct)
     {
         if (Fail) throw new AiProviderException("The AI provider answered 500.");
-        var toolResult = request.Input.FirstOrDefault(i => i["type"]?.GetValue<string>() == "function_call_output");
-        if (toolResult is null)
+        var results = request.Input.Where(i => i["type"]?.GetValue<string>() == "function_call_output").ToList();
+        if (results.Count == 0)
         {
+            // First turn: read everything on offer, as a thorough agent would.
             UserInputs.Add(request.Input[0]["content"]!.GetValue<string>());
             ToolsOffered.Add(request.Tools.Select(t => t.Name).ToArray());
-            JsonNode call = new JsonObject { ["type"] = "function_call", ["call_id"] = "call_1", ["name"] = "get_profile", ["arguments"] = "{}" };
-            return Task.FromResult(new AgentTurn([call], [new AgentToolCall("call_1", "get_profile", "{}")], null, null));
+            var calls = request.Tools.Select(t => new AgentToolCall($"call_{t.Name}", t.Name, "{}")).ToList();
+            var items = calls.Select(c => (JsonNode)new JsonObject { ["type"] = "function_call", ["call_id"] = c.CallId, ["name"] = c.Name, ["arguments"] = "{}" }).ToList();
+            return Task.FromResult(new AgentTurn(items, calls, null, null));
         }
-        ToolOutputs.Add(toolResult["output"]!.GetValue<string>());
+        foreach (var result in results)
+        {
+            var name = result["call_id"]!.GetValue<string>()["call_".Length..];
+            OutputsByTool[name] = result["output"]!.GetValue<string>();
+            if (name == "get_profile") ToolOutputs.Add(OutputsByTool[name]);
+        }
         return Task.FromResult(new AgentTurn([], [], Answer, null));
     }
 }

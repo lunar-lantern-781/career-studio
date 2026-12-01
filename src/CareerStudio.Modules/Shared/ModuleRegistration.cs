@@ -1,5 +1,6 @@
 using CareerStudio.Modules.Shared.Persistence;
 using CareerStudio.Modules.Exports.ExternalServices;
+using CareerStudio.Modules.Exports.Managers;
 using CareerStudio.Modules.Ai.ExternalServices;
 using CareerStudio.Modules.Jobs.BusinessObjects;
 using CareerStudio.Modules.Jobs.ExternalServices;
@@ -37,6 +38,8 @@ public static class ModuleRegistration
 
         services.AddScoped<TemplateManager>();
         services.AddScoped<ResumeManager>();
+        services.AddScoped<SourceFileManager>();
+        services.AddScoped<DownloadManager>();
         services.AddSingleton(_ => RoleCatalog.Default);
         services.AddSingleton(_ => RelatedSkills.Default);
         services.AddScoped<ProfileManager>();
@@ -48,6 +51,8 @@ public static class ModuleRegistration
         services.AddHttpClient<IClientResearcher, OpenAiClientResearcher>();
         services.AddSingleton(sp => new BasicJobAnalyzer(sp.GetRequiredService<RuleBasedResumeExtractor>()));
         services.AddScoped<PositionManager>();
+        services.AddSingleton(sp => new BasicTailor(sp.GetRequiredService<RuleBasedResumeExtractor>()));
+        services.AddScoped<TailoringManager>();
         return services;
     }
 }

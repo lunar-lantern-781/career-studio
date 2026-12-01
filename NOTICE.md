@@ -9,3 +9,12 @@ Career Studio has modified all or some of this information. USDOL/ETA has not ap
 tested these modifications.
 
 The file is produced by `tools/role-catalog/build.py`; see ADR 0009.
+
+## Fonts embedded in PDF downloads
+`src/CareerStudio.Modules/Exports/Fonts` contains, unmodified:
+- **Liberation Sans** (Regular, Bold) 2.1.5, © Red Hat, Inc. and contributors, SIL Open Font License 1.1
+  (`LICENSE-Liberation.txt`). Used in place of Arial.
+- **Carlito** (Regular, Bold), © The Carlito Project Authors, SIL Open Font License 1.1
+  (`LICENSE-Carlito.txt`). Used in place of Calibri.
+
+See ADR 0015.

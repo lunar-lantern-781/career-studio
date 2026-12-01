@@ -124,12 +124,23 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
 
     // The base resume is saved first: if that fails, nothing has been changed and the review stays open.
     let baseSaved = false;
+    let formatKept: boolean | null = null; // null: not a Word file, so there is nothing to keep
     if (saveBase && state.result.resume) {
       setApplying(true);
       try {
         const r = await api.setBaseResume(state.result.resume);
         if (r.data.baseResume) onBaseResume(r.data.baseResume, r.etag);
         baseSaved = true;
+        // A Word upload is kept with the base resume so tailored copies keep its formatting. If that fails the
+        // base resume is still saved; the file can be attached again from the profile.
+        if (r.data.baseResume && file && file.name.toLowerCase().endsWith(".docx")) {
+          try {
+            await api.attachSourceFile(r.data.baseResume.id, file);
+            formatKept = true;
+          } catch {
+            formatKept = false;
+          }
+        }
       } catch (err) {
         const message = describeError(err);
         setApplyError(`The base resume could not be saved. ${message}`);
@@ -148,7 +159,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
     setFile(null);
     if (inputRef.current) inputRef.current.value = "";
     announce(
-      `${baseSaved ? "Base resume saved. " : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
+      `${baseSaved ? `Base resume saved${formatKept === true ? ", with your Word file kept for its formatting" : formatKept === false ? ", but your Word file could not be kept for its formatting; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
     );
   };
 
@@ -261,7 +272,10 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
                 </label>
                 <p className="hint">
                   Your work history is copied word for word. Tailored resumes are made as copies of it; the base itself is never
-                  changed. This is saved straight away when you choose Add to profile.
+                  changed. This is saved straight away when you choose Add to profile.{" "}
+                  {file?.name.toLowerCase().endsWith(".docx")
+                    ? "Your Word file is kept too, so tailored copies keep its formatting."
+                    : "A PDF cannot be edited, so tailored copies will use the standard layout. Upload the Word version to keep your own formatting."}
                 </p>
               </>
             ) : (

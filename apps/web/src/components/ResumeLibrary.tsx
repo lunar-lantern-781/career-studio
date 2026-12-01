@@ -9,6 +9,7 @@ import type { Paged, ResumeSummary } from "@/lib/types";
 import { AppShell } from "./AppShell";
 import { CreateResumeDialog } from "./CreateResumeDialog";
 import { ConfirmDialog, Dialog } from "./Dialog";
+import { downloadUrl } from "@/lib/download";
 import { Menu, type MenuItem } from "./Menu";
 
 type View = "active" | "archived";
@@ -307,6 +308,7 @@ function ResumeRow({ resume: r, busy, onDuplicate, onArchive, onRestore, onRenam
 
   const more: MenuItem[] = [{ label: "Rename", onSelect: onRename }];
   if (!archived) more.push({ label: "Archive", onSelect: onArchive });
+  more.push({ label: "Download Word (.docx)", href: downloadUrl(r.id, "docx") }, { label: "Download PDF", href: downloadUrl(r.id, "pdf") });
   for (const a of exportInfo?.artifacts ?? []) {
     more.push({
       label: `Download latest ${a.format.toUpperCase()}${exportInfo && exportInfo.revisionNo !== r.revisionNo ? " (earlier version)" : ""}`,

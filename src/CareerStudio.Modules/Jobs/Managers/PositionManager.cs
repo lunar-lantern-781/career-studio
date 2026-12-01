@@ -71,6 +71,13 @@ public sealed class PositionManager(
         if (client is { Length: > PositionLimits.MaxClient }) errors.Add("clientName", $"Client name must be {PositionLimits.MaxClient} characters or fewer.");
         if (description.Length < PositionLimits.MinDescription) errors.Add("description", "Paste the job description (at least a few sentences).");
         else if (description.Length > PositionLimits.MaxDescription) errors.Add("description", $"The job description must be {PositionLimits.MaxDescription:N0} characters or fewer.");
+
+        var keywords = (request.Keywords ?? []).Select(ProfileRules.CleanLine).Where(k => k is not null).Select(k => k!)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (keywords.Count > PositionLimits.MaxKeywords) errors.Add("keywords", $"Give at most {PositionLimits.MaxKeywords} keywords.");
+        else if (keywords.Any(k => k.Length > PositionLimits.MaxKeyword)) errors.Add("keywords", $"Each keyword must be {PositionLimits.MaxKeyword} characters or fewer.");
+        var notes = TextSanitizer.MultiLine(request.Notes);
+        if (notes.Length > PositionLimits.MaxNotes) errors.Add("notes", $"Notes must be {PositionLimits.MaxNotes:N0} characters or fewer.");
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
 
         if (await Owned.CountAsync(ct) >= PositionLimits.MaxPositions)
@@ -81,6 +88,8 @@ public sealed class PositionManager(
         {
             Id = Guid.CreateVersion7(), UserId = currentUser.UserId, Title = title!, ClientName = client,
             Description = description, CreatedAt = now, UpdatedAt = now,
+            KeywordsJson = keywords.Count > 0 ? JsonSerializer.Serialize(keywords, Json) : null,
+            Notes = notes.Length > 0 ? notes : null,
         };
         db.Positions.Add(position);
         await db.SaveChangesAsync(ct);
@@ -186,7 +195,10 @@ public sealed class PositionManager(
     }
 
     private static PositionDto ToDto(Position p, JobAnalysisDto? analysis) =>
-        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p));
+        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes };
+
+    public static IReadOnlyList<string> Keywords(Position p) =>
+        p.KeywordsJson is null ? [] : JsonSerializer.Deserialize<List<string>>(p.KeywordsJson, Json) ?? [];
 
     private static JobAnalysisDto ToDto(PositionAnalysis row, IReadOnlyList<string> warnings)
     {

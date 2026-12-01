@@ -10,9 +10,9 @@ import { AppShell } from "./AppShell";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; items: PositionSummary[]; aiEnabled: boolean };
 
-const EMPTY: PositionForm = { title: "", clientName: "", description: "" };
+const EMPTY: PositionForm = { title: "", clientName: "", description: "", keywords: "", notes: "" };
 
-/** Jobs — positions being considered. Add one here, then open it to compare it with the profile. */
+/** Jobs: describe a position, and the app compares it with the profile and proposes a tailored resume for it. */
 export function JobsList() {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
@@ -21,6 +21,7 @@ export function JobsList() {
   const [errors, setErrors] = useState<PositionErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [step, setStep] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -45,6 +46,8 @@ export function JobsList() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    // "Save only" is the other submit button; the main one also prepares the tailored resume.
+    const saveOnly = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save";
     const local = validatePosition(form);
     setErrors(local);
     setFormError(null);
@@ -54,10 +57,12 @@ export function JobsList() {
     }
 
     setSaving(true);
+    let createdId: string;
     try {
-      const created = await api.createPosition(toCreateBody(form));
-      router.push(`/jobs/${created.data.id}`);
+      setStep("Saving the position…");
+      createdId = (await api.createPosition(toCreateBody(form))).data.id;
     } catch (err) {
+      setStep("");
       if (err instanceof ApiError && err.status === 422) {
         const mapped = mapPositionErrors(err.errors);
         setErrors(mapped.errors);
@@ -67,12 +72,33 @@ export function JobsList() {
         setFormError(`Not saved. ${describeError(err)}`);
       }
       setSaving(false);
+      return;
     }
+
+    if (saveOnly) {
+      router.push(`/jobs/${createdId}`);
+      return;
+    }
+    // The position is saved. If a later step fails it is not lost: the position page shows what is missing
+    // and offers each step again, so failures here are not reported twice.
+    const aiEnabled = state.kind === "ready" && state.aiEnabled;
+    if (aiEnabled && form.clientName.trim()) {
+      setStep("Looking up what the client does…");
+      await api.researchClient(createdId).catch(() => undefined);
+    }
+    setStep("Comparing the job with your profile…");
+    await api.analyzePosition(createdId).catch(() => undefined);
+    setStep("Opening the position to propose changes to your resume…");
+    router.push(`/jobs/${createdId}?generate=1`);
   };
 
   const field = (name: keyof PositionForm) => ({
     "aria-invalid": errors[name] ? (true as const) : undefined,
-    "aria-describedby": errors[name] ? `position-${name}-error` : name === "description" ? "position-description-hint" : undefined,
+    "aria-describedby": errors[name]
+      ? `position-${name}-error`
+      : name === "description" || name === "keywords" || name === "notes"
+        ? `position-${name}-hint`
+        : undefined,
   });
   const error = (name: keyof PositionForm) =>
     errors[name] && (
@@ -86,13 +112,17 @@ export function JobsList() {
       <div className="page-head">
         <div>
           <h1>Jobs</h1>
-          <p className="muted">Add a position you are considering, then compare it with your profile.</p>
+          <p className="muted">Describe a job and get a copy of your base resume tailored to it.</p>
         </div>
       </div>
 
       <div className="profile">
         <section className="card" aria-labelledby="add-position-heading">
-          <h2 id="add-position-heading">Add a position</h2>
+          <h2 id="add-position-heading">Tailor a resume to a job</h2>
+          <p className="muted">
+            The more exactly you describe the job, the closer the resume can match it. Every proposed change is shown to you before
+            anything is created.
+          </p>
           <form ref={formRef} className="stack" onSubmit={submit} noValidate>
             <div className="field-row two">
               <div className="field">
@@ -142,14 +172,61 @@ export function JobsList() {
               )}
               {error("description")}
             </div>
+            <div className="field">
+              <label htmlFor="position-keywords">
+                Keywords the resume must cover <span className="optional">(optional)</span>
+              </label>
+              <input
+                id="position-keywords"
+                className="input"
+                value={form.keywords}
+                autoComplete="off"
+                onChange={(e) => set("keywords", e.target.value)}
+                {...field("keywords")}
+              />
+              {!errors.keywords && (
+                <span id="position-keywords-hint" className="hint">
+                  Separate with commas, for example: payments, PCI DSS, microservices. Use the exact words a recruiter told you matter.
+                  Up to {POSITION_LIMITS.maxKeywords}.
+                </span>
+              )}
+              {error("keywords")}
+            </div>
+            <div className="field">
+              <label htmlFor="position-notes">
+                Anything else to focus on <span className="optional">(optional)</span>
+              </label>
+              <textarea
+                id="position-notes"
+                className="textarea"
+                rows={3}
+                value={form.notes}
+                maxLength={POSITION_LIMITS.maxNotes}
+                onChange={(e) => set("notes", e.target.value)}
+                {...field("notes")}
+              />
+              {!errors.notes && (
+                <span id="position-notes-hint" className="hint">
+                  For example: lead with my cloud migration work; the team is small, so show ownership. These guide the wording but never
+                  add experience you do not have.
+                </span>
+              )}
+              {error("notes")}
+            </div>
             {formError && (
               <div className="notice error" role="alert">
                 <div>{formError}</div>
               </div>
             )}
             <div className="form-end">
-              <button type="submit" className="btn btn-primary" disabled={saving} aria-busy={saving}>
-                {saving ? "Saving…" : "Save position"}
+              <span className="save-status" role="status">
+                {step}
+              </span>
+              <button type="submit" name="intent" value="save" className="btn" disabled={saving}>
+                Save only
+              </button>
+              <button type="submit" name="intent" value="generate" className="btn btn-primary" disabled={saving} aria-busy={saving}>
+                {saving ? "Working…" : "Generate tailored resume"}
               </button>
             </div>
           </form>
@@ -185,7 +262,7 @@ export function JobsList() {
               {state.items.length === 0 ? (
                 <div className="empty">
                   <h3>No positions yet</h3>
-                  <p className="muted">Add one above to see how it matches your skills.</p>
+                  <p className="muted">Describe one above to see how it matches your skills and get a tailored resume.</p>
                 </div>
               ) : (
                 <ul className="resume-list" aria-label="Your positions">

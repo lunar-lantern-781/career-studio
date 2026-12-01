@@ -1,12 +1,18 @@
 namespace CareerStudio.Modules.Jobs.DataObjects;
 
-public sealed record CreatePositionRequest(string? Title, string? ClientName, string? Description);
+/// <param name="Keywords">Optional words the tailored resume should cover where it truthfully can.</param>
+/// <param name="Notes">Optional notes on what to emphasise.</param>
+public sealed record CreatePositionRequest(string? Title, string? ClientName, string? Description, List<string?>? Keywords = null, string? Notes = null);
 
 public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientName, DateTime CreatedAt, AnalysisSummaryDto? Analysis);
 
 public sealed record AnalysisSummaryDto(int MatchScore, string Method, DateTime CreatedAt);
 
-public sealed record PositionDto(Guid Id, string Title, string? ClientName, string Description, DateTime CreatedAt, JobAnalysisDto? Analysis, ClientBriefDto? ClientBrief = null);
+public sealed record PositionDto(Guid Id, string Title, string? ClientName, string Description, DateTime CreatedAt, JobAnalysisDto? Analysis, ClientBriefDto? ClientBrief = null)
+{
+    public IReadOnlyList<string> Keywords { get; init; } = [];
+    public string? Notes { get; init; }
+}
 
 /// <summary>What the web says about the client. Research, not fact checked by the application; sources are listed so it can be verified.</summary>
 public sealed record ClientBriefDto(string Summary, IReadOnlyList<ClientSourceDto> Sources, string? Model, DateTime CreatedAt);

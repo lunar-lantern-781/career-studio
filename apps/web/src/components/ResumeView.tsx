@@ -8,6 +8,7 @@ import { relativeDay } from "@/lib/format";
 import { entryHeading, resumeStats, shownSections, statsLabel } from "@/lib/resumeView";
 import type { Resume } from "@/lib/types";
 import { AppShell } from "./AppShell";
+import { DownloadControl } from "./DownloadControl";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; resume: Resume };
 
@@ -16,6 +17,7 @@ export function ResumeView() {
   const { id } = useParams<{ id: string }>();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,11 +86,16 @@ export function ResumeView() {
       </div>
 
       <div className="profile">
-        <div className="notice">
-          <div>
-            <strong>Read-only for now</strong>
-            <p className="muted">Editing and Word/PDF download are not built yet. This shows what is stored in this resume.</p>
-          </div>
+        <section className="card" aria-labelledby="download-heading">
+          <h2 id="download-heading">Download</h2>
+          <p className="muted">
+            A one-column file with plain headings and no tables or text boxes, so applicant tracking systems can read it. Editing here is not
+            built yet: download the Word file to make corrections.
+          </p>
+          <DownloadControl resumeId={resume.id} announce={setAnnouncement} />
+        </section>
+        <div className="sr-only" role="status">
+          {announcement}
         </div>
 
         <article className="card resume-sheet" aria-label="Resume content">

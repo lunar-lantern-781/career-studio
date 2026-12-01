@@ -14,6 +14,7 @@ public sealed class CareerStudioDbContext(DbContextOptions<CareerStudioDbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<Resume> Resumes => Set<Resume>();
     public DbSet<ResumeRevision> ResumeRevisions => Set<ResumeRevision>();
+    public DbSet<ResumeSourceFile> ResumeSourceFiles => Set<ResumeSourceFile>();
     public DbSet<Template> Templates => Set<Template>();
     public DbSet<ExportJob> ExportJobs => Set<ExportJob>();
     public DbSet<Artifact> Artifacts => Set<Artifact>();
@@ -21,6 +22,7 @@ public sealed class CareerStudioDbContext(DbContextOptions<CareerStudioDbContext
     public DbSet<ProfileSkill> ProfileSkills => Set<ProfileSkill>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<PositionAnalysis> PositionAnalyses => Set<PositionAnalysis>();
+    public DbSet<PositionTailoring> PositionTailorings => Set<PositionTailoring>();
 
     // Each module keeps its table mapping next to its data objects (…/DataObjects/*Configuration).
     protected override void OnModelCreating(ModelBuilder b) =>

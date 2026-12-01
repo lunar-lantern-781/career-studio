@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
+import { TailoringPanel } from "./TailoringPanel";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
@@ -35,6 +36,7 @@ function RequirementList({ label, items, have }: { label: string; items: Require
 export function PositionDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const autoGenerate = useSearchParams().get("generate") === "1";
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
@@ -282,6 +284,13 @@ export function PositionDetail() {
           </section>
         )}
 
+        <TailoringPanel
+          positionId={position.id}
+          announce={setAnnouncement}
+          autoPropose={autoGenerate}
+          onAutoProposeStarted={() => router.replace(`/jobs/${position.id}`)}
+        />
+
         {position.clientName && (
           <section className="card" aria-labelledby="client-heading">
             <h2 id="client-heading" ref={briefRef} tabIndex={-1}>
@@ -339,6 +348,18 @@ export function PositionDetail() {
 
         <section className="card" aria-labelledby="description-heading">
           <h2 id="description-heading">Job description</h2>
+          {position.keywords.length > 0 && (
+            <p>
+              <strong>Keywords to cover:</strong> {position.keywords.join(", ")}
+            </p>
+          )}
+          {position.notes && (
+            <>
+              <h3>Your notes</h3>
+              <p className="description-text">{position.notes}</p>
+            </>
+          )}
+          {(position.keywords.length > 0 || position.notes) && <h3>Description</h3>}
           <p className="description-text">{position.description}</p>
         </section>
       </div>

@@ -34,6 +34,17 @@ public static class PositionEndpoints
         g.MapPost("/{id:guid}/client-research", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResearchClientAsync(id, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Tailoring: propose changes to the base resume for this position, then create a resume from the accepted ones.
+        g.MapGet("/{id:guid}/tailoring", async (Guid id, TailoringManager svc, PositionManager positions, CancellationToken ct) =>
+            Results.Ok(new { tailoring = await svc.LatestAsync(id, ct), aiEnabled = positions.AiEnabled }));
+
+        g.MapPost("/{id:guid}/tailoring", async (Guid id, TailoringManager svc, CancellationToken ct) => Results.Ok(await svc.ProposeAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
+        g.MapPost("/{id:guid}/tailoring/{tailoringId:guid}/apply",
+            async (Guid id, Guid tailoringId, ApplyTailoringRequest body, TailoringManager svc, CancellationToken ct) =>
+                Results.Ok(await svc.ApplyAsync(id, tailoringId, body, ct)));
+
         return api;
     }
 }

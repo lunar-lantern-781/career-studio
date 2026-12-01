@@ -9,7 +9,8 @@ import type {
   SaveResult,
   Template,
 } from "./types";
-import type { ClientBrief, JobAnalysis, Position, PositionSummary, toCreateBody } from "./jobs";
+import type { SourceFile } from "./download";
+import type { ClientBrief, JobAnalysis, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
@@ -186,6 +187,18 @@ export const api = {
   setBaseResume(content: ResumeContent) {
     return request<ProfileDto>("POST", "/profile/base-resume", { body: { content } });
   },
+  getSourceFile(resumeId: string, signal?: AbortSignal) {
+    return request<{ sourceFile: SourceFile | null }>("GET", `/resumes/${resumeId}/source-file`, { signal });
+  },
+  /** Keeps the person's own Word file with a resume, so tailored copies keep its formatting. */
+  attachSourceFile(resumeId: string, file: File) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return request<{ sourceFile: SourceFile }>("POST", `/resumes/${resumeId}/source-file`, { form });
+  },
+  removeSourceFile(resumeId: string) {
+    return request<void>("DELETE", `/resumes/${resumeId}/source-file`);
+  },
   relatedSkills(names: string[], signal?: AbortSignal) {
     return request<{ items: RelatedSkill[] }>("POST", "/skills/related", { body: { names }, signal });
   },
@@ -205,6 +218,17 @@ export const api = {
   /** Looks the position's client up on the web. Sends only the client name and job title. */
   researchClient(id: string) {
     return request<ClientBrief>("POST", `/positions/${id}/client-research`);
+  },
+  getTailoring(positionId: string, signal?: AbortSignal) {
+    return request<{ tailoring: Tailoring | null; aiEnabled: boolean }>("GET", `/positions/${positionId}/tailoring`, { signal });
+  },
+  /** Proposes changes to the base resume for this position. Nothing is changed until some are applied. */
+  proposeTailoring(positionId: string) {
+    return request<Tailoring>("POST", `/positions/${positionId}/tailoring`);
+  },
+  /** Creates a new resume from the base resume with the accepted changes. The base resume is not changed. */
+  applyTailoring(positionId: string, tailoringId: string, accepted: string[]) {
+    return request<Tailoring>("POST", `/positions/${positionId}/tailoring/${tailoringId}/apply`, { body: { accepted } });
   },
   analyzePosition(id: string, signal?: AbortSignal) {
     return request<JobAnalysis>("POST", `/positions/${id}/analysis`, { signal });

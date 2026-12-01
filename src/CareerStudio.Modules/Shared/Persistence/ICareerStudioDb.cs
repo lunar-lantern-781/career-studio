@@ -16,6 +16,7 @@ public interface ICareerStudioDb
     DbSet<User> Users { get; }
     DbSet<Resume> Resumes { get; }
     DbSet<ResumeRevision> ResumeRevisions { get; }
+    DbSet<ResumeSourceFile> ResumeSourceFiles { get; }
     DbSet<Template> Templates { get; }
     DbSet<ExportJob> ExportJobs { get; }
     DbSet<Artifact> Artifacts { get; }
@@ -23,6 +24,7 @@ public interface ICareerStudioDb
     DbSet<ProfileSkill> ProfileSkills { get; }
     DbSet<Position> Positions { get; }
     DbSet<PositionAnalysis> PositionAnalyses { get; }
+    DbSet<PositionTailoring> PositionTailorings { get; }
     DatabaseFacade Database { get; }
     ChangeTracker ChangeTracker { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

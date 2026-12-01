@@ -39,6 +39,7 @@ import {
 import Link from "next/link";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
+import { OriginalFormat } from "./OriginalFormat";
 import { ResumeImportCard } from "./ResumeImportCard";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
@@ -481,6 +482,7 @@ export function ProfileEditor() {
                 None yet. Choose Edit profile and upload your resume to save your work history as the base for tailored resumes.
               </p>
             )}
+            {baseResume && <OriginalFormat resumeId={baseResume.id} announce={setAnnouncement} />}
           </section>
 
           <section className="card" aria-labelledby="view-role-heading">

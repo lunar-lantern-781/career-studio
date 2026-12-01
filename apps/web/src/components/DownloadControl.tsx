@@ -1,0 +1,74 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { api, describeError } from "@/lib/api";
+import { DEFAULT_FORMAT, DOWNLOAD_FORMATS, downloadResume, formatName, layoutNote, type DownloadFormat, type SourceFile } from "@/lib/download";
+
+/** The Word-or-PDF question. Word is selected to begin with. */
+export function FormatChoice({ value, onChange, disabled, legend = "File format" }: { value: DownloadFormat; onChange: (format: DownloadFormat) => void; disabled?: boolean; legend?: string }) {
+  const name = useId();
+  return (
+    <fieldset className="plain format-choice" disabled={disabled}>
+      <legend>{legend}</legend>
+      <div className="format-options">
+        {DOWNLOAD_FORMATS.map((f) => (
+          <label key={f.value} className="format-option">
+            <input type="radio" name={name} value={f.value} checked={value === f.value} onChange={() => onChange(f.value)} />
+            <span>
+              {f.label} <span className="muted">· {f.hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Choose a format and download one resume. Failures are shown next to the button and announced. */
+export function DownloadControl({ resumeId, announce }: { resumeId: string; announce?: (message: string) => void }) {
+  const [format, setFormat] = useState<DownloadFormat>(DEFAULT_FORMAT);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<SourceFile | null>(null);
+
+  // Whether the Word download will be the person's own file. Not knowing is harmless: the note is just not shown.
+  useEffect(() => {
+    const controller = new AbortController();
+    setSource(null);
+    api
+      .getSourceFile(resumeId, controller.signal)
+      .then((r) => setSource(r.data.sourceFile))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [resumeId]);
+
+  const download = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const name = await downloadResume(resumeId, format);
+      announce?.(`Downloaded ${name}.`);
+    } catch (e) {
+      setError(describeError(e));
+      announce?.(`The file could not be downloaded. ${describeError(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="download-control">
+      <FormatChoice value={format} onChange={setFormat} disabled={busy} legend="Download as" />
+      {layoutNote(source) && <p className="hint">{layoutNote(source)}</p>}
+      <button type="button" className="btn btn-primary" onClick={download} disabled={busy} aria-busy={busy}>
+        {busy ? "Preparing…" : `Download ${formatName(format)}`}
+      </button>
+      {error && (
+        <p className="field-msg error" role="alert">
+          <span className="tag">Error:</span> The file could not be downloaded. {error}
+        </p>
+      )}
+    </div>
+  );
+}

@@ -57,7 +57,7 @@ test.describe("Jobs", () => {
     await expect(page.getByText(/Nothing is sent anywhere\./)).toBeVisible(); // no AI key in tests
 
     // Empty form: errors in place, focus on the first, nothing sent.
-    await page.getByRole("button", { name: "Save position" }).click();
+    await page.getByRole("button", { name: "Save only" }).click();
     await expect(page.getByText("Enter the job title.")).toBeVisible();
     await expect(page.getByText("Paste the job description (at least a few sentences).")).toBeVisible();
     await expect(page.getByLabel("Job title")).toBeFocused();
@@ -68,7 +68,7 @@ test.describe("Jobs", () => {
     await page.getByLabel(/^Client/).fill("Contoso Bank");
     await page.getByLabel("Job description").fill(DESCRIPTION);
     await expect(page.getByText(`${DESCRIPTION.length} of 20,000 characters.`, { exact: false })).toBeVisible();
-    await page.getByRole("button", { name: "Save position" }).click();
+    await page.getByRole("button", { name: "Save only" }).click();
 
     await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
     created.push(page.url().split("/").pop()!);
@@ -219,5 +219,296 @@ test.describe("Jobs", () => {
     await page.goto(`/jobs/${id}`);
     await expect(page.getByRole("heading", { name: "Job description" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Research / })).toHaveCount(0);
+  });
+
+  test.describe("tailoring", () => {
+    const proposal = (overrides: Record<string, unknown> = {}) => ({
+      id: "00000000-0000-7000-8000-00000000b001",
+      status: "proposed",
+      method: "ai",
+      model: "example-model",
+      createdAt: new Date().toISOString(),
+      droppedCount: 1,
+      tailoredResume: null,
+      warnings: [],
+      changes: [
+        {
+          id: "chg_1",
+          type: "rewrite_bullet",
+          where: "Lead Engineer · Northwind",
+          before: "Mentored 5 engineers.",
+          after: "Coached and mentored 5 engineers on backend design.",
+          reason: "The job asks for coaching.",
+          decision: null,
+        },
+        {
+          id: "chg_2",
+          type: "reorder_skills",
+          where: "Skills · Technologies",
+          before: "Docker, C#, SQL Server",
+          after: "C#, SQL Server, Docker",
+          reason: "Puts the required skills first.",
+          decision: null,
+        },
+      ],
+      ...overrides,
+    });
+
+    test("changes are proposed, chosen one by one and turned into a new resume", async ({ page, request }) => {
+      const id = await createPosition(request, unique("Tailored role"));
+      await page.route(`**/api/v1/positions/${id}/tailoring`, (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: null, aiEnabled: true }) })
+          : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(proposal()) }),
+      );
+      let acceptedSent: unknown = null;
+      await page.route(`**/api/v1/positions/${id}/tailoring/*/apply`, (route) => {
+        acceptedSent = route.request().postDataJSON();
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(
+            proposal({
+              status: "applied",
+              tailoredResume: { id: "00000000-0000-7000-8000-00000000c001", name: "Tailored role – Contoso Bank" },
+              changes: proposal().changes.map((c) => ({ ...c, decision: c.id === "chg_1" ? "accepted" : "rejected" })),
+            }),
+          ),
+        });
+      });
+      let downloadUrl = "";
+      await page.route("**/api/v1/resumes/*/download*", (route) => {
+        downloadUrl = route.request().url();
+        return route.fulfill({
+          status: 200,
+          contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          headers: { "Content-Disposition": "attachment; filename=\"Tailored role - Contoso Bank.docx\"" },
+          body: "PK-not-a-real-file",
+        });
+      });
+      await page.goto(`/jobs/${id}`);
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+
+      // Before anything is proposed: what will happen and what is sent.
+      await expect(panel.getByText(/your base resume is never changed/)).toBeVisible();
+      await expect(panel.getByText(/without your name or contact details/)).toBeVisible();
+      await panel.getByRole("button", { name: "Propose changes" }).click();
+
+      await expect(panel.getByRole("heading", { name: "Tailored resume" })).toBeFocused();
+      const changes = panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem");
+      await expect(changes).toHaveCount(2);
+      await expect(changes.nth(0)).toContainText("Reworded bullet point · Lead Engineer · Northwind");
+      await expect(changes.nth(0)).toContainText("NowMentored 5 engineers.");
+      await expect(changes.nth(0)).toContainText("ProposedCoached and mentored 5 engineers on backend design.");
+      await expect(changes.nth(0)).toContainText("Why: The job asks for coaching.");
+      await expect(panel.getByText(/1 proposal was left out because it added a figure or skill that is not in your resume/)).toBeVisible();
+      await expect(panel.getByText("2 of 2 selected")).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      // Untick everything: nothing to create. Then keep only the first.
+      const first = panel.getByRole("checkbox", { name: /Reworded bullet point/ });
+      const second = panel.getByRole("checkbox", { name: /Reordered skills/ });
+      await first.uncheck();
+      await second.uncheck();
+      await expect(panel.getByRole("button", { name: "Create and download Word" })).toBeDisabled();
+      await first.check();
+      await expect(panel.getByText("1 of 2 selected")).toBeVisible();
+
+      // The format is asked for here, and Word is the answer unless changed.
+      const formats = panel.getByRole("group", { name: "Download the tailored resume as" });
+      await expect(formats.getByRole("radio", { name: /Word/ })).toBeChecked();
+      await expect(formats.getByRole("radio", { name: /PDF/ })).not.toBeChecked();
+      const download = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      expect((await download).suggestedFilename()).toBe("Tailored role - Contoso Bank.docx");
+      expect(downloadUrl).toContain("/resumes/00000000-0000-7000-8000-00000000c001/download?format=docx");
+
+      await expect(panel.getByRole("link", { name: "Tailored role – Contoso Bank" })).toHaveAttribute("href", "/resumes/00000000-0000-7000-8000-00000000c001/edit");
+      await expect(panel.getByText("Your base resume was not changed.", { exact: false })).toBeVisible();
+      expect(acceptedSent).toEqual({ accepted: ["chg_1"] });
+      await expect(changes.nth(0)).toContainText("Used");
+      await expect(changes.nth(1)).toContainText("Not used");
+      await expect(panel.getByRole("checkbox")).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: "Propose again" })).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      // The created resume can be downloaded again in the other format.
+      const again = panel.getByRole("group", { name: "Download as" });
+      await again.getByRole("radio", { name: /PDF/ }).check();
+      const pdfDownload = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Download PDF" }).click();
+      await pdfDownload;
+      expect(downloadUrl).toContain("format=pdf");
+    });
+
+    test("generate runs every step from one form, shows the keyword match and downloads the chosen format", async ({ page }) => {
+      const title = unique("Generated role");
+      const match = {
+        before: 40,
+        after: 60,
+        terms: [
+          { term: "C#", status: "covered", inProfile: true },
+          { term: "payments", status: "covered", inProfile: false },
+          { term: "Terraform", status: "added", inProfile: true },
+          { term: "Azure", status: "missing", inProfile: true },
+          { term: "Kafka", status: "missing", inProfile: false },
+        ],
+      };
+      const withSkill = proposal({
+        droppedCount: 0,
+        keywordMatch: match,
+        changes: [
+          ...proposal().changes,
+          { id: "chg_3", type: "add_skill", where: "Skills · Technologies", before: "", after: "Terraform", reason: "The job asks for this and your profile lists it, but your resume does not mention it.", decision: null },
+        ],
+      });
+      let proposals = 0;
+      await page.route("**/api/v1/positions/*/tailoring", (route) => {
+        if (route.request().method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: null, aiEnabled: false }) });
+        proposals++;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(withSkill) });
+      });
+      await page.route("**/api/v1/positions/*/tailoring/*/apply", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ...withSkill,
+            status: "applied",
+            tailoredResume: { id: "00000000-0000-7000-8000-00000000c002", name: "Generated role" },
+            changes: withSkill.changes.map((c) => ({ ...c, decision: "accepted" })),
+            keywordMatch: { ...match, before: 40, after: 60 },
+          }),
+        }),
+      );
+      let format = "";
+      await page.route("**/api/v1/resumes/*/download*", (route) => {
+        format = new URL(route.request().url()).searchParams.get("format") ?? "";
+        return route.fulfill({ status: 200, contentType: "application/pdf", headers: { "Content-Disposition": "attachment; filename=\"Generated role.pdf\"" }, body: "%PDF-not-real" });
+      });
+      let sent: Record<string, unknown> = {};
+      page.on("request", (r) => {
+        if (r.method() === "POST" && r.url().endsWith("/api/v1/positions")) sent = r.postDataJSON() as Record<string, unknown>;
+      });
+
+      await page.goto("/jobs");
+      await expect(page.getByRole("heading", { name: "Tailor a resume to a job" })).toBeVisible();
+      await page.getByLabel("Job title").fill(title);
+      await page.getByLabel(/^Client/).fill("Contoso Bank");
+      await page.getByLabel("Job description").fill(DESCRIPTION);
+      await page.getByLabel(/^Keywords the resume must cover/).fill("payments, Kafka,  payments");
+      await page.getByLabel(/^Anything else to focus on/).fill("Lead with the ledger work.");
+      await expectNoA11yViolations(page);
+      await page.getByRole("button", { name: "Generate tailored resume" }).click();
+
+      // Saved, analysed (basic, on this computer) and proposed without another click; the address is clean afterwards.
+      await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
+      created.push(page.url().split("/").pop()!);
+      expect(sent).toMatchObject({ title, clientName: "Contoso Bank", keywords: ["payments", "Kafka"], notes: "Lead with the ledger work." });
+      await expect(page.getByText("Keywords to cover: payments, Kafka")).toBeVisible();
+      await expect(page.getByText("Lead with the ledger work.")).toBeVisible();
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+      const changes = panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem");
+      await expect(changes).toHaveCount(3);
+      expect(proposals).toBe(1);
+
+      // The keyword match, and plainly what cannot be added.
+      const keywords = panel.getByRole("group", { name: "Keyword match" });
+      await expect(keywords).toContainText("Keyword match: 40% now, 60% with all of these changes (3 of 5).");
+      await expect(keywords).toContainText("Already in your resumeC#, payments");
+      await expect(keywords).toContainText("Covered by these changesTerraform");
+      await expect(keywords).toContainText("In your profile but left outAzure");
+      await expect(keywords).toContainText("Not in your resume or profileKafka");
+      await expect(keywords.getByText(/will not claim a skill your profile does not list/)).toBeVisible();
+      await expect(keywords.getByRole("link", { name: "add it to your profile" })).toHaveAttribute("href", "/profile");
+      await expect(changes.nth(2)).toContainText("Added skill from your profile · Skills · Technologies");
+      await expect(changes.nth(2)).toContainText("NowNot in your resume");
+      await expect(changes.nth(2)).toContainText("Add to your skillsTerraform");
+      await expectNoA11yViolations(page);
+
+      // Choose PDF instead of the default.
+      await panel.getByRole("group", { name: "Download the tailored resume as" }).getByRole("radio", { name: /PDF/ }).check();
+      const download = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Create and download PDF" }).click();
+      expect((await download).suggestedFilename()).toBe("Generated role.pdf");
+      expect(format).toBe("pdf");
+      await expect(panel.getByRole("group", { name: "Keyword match" })).toContainText("60% in the tailored resume");
+
+      await page.setViewportSize({ width: 390, height: 800 });
+      await expectNoA11yViolations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    });
+
+    test("a failed download after creating says the resume exists and offers the download again", async ({ page, request }) => {
+      const id = await createPosition(request, unique("Download fails"));
+      await page.route(`**/api/v1/positions/${id}/tailoring`, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(route.request().method() === "GET" ? { tailoring: proposal(), aiEnabled: true } : proposal()) }),
+      );
+      await page.route(`**/api/v1/positions/${id}/tailoring/*/apply`, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(proposal({ status: "applied", tailoredResume: { id: "00000000-0000-7000-8000-00000000c003", name: "Download fails" } })) }),
+      );
+      await page.route("**/api/v1/resumes/*/download*", (route) =>
+        route.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ status: 404, code: "not_found", detail: "Resume was not found." }) }),
+      );
+      await page.goto(`/jobs/${id}`);
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+
+      await panel.getByRole("button", { name: "Create and download Word" }).click();
+
+      await expect(panel.getByRole("alert")).toContainText("The file could not be downloaded.");
+      await expect(panel.getByRole("alert")).toContainText("The resume was created; download it below.");
+      await expect(panel.getByRole("link", { name: "Download fails" })).toBeVisible();
+      await panel.getByRole("button", { name: "Download Word" }).click();
+      await expect(panel.getByText("Error: The file could not be downloaded. Resume was not found.")).toBeVisible();
+    });
+
+    test("a missing base resume and a stale proposal are explained", async ({ page, request }) => {
+      await page.addInitScript(() => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "aurora" })));
+      const id = await createPosition(request, unique("Untailored role"));
+      const problem = (code: string, detail: string) => ({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ status: 409, code, detail }) });
+      let post = problem("base_resume_missing", "Save a base resume first: upload your resume on the Profile page and choose to save it as your base resume.");
+      await page.route(`**/api/v1/positions/${id}/tailoring`, (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: null, aiEnabled: false }) })
+          : route.fulfill(post),
+      );
+      await page.goto(`/jobs/${id}`);
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+      await expect(panel.getByText(/only the order of your skills is changed/)).toBeVisible(); // no AI: says what it can and cannot do
+
+      await panel.getByRole("button", { name: "Propose changes" }).click();
+      await expect(panel.getByRole("alert")).toContainText("Save a base resume first");
+      await expect(panel.getByRole("alert").getByRole("link", { name: "Go to your profile" })).toHaveAttribute("href", "/profile");
+
+      post = { status: 200, contentType: "application/json", body: JSON.stringify(proposal({ method: "basic", model: null, droppedCount: 0 })) };
+      await panel.getByRole("button", { name: "Propose changes" }).click();
+      await expect(panel.getByRole("alert")).toHaveCount(0);
+      await expect(panel.getByText(/Basic tailoring \(skill order only\)/)).toBeVisible();
+
+      await page.route(`**/api/v1/positions/${id}/tailoring/*/apply`, (route) =>
+        route.fulfill(problem("proposal_stale", "Your base resume has changed since these changes were proposed. Propose changes again.")),
+      );
+      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      await expect(panel.getByRole("alert")).toContainText("Your base resume has changed since these changes were proposed.");
+      await expect(panel.getByRole("alert").getByRole("link")).toHaveCount(0);
+      await expect(panel.getByRole("checkbox")).toHaveCount(2); // the choices are still there
+      await expectNoA11yViolations(page);
+
+      await page.setViewportSize({ width: 390, height: 800 });
+      await expectNoA11yViolations(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    });
+
+    test("a proposal with nothing to change says so", async ({ page, request }) => {
+      const id = await createPosition(request, unique("Already fits"));
+      await page.route(`**/api/v1/positions/${id}/tailoring`, (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: proposal({ changes: [], droppedCount: 0 }), aiEnabled: true }) }),
+      );
+      await page.goto(`/jobs/${id}`);
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+      await expect(panel.getByText("No changes were proposed", { exact: false })).toBeVisible();
+      await expect(panel.getByRole("button", { name: /Create and download/ })).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: "Propose again" })).toBeVisible();
+    });
   });
 });

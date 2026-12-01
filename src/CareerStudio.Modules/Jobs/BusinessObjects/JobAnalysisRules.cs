@@ -11,6 +11,9 @@ public static class PositionLimits
     public const int MinDescription = 50;
     public const int MaxDescription = 20_000;
     public const int MaxPositions = 200;
+    public const int MaxKeywords = 25;
+    public const int MaxKeyword = 60;
+    public const int MaxNotes = 1_000;
 }
 
 /// <summary>What an analyser (the agent or the basic reader) claims, before the application checks it.</summary>

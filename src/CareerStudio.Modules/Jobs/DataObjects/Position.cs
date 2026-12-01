@@ -12,6 +12,10 @@ public sealed class Position
     public string Title { get; set; } = "";
     public string? ClientName { get; set; }
     public string Description { get; set; } = "";
+    /// <summary>Words the person wants the tailored resume to cover (a JSON array of strings), if they gave any.</summary>
+    public string? KeywordsJson { get; set; }
+    /// <summary>The person's own notes on what to emphasise for this position.</summary>
+    public string? Notes { get; set; }
     /// <summary>Checked web research about the client (a <c>ClientBrief</c> as JSON), if it has been run.</summary>
     public string? ClientBriefJson { get; set; }
     public string? ClientBriefModel { get; set; }
@@ -43,6 +47,7 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         e.Property(x => x.Title).HasMaxLength(200).IsRequired();
         e.Property(x => x.ClientName).HasMaxLength(200);
         e.Property(x => x.Description).IsRequired();
+        e.Property(x => x.Notes).HasMaxLength(1000);
         e.Property(x => x.ClientBriefModel).HasMaxLength(100);
         e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);

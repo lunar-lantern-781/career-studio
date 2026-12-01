@@ -202,6 +202,13 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("KeywordsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -258,6 +265,63 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasIndex("PositionId", "CreatedAt");
 
                     b.ToTable("PositionAnalyses");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.PositionTailoring", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BaseResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BaseRevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DroppedCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("KeywordMatchJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool?>("OriginalFormat")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("PositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ResultResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PositionId", "CreatedAt");
+
+                    b.ToTable("PositionTailorings");
                 });
 
             modelBuilder.Entity("CareerStudio.Modules.Profiles.DataObjects.Profile", b =>
@@ -455,6 +519,31 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("ResumeRevisions");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Resumes.DataObjects.ResumeSourceFile", b =>
+                {
+                    b.Property<Guid>("ResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ResumeId");
+
+                    b.ToTable("ResumeSourceFiles");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Templates.DataObjects.Template", b =>
                 {
                     b.Property<Guid>("Id")
@@ -540,6 +629,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.PositionTailoring", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Jobs.DataObjects.Position", null)
+                        .WithMany()
+                        .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Profiles.DataObjects.Profile", b =>
                 {
                     b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
@@ -579,6 +677,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Resumes.DataObjects.Resume", null)
                         .WithMany()
                         .HasForeignKey("ResumeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Resumes.DataObjects.ResumeSourceFile", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Resumes.DataObjects.Resume", null)
+                        .WithOne()
+                        .HasForeignKey("CareerStudio.Modules.Resumes.DataObjects.ResumeSourceFile", "ResumeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -191,3 +191,55 @@ Positions are owner-scoped: another user's id is a 404.
 - `POST /profile/import/resume` responses carry `resume: ResumeContent | null` (non-null only when the AI reader found work history).
 - Position bodies carry `clientBrief: { summary, sources: [{ title, url }], model, createdAt } | null`.
   `summary` is plain text; every `url` is http(s).
+
+## Tailoring (ADR 0014)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/positions/{id}/tailoring` | `{ "tailoring": Tailoring | null, "aiEnabled": bool }`: the latest proposal that was not replaced. |
+| POST | `/positions/{id}/tailoring` | Proposes changes to the base resume. 409 `base_resume_missing`. Own rate limit. Replaces a proposal still waiting. |
+| POST | `/positions/{id}/tailoring/{tailoringId}/apply` | `{ "accepted": ["chg_1", …] }` → creates a new resume. 422 if none or unknown ids; 409 `invalid_state` if already used or replaced; 409 `proposal_stale` if the base resume changed. |
+
+```jsonc
+// Tailoring
+{ "id": "…", "status": "proposed",          // proposed | applied
+  "method": "ai", "model": "gpt-6.2-astra", "createdAt": "…",
+  "changes": [{ "id": "chg_1",
+                "type": "rewrite_bullet",    // rewrite_bullet | rewrite_summary | reorder_skills
+                "where": "Lead Engineer · Northwind",
+                "before": "…", "after": "…", "reason": "…",
+                "decision": null }],         // accepted | rejected once applied
+  "droppedCount": 1,                         // proposals refused by the truthfulness checks
+  "tailoredResume": null,                    // { id, name } once applied
+  "warnings": [] }
+```
+
+## Download, job details and keyword match (ADR 0015)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/resumes/{id}/download` | The resume as a file. `?format=docx` (default) or `pdf`. `Content-Disposition: attachment` with a safe file name from the resume name; `Cache-Control: no-store`. 422 for another format; 404 if not the caller's. |
+
+- `POST /positions` also accepts `keywords: string[]` (≤ 25, each ≤ 60 characters; trimmed, repeats dropped)
+  and `notes: string` (≤ 1,000 characters). Position bodies return `keywords: string[]` and `notes: string | null`.
+- Tailoring bodies carry `keywordMatch` and may contain changes of type `add_skill` (`before` is empty,
+  `after` is the skill):
+
+```jsonc
+"keywordMatch": { "before": 58, "after": 75,          // percent of terms covered; null on proposals made before this existed
+  "terms": [{ "term": "Azure",
+              "status": "added",                       // covered | added | missing
+              "inProfile": true }] }
+```
+While `proposed`, `after` assumes every change is accepted; once `applied` it reflects the accepted ones.
+
+## Keeping the uploaded format (ADR 0016)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/resumes/{id}/source-file` | `{ "sourceFile": { fileName, current, createdAt } | null }`. `current` is false once the resume has changed since the file was attached. |
+| POST | `/resumes/{id}/source-file` | Multipart `file` (.docx, ≤ 5 MB). Keeps it, replacing any earlier one; the response also carries `found` and `total` (parts of the resume recognised in the file). 415 `unsupported_file` for anything but .docx; 422 `file_unreadable`; 422 `validation_failed` (`errors.file`) when nothing of the resume is found in it. Own rate limit. |
+| DELETE | `/resumes/{id}/source-file` | 204. |
+
+- `GET /resumes/{id}/download` (Word) returns the kept file when it is `current`; otherwise, and for PDF, the standard layout.
+- Tailoring bodies carry `originalFormat: true | false | null` once applied (kept / could not be kept / nothing uploaded).

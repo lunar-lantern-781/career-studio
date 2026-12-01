@@ -200,3 +200,36 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | MatchScore | int | |
 | ResultJson | nvarchar(max) | the checked analysis |
 | CreatedAt | datetime2 | |
+
+### PositionTailorings (migration `AddPositionTailorings`, ADR 0014)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| PositionId | uniqueidentifier FK → Positions, cascade | indexed with CreatedAt |
+| BaseResumeId, BaseRevisionId | uniqueidentifier | what the proposal was made against (not foreign keys) |
+| Status | nvarchar(20) | proposed, applied, discarded |
+| Method / Model | nvarchar(20) / nvarchar(100) null | provenance |
+| ChangesJson | nvarchar(max) | the checked changes, with the decision on each once applied |
+| DroppedCount | int | proposals refused by the checks |
+| ResultResumeId | uniqueidentifier null | the resume created from it |
+| CreatedAt, DecidedAt | datetime2 | |
+
+### Migration `AddPositionFocus` (ADR 0015)
+| Table | Column | Type | Notes |
+|-------|--------|------|-------|
+| Positions | KeywordsJson | nvarchar(max) null | the person's keywords, a JSON array of strings |
+| Positions | Notes | nvarchar(1000) null | the person's notes on what to emphasise |
+| PositionTailorings | KeywordMatchJson | nvarchar(max) null | keyword coverage before and after, with each term's status |
+
+Downloads add no tables: files are made on request and not stored.
+
+### ResumeSourceFiles (migration `AddResumeSourceFiles`, ADR 0016)
+| Column | Type | Notes |
+|--------|------|-------|
+| ResumeId | uniqueidentifier PK, FK → Resumes, cascade | one file per resume |
+| RevisionId | uniqueidentifier | the revision whose wording the file contains; ignored when it is not the current one |
+| FileName | nvarchar(200) | cleaned name, always `.docx` |
+| Content | varbinary(max) | the Word file |
+| CreatedAt | datetime2 | |
+
+`PositionTailorings.OriginalFormat` (bit null): whether the tailored resume kept the uploaded file's formatting.
