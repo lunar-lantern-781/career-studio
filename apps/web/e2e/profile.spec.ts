@@ -442,6 +442,13 @@ test.describe("Profile", () => {
 
       await expect(review(page).getByRole("heading", { name: "Found in avery-resume.docx" })).toBeFocused();
       await expect(review(page).getByText("Read with basic reading", { exact: false })).toBeVisible();
+      // The chosen file can be looked at here, before anything is added or saved.
+      await review(page).getByRole("button", { name: "Preview this file" }).click();
+      const chosen = page.getByRole("dialog", { name: "Preview of avery-resume.docx" });
+      await expect(chosen.getByText("Technical Skills")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(chosen).toBeHidden();
+      await expect(review(page).getByRole("button", { name: "Preview this file" })).toBeFocused();
       await expect(review(page).getByRole("checkbox", { name: "Name: Avery Example" })).toBeChecked();
       await expect(review(page).getByRole("checkbox", { name: "Current position: Senior Software Engineer" })).toBeChecked();
       await expect(review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" })).toBeChecked();
@@ -779,11 +786,11 @@ test.describe("Profile", () => {
       const card = page.getByRole("group", { name: "Formatting of tailored resumes" });
       await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
       await expect(card.getByRole("button", { name: "Remove file" })).toHaveCount(0);
-      const input = card.getByLabel("Word file of your base resume");
+      const input = card.getByLabel("File of your base resume");
 
-      // A PDF is refused before anything is sent; some other Word document is refused by the server.
-      await input.setInputFiles({ name: "resume.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
-      await expect(card.getByRole("alert")).toContainText("Choose a Word (.docx) file.");
+      // Another kind of file is refused before anything is sent; some other Word document is refused by the server.
+      await input.setInputFiles({ name: "resume.txt", mimeType: "text/plain", buffer: Buffer.from("plain text") });
+      await expect(card.getByRole("alert")).toContainText("Choose a Word (.docx) or PDF file.");
       await input.setInputFiles({ name: "minutes.docx", mimeType: "application/octet-stream", buffer: docx(["Minutes of the allotment society meeting."]) });
       await expect(card.getByRole("alert")).toContainText("None of this resume's bullet points were found in that file.");
 
@@ -791,8 +798,27 @@ test.describe("Profile", () => {
       await expect(card.getByText("Formatting: your own.")).toBeVisible();
       await expect(card.getByText("Avery resume.docx is kept. Tailored copies will keep its formatting.")).toBeVisible();
       await expect(card.getByRole("alert")).toHaveCount(0);
-      await expect(card.getByRole("button", { name: "Replace Word file" })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Upload another file" })).toBeVisible();
+
+      // The kept file can be looked at on the page before anything is downloaded.
+      const toggle = card.getByRole("button", { name: "Preview file" });
+      await toggle.click();
+      const preview = page.getByRole("dialog", { name: "Preview of Avery resume.docx" });
+      await expect(preview.getByText("AVERY EXAMPLE")).toBeVisible();
+      await expect(preview.getByText("My skills: Docker, C#, SQL Server, Kubernetes")).toBeVisible();
       await expectNoA11yViolations(page);
+      await preview.getByRole("button", { name: "Close" }).click();
+      await expect(preview).toBeHidden();
+
+      // Uploading another file replaces it, and the preview then shows the new one.
+      await input.setInputFiles({ name: "Avery resume v2.docx", mimeType: "application/octet-stream", buffer: docx([...own, "References on request"]) });
+      await expect(card.getByText("Avery resume v2.docx is kept.", { exact: false }).first()).toBeVisible();
+      await card.getByRole("button", { name: "Preview file" }).click();
+      const second = page.getByRole("dialog", { name: "Preview of Avery resume v2.docx" });
+      await expect(second.getByText("References on request")).toBeVisible();
+      await second.getByRole("button", { name: "Close" }).click();
+      await input.setInputFiles({ name: "Avery resume.docx", mimeType: "application/octet-stream", buffer: docx(own) });
+      await expect(card.getByText("Avery resume.docx is kept. Tailored copies will keep its formatting.")).toBeVisible();
 
       // Tailor: the Word download is their own file with only the skills line changed.
       await page.goto(`/jobs/${id}`);
@@ -804,6 +830,11 @@ test.describe("Profile", () => {
       expect(docxParagraphs(readFileSync(await (await word).path()))).toEqual([own[0], "My skills: C#, SQL Server, Kubernetes, Docker", own[2], own[3]]);
       await expect(panel.getByText("The Word file keeps the formatting of the resume you uploaded.")).toBeVisible();
       await expect(panel.getByText("Word keeps the formatting of your own file. PDF uses the standard layout.")).toBeVisible();
+      // The tailored copy can be previewed too: their layout, with the change in it.
+      await panel.getByRole("button", { name: "Preview the Word file" }).click();
+      const tailoredPreview = page.getByRole("dialog", { name: "Preview of the Word file" });
+      await expect(tailoredPreview.getByText("My skills: C#, SQL Server, Kubernetes, Docker")).toBeVisible();
+      await expect(tailoredPreview.getByText("AVERY EXAMPLE")).toBeVisible();
       await expectNoA11yViolations(page);
 
       // The base resume's own download is the file exactly as uploaded.

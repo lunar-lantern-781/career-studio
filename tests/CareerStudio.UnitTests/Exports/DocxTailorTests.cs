@@ -118,6 +118,35 @@ public class DocxTailorTests
     }
 
     [Fact]
+    public void A_point_added_to_a_position_goes_after_its_last_point_with_the_same_mark_and_font()
+    {
+        var after = With(r =>
+        {
+            Entry(r, "ent_1").Bullets[1].Text = "Coached 5 engineers.";
+            Entry(r, "ent_1").Bullets.Add(new ResumeBullet { Id = "new1", Text = "Reviewed designs for the payments team." });
+            Entry(r, "ent_2").Bullets.Add(new ResumeBullet { Id = "new2", Text = "Fixed defects with the support team." });
+        });
+        var original = OwnDocx.Build();
+
+        var result = DocxTailor.Apply(original, TailoringSample.Resume(), after);
+
+        Assert.Equal((3, 3), (result.Placed, result.Total));
+        var was = OwnDocx.Lines(original);
+        var now = OwnDocx.Lines(result.File!);
+        Assert.Equal(was.Count + 2, now.Count);
+        var coached = now.FindIndex(l => l.Contains("Coached 5 engineers."));
+        Assert.EndsWith("Reviewed designs for the payments team.", now[coached + 1]);
+        Assert.Equal(now[coached][..^"Coached 5 engineers.".Length], now[coached + 1][..^"Reviewed designs for the payments team.".Length]); // same bullet mark
+        var java = now.FindIndex(l => l.Contains("Maintained order systems in Java."));
+        Assert.EndsWith("Fixed defects with the support team.", now[java + 1]);
+        Assert.Equal(OwnDocx.Problems(original), OwnDocx.Problems(result.File!));
+
+        using var doc = WordprocessingDocument.Open(new MemoryStream(result.File!), false);
+        var paragraphs = OwnDocx.Paragraphs(doc);
+        Assert.Equal(paragraphs[coached].Descendants<RunFonts>().First().Ascii?.Value, paragraphs[coached + 1].Descendants<RunFonts>().First().Ascii?.Value);
+    }
+
+    [Fact]
     public void New_wording_takes_the_formatting_of_most_of_the_paragraph_not_of_a_bold_opening_word()
     {
         var after = With(r => Entry(r, "ent_1").Bullets[0].Text = "Rebuilt the C# payments ledger, cutting processing time by 30%.");

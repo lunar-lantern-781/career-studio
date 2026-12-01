@@ -158,7 +158,7 @@ export const methodLabel = (analysis: Pick<JobAnalysis, "method" | "model">) =>
 
 // ---- Tailoring: proposed changes to the base resume for a position ----
 
-export type ChangeType = "rewrite_bullet" | "rewrite_summary" | "reorder_skills" | "add_skill";
+export type ChangeType = "rewrite_bullet" | "rewrite_summary" | "reorder_skills" | "add_skill" | "add_bullet";
 
 export interface KeywordTerm {
   term: string;
@@ -208,6 +208,8 @@ export const changeTypeLabel = (type: ChangeType) =>
       ? "Reworded summary"
       : type === "add_skill"
         ? "Added skill from your profile"
+        : type === "add_bullet"
+          ? "New bullet point"
         : "Reordered skills";
 
 /** The keyword terms grouped for display, and the sentence that sums the match up. */
@@ -237,6 +239,12 @@ export const droppedLabel = (count: number) =>
   count === 0
     ? ""
     : `${count} ${count === 1 ? "proposal was" : "proposals were"} left out because ${count === 1 ? "it" : "they"} added a figure or skill that is not in your resume, or could not be matched to it.`;
+
+/** A change that puts something new in the resume, rather than rewording or reordering what is there. */
+export const isAddition = (type: ChangeType) => type === "add_skill" || type === "add_bullet";
+
+/** How many new bullet points are among the changes: suggestions the person has to confirm are true. */
+export const newPointCount = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type === "add_bullet").length;
 
 /** Every change is ticked to begin with; the person unticks what they do not want. */
 export const initialSelection = (tailoring: Tailoring) => tailoring.changes.map((c) => c.id);

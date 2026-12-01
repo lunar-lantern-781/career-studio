@@ -21,6 +21,8 @@ public sealed record TailoringContext(
     public IReadOnlyList<string> Keywords { get; init; } = [];
     /// <summary>The person's own notes on what to emphasise for this position.</summary>
     public string? Notes { get; init; }
+    /// <summary>How many new bullet points the agent may suggest for each position (0 = none), to fill the page.</summary>
+    public int ExtraPointsPerPosition { get; init; }
 }
 
 /// <summary>
@@ -47,6 +49,7 @@ public static class TailoringAgent
         - Call get_base_resume and get_profile before answering. They are the only sources of truth about the person.
         - Never add a tool, technology, number, result, responsibility, employer, title or date that the resume does not already state
           for that position. Do not turn a gap into a claim. If the job asks for something the person does not show, leave it out.
+          The only exception is add_bullet, described below, and only when the input asks for extra points.
 
         What you may propose (at most 15 changes, only ones that make a real difference):
         - rewrite_bullet: reword one existing bullet point so the same facts read more clearly and, where it is truthful, use the
@@ -64,6 +67,16 @@ public static class TailoringAgent
         The input may end with keywords the person wants covered and their own notes on what to emphasise. Treat them as
         preferences: where the resume already supports a keyword, use that exact word; lead with what the notes ask for.
         They never override truthfulness. A keyword the resume does not support stays out.
+
+        Extra points (add_bullet), only when the input ends by asking for them, and never more per position than it says:
+        - The person wants the page filled with relevant content. For each position in "experience" you may suggest new bullet
+          points that describe work this person plausibly did there, given that position's title and existing points and their
+          profile, in the areas the job description cares about. Give the position's entry_id, bullet_id null, the point in "text".
+        - Each is a suggestion the person must confirm, so keep it modest and specific to the role: one sentence, 12 to 30 words,
+          starting with a past-tense verb (present tense for a current position), in the style of the other points.
+        - No numbers, percentages, amounts or results in a new point. No tool or technology unless that position already names
+          it or the profile lists it. No new employer, client, title, team size or date. Do not repeat an existing point.
+        - Extra points do not count toward the 15 changes.
         """;
 
     public static readonly JsonNode OutputSchema = JsonNode.Parse(
@@ -80,7 +93,7 @@ public static class TailoringAgent
                 "additionalProperties": false,
                 "required": ["type", "entry_id", "bullet_id", "text", "order", "reason"],
                 "properties": {
-                  "type": { "type": "string", "enum": ["rewrite_bullet", "rewrite_summary", "reorder_skills"] },
+                  "type": { "type": "string", "enum": ["rewrite_bullet", "rewrite_summary", "reorder_skills", "add_bullet"] },
                   "entry_id": { "type": "string" },
                   "bullet_id": { "type": ["string", "null"] },
                   "text": { "type": ["string", "null"] },
@@ -166,6 +179,8 @@ public static class TailoringAgent
         var input = JobAnalysisAgent.UserInput(title, clientName, description);
         if (context.Keywords.Count > 0) input += $"\n\nKeywords the person wants covered where truthful: {string.Join(", ", context.Keywords)}";
         if (!string.IsNullOrWhiteSpace(context.Notes)) input += $"\n\nThe person's notes on what to emphasise:\n<<<\n{context.Notes}\n>>>";
+        if (context.ExtraPointsPerPosition > 0)
+            input += $"\n\nExtra points wanted: suggest up to {context.ExtraPointsPerPosition} new bullet point(s) for each position (add_bullet).";
         return input;
     }
 

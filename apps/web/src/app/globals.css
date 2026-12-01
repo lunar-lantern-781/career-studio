@@ -385,7 +385,40 @@ dialog.dialog::backdrop {
   border-bottom: 1px solid var(--border);
 }
 .dialog-head h2 {
+  min-width: 0;
   font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.dialog-head {
+  gap: 12px;
+}
+/* A window for looking at a document: most of the screen, with the document scrolling inside it. */
+dialog.dialog-wide {
+  width: min(960px, calc(100vw - 32px));
+  height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px);
+}
+dialog.dialog-wide[open] {
+  display: flex;
+  flex-direction: column;
+}
+.dialog-wide .dialog-head {
+  flex: none;
+}
+.dialog-wide .doc-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 12px;
+}
+.dialog-wide .doc-frame,
+.dialog-wide .doc-page {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  max-height: none;
 }
 .dialog-body {
   display: flex;
@@ -1637,6 +1670,45 @@ html {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* ---- Previewing a file ---- */
+.preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.doc-preview {
+  margin-top: 8px;
+}
+.doc-frame {
+  display: block;
+  width: 100%;
+  height: min(75vh, 900px);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #fff;
+}
+/* A document is shown as it will print: on white, whatever the app's theme. */
+.doc-page {
+  max-height: min(75vh, 900px);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #e9e9e9;
+  color: #000;
+}
+.doc-page:empty {
+  display: none;
+}
+.doc-page .docx-wrapper {
+  padding: 12px;
+  background: transparent;
+}
+.doc-page .docx-wrapper > section.docx {
+  margin-bottom: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 /* Page headings: on a narrow screen the actions drop below a long title instead of running off the edge. */

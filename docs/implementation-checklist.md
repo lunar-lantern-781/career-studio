@@ -36,6 +36,7 @@ Each milestone is built, tested and gated before the next begins. `[x]` = done a
 - [x] 3b: tailoring agent: proposals against the base resume, truthfulness checks, accept/reject per change, new resume created, past decisions fed back (ADR 0014). Verified live.
 - [x] 3c: Word/PDF download made on request, Word by default, format asked when a tailored resume is created; keywords and notes on a position; one-step "Generate tailored resume"; keyword match with profile skills offered as additions (ADR 0015). Verified live.
 - [x] 3d: the uploaded Word file is kept with the base resume, and tailored copies are made inside a copy of it so the formatting is the person's own; standard layout otherwise (ADR 0016)
+- [x] 3e: standard-layout downloads fill whole pages (one to three), checked against Word's own layout (ADR 0017); file preview opens as a popup
 - [ ] Next: resume editor (original Milestone 2), so resumes can be corrected in the app
 - [ ] 1b: LinkedIn data export import with review step
 

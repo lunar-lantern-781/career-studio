@@ -15,7 +15,11 @@ public sealed class OpenAiOptions
     /// <summary>Default taken from the examples in OpenAI's current guides; override with OpenAI:Model if your account differs.</summary>
     public string Model { get; set; } = "gpt-6.2-astra";
     public string BaseUrl { get; set; } = "https://api.openai.com/v1/";
-    public int TimeoutSeconds { get; set; } = 120;
+    /// <summary>
+    /// Reading a resume means the model writes all of it back out, so the time grows with its length: about
+    /// 35 seconds for 1,200 words when measured. The limit leaves room for a resume several times that.
+    /// </summary>
+    public int TimeoutSeconds { get; set; } = 240;
 }
 
 /// <summary>

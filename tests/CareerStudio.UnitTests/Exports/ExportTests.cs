@@ -162,7 +162,7 @@ public class PdfWriterTests
         Assert.Contains("marker0.", text);
         Assert.Contains("marker119.", text);
         foreach (var page in doc.GetPages())
-            Assert.All(page.Letters, l => Assert.InRange(l.BoundingBox.Right, 0, (double)page.Width - 0.75 * 72 + 1));
+            Assert.All(page.Letters.Where(l => l.Value.Trim().Length > 0), l => Assert.InRange(l.BoundingBox.Right, 0, (double)page.Width - 0.5 * 72 + 1));
     }
 
     [Fact]

@@ -11,6 +11,12 @@ public static class ChangeTypes
     public const string ReorderSkills = "reorder_skills";
     /// <summary>Adds a skill from the profile to the resume's skills. Only ever proposed by the application, never by a tailor.</summary>
     public const string AddSkill = "add_skill";
+    /// <summary>
+    /// A new bullet point for one position, written by the tailoring agent from the job description. It is a
+    /// suggestion of something the person may have done there, not something the resume states, so it is only
+    /// proposed when extra points are wanted to fill the page and the person must confirm it.
+    /// </summary>
+    public const string AddBullet = "add_bullet";
 }
 
 public static class ChangeDecisions
@@ -39,6 +45,10 @@ public sealed record TailoringChange(
 /// titles, dates, education and contact details cannot be touched. On top of that, new wording is refused if it
 /// introduces a number that is not in the original, or a recognised skill that is not already in that position
 /// (for the summary: in the resume or the profile). The person still approves every change.
+/// The one exception is <see cref="ChangeTypes.AddBullet"/>: when extra points are wanted to fill the page, a
+/// tailor may suggest new bullet points for a position. Those may not contain any figure the position does not
+/// already state, nor a recognised skill that is in neither that position nor the profile, and each is shown
+/// to the person as new, to be accepted only if it is true.
 /// Separately, the application itself may propose adding a skill to the skills list, and only when the job
 /// asks for it and the person's profile lists it (<see cref="ProposeSkills"/>).
 /// </summary>
@@ -48,14 +58,19 @@ public static partial class TailoringRules
     public const int MaxBullet = 500;
     public const int MaxSummary = 1_200;
     public const int MaxReason = 300;
+    /// <summary>The most new bullet points that may be suggested for one position.</summary>
+    public const int MaxAddedPerEntry = 3;
+    public const int MinAddedBullet = 25;
 
     public sealed record Result(IReadOnlyList<TailoringChange> Changes, int Dropped);
 
     public static Result Enforce(
         IEnumerable<RawChange?> proposed, ResumeContent resume, IReadOnlyList<string> profileSkills,
-        RuleBasedResumeExtractor reader, RelatedSkills related)
+        RuleBasedResumeExtractor reader, RelatedSkills related, int extraPointsPerEntry = 0)
     {
         var changes = new List<TailoringChange>();
+        var addedTo = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        extraPointsPerEntry = Math.Clamp(extraPointsPerEntry, 0, MaxAddedPerEntry);
         var dropped = 0;
         var targets = new HashSet<string>(StringComparer.Ordinal);
         HashSet<string> Skills(string text) => reader.FindMentions(text).Select(m => related.Canonical(m.Name)).ToHashSet(StringComparer.Ordinal);
@@ -84,6 +99,21 @@ public static partial class TailoringRules
                     var entryText = EntryText(entry);
                     if (!Numbers(after).IsSubsetOf(Numbers(bullet.Text)) || !Skills(after).IsSubsetOf(Skills(entryText))) { dropped++; break; }
                     changes.Add(new TailoringChange(id, ChangeTypes.RewriteBullet, entry.Id, bullet.Id, Label(section, entry), bullet.Text, after, reason, null));
+                    break;
+                }
+                case ChangeTypes.AddBullet when section.Type == SectionTypes.Experience:
+                {
+                    var after = ProfileRules.CleanLine(raw.Text);
+                    var added = addedTo.TryGetValue(entry.Id, out var list) ? list : addedTo[entry.Id] = [];
+                    if (after is null || after.Length < MinAddedBullet || after.Length > MaxBullet
+                        || added.Count >= extraPointsPerEntry || entry.Bullets.Count + added.Count >= ContentLimits.MaxBulletsPerEntry
+                        || entry.Bullets.Any(b => Same(b.Text, after)) || added.Any(a => Same(a, after))) { dropped++; break; }
+                    // No invented figures, and no tool the person has not said they know.
+                    var allowed = Skills(EntryText(entry));
+                    allowed.UnionWith(profile);
+                    if (Numbers(after).Count > 0 && !Numbers(after).IsSubsetOf(Numbers(EntryText(entry))) || !Skills(after).IsSubsetOf(allowed)) { dropped++; break; }
+                    added.Add(after);
+                    changes.Add(new TailoringChange(id, ChangeTypes.AddBullet, entry.Id, null, Label(section, entry), "", after, reason, null));
                     break;
                 }
                 case ChangeTypes.RewriteSummary when section.Type == SectionTypes.Summary:
@@ -170,6 +200,12 @@ public static partial class TailoringRules
                     var byId = entry.Bullets.ToDictionary(b => b.Id);
                     if (change.Order is null || change.Order.Count != byId.Count || !change.Order.All(byId.ContainsKey)) continue;
                     entry.Bullets = change.Order.Select(o => byId[o]).ToList();
+                    applied++;
+                    break;
+                case ChangeTypes.AddBullet:
+                    if (section.Type != SectionTypes.Experience || entry.Bullets.Count >= ContentLimits.MaxBulletsPerEntry) continue;
+                    if (!entry.Bullets.Any(b => Same(b.Text, change.After)))
+                        entry.Bullets.Add(new ResumeBullet { Id = ContentFactory.NewId("bul"), Text = change.After });
                     applied++;
                     break;
                 case ChangeTypes.AddSkill:

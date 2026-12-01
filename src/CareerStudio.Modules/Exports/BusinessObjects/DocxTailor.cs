@@ -9,6 +9,8 @@ namespace CareerStudio.Modules.Exports.BusinessObjects;
 /// Makes a tailored copy of the person's own Word file: the wording that changed between two versions of the
 /// resume content is changed in the same paragraphs of the file, and nothing else is touched, so fonts,
 /// spacing, layout and headings stay exactly as the person made them.
+/// A bullet point added to a position is written as a copy of that position's last bullet paragraph, placed
+/// straight after it, so it takes the same bullet mark, indent and font.
 /// It is all or nothing. If any change cannot be placed with certainty (the paragraph is not found, or a
 /// skills list is not laid out in a way that can be rewritten safely), no file is produced and the caller
 /// falls back to the standard layout: a file that silently lacks an accepted change would be worse.
@@ -31,6 +33,14 @@ public static class DocxTailor
         var used = new HashSet<Paragraph>();
         var texts = Wording(content).ToList();
         return (texts.Count(t => Find(paragraphs, used, t) is not null), texts.Count);
+    }
+
+    /// <summary>The same check against plain text, for a file that cannot be edited (a PDF): how many of the resume's lines appear in it.</summary>
+    public static (int Found, int Total) Recognise(string fileText, ResumeContent content)
+    {
+        var all = Key(fileText);
+        var texts = Wording(content).ToList();
+        return (texts.Count(t => all.Contains(Key(t), StringComparison.Ordinal)), texts.Count);
     }
 
     public static Result Apply(byte[] original, ResumeContent before, ResumeContent after)
@@ -64,15 +74,37 @@ public static class DocxTailor
                 if (summaryWas != summaryNow)
                 {
                     total++;
-                    if (ReplaceParagraph(paragraphs, used, summaryWas, summaryNow)) placed++;
+                    if (ReplaceParagraph(paragraphs, used, summaryWas, summaryNow) is not null) placed++;
                 }
 
                 var nowBullets = now.Bullets.ToDictionary(b => b.Id, b => b.Text, StringComparer.Ordinal);
+                var known = entry.Bullets.Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+                var added = now.Bullets.Where(b => !known.Contains(b.Id) && Key(b.Text).Length > 0).Select(b => b.Text).ToList();
+                Paragraph? lastBullet = null;
                 foreach (var bullet in entry.Bullets)
                 {
-                    if (!nowBullets.TryGetValue(bullet.Id, out var text) || text == bullet.Text) continue;
+                    var changed = nowBullets.TryGetValue(bullet.Id, out var text) && text != bullet.Text;
+                    if (changed)
+                    {
+                        total++;
+                        lastBullet = ReplaceParagraph(paragraphs, used, bullet.Text, text!);
+                        if (lastBullet is not null) placed++;
+                    }
+                    // Unchanged points are only looked up when a new point has to be placed after them.
+                    else if (added.Count > 0) lastBullet = Find(paragraphs, used, bullet.Text);
+                }
+                foreach (var text in added)
+                {
                     total++;
-                    if (ReplaceParagraph(paragraphs, used, bullet.Text, text)) placed++;
+                    if (lastBullet is null) continue;
+                    var copy = (Paragraph)lastBullet.CloneNode(true);
+                    var current = TextOf(copy);
+                    var keep = 0;
+                    while (keep < current.Length && !char.IsLetterOrDigit(current[keep])) keep++;
+                    SetText(copy, keep, text.Trim());
+                    lastBullet.InsertAfterSelf(copy);
+                    lastBullet = copy;
+                    placed++;
                 }
             }
         }
@@ -107,18 +139,18 @@ public static class DocxTailor
         return found;
     }
 
-    private static bool ReplaceParagraph(List<Paragraph> paragraphs, HashSet<Paragraph> used, string was, string now)
+    private static Paragraph? ReplaceParagraph(List<Paragraph> paragraphs, HashSet<Paragraph> used, string was, string now)
     {
         // Wording is one paragraph in the file. Text that spans several (a summary with line breaks) is not attempted.
-        if (was.Contains('\n') || now.Contains('\n')) return false;
-        if (Find(paragraphs, used, was) is not { } paragraph) return false;
+        if (was.Contains('\n') || now.Contains('\n')) return null;
+        if (Find(paragraphs, used, was) is not { } paragraph) return null;
         var text = TextOf(paragraph);
         // A bullet mark typed by hand ("• ", "- ") at the start stays where it is.
         var keep = 0;
         while (keep < text.Length && !char.IsLetterOrDigit(text[keep])) keep++;
         if (keep > 0 && was.Length > 0 && !char.IsLetterOrDigit(was.TrimStart()[0])) keep = 0;
         SetText(paragraph, keep, now.Trim());
-        return true;
+        return paragraph;
     }
 
     /// <summary>

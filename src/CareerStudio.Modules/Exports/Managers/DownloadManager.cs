@@ -31,8 +31,9 @@ public sealed class DownloadManager(ResumeManager resumes, SourceFileManager sou
 
         var resume = (await resumes.GetAsync(resumeId, ct)).Value;
         var name = FileName(resume.Name);
-        if (chosen == DownloadFormats.Word && await sources.CurrentAsync(resume, ct) is { } own)
-            return new ResumeFile(own.Content, DocxWriter.ContentType, name + ".docx");
+        // The person's own file in the format asked for, if one is kept for exactly this revision.
+        if (await sources.CurrentAsync(resume, chosen, ct) is { } own)
+            return new ResumeFile(own.Content, chosen == DownloadFormats.Pdf ? PdfWriter.ContentType : DocxWriter.ContentType, $"{name}.{chosen}");
         var blocks = ResumeLayout.Build(resume.Content, resume.Design);
         return chosen == DownloadFormats.Pdf
             ? new ResumeFile(PdfWriter.Write(blocks, resume.Design, resume.Name), PdfWriter.ContentType, name + ".pdf")

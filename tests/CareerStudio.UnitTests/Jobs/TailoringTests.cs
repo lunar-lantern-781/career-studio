@@ -52,6 +52,55 @@ public class TailoringRulesTests
 {
     private static TailoringRules.Result Enforce(params RawChange?[] changes) => TailoringSample.Enforce(changes);
 
+    private static RawChange Add(string entry, string? text) => new(ChangeTypes.AddBullet, entry, null, text, null, "The job asks for this.");
+    private static TailoringRules.Result EnforceWithExtra(int perEntry, params RawChange?[] changes) =>
+        TailoringRules.Enforce(changes, TailoringSample.Resume(), TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, perEntry);
+
+    [Fact]
+    public void A_new_point_is_refused_unless_extra_points_were_asked_for()
+    {
+        var point = Add("ent_1", "Worked with product owners to plan and deliver ledger releases.");
+
+        Assert.Empty(Enforce(point).Changes);
+        var change = Assert.Single(EnforceWithExtra(2, point).Changes);
+        Assert.Equal((ChangeTypes.AddBullet, "ent_1", "", "Worked with product owners to plan and deliver ledger releases.", "Lead Engineer · Northwind"),
+            (change.Type, change.EntryId, change.Before, change.After, change.Where));
+    }
+
+    [Fact]
+    public void A_new_point_may_not_bring_a_figure_or_a_skill_the_person_has_not_claimed()
+    {
+        var result = EnforceWithExtra(3,
+            Add("ent_1", "Cut cloud hosting costs by 40% through capacity planning."),          // invented figure
+            Add("ent_1", "Built data pipelines in Python for the reporting team."),           // Python: not in the position or the profile
+            Add("ent_1", "Deployed the ledger services to Azure with automated releases."),    // Azure: in the profile
+            Add("ent_1", "Mentored 5 engineers."),                                              // already there
+            Add("ent_sum", "Collaborated with stakeholders across the business on delivery."), // not a position
+            Add("ent_1", "Too short."));
+
+        var change = Assert.Single(result.Changes);
+        Assert.Equal("Deployed the ledger services to Azure with automated releases.", change.After);
+        Assert.Equal(5, result.Dropped);
+    }
+
+    [Fact]
+    public void No_more_new_points_per_position_than_were_asked_for_and_they_are_added_at_the_end()
+    {
+        var result = EnforceWithExtra(1,
+            Add("ent_1", "Reviewed designs and code for the payments team each sprint."),
+            Add("ent_1", "Wrote runbooks for the on-call rota of the ledger service."),
+            Add("ent_2", "Fixed production defects in the order systems with the support team."));
+
+        Assert.Equal(["ent_1", "ent_2"], result.Changes.Select(c => c.EntryId));
+        Assert.Equal(1, result.Dropped);
+
+        var (content, applied) = TailoringRules.Apply(TailoringSample.Resume(), result.Changes);
+        Assert.Equal(2, applied);
+        var first = content.Sections.SelectMany(s => s.Entries).Single(e => e.Id == "ent_1");
+        Assert.Equal(["Rebuilt the payments ledger in C#, cutting processing time by 30%.", "Mentored 5 engineers.", "Reviewed designs and code for the payments team each sprint."],
+            first.Bullets.Select(b => b.Text));
+    }
+
     [Fact]
     public void A_truthful_rewording_is_accepted_with_the_original_taken_from_the_resume()
     {

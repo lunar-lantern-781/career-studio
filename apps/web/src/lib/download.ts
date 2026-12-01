@@ -16,8 +16,39 @@ export const formatName = (format: DownloadFormat) => (format === "pdf" ? "PDF" 
 export const downloadUrl = (resumeId: string, format: DownloadFormat) => `/api/v1/resumes/${resumeId}/download?format=${format}`;
 
 /** The person's own Word file kept with a resume, whose formatting Word downloads of it keep. */
+export type FileKind = "docx" | "pdf";
+
+/** The kind of a chosen file, from its name; null for anything that is not a Word or PDF file. */
+export const fileKindOf = (name: string): FileKind | null => {
+  const lower = name.toLowerCase();
+  return lower.endsWith(".docx") ? "docx" : lower.endsWith(".pdf") ? "pdf" : null;
+};
+
+/** Links inside a previewed document stay clickable only if they are ordinary web or mail links. */
+export const isSafePreviewLink = (href: string | null) => !!href && /^(https?:\/\/|mailto:)/i.test(href.trim());
+
+export const sourceFileContentUrl = (resumeId: string) => `/api/v1/resumes/${resumeId}/source-file/content`;
+
+/** Fetches the kept file so it can be shown. */
+export async function fetchSourceFile(resumeId: string): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(sourceFileContentUrl(resumeId), { cache: "no-store" });
+  } catch {
+    throw new NetworkError();
+  }
+  if (!response.ok) {
+    const isJson = (response.headers.get("content-type") ?? "").includes("json");
+    if (!isJson && response.status >= 500) throw new NetworkError("The server is unavailable.");
+    throw parseProblem(response.status, isJson ? await response.json().catch(() => null) : null);
+  }
+  return response.blob();
+}
+
 export interface SourceFile {
   fileName: string;
+  /** Only a Word file can be edited, so only it lets tailored copies keep the formatting. */
+  kind: FileKind;
   /** False once the resume has been changed since the file was attached: the file is then no longer used. */
   current: boolean;
   createdAt: string;
@@ -31,7 +62,12 @@ export function sourceFileStatus(file: SourceFile | null): { title: string; deta
   if (!file)
     return {
       title: "Formatting: standard layout.",
-      detail: "No Word file is kept with your base resume. Attach the .docx you made it from and tailored copies will keep its fonts, spacing and layout.",
+      detail: "No file is kept with your base resume. Attach the Word (.docx) file you made it from and tailored copies will keep its fonts, spacing and layout.",
+    };
+  if (file.kind === "pdf")
+    return {
+      title: "Formatting: standard layout.",
+      detail: `${file.fileName} is kept so you can look at it and download it, but a PDF cannot be edited. Upload the Word version instead and tailored copies will keep its formatting.`,
     };
   if (!file.current)
     return {
@@ -43,7 +79,11 @@ export function sourceFileStatus(file: SourceFile | null): { title: string; deta
 
 /** One line under the format question saying which layout each format will have for this resume. */
 export const layoutNote = (file: SourceFile | null | undefined) =>
-  file?.current ? "Word keeps the formatting of your own file. PDF uses the standard layout." : null;
+  !file?.current
+    ? null
+    : file.kind === "pdf"
+      ? "PDF is your own file, exactly as uploaded. Word uses the standard layout."
+      : "Word keeps the formatting of your own file. PDF uses the standard layout.";
 
 /** After a tailored resume is created: whether its Word file kept the uploaded file's formatting. */
 export function originalFormatNote(originalFormat: boolean | null | undefined): string | null {

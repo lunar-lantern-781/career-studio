@@ -46,3 +46,19 @@ the outcome (`true` kept, `false` could not be kept, `null` nothing was uploaded
   file; a change to it cannot be placed and the copy falls back.
 - The kept file is stored in the database unencrypted, like the rest of the resume (see open issues).
 - Duplicating a resume does not copy its file.
+
+## Addition (same day): PDFs are kept too, and the kept file can be previewed
+- **PDF uploads are now kept as well**, so the person can look at what they uploaded and download it again
+  unchanged (a PDF download of that resume returns their file). A PDF still cannot be edited, so tailored
+  copies of it use the standard layout; the page says so and suggests the Word version.
+- **Preview before downloading.** `GET /resumes/{id}/source-file/content` returns the kept file to its owner
+  (inline, `no-store`, type decided from the bytes). The web app shows it on the page in three places: in
+  the upload review (from the chosen file itself, before anything is saved), on the profile's base resume
+  card, and in a resume's Download section (which for a tailored resume is the tailored copy).
+- A PDF is shown by the browser's own viewer from a blob URL. A Word file is drawn in the browser by
+  **`docx-preview` 0.4.1** (Apache-2.0; needs `jszip` 3.10.1, MIT), loaded only when a preview is opened.
+  Nothing is sent anywhere to be converted. Links inside a previewed Word file are made inert unless they
+  are http(s) or mailto links. The preview is a browser rendering: close to Word, not identical to it.
+- **Upload another.** The base resume card's "Upload another file" replaces the kept file; it must still
+  be the same resume (a file in which none of the base resume's lines are found is refused). To change the
+  resume itself, upload it on the profile and save it as the base resume again.

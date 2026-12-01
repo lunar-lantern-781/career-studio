@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
-import { sourceFileStatus, type SourceFile } from "@/lib/download";
+import { fetchSourceFile, fileKindOf, sourceFileStatus, type SourceFile } from "@/lib/download";
+import { PreviewToggle } from "./DocumentPreview";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; file: SourceFile | null };
 
@@ -35,8 +36,8 @@ export function OriginalFormat({ resumeId, announce }: { resumeId: string; annou
     if (!file || busy) return;
     setError(null);
     setNote(null);
-    if (!file.name.toLowerCase().endsWith(".docx")) {
-      setError("Choose a Word (.docx) file. A PDF cannot be edited, so it cannot be used to keep your formatting.");
+    if (!fileKindOf(file.name)) {
+      setError("Choose a Word (.docx) or PDF file.");
       return;
     }
     setBusy(true);
@@ -45,9 +46,12 @@ export function OriginalFormat({ resumeId, announce }: { resumeId: string; annou
       const kept = r.data.sourceFile;
       setState({ kind: "ready", file: kept });
       const partial = kept.found != null && kept.total != null && kept.found < kept.total;
-      const message = partial
-        ? `${kept.fileName} is kept, but only ${kept.found} of ${kept.total} parts of your base resume were found in it. A tailored copy keeps your formatting only when every change can be placed in the file.`
-        : `${kept.fileName} is kept. Tailored copies will keep its formatting.`;
+      const message =
+        kept.kind === "pdf"
+          ? `${kept.fileName} is kept. A PDF cannot be edited, so tailored copies will use the standard layout.`
+          : partial
+            ? `${kept.fileName} is kept, but only ${kept.found} of ${kept.total} parts of your base resume were found in it. A tailored copy keeps your formatting only when every change can be placed in the file.`
+            : `${kept.fileName} is kept. Tailored copies will keep its formatting.`;
       setNote(message);
       announce(message);
     } catch (e) {
@@ -69,7 +73,7 @@ export function OriginalFormat({ resumeId, announce }: { resumeId: string; annou
     try {
       await api.removeSourceFile(resumeId);
       setState({ kind: "ready", file: null });
-      announce("The Word file was removed. Tailored copies will use the standard layout.");
+      announce("The file was removed. Tailored copies will use the standard layout.");
     } catch (e) {
       setError(describeError(e));
     } finally {
@@ -96,16 +100,16 @@ export function OriginalFormat({ resumeId, announce }: { resumeId: string; annou
       </p>
       <div className="actions">
         <button type="button" className="btn btn-sm" onClick={() => inputRef.current?.click()} disabled={busy} aria-busy={busy}>
-          {busy ? "Working…" : state.file ? "Replace Word file" : "Attach my Word file"}
+          {busy ? "Working…" : state.file ? "Upload another file" : "Attach my resume file"}
         </button>
         {/* Opened by the button above; hidden so there is one control to find, not two. */}
         <input
           ref={inputRef}
           id={inputId}
           hidden
-          aria-label="Word file of your base resume"
+          aria-label="File of your base resume"
           type="file"
-          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".docx,.pdf"
           disabled={busy}
           onChange={(e) => attach(e.target.files?.[0])}
         />
@@ -113,6 +117,14 @@ export function OriginalFormat({ resumeId, announce }: { resumeId: string; annou
           <button type="button" className="btn btn-sm" onClick={remove} disabled={busy}>
             Remove file
           </button>
+        )}
+        {state.file && (
+          <PreviewToggle
+            key={`${state.file.fileName}-${state.file.createdAt}`}
+            load={() => fetchSourceFile(resumeId)}
+            kind={state.file.kind}
+            label={`Preview of ${state.file.fileName}`}
+          />
         )}
       </div>
       {note && <p className="hint">{note}</p>}

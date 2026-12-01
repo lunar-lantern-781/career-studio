@@ -205,7 +205,7 @@ Positions are owner-scoped: another user's id is a 404.
 { "id": "…", "status": "proposed",          // proposed | applied
   "method": "ai", "model": "gpt-6.2-astra", "createdAt": "…",
   "changes": [{ "id": "chg_1",
-                "type": "rewrite_bullet",    // rewrite_bullet | rewrite_summary | reorder_skills
+                "type": "rewrite_bullet",    // rewrite_bullet | rewrite_summary | reorder_skills | add_skill | add_bullet
                 "where": "Lead Engineer · Northwind",
                 "before": "…", "after": "…", "reason": "…",
                 "decision": null }],         // accepted | rejected once applied
@@ -222,6 +222,8 @@ Positions are owner-scoped: another user's id is a 404.
 
 - `POST /positions` also accepts `keywords: string[]` (≤ 25, each ≤ 60 characters; trimmed, repeats dropped)
   and `notes: string` (≤ 1,000 characters). Position bodies return `keywords: string[]` and `notes: string | null`.
+- A change of type `add_bullet` is a new bullet point suggested for one position (`before` is empty, `after` is
+  the point, `where` names the position). See ADR 0017.
 - Tailoring bodies carry `keywordMatch` and may contain changes of type `add_skill` (`before` is empty,
   `after` is the skill):
 
@@ -238,8 +240,9 @@ While `proposed`, `after` assumes every change is accepted; once `applied` it re
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/resumes/{id}/source-file` | `{ "sourceFile": { fileName, current, createdAt } | null }`. `current` is false once the resume has changed since the file was attached. |
-| POST | `/resumes/{id}/source-file` | Multipart `file` (.docx, ≤ 5 MB). Keeps it, replacing any earlier one; the response also carries `found` and `total` (parts of the resume recognised in the file). 415 `unsupported_file` for anything but .docx; 422 `file_unreadable`; 422 `validation_failed` (`errors.file`) when nothing of the resume is found in it. Own rate limit. |
+| POST | `/resumes/{id}/source-file` | Multipart `file` (.docx or .pdf, ≤ 5 MB; `sourceFile.kind` is `docx` or `pdf`). Keeps it, replacing any earlier one; the response also carries `found` and `total` (parts of the resume recognised in the file). 415 `unsupported_file` for any other type; 422 `file_unreadable`; 422 `validation_failed` (`errors.file`) when nothing of the resume is found in it. Own rate limit. |
 | DELETE | `/resumes/{id}/source-file` | 204. |
+| GET | `/resumes/{id}/source-file/content` | The kept file itself, `Content-Disposition: inline`, `Cache-Control: no-store`. 404 when none is kept or the resume is not the caller's. |
 
-- `GET /resumes/{id}/download` (Word) returns the kept file when it is `current`; otherwise, and for PDF, the standard layout.
+- `GET /resumes/{id}/download` returns the kept file when it is `current` and of the format asked for; otherwise the standard layout.
 - Tailoring bodies carry `originalFormat: true | false | null` once applied (kept / could not be kept / nothing uploaded).

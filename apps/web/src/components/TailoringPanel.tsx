@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { DEFAULT_FORMAT, downloadResume, formatName, originalFormatNote, type DownloadFormat } from "@/lib/download";
-import { changeTypeLabel, droppedLabel, initialSelection, keywordSummary, toggleSelection, type KeywordMatch, type Tailoring } from "@/lib/jobs";
+import { changeTypeLabel, droppedLabel, initialSelection, isAddition, keywordSummary, newPointCount, toggleSelection, type KeywordMatch, type Tailoring } from "@/lib/jobs";
 import { DownloadControl, FormatChoice } from "./DownloadControl";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
@@ -256,6 +256,12 @@ export function TailoringPanel({
           )}
 
           {tailoring && tailoring.droppedCount > 0 && <p className="hint">{droppedLabel(tailoring.droppedCount)}</p>}
+          {tailoring && tailoring.status === "proposed" && newPointCount(tailoring) > 0 && (
+            <p className="notice" role="note">
+              {newPointCount(tailoring)} new bullet {newPointCount(tailoring) === 1 ? "point is" : "points are"} suggested to fill the page with content for this job instead of wider spacing. They
+              were written from the job description, not taken from your resume: untick any that are not true of your work.
+            </p>
+          )}
 
           {tailoring?.keywordMatch && <KeywordMatchBlock match={tailoring.keywordMatch} applied={tailoring.status === "applied"} />}
 
@@ -289,13 +295,18 @@ export function TailoringPanel({
                   <dl className="change-diff">
                     <div>
                       <dt>Now</dt>
-                      <dd className="description-text">{c.type === "add_skill" ? <span className="muted">Not in your resume</span> : c.before}</dd>
+                      <dd className="description-text">{isAddition(c.type) ? <span className="muted">Not in your resume</span> : c.before}</dd>
                     </div>
                     <div>
-                      <dt>{c.type === "add_skill" ? "Add to your skills" : "Proposed"}</dt>
+                      <dt>{c.type === "add_skill" ? "Add to your skills" : c.type === "add_bullet" ? "Add to this position" : "Proposed"}</dt>
                       <dd className="description-text">{c.after}</dd>
                     </div>
                   </dl>
+                  {c.type === "add_bullet" && !c.decision && (
+                    <p className="req-note">
+                      <strong>Check this one.</strong> It was written from the job description, not taken from your resume. Keep it ticked only if it is true of your work in this role.
+                    </p>
+                  )}
                   {c.reason && <p className="req-note">Why: {c.reason}</p>}
                 </li>
               ))}

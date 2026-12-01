@@ -9,13 +9,15 @@ interface DialogProps {
   children: ReactNode;
   /** When false, Escape and backdrop clicks are ignored (e.g. while submitting). */
   dismissible?: boolean;
+  /** "wide" fills most of the window: for looking at a document rather than answering a question. */
+  size?: "wide";
 }
 
 /**
  * Modal dialog on the native <dialog> element: the browser provides the focus trap,
  * inert background, Escape handling and focus restoration.
  */
-export function Dialog({ open, title, onClose, children, dismissible = true }: DialogProps) {
+export function Dialog({ open, title, onClose, children, dismissible = true, size }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -33,7 +35,7 @@ export function Dialog({ open, title, onClose, children, dismissible = true }: D
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className={size === "wide" ? "dialog dialog-wide" : "dialog"}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();

@@ -17,6 +17,8 @@ import {
   type ResumeImport,
 } from "@/lib/profile";
 import { resumeStats, statsLabel } from "@/lib/resumeView";
+import { fileKindOf } from "@/lib/download";
+import { PreviewToggle } from "./DocumentPreview";
 
 const FALLBACK_OPTIONS: ImportOptions = { aiEnabled: false, maxBytes: 5 * 1024 * 1024, accepted: [".docx", ".pdf"] };
 
@@ -124,7 +126,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
 
     // The base resume is saved first: if that fails, nothing has been changed and the review stays open.
     let baseSaved = false;
-    let formatKept: boolean | null = null; // null: not a Word file, so there is nothing to keep
+    let formatKept: boolean | null = null; // whether the uploaded file itself was kept with the base resume
     if (saveBase && state.result.resume) {
       setApplying(true);
       try {
@@ -133,7 +135,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
         baseSaved = true;
         // A Word upload is kept with the base resume so tailored copies keep its formatting. If that fails the
         // base resume is still saved; the file can be attached again from the profile.
-        if (r.data.baseResume && file && file.name.toLowerCase().endsWith(".docx")) {
+        if (r.data.baseResume && file) {
           try {
             await api.attachSourceFile(r.data.baseResume.id, file);
             formatKept = true;
@@ -159,7 +161,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
     setFile(null);
     if (inputRef.current) inputRef.current.value = "";
     announce(
-      `${baseSaved ? `Base resume saved${formatKept === true ? ", with your Word file kept for its formatting" : formatKept === false ? ", but your Word file could not be kept for its formatting; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
+      `${baseSaved ? `Base resume saved${formatKept === true ? ", with your file kept" : formatKept === false ? ", but your file could not be kept; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
     );
   };
 
@@ -202,7 +204,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
           <span id={`${id}-file-hint`} className="hint">
             Word (.docx) or PDF, up to {Math.floor(limits.maxBytes / (1024 * 1024))} MB.{" "}
             {limits.aiEnabled
-              ? "The text of your resume is sent to OpenAI to be read. The file is not stored."
+              ? "The text of your resume is sent to OpenAI to be read. The file itself is kept only if you save it as your base resume."
               : "Your resume is read by Career Studio itself and is not sent anywhere or stored."}
           </span>
           {fileError && (
@@ -215,6 +217,13 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
           {state.kind === "reading" ? "Reading…" : "Read resume"}
         </button>
       </form>
+
+      {state.kind === "reading" && limits.aiEnabled && (
+        <p className="hint">
+          The AI reader copies out your whole work history, so this takes a while: about half a minute per page, and up to a few minutes
+          for a long resume. Keep this page open.
+        </p>
+      )}
 
       {state.kind === "error" && (
         <div className="notice error" role="alert">
@@ -249,6 +258,12 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
             {review.result.method === "ai" ? "Read with AI." : "Read with basic reading, which can miss things."} Untick
             anything that is wrong. You can still edit everything afterwards.
           </p>
+          {file && fileKindOf(file.name) && (
+            <div className="preview-row">
+              <PreviewToggle load={async () => file} kind={fileKindOf(file.name)!} label={`Preview of ${review.fileName}`} buttonLabel="Preview this file" />
+              <span className="hint">Check it is the right resume. If it is not, discard this and upload another.</span>
+            </div>
+          )}
 
           {review.result.warnings.length > 0 && (
             <div className="notice warning">
@@ -275,7 +290,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
                   changed. This is saved straight away when you choose Add to profile.{" "}
                   {file?.name.toLowerCase().endsWith(".docx")
                     ? "Your Word file is kept too, so tailored copies keep its formatting."
-                    : "A PDF cannot be edited, so tailored copies will use the standard layout. Upload the Word version to keep your own formatting."}
+                    : "Your PDF is kept too, so you can look at it later, but a PDF cannot be edited: tailored copies will use the standard layout. Upload the Word version to keep your own formatting."}
                 </p>
               </>
             ) : (

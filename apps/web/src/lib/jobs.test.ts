@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   changeTypeLabel,
+  isAddition,
+  newPointCount,
   keywordSummary,
   parseKeywords,
   type KeywordMatch,
@@ -146,6 +148,10 @@ describe("tailoring helpers", () => {
     expect(changeTypeLabel("rewrite_summary")).toBe("Reworded summary");
     expect(changeTypeLabel("reorder_skills")).toBe("Reordered skills");
     expect(changeTypeLabel("add_skill")).toBe("Added skill from your profile");
+    expect(changeTypeLabel("add_bullet")).toBe("New bullet point");
+    expect(isAddition("add_bullet")).toBe(true);
+    expect(isAddition("rewrite_bullet")).toBe(false);
+    expect(newPointCount({ changes: [{ type: "add_bullet" }, { type: "add_skill" }, { type: "add_bullet" }] } as unknown as Tailoring)).toBe(2);
   });
   it("sums up the keyword match and separates what can be added from what cannot", () => {
     const match: KeywordMatch = {

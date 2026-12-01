@@ -165,7 +165,8 @@ public class SourceFileTests(ApiFactory factory)
         var id = await owner.SetBaseResumeAsync();
         var stranger = await factory.NewUserClientAsync();
 
-        await (await owner.AttachAsync(id, "%PDF-1.7 not a word file"u8.ToArray(), "resume.pdf")).AssertProblemAsync(HttpStatusCode.UnsupportedMediaType, "unsupported_file");
+        await (await owner.AttachAsync(id, "just some text"u8.ToArray(), "resume.txt")).AssertProblemAsync(HttpStatusCode.UnsupportedMediaType, "unsupported_file");
+        await (await owner.AttachAsync(id, "%PDF-1.7 not really a pdf"u8.ToArray(), "resume.pdf")).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "file_unreadable");
         await (await owner.AttachAsync(id, [0x50, 0x4B, 0x03, 0x04, 1, 2, 3], "broken.docx")).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "file_unreadable");
         // A real Word file, but of some other document.
         var other = await owner.AttachAsync(id, OtherDocument());
@@ -175,12 +176,63 @@ public class SourceFileTests(ApiFactory factory)
         await (await stranger.AttachAsync(id, SourceFileHelpers.OwnDocx())).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
         await owner.AttachAsync(id, SourceFileHelpers.OwnDocx());
         await (await stranger.GetAsync($"/api/v1/resumes/{id}/source-file")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await stranger.GetAsync($"/api/v1/resumes/{id}/source-file/content")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
 
         // The upload needs the client header like every other unsafe request.
         var bare = new HttpClient(factory.Server.CreateHandler()) { BaseAddress = owner.BaseAddress };
         foreach (var header in owner.DefaultRequestHeaders.Where(h => h.Key != "X-CareerStudio-Client")) bare.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
         var noHeader = await bare.PostAsync($"/api/v1/resumes/{id}/source-file", new MultipartFormDataContent { { new ByteArrayContent(SourceFileHelpers.OwnDocx()), "file", "a.docx" } });
         Assert.Equal(HttpStatusCode.BadRequest, noHeader.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_kept_file_can_be_fetched_for_viewing_exactly_as_uploaded()
+    {
+        var client = await factory.NewUserClientAsync();
+        var id = await client.SetBaseResumeAsync();
+        await (await client.GetAsync($"/api/v1/resumes/{id}/source-file/content")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        var file = SourceFileHelpers.OwnDocx();
+        await client.AttachAsync(id, file, "Résumé 2026.docx");
+
+        var response = await client.GetAsync($"/api/v1/resumes/{id}/source-file/content");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(file, await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal("application/vnd.openxmlformats-officedocument.wordprocessingml.document", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("inline", response.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal("Résumé 2026.docx", response.Content.Headers.ContentDisposition.FileNameStar);
+        Assert.Contains("no-store", response.Headers.CacheControl!.ToString());
+    }
+
+    [Fact]
+    public async Task An_uploaded_pdf_is_kept_for_viewing_and_download_but_cannot_carry_formatting_into_tailored_copies()
+    {
+        var client = await factory.NewUserClientAsync();
+        var baseId = await client.SetBaseResumeAsync();
+        // Stands in for the person's own PDF: any real PDF that contains the resume's lines.
+        var pdf = await (await client.GetAsync($"/api/v1/resumes/{baseId}/download?format=pdf")).Content.ReadAsByteArrayAsync();
+        var marked = pdf.Concat("\n%uploaded by the person\n"u8.ToArray()).ToArray();
+
+        var attached = await client.AttachAsync(baseId, marked, "My resume.pdf");
+
+        Assert.Equal(HttpStatusCode.OK, attached.StatusCode);
+        var info = (await attached.ReadJsonAsync())["sourceFile"]!;
+        Assert.Equal(("My resume.pdf", "pdf", 3, 3), (info["fileName"]!.GetValue<string>(), info["kind"]!.GetValue<string>(), info["found"]!.GetValue<int>(), info["total"]!.GetValue<int>()));
+        Assert.Equal("pdf", (await (await client.GetAsync($"/api/v1/resumes/{baseId}/source-file")).ReadJsonAsync())["sourceFile"]!["kind"]!.GetValue<string>());
+
+        var content = await client.GetAsync($"/api/v1/resumes/{baseId}/source-file/content");
+        Assert.Equal("application/pdf", content.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(marked, await content.Content.ReadAsByteArrayAsync());
+        // Downloading the base resume as PDF gives their own file back; as Word, the standard layout.
+        Assert.Equal(marked, await (await client.GetAsync($"/api/v1/resumes/{baseId}/download?format=pdf")).Content.ReadAsByteArrayAsync());
+        Assert.Equal("Avery Example", (await client.ReadDocxAsync(baseId)).Lines[0]);
+
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
+        var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted = new[] { "chg_1" } })).ReadJsonAsync();
+        Assert.Null(applied["originalFormat"]);
+        var tailoredPdf = await (await client.GetAsync($"/api/v1/resumes/{applied["tailoredResume"]!["id"]}/download?format=pdf")).Content.ReadAsByteArrayAsync();
+        Assert.NotEqual(marked, tailoredPdf);
     }
 
     private static byte[] OtherDocument()

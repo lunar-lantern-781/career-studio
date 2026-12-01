@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState } from "react";
 import { api, describeError } from "@/lib/api";
-import { DEFAULT_FORMAT, DOWNLOAD_FORMATS, downloadResume, formatName, layoutNote, type DownloadFormat, type SourceFile } from "@/lib/download";
+import { DEFAULT_FORMAT, DOWNLOAD_FORMATS, downloadResume, fetchSourceFile, formatName, layoutNote, type DownloadFormat, type SourceFile } from "@/lib/download";
+import { PreviewToggle } from "./DocumentPreview";
 
 /** The Word-or-PDF question. Word is selected to begin with. */
 export function FormatChoice({ value, onChange, disabled, legend = "File format" }: { value: DownloadFormat; onChange: (format: DownloadFormat) => void; disabled?: boolean; legend?: string }) {
@@ -68,6 +69,15 @@ export function DownloadControl({ resumeId, announce }: { resumeId: string; anno
         <p className="field-msg error" role="alert">
           <span className="tag">Error:</span> The file could not be downloaded. {error}
         </p>
+      )}
+      {/* Their own file (or the tailored copy of it) can be looked at before downloading. */}
+      {source?.current && (
+        <PreviewToggle
+          load={() => fetchSourceFile(resumeId)}
+          kind={source.kind}
+          label={`Preview of the ${source.kind === "pdf" ? "PDF" : "Word"} file`}
+          buttonLabel={`Preview the ${source.kind === "pdf" ? "PDF" : "Word"} file`}
+        />
       )}
     </div>
   );

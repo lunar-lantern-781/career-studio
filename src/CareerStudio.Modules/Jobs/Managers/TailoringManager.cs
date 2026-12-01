@@ -56,6 +56,7 @@ public sealed class TailoringManager(
         var method = PositionManager.MethodBasic;
         string? modelName = null;
         IReadOnlyList<RawChange>? proposed = null;
+        var extraPoints = ExtraPointsPerPosition(baseResume);
 
         if (model.IsConfigured)
         {
@@ -68,7 +69,7 @@ public sealed class TailoringManager(
                     await LatestRequirementsAsync(position.Id, ct),
                     position.ClientBriefJson is null ? null : JsonSerializer.Deserialize<ClientBrief>(position.ClientBriefJson, Json)?.Summary,
                     await PastDecisionsAsync(ct))
-                { Keywords = PositionManager.Keywords(position), Notes = position.Notes };
+                { Keywords = PositionManager.Keywords(position), Notes = position.Notes, ExtraPointsPerPosition = extraPoints };
                 var (agentChanges, run) = await TailoringAgent.RunAsync(model, context, position.Title, position.ClientName, position.Description, ct);
                 proposed = agentChanges;
                 method = PositionManager.MethodAi;
@@ -84,7 +85,7 @@ public sealed class TailoringManager(
 
         proposed ??= basic.Propose(baseResume.Content, position.Description, related);
         var profileSkills = skills.Select(s => s.Name).ToList();
-        var result = TailoringRules.Enforce(proposed, baseResume.Content, profileSkills, reader, related);
+        var result = TailoringRules.Enforce(proposed, baseResume.Content, profileSkills, reader, related, extraPoints);
 
         // Keyword coverage, and skills the profile lists that the job asks for and the resume leaves out.
         var terms = KeywordMatch.Terms(PositionManager.Keywords(position), await LatestRequirementsAsync(position.Id, ct), position.Description, reader, related);
@@ -150,6 +151,22 @@ public sealed class TailoringManager(
         row.DecidedAt = UtcNow;
         await db.SaveChangesAsync(ct);
         return await ToDtoAsync(row, [], ct);
+    }
+
+    /// <summary>
+    /// How many new bullet points to ask for per position, so the page is filled with content rather than with
+    /// wider spacing: enough to cover the lines the base resume is short of a full page, shared between the
+    /// positions, and never more than <see cref="TailoringRules.MaxAddedPerEntry"/> each.
+    /// </summary>
+    internal static int ExtraPointsPerPosition(ResumeDto baseResume)
+    {
+        var positions = baseResume.Content.Sections.Where(s => s.Visible && s.Type == Resumes.BusinessObjects.SectionTypes.Experience)
+            .SelectMany(s => s.Entries).Count(e => !e.IsBlank());
+        if (positions == 0) return 0;
+        var missing = Exports.BusinessObjects.PageFit.MissingLines(Exports.BusinessObjects.ResumeLayout.Build(baseResume.Content, baseResume.Design), baseResume.Design);
+        if (missing < 2) return 0;
+        const double linesPerPoint = 1.8;
+        return Math.Clamp((int)Math.Ceiling(missing / linesPerPoint / positions), 1, TailoringRules.MaxAddedPerEntry);
     }
 
     private async Task<ResumeDto> LoadBaseResumeAsync(Guid? baseResumeId, CancellationToken ct)

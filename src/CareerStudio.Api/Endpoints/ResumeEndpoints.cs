@@ -78,6 +78,17 @@ public static class ResumeEndpoints
         g.MapGet("/{id:guid}/source-file", async (Guid id, SourceFileManager svc, CancellationToken ct) =>
             Results.Ok(new { sourceFile = await svc.GetAsync(id, ct) }));
 
+        // The kept file itself, shown inline so its owner can look at it before downloading anything.
+        g.MapGet("/{id:guid}/source-file/content", async (Guid id, SourceFileManager svc, HttpContext http, CancellationToken ct) =>
+        {
+            var file = await svc.ContentAsync(id, ct);
+            http.Response.Headers.CacheControl = "no-store";
+            var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+            disposition.SetHttpFileName(file.FileName);
+            http.Response.Headers.ContentDisposition = disposition.ToString();
+            return Results.Bytes(file.Bytes, file.ContentType);
+        });
+
         g.MapPost("/{id:guid}/source-file", async (Guid id, IFormFile? file, SourceFileManager svc, CancellationToken ct) =>
             {
                 if (file is null) throw ValidationFailedException.For("file", "Choose a file to upload.");

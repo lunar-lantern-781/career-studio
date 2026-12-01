@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_FORMAT, DOWNLOAD_FORMATS, downloadUrl, fileNameFromDisposition, formatName, layoutNote, originalFormatNote, sourceFileStatus } from "./download";
+import { DEFAULT_FORMAT, DOWNLOAD_FORMATS, downloadUrl, fileNameFromDisposition, formatName, fileKindOf, isSafePreviewLink, layoutNote, originalFormatNote, sourceFileStatus } from "./download";
 
 describe("download formats", () => {
   it("offers Word first and as the default", () => {
@@ -31,13 +31,13 @@ describe("fileNameFromDisposition", () => {
 });
 
 describe("original formatting", () => {
-  const kept = { fileName: "My resume.docx", current: true, createdAt: "2026-12-01T00:00:00Z" };
+  const kept = { fileName: "My resume.docx", kind: "docx" as const, current: true, createdAt: "2026-12-01T00:00:00Z" };
 
   it("says which formatting tailored copies will have", () => {
     expect(sourceFileStatus(kept)).toMatchObject({ title: "Formatting: your own." });
     expect(sourceFileStatus(kept).detail).toContain("My resume.docx is kept");
     expect(sourceFileStatus(null).title).toBe("Formatting: standard layout.");
-    expect(sourceFileStatus(null).detail).toContain("Attach the .docx");
+    expect(sourceFileStatus(null).detail).toContain("Attach the Word (.docx) file");
     expect(sourceFileStatus({ ...kept, current: false }).detail).toContain("no longer matches your base resume");
   });
 
@@ -52,5 +52,24 @@ describe("original formatting", () => {
     expect(originalFormatNote(false)).toContain("uses the standard layout instead");
     expect(originalFormatNote(null)).toBeNull();
     expect(originalFormatNote(undefined)).toBeNull();
+  });
+});
+
+describe("kept PDF files and previews", () => {
+  const pdf = { fileName: "My resume.pdf", kind: "pdf" as const, current: true, createdAt: "2026-12-01T00:00:00Z" };
+
+  it("says a kept PDF can be viewed but cannot carry formatting", () => {
+    expect(sourceFileStatus(pdf).title).toBe("Formatting: standard layout.");
+    expect(sourceFileStatus(pdf).detail).toContain("a PDF cannot be edited");
+    expect(layoutNote(pdf)).toBe("PDF is your own file, exactly as uploaded. Word uses the standard layout.");
+  });
+
+  it("recognises Word and PDF files by name", () => {
+    expect([fileKindOf("a.DOCX"), fileKindOf("b.pdf"), fileKindOf("c.doc"), fileKindOf("docx")]).toEqual(["docx", "pdf", null, null]);
+  });
+
+  it("keeps only web and mail links clickable in a preview", () => {
+    for (const ok of ["https://example.com", "HTTP://example.com/x", "mailto:avery@example.com"]) expect(isSafePreviewLink(ok)).toBe(true);
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "#top", "", null]) expect(isSafePreviewLink(bad)).toBe(false);
   });
 });
