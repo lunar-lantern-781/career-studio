@@ -12,6 +12,20 @@ export interface PositionSummary {
   clientName: string | null;
   createdAt: string;
   analysis: AnalysisSummary | null;
+  /** How many resumes tailored for this job still exist: its versions. */
+  tailoredCount?: number;
+  /** When the newest of them was created. */
+  lastTailoredAt?: string | null;
+  /** Every resume that belongs to this job alone: the tailored ones and one uploaded for it. */
+  resumeCount?: number;
+}
+
+/** "3 versions, last Dec 2, 2:07 AM" for a job's row; says so when nothing has been tailored yet. */
+export function versionsLabel(p: Pick<PositionSummary, "tailoredCount" | "lastTailoredAt">, when: (iso: string) => string): string {
+  const count = p.tailoredCount ?? 0;
+  if (count === 0) return "Not tailored yet";
+  const last = p.lastTailoredAt ? when(p.lastTailoredAt) : "";
+  return `${count === 1 ? "1 version" : `${count} versions`}${last ? `, last ${last}` : ""}`;
 }
 
 export interface Requirement {
@@ -269,6 +283,8 @@ export interface TailoringChange {
   after: string;
   reason: string;
   decision: "accepted" | "rejected" | null;
+  /** For a removal: it is only needed to make room for the suggested new points. */
+  forNewPoints?: boolean;
 }
 
 export interface Tailoring {
@@ -339,10 +355,92 @@ export const suggestedSkillIds = (tailoring: Tailoring) => tailoring.changes.fil
 /** How many new bullet points are among the changes: suggestions the person has to confirm are true. */
 export const newPointCount = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type === "add_bullet").length;
 
+/** A change that says something about the person their resume does not say today: a new point, or a skill outside their profile. */
+export const needsConfirmation = (c: Pick<TailoringChange, "type">) => c.type === "add_bullet" || c.type === "suggest_skill";
+
 /**
- * Changes are ticked to begin with and the person unticks what they do not want, except skills that are not in
- * their profile: those start unticked, because only the person knows whether they have them.
+ * Changes are ticked to begin with, new points included, and the person unticks what they do not want. The one
+ * exception is a skill outside their profile: it starts unticked, because only the person knows whether they
+ * have it. Removals that make room for new points start ticked with them, and follow them from there.
  */
 export const initialSelection = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type !== "suggest_skill").map((c) => c.id);
 
+/**
+ * Keeps the room-making removals in step with the new points: when some of the new points are ticked, the same
+ * share of those removals is ticked (the least relevant first, the order they were proposed in). A removal the
+ * person has set by hand is left as they set it.
+ */
+export function followNewPoints(tailoring: Tailoring, selected: string[], byHand: ReadonlySet<string>): string[] {
+  const points = tailoring.changes.filter((c) => c.type === "add_bullet");
+  const linked = tailoring.changes.filter((c) => c.type === "remove_bullet" && c.forNewPoints);
+  if (points.length === 0 || linked.length === 0) return selected;
+  const chosen = points.filter((c) => selected.includes(c.id)).length;
+  const wanted = Math.ceil((linked.length * chosen) / points.length);
+  const on = new Set(selected);
+  linked.forEach((c, index) => {
+    if (byHand.has(c.id)) return;
+    if (index < wanted) on.add(c.id);
+    else on.delete(c.id);
+  });
+  return tailoring.changes.filter((c) => on.has(c.id)).map((c) => c.id);
+}
+
+export interface ChangeGroup {
+  where: string;
+  changes: TailoringChange[];
+}
+
+const byPlace = (changes: TailoringChange[]): ChangeGroup[] => {
+  const groups: ChangeGroup[] = [];
+  for (const change of changes) {
+    const group = groups.find((g) => g.where === change.where);
+    if (group) group.changes.push(change);
+    else groups.push({ where: change.where, changes: [change] });
+  }
+  return groups;
+};
+
+/** The changes arranged for review: what needs confirming first, then wording by place, then skills, then removals. */
+export function arrangeChanges(tailoring: Tailoring) {
+  const of = (...types: ChangeType[]) => tailoring.changes.filter((c) => types.includes(c.type));
+  return {
+    suggestedSkills: of("suggest_skill"),
+    newPoints: byPlace(of("add_bullet")),
+    wording: byPlace(of("rewrite_summary", "rewrite_bullet", "reorder_skills")),
+    profileSkills: of("add_skill"),
+    removals: byPlace(of("remove_bullet")),
+  };
+}
+
 export const toggleSelection = (selected: string[], id: string, on: boolean) => (on ? [...selected.filter((s) => s !== id), id] : selected.filter((s) => s !== id));
+
+/** How the new-job form finishes: review the proposed changes first, create the file straight away, or only save the job. */
+export type TailorMode = "quick" | "review" | "save";
+
+export interface TailorStep {
+  id: "save" | "resume" | "experience" | "research" | "analyze" | "propose" | "create";
+  label: string;
+}
+
+/**
+ * The steps one run of the new-job form goes through, in order, so progress can be shown against what will
+ * really happen: a step that does not apply to this run (no file, no added experience, no lookup) is not listed.
+ */
+export function tailorSteps(run: { mode: TailorMode; upload: boolean; experiences: number; research: boolean }): TailorStep[] {
+  const steps: TailorStep[] = [{ id: "save", label: "Save the job" }];
+  if (run.upload) steps.push({ id: "resume", label: "Read the resume you uploaded" });
+  if (run.experiences > 0) steps.push({ id: "experience", label: "Add your experience to the job" });
+  if (run.mode === "save") return steps;
+  if (run.research) steps.push({ id: "research", label: "Look up what the client does" });
+  steps.push({ id: "analyze", label: "Compare the job with your profile" });
+  steps.push({ id: "propose", label: "Work out the changes to your resume" });
+  if (run.mode === "quick") steps.push({ id: "create", label: "Create and download the resume" });
+  return steps;
+}
+
+/** Where a step stands, given the one in progress: steps before it are done, steps after it are still to come. */
+export const stepState = (steps: readonly TailorStep[], current: TailorStep["id"] | null, id: TailorStep["id"]): "done" | "current" | "todo" => {
+  const at = steps.findIndex((s) => s.id === current);
+  const mine = steps.findIndex((s) => s.id === id);
+  return at < 0 || mine > at ? "todo" : mine === at ? "current" : "done";
+};

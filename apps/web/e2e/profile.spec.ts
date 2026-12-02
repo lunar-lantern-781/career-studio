@@ -51,11 +51,11 @@ test.describe("Profile", () => {
 
   test("is reachable from the sidebar and starts empty", async ({ page }) => {
     await page.goto("/resumes");
-    // Navigation is a bar across the top, not a column down the side.
+    // Navigation is a column down the left side on a wide window.
     const nav = page.getByRole("navigation", { name: "Primary" });
     const box = (await nav.boundingBox())!;
-    expect(box.y).toBeLessThan(60);
-    expect(box.width).toBeGreaterThan(box.height * 3);
+    expect(box.x).toBeLessThan(60);
+    expect(box.height).toBeGreaterThan(box.width);
     await nav.getByRole("link", { name: "Profile" }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
@@ -729,12 +729,14 @@ test.describe("Profile", () => {
     const id = ((await created.json()) as { id: string }).id;
     try {
       await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await panel.getByRole("button", { name: "Propose changes" }).click();
 
-      const change = panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem");
+      const change = panel.getByRole("list", { name: "Wording changes for Skills · Technologies" }).getByRole("listitem");
       await expect(change).toHaveCount(1);
-      await expect(change).toContainText("Reordered skills · Skills · Technologies");
+      await expect(change).toContainText("Reordered skills");
+      await change.locator("summary").click();
       await expect(change).toContainText("NowDocker, C#, SQL Server, Kubernetes");
       await expect(change).toContainText("ProposedC#, SQL Server, Kubernetes, Docker");
       await expect(panel.getByText(/Basic tailoring \(skill order only\)/)).toBeVisible();
@@ -837,9 +839,10 @@ test.describe("Profile", () => {
 
       // Tailor: the Word download is their own file with only the skills line changed.
       await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await panel.getByRole("button", { name: "Propose changes" }).click();
-      await expect(panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem")).toHaveCount(1);
+      await expect(panel.getByRole("list", { name: "Wording changes for Skills · Technologies" }).getByRole("listitem")).toHaveCount(1);
       const word = page.waitForEvent("download");
       await panel.getByRole("button", { name: "Create and download Word" }).click();
       expect(docxParagraphs(readFileSync(await (await word).path()))).toEqual([own[0], "My skills: C#, SQL Server, Kubernetes, Docker", own[2], own[3]]);

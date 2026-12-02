@@ -206,6 +206,24 @@ public class ResumeCrudTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task An_active_resume_is_deleted_only_when_the_caller_says_it_was_confirmed_and_only_by_its_owner()
+    {
+        var client = await factory.NewUserClientAsync();
+        var other = await factory.NewUserClientAsync();
+        var (created, _) = await client.CreateResumeAsync();
+        var id = Guid.Parse(created["id"]!.GetValue<string>());
+        var url = $"/api/v1/resumes/{id}";
+
+        await (await client.DeleteAsync(url)).AssertProblemAsync(HttpStatusCode.Conflict, "not_archived");
+        await (await other.DeleteAsync($"{url}?active=true")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(url)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}?active=true")).StatusCode);
+        await (await client.GetAsync(url)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        Assert.Equal(0, await factory.WithDbAsync(db => db.ResumeRevisions.CountAsync(r => r.ResumeId == id)));
+    }
+
+    [Fact]
     public async Task Permanent_delete_requires_archiving_first_and_removes_all_rows()
     {
         var client = await factory.NewUserClientAsync();

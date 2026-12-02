@@ -13,7 +13,7 @@ export default function SettingsPage() {
       <div className="notice" style={{ marginBottom: 14 }}>
         <div>
           <strong>Theme</strong>
-          <p className="muted">Change the appearance and colour theme from the Settings menu in the top-right corner.</p>
+          <p className="muted">Change the appearance and colour theme from the Settings button in the side bar (the bottom bar on a phone).</p>
         </div>
       </div>
       <div className="notice">
@@ -26,8 +26,7 @@ export default function SettingsPage() {
         </div>
       </div>
       <p className="muted" style={{ marginTop: 16 }}>
-        Formatting options live in each resume’s Design tab. Your skills live on the Profile page. Job analysis
-        arrives in a later release.
+        Formatting options live in each resume’s Design tab. Your skills live on the Profile page.
       </p>
       <AiUsage />
     </AppShell>

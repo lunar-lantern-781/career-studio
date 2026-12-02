@@ -9,6 +9,7 @@ import type {
   SaveResult,
   Template,
 } from "./types";
+import type { ResumeLinks } from "./library";
 import type { SourceFile } from "./download";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
@@ -160,8 +161,9 @@ export const api = {
   restoreResume(id: string) {
     return request<ResumeSummary>("POST", `/resumes/${id}/restore`);
   },
-  deleteResume(id: string) {
-    return request<void>("DELETE", `/resumes/${id}`);
+  /** Deletes a resume for good. One that is not archived is only deleted with `evenIfActive`, after the person has confirmed. */
+  deleteResume(id: string, evenIfActive = false) {
+    return request<void>("DELETE", `/resumes/${id}${evenIfActive ? "?active=true" : ""}`);
   },
   listTemplates(signal?: AbortSignal) {
     return request<{ items: Template[] }>("GET", "/templates", { signal });
@@ -180,6 +182,10 @@ export const api = {
   },
   acceptOverflow(id: string) {
     return request<ExportJob>("POST", `/exports/${id}/accept-overflow`);
+  },
+  /** Which resume is the base one, and which job each tailored or uploaded resume belongs to. */
+  resumeLinks(signal?: AbortSignal) {
+    return request<ResumeLinks>("GET", "/resume-links", { signal });
   },
   getProfile(signal?: AbortSignal) {
     return request<ProfileDto>("GET", "/profile", { signal });
@@ -252,8 +258,9 @@ export const api = {
   clearJobResume(positionId: string) {
     return request<Position>("DELETE", `/positions/${positionId}/base-resume`);
   },
-  deletePosition(id: string) {
-    return request<void>("DELETE", `/positions/${id}`);
+  /** Deletes the job. With `withResumes`, the resumes made for it (tailored for it, or uploaded for it) are deleted too. */
+  deletePosition(id: string, withResumes = false) {
+    return request<void>("DELETE", `/positions/${id}${withResumes ? "?resumes=true" : ""}`);
   },
   /** Compares the position with the profile. With an AI key configured this runs the agent and can take a while. */
   /** Looks the position's client up on the web. Sends only the client name and job title. */

@@ -5,7 +5,24 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SettingsMenu } from "./SettingsMenu";
 
-/** Frame for library-level screens: a top bar with the brand, primary navigation and the settings menu. */
+const icon = (path: ReactNode) => (
+  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    {path}
+  </svg>
+);
+
+/** The places in the app, in the order the work goes: start, describe a job, find the resume, keep the profile. */
+const PLACES = [
+  { href: "/home", label: "Home", icon: icon(<><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>) },
+  { href: "/jobs", label: "Jobs", icon: icon(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></>) },
+  { href: "/resumes", label: "Resumes", icon: icon(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></>) },
+  { href: "/profile", label: "Profile", icon: icon(<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>) },
+];
+
+/**
+ * Frame for every library-level screen: the places down the left side with settings at the foot.
+ * On a phone the same list sits along the bottom of the window, within reach of a thumb.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const current = (prefix: string) => (pathname.startsWith(prefix) ? ("page" as const) : undefined);
@@ -15,30 +32,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       <a className="skip-link" href="#main">
         Skip to main content
       </a>
-      <header className="topnav">
+      <header className="sidebar">
         <div className="brand">CAREER STUDIO</div>
         <nav className="shell-nav" aria-label="Primary">
           <ul>
-            <li>
-              <Link href="/resumes" aria-current={current("/resumes")}>
-                Resumes
-              </Link>
-            </li>
-            <li>
-              <Link href="/profile" aria-current={current("/profile")}>
-                Profile
-              </Link>
-            </li>
-            <li>
-              <Link href="/jobs" aria-current={current("/jobs")}>
-                Jobs
-              </Link>
-            </li>
-            <li>
-              <Link href="/settings" aria-current={current("/settings")}>
-                Settings
-              </Link>
-            </li>
+            {PLACES.map((p) => (
+              <li key={p.href}>
+                <Link href={p.href} aria-current={current(p.href)}>
+                  {p.icon}
+                  <span>{p.label}</span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </nav>
         <SettingsMenu />

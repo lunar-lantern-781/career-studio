@@ -211,10 +211,14 @@ public sealed class ResumeManager(
     /// Permanent deletion (requirements-analysis §3 #16): only an archived resume can be deleted;
     /// revisions, export jobs and artifact files go with it.
     /// </summary>
-    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    /// <param name="evenIfActive">
+    /// Deleting from the library asks for the resume to be archived first. A resume deleted together with the job it was
+    /// made for skips that step: the person has already confirmed that the job and its resumes are to go.
+    /// </param>
+    public async Task DeleteAsync(Guid id, CancellationToken ct, bool evenIfActive = false)
     {
         var resume = await Owned.FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("Resume");
-        if (resume.Status != ResumeStatus.Archived)
+        if (resume.Status != ResumeStatus.Archived && !evenIfActive)
             throw new StateConflictException("not_archived", "Archive this resume before deleting it permanently.");
 
         var storageKeys = await db.Artifacts.Where(a => a.ExportJob!.ResumeId == id).Select(a => a.StorageKey).ToListAsync(ct);

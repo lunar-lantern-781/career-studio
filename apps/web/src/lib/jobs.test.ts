@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   changeTypeLabel,
+  arrangeChanges,
+  followNewPoints,
+  versionsLabel,
+  tailorSteps,
+  stepState,
+  needsConfirmation,
   checkExperience,
   experienceLabel,
   pageTargetNote,
@@ -241,10 +247,77 @@ describe("an experience added for a job", () => {
   });
 });
 
+describe("reviewing proposed changes", () => {
+  const change = (id: string, type: string, where = "Job A", forNewPoints = false) => ({ id, type, where, before: "b", after: "a", reason: "r", decision: null, forNewPoints });
+  const tailoring = {
+    changes: [
+      change("w1", "rewrite_bullet", "Job A"), change("w2", "rewrite_bullet", "Job B"), change("w3", "rewrite_summary", "Summary"), change("w4", "rewrite_bullet", "Job A"),
+      change("p1", "add_bullet", "Job A"), change("p2", "add_bullet", "Job B"), change("p3", "add_bullet", "Job A"), change("p4", "add_bullet", "Job A"),
+      change("k1", "add_skill", "Skills"), change("s1", "suggest_skill", "Skills"),
+      change("r1", "remove_bullet", "Job B"), change("r2", "remove_bullet", "Job B", true), change("r3", "remove_bullet", "Job A", true),
+    ],
+  } as unknown as Tailoring;
+
+  it("starts with everything ticked except skills outside the profile", () => {
+    expect(initialSelection(tailoring)).toEqual(["w1", "w2", "w3", "w4", "p1", "p2", "p3", "p4", "k1", "r1", "r2", "r3"]);
+    expect(needsConfirmation({ type: "add_bullet" })).toBe(true);
+    expect(needsConfirmation({ type: "add_skill" })).toBe(false);
+  });
+
+  it("arranges them by what they are and where they apply", () => {
+    const a = arrangeChanges(tailoring);
+    expect(a.suggestedSkills.map((c) => c.id)).toEqual(["s1"]);
+    expect(a.newPoints.map((g) => [g.where, g.changes.map((c) => c.id)])).toEqual([["Job A", ["p1", "p3", "p4"]], ["Job B", ["p2"]]]);
+    expect(a.wording.map((g) => [g.where, g.changes.length])).toEqual([["Job A", 2], ["Job B", 1], ["Summary", 1]]);
+    expect(a.profileSkills.map((c) => c.id)).toEqual(["k1"]);
+    expect(a.removals.map((g) => g.where)).toEqual(["Job B", "Job A"]);
+  });
+
+  it("keeps the room-making removals in step with the new points", () => {
+    const all = initialSelection(tailoring);
+    const none = new Set<string>();
+    expect(followNewPoints(tailoring, all, none)).toEqual(all);
+    const without = (...ids: string[]) => all.filter((id) => !ids.includes(id));
+    // No new points: neither room-making removal is needed. The ordinary removal stays.
+    const bare = followNewPoints(tailoring, without("p1", "p2", "p3", "p4"), none);
+    expect(bare).toEqual(["w1", "w2", "w3", "w4", "k1", "r1"]);
+    // One of four new points: a quarter of two removals, rounded up, is one.
+    expect(followNewPoints(tailoring, [...bare, "p1"], none)).toContain("r2");
+    expect(followNewPoints(tailoring, [...bare, "p1"], none)).not.toContain("r3");
+    // One the person set by hand stays as they set it.
+    expect(followNewPoints(tailoring, without("p1", "p2", "p3", "p4"), new Set(["r3"]))).toContain("r3");
+  });
+});
+
 describe("jobResumeStatus", () => {
   it("says which resume a job is tailored from", () => {
     expect(jobResumeStatus(null)).toContain("No resume yet");
     expect(jobResumeStatus({ id: "r", name: "Base resume", forThisJob: false })).toBe("Tailoring for this job starts from your base resume.");
     expect(jobResumeStatus({ id: "r", name: "x", forThisJob: true })).toContain("the resume you uploaded for it");
+  });
+});
+
+describe("the steps of the new-job form", () => {
+  const ids = (run: Parameters<typeof tailorSteps>[0]) => tailorSteps(run).map((s) => s.id);
+  it("lists only the steps that will really run", () => {
+    expect(ids({ mode: "quick", upload: false, experiences: 0, research: false })).toEqual(["save", "analyze", "propose", "create"]);
+    expect(ids({ mode: "review", upload: true, experiences: 2, research: true })).toEqual(["save", "resume", "experience", "research", "analyze", "propose"]);
+    expect(ids({ mode: "save", upload: true, experiences: 1, research: true })).toEqual(["save", "resume", "experience"]);
+  });
+  it("marks steps before the current one done and the ones after it still to come", () => {
+    const steps = tailorSteps({ mode: "quick", upload: false, experiences: 0, research: false });
+    expect(steps.map((s) => stepState(steps, "propose", s.id))).toEqual(["done", "done", "current", "todo"]);
+    expect(steps.map((s) => stepState(steps, null, s.id))).toEqual(["todo", "todo", "todo", "todo"]);
+  });
+});
+
+describe("versionsLabel", () => {
+  const when = (iso: string) => `at ${iso}`;
+  it("counts the resumes tailored for a job and says when the last one was made", () => {
+    expect(versionsLabel({}, when)).toBe("Not tailored yet");
+    expect(versionsLabel({ tailoredCount: 0, lastTailoredAt: null }, when)).toBe("Not tailored yet");
+    expect(versionsLabel({ tailoredCount: 1, lastTailoredAt: "T1" }, when)).toBe("1 version, last at T1");
+    expect(versionsLabel({ tailoredCount: 3, lastTailoredAt: "T2" }, when)).toBe("3 versions, last at T2");
+    expect(versionsLabel({ tailoredCount: 2, lastTailoredAt: null }, when)).toBe("2 versions");
   });
 });

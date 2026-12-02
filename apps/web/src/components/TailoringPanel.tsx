@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { DEFAULT_FORMAT, downloadResume, formatName, originalFormatNote, type DownloadFormat } from "@/lib/download";
-import { changeTypeLabel, droppedLabel, initialSelection, isAddition, keywordSummary, newPointCount, suggestedSkillIds, toggleSelection, type KeywordMatch, type Tailoring } from "@/lib/jobs";
+import { droppedLabel, followNewPoints, initialSelection, keywordSummary, type KeywordMatch, type Tailoring } from "@/lib/jobs";
 import { DownloadControl, FormatChoice } from "./DownloadControl";
+import { TailoringReview } from "./TailoringReview";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 type Problem = { message: string; needsBase: boolean };
@@ -24,6 +25,8 @@ function KeywordMatchBlock({ match, applied }: { match: KeywordMatch; applied: b
         <span style={{ width: `${match.before}%` }} />
         <span className="gain" style={{ width: `${Math.max(match.after - match.before, 0)}%` }} />
       </div>
+      <details className="keyword-details">
+        <summary>Which keywords</summary>
       <dl className="keyword-groups">
         {s.covered.length > 0 && (
           <div>
@@ -57,6 +60,7 @@ function KeywordMatchBlock({ match, applied }: { match: KeywordMatch; applied: b
           <Link href="/profile">your profile</Link>.
         </p>
       )}
+      </details>
       {s.complete && <p className="hint">Every keyword found for this job is covered.</p>}
     </div>
   );
@@ -68,12 +72,15 @@ export function TailoringPanel({
   announce,
   autoPropose = false,
   onAutoProposeStarted,
+  onLoaded,
 }: {
   positionId: string;
   announce: (message: string) => void;
   /** Propose straight away if nothing has been proposed yet (used when arriving from "Generate tailored resume"). */
   autoPropose?: boolean;
   onAutoProposeStarted?: () => void;
+  /** Told once what was found when the section first loaded: whether changes have been proposed for this position. */
+  onLoaded?: (hasTailoring: boolean) => void;
 }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
@@ -85,6 +92,10 @@ export function TailoringPanel({
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
   const autoStarted = useRef(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // Room-making removals the person has ticked or unticked themselves: these no longer follow the new points.
+  const byHand = useRef(new Set<string>());
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
 
@@ -98,6 +109,7 @@ export function TailoringPanel({
         setAiEnabled(r.data.aiEnabled);
         setSelected(r.data.tailoring ? initialSelection(r.data.tailoring) : []);
         setLoad({ kind: "ready" });
+        onLoadedRef.current?.(r.data.tailoring !== null);
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setLoad({ kind: "error", message: describeError(e) });
@@ -129,6 +141,7 @@ export function TailoringPanel({
       const r = await api.proposeTailoring(positionId, fresh);
       focusHeading.current = true;
       setTailoring(r.data);
+      byHand.current = new Set();
       setSelected(initialSelection(r.data));
       announce(`${r.data.changes.length} ${r.data.changes.length === 1 ? "change" : "changes"} proposed.`);
     } catch (e) {
@@ -174,6 +187,15 @@ export function TailoringPanel({
     if (!tailoring) void propose();
     // Deliberately not re-run when propose or tailoring change: this fires once, when loading finishes.
   }, [autoPropose, load.kind]);
+
+  const toggle = (ids: string[], on: boolean) => {
+    if (!tailoring) return;
+    for (const id of ids) if (tailoring.changes.some((c) => c.id === id && c.type === "remove_bullet" && c.forNewPoints)) byHand.current.add(id);
+    setSelected((current) => {
+      const next = on ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id));
+      return followNewPoints(tailoring, next, byHand.current);
+    });
+  };
 
   const proposed = tailoring?.status === "proposed" ? tailoring : null;
   const applied = tailoring?.status === "applied" ? tailoring : null;
@@ -253,83 +275,18 @@ export function TailoringPanel({
             <p className="hint">
               {tailoring.method === "ai" ? `Proposed by the AI agent${tailoring.model ? ` (${tailoring.model})` : ""}` : "Basic tailoring (skill order only)"} ·{" "}
               {relativeDay(tailoring.createdAt)}.{" "}
-              {proposed && tailoring.changes.length > 0 && "Each change shows the wording now and the proposed wording. Untick any you do not want."}
+              {proposed && tailoring.changes.length > 0 && "Tick what you want to use. Nothing changes until you create the tailored resume."}
             </p>
           )}
 
           {tailoring && tailoring.droppedCount > 0 && <p className="hint">{droppedLabel(tailoring.droppedCount)}</p>}
-          {tailoring && tailoring.status === "proposed" && suggestedSkillIds(tailoring).length > 0 && (
-            <div className="notice" role="note">
-              <div>
-                <strong>
-                  {suggestedSkillIds(tailoring).length} {suggestedSkillIds(tailoring).length === 1 ? "skill" : "skills"} the job asks for {suggestedSkillIds(tailoring).length === 1 ? "is" : "are"} not in your
-                  resume or profile.
-                </strong>
-                <p>They are listed below, unticked. Tick the ones you really have and they are added to your skills, which raises the keyword match.</p>
-              </div>
-              <div className="actions">
-                <button type="button" className="btn btn-sm" onClick={() => setSelected((s) => [...new Set([...s, ...suggestedSkillIds(tailoring)])])}>
-                  Tick all suggested skills
-                </button>
-              </div>
-            </div>
-          )}
-          {tailoring && tailoring.status === "proposed" && newPointCount(tailoring) > 0 && (
-            <p className="notice" role="note">
-              {newPointCount(tailoring)} new bullet {newPointCount(tailoring) === 1 ? "point is" : "points are"} suggested to fill the page with content for this job instead of wider spacing. They
-              were written from the job description, not taken from your resume: untick any that are not true of your work.
-            </p>
-          )}
-
           {tailoring?.keywordMatch && <KeywordMatchBlock match={tailoring.keywordMatch} applied={tailoring.status === "applied"} />}
 
           {tailoring && tailoring.changes.length === 0 && (
             <p className="muted">No changes were proposed: nothing in your base resume needed changing for this position.</p>
           )}
 
-          {tailoring && tailoring.changes.length > 0 && (
-            <ul className="change-list" aria-label="Proposed changes">
-              {tailoring.changes.map((c) => (
-                <li key={c.id} className={`change${c.decision === "rejected" ? " rejected" : ""}`}>
-                  <div className="change-head">
-                    {proposed ? (
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={selected.includes(c.id)}
-                          onChange={(e) => setSelected((s) => toggleSelection(s, c.id, e.target.checked))}
-                        />
-                        <span>
-                          <strong>{changeTypeLabel(c.type)}</strong> <span className="muted">· {c.where}</span>
-                        </span>
-                      </label>
-                    ) : (
-                      <span>
-                        <strong>{changeTypeLabel(c.type)}</strong> <span className="muted">· {c.where}</span>
-                      </span>
-                    )}
-                    {c.decision && <span className={`badge ${c.decision}`}>{c.decision === "accepted" ? "Used" : "Not used"}</span>}
-                  </div>
-                  <dl className="change-diff">
-                    <div>
-                      <dt>Now</dt>
-                      <dd className="description-text">{isAddition(c.type) ? <span className="muted">Not in your resume</span> : c.before}</dd>
-                    </div>
-                    <div>
-                      <dt>{c.type === "add_skill" || c.type === "suggest_skill" ? "Add to your skills" : c.type === "add_bullet" ? "Add to this position" : "Proposed"}</dt>
-                      <dd className="description-text">{c.type === "remove_bullet" ? <span className="muted">Taken out</span> : c.after}</dd>
-                    </div>
-                  </dl>
-                  {c.type === "add_bullet" && !c.decision && (
-                    <p className="req-note">
-                      <strong>Check this one.</strong> It was written from the job description, not taken from your resume. Keep it ticked only if it is true of your work in this role.
-                    </p>
-                  )}
-                  {c.reason && <p className="req-note">Why: {c.reason}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
+          {tailoring && tailoring.changes.length > 0 && <TailoringReview tailoring={tailoring} selected={selected} onToggle={proposed ? toggle : undefined} />}
 
           {problem && (
             <div className="notice error" role="alert">
@@ -347,24 +304,26 @@ export function TailoringPanel({
             </div>
           )}
 
-          {proposed && proposed.changes.length > 0 && (
-            <FormatChoice value={format} onChange={setFormat} disabled={busy !== null} legend="Download the tailored resume as" />
-          )}
-
-          <div className="change-actions">
+          {/* Stays in view while the list is scrolled, so the count and the button are always at hand. */}
+          <div className={`apply-bar${proposed && proposed.changes.length > 0 ? " sticky" : ""}`}>
             {proposed && proposed.changes.length > 0 && (
-              <span className="save-status">
-                {selected.length} of {proposed.changes.length} selected
-              </span>
+              <>
+                <span className="save-status" role="status">
+                  {selected.length} of {proposed.changes.length} selected
+                </span>
+                <FormatChoice value={format} onChange={setFormat} disabled={busy !== null} legend="Download the tailored resume as" />
+              </>
             )}
-            <button type="button" className="btn" onClick={() => propose(tailoring !== null)} disabled={busy !== null} aria-busy={busy === "propose"}>
-              {busy === "propose" ? "Working…" : tailoring ? "Propose again" : "Propose changes"}
-            </button>
-            {proposed && proposed.changes.length > 0 && (
-              <button type="button" className="btn btn-primary" onClick={apply} disabled={busy !== null || selected.length === 0} aria-busy={busy === "apply"}>
-                {busy === "apply" ? "Creating…" : `Create and download ${formatName(format)}`}
+            <span className="apply-buttons">
+              <button type="button" className="btn" onClick={() => propose(tailoring !== null)} disabled={busy !== null} aria-busy={busy === "propose"}>
+                {busy === "propose" ? "Working…" : tailoring ? "Propose again" : "Propose changes"}
               </button>
-            )}
+              {proposed && proposed.changes.length > 0 && (
+                <button type="button" className="btn btn-primary" onClick={apply} disabled={busy !== null || selected.length === 0} aria-busy={busy === "apply"}>
+                  {busy === "apply" ? "Creating…" : `Create and download ${formatName(format)}`}
+                </button>
+              )}
+            </span>
           </div>
         </>
       )}

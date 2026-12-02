@@ -61,9 +61,16 @@ export function JobExperiences({
 
   return (
     <div className="stack">
-      <h3>{heading}</h3>
+      <div className="heading-row">
+        <h3>{heading}</h3>
+        {!open && added.length < MAX_JOB_EXPERIENCES && (
+          <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>
+            Add an experience
+          </button>
+        )}
+      </div>
       {added.length === 0 ? (
-        <p className="muted">None. If you have a position that is not in your resume and matters for this job, add it here.</p>
+        !open && <p className="hint">None. If you have a position that is not in your resume and matters for this job, add it here.</p>
       ) : (
         <ul className="plain-list" aria-label={heading}>
           {added.map((e, index) => (
@@ -75,13 +82,6 @@ export function JobExperiences({
             </li>
           ))}
         </ul>
-      )}
-      {!open && added.length < MAX_JOB_EXPERIENCES && (
-        <div>
-          <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>
-            Add an experience
-          </button>
-        </div>
       )}
       {open && (
         <fieldset className="stack experience-form" disabled={busy}>
@@ -114,7 +114,7 @@ export function JobExperiences({
               <input id={`${id}-location`} className="input" value={draft.location ?? ""} maxLength={120} onChange={(e) => set("location", e.target.value || null)} />
             </div>
           </div>
-          <div className="field-pair">
+          <div className="field-compact">
             <div className="field">
               <label htmlFor={`${id}-start`}>Started (year and month)</label>
               <input id={`${id}-start`} className="input" type="month" placeholder="2022-03" value={draft.start} onChange={(e) => set("start", e.target.value)} />
@@ -123,12 +123,12 @@ export function JobExperiences({
               <label htmlFor={`${id}-end`}>Left (year and month)</label>
               <input id={`${id}-end`} className="input" type="month" placeholder="2024-06" value={draft.end ?? ""} disabled={draft.current} onChange={(e) => set("end", e.target.value || null)} />
             </div>
+            <label className="choice">
+              <input type="checkbox" checked={draft.current} onChange={(e) => set("current", e.target.checked)} />
+              <span>I work here now</span>
+            </label>
           </div>
-          <label className="choice">
-            <input type="checkbox" checked={draft.current} onChange={(e) => set("current", e.target.checked)} />
-            <span>I work here now</span>
-          </label>
-          <div className="field">
+          <div className="field inline">
             <label htmlFor={`${id}-points`}>Points to write for it</label>
             <select
               id={`${id}-points`}

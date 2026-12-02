@@ -107,9 +107,11 @@ public static class ResumeEndpoints
             return Results.NoContent();
         });
 
-        g.MapDelete("/{id:guid}", async (Guid id, ResumeManager svc, CancellationToken ct) =>
+        // An archived resume can always be deleted. ?active=true deletes one that is not archived, for a caller that has
+        // already had the deletion confirmed by the person.
+        g.MapDelete("/{id:guid}", async (Guid id, bool? active, ResumeManager svc, CancellationToken ct) =>
         {
-            await svc.DeleteAsync(id, ct);
+            await svc.DeleteAsync(id, ct, active == true);
             return Results.NoContent();
         });
 

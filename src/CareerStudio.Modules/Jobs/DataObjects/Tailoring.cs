@@ -56,7 +56,11 @@ internal sealed class PositionTailoringConfiguration : IEntityTypeConfiguration<
 }
 
 /// <param name="Decision">Null while proposed; <c>accepted</c> or <c>rejected</c> once applied.</param>
-public sealed record TailoringChangeDto(string Id, string Type, string Where, string Before, string After, string Reason, string? Decision);
+public sealed record TailoringChangeDto(string Id, string Type, string Where, string Before, string After, string Reason, string? Decision)
+{
+    /// <summary>For a removal: it is only needed to make room for the suggested new points (which start unticked).</summary>
+    public bool ForNewPoints { get; init; }
+}
 
 public sealed record TailoredResumeDto(Guid Id, string Name);
 

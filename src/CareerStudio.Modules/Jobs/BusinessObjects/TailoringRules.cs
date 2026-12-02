@@ -48,7 +48,14 @@ public sealed record RawChange(string? Type, string? EntryId, string? BulletId, 
 /// <param name="Decision">Null until the person decides, then accepted or rejected.</param>
 public sealed record TailoringChange(
     string Id, string Type, string EntryId, string? BulletId, string Where,
-    string Before, string After, string Reason, IReadOnlyList<string>? Order, string? Decision = null);
+    string Before, string After, string Reason, IReadOnlyList<string>? Order, string? Decision = null)
+{
+    /// <summary>
+    /// For a removal: true when it is only needed to make room for the suggested new points. Those start
+    /// unticked, so this does too, and it follows them as the person ticks them.
+    /// </summary>
+    public bool ForNewPoints { get; init; }
+}
 
 /// <summary>
 /// What a tailor may and may not do to a resume. By construction a change can only alter the wording of an

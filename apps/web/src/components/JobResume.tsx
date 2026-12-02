@@ -127,7 +127,7 @@ export function JobResume({
           </span>
         </div>
       )}
-      <div className="field">
+      <div className="field inline">
         <label htmlFor={`${id}-pages`}>Length of the tailored resume</label>
         <select
           id={`${id}-pages`}

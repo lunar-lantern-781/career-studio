@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
@@ -32,7 +32,11 @@ function RequirementList({
 }) {
   return (
     <ul className="req-list" aria-label={label}>
-      {items.map((r) => (
+      {items.map((r) => {
+        const covered = have && r.profileSkill && r.profileSkill.toLowerCase() !== r.skill.toLowerCase();
+        const fromResume = have && !r.profileSkill;
+        const hasDetail = covered || fromResume || !!r.evidence;
+        return (
         <li key={r.skill} className={have ? "have" : "missing"}>
           <div className="req-main">
             {onPick ? (
@@ -51,16 +55,31 @@ function RequirementList({
             )}
             <span className={`badge ${r.importance}`}>{importanceLabel(r.importance)}</span>
           </div>
-          {have && r.profileSkill && r.profileSkill.toLowerCase() !== r.skill.toLowerCase() && (
-            <span className="req-note">Covered by your skill: {r.profileSkill}</span>
+          {/* One line each; where it comes from is a click away, so a long list stays short. */}
+          {hasDetail && (
+            <details className="req-why">
+              <summary>
+                <span className="sr-only">Where {r.skill} comes from</span>
+              </summary>
+              {covered && <span className="req-note">Covered by your skill: {r.profileSkill}</span>}
+              {fromResume && <span className="req-note">Found in the resume for this job</span>}
+              {r.evidence && <span className="req-note">From the description: “{r.evidence}”</span>}
+            </details>
           )}
-          {have && !r.profileSkill && <span className="req-note">Found in the resume for this job</span>}
-          {r.evidence && <span className="req-note">From the description: “{r.evidence}”</span>}
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }
+
+/** The three parts of a job's page, one shown at a time so the page is not one long scroll. */
+const TABS = [
+  { id: "match", label: "Match" },
+  { id: "tailor", label: "Tailor" },
+  { id: "description", label: "Job description" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
 
 /** One position: its description, and how it compares with the profile. */
 export function PositionDetail() {
@@ -69,6 +88,34 @@ export function PositionDetail() {
   const params = useSearchParams();
   const autoGenerate = params.get("generate") === "1";
   const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
+  // How "Tailor and download" on the new-job form ended, when it brought the person here.
+  const quick = useRef(params.get("quick")).current;
+  // Arriving to tailor (from the new-job form) opens Tailor; otherwise Match, until it is known that changes
+  // were already proposed, when Tailor is shown unless the person has chosen a tab themselves.
+  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : "match");
+  const tabChosen = useRef(false);
+  const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
+  const choose = (next: TabId, focus = false) => {
+    tabChosen.current = true;
+    setTab(next);
+    // Kept in the address, so a reload or the Back button returns to the same part.
+    window.history.replaceState(null, "", `#${next}`);
+    if (focus) tabRefs.current[next]?.focus();
+  };
+  useEffect(() => {
+    const named = TABS.find((t) => `#${t.id}` === window.location.hash);
+    if (named) {
+      tabChosen.current = true;
+      setTab(named.id);
+    }
+  }, []);
+  const onTabKey = (e: KeyboardEvent) => {
+    const at = TABS.findIndex((t) => t.id === tab);
+    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    choose(TABS[(to + TABS.length) % TABS.length]!.id, true);
+  };
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
@@ -111,6 +158,7 @@ export function PositionDetail() {
 
   const analyze = async () => {
     if (run.kind === "running") return;
+    choose("match"); // the result, or what went wrong, is shown there
     setRun({ kind: "running" });
     setAnnouncement("Comparing the position with your profile…");
     try {
@@ -166,7 +214,7 @@ export function PositionDetail() {
     setDeleteError(null);
     try {
       await api.deletePosition(id);
-      router.push("/jobs");
+      router.push("/jobs#history");
     } catch (e) {
       setDeleteError(describeError(e));
       setDeleteBusy(false);
@@ -177,7 +225,7 @@ export function PositionDetail() {
     return (
       <AppShell>
         <p>
-          <Link href="/jobs">← All positions</Link>
+          <Link href="/jobs#history">← All positions</Link>
         </p>
         {load.kind === "loading" && (
           <div aria-busy="true" aria-label="Loading position">
@@ -213,7 +261,7 @@ export function PositionDetail() {
   return (
     <AppShell>
       <p>
-        <Link href="/jobs">← All positions</Link>
+        <Link href="/jobs#history">← All positions</Link>
       </p>
       <div className="page-head">
         <div>
@@ -232,7 +280,29 @@ export function PositionDetail() {
         </div>
       </div>
 
-      <div className="profile">
+      <div className="job-tabs" role="tablist" aria-label="Parts of this job" onKeyDown={onTabKey}>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            ref={(el) => {
+              tabRefs.current[t.id] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => choose(t.id)}
+          >
+            {t.label}
+            {t.id === "match" && analysis && <span className="tab-note">{analysis.matchScore}%</span>}
+          </button>
+        ))}
+      </div>
+
+      {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
+      <div className="profile tab-panel" role="tabpanel" id="panel-match" aria-labelledby="tab-match" hidden={tab !== "match"}>
         {run.kind === "error" && (
           <div className="notice error" role="alert">
             <div>
@@ -367,12 +437,40 @@ export function PositionDetail() {
           </section>
         )}
 
+      </div>
+
+      <div className="profile tab-panel" role="tabpanel" id="panel-tailor" aria-labelledby="tab-tailor" hidden={tab !== "tailor"}>
         <JobResume
           position={position}
           announce={setAnnouncement}
           uploadFailed={resumeUploadFailed}
           onChange={(next) => setLoad({ kind: "ready", position: next })}
         />
+
+        {quick === "done" && (
+          <div className="notice success" role="status">
+            <div>
+              <strong>Your tailored resume was created and downloaded as a Word file.</strong>
+              <p>What was changed is listed below. To choose the changes yourself, use Propose again.</p>
+            </div>
+          </div>
+        )}
+        {quick === "download" && (
+          <div className="notice warning" role="status">
+            <div>
+              <strong>Your tailored resume was created, but the file could not be downloaded.</strong>
+              <p>Download it from the section below.</p>
+            </div>
+          </div>
+        )}
+        {quick === "review" && (
+          <div className="notice warning" role="status">
+            <div>
+              <strong>The resume was not created automatically.</strong>
+              <p>The proposed changes are below: choose what to use and create it from there.</p>
+            </div>
+          </div>
+        )}
 
         {/* Remounted when the resume changes: changes proposed from the other resume no longer apply. */}
         <TailoringPanel
@@ -381,7 +479,13 @@ export function PositionDetail() {
           announce={setAnnouncement}
           autoPropose={autoGenerate}
           onAutoProposeStarted={() => router.replace(`/jobs/${position.id}`)}
+          onLoaded={(has) => {
+            if (has && !tabChosen.current) setTab("tailor");
+          }}
         />
+      </div>
+
+      <div className="profile tab-panel" role="tabpanel" id="panel-description" aria-labelledby="tab-description" hidden={tab !== "description"}>
 
         {position.clientName && (
           <section className="card" aria-labelledby="client-heading">

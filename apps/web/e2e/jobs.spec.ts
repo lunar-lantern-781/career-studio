@@ -54,7 +54,21 @@ test.describe("Jobs", () => {
     await page.goto("/resumes");
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Jobs" }).click();
     await expect(page.getByRole("heading", { name: "Jobs", level: 1 })).toBeVisible();
+    // The form for a new job is shown first; the jobs already added are on their own tab.
+    const jobTabs = page.getByRole("tablist", { name: "Jobs" }).getByRole("tab");
+    await expect(jobTabs).toHaveText([/^New job$/, /^History\d+$/]);
+    await expect(jobTabs.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeHidden();
+    await jobTabs.nth(0).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(jobTabs.nth(1)).toBeFocused();
+    await expect(page).toHaveURL(/\/jobs#history$/);
+    await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeVisible();
+    await expect(page.getByLabel("Job title")).toBeHidden();
     await expect(page.getByText(/Nothing is sent anywhere\./)).toBeVisible(); // no AI key in tests
+    await expectNoA11yViolations(page);
+    await page.keyboard.press("Home");
+    await expect(page).toHaveURL(/\/jobs$/);
 
     // Empty form: errors in place, focus on the first, nothing sent.
     await page.getByRole("button", { name: "Save only" }).click();
@@ -75,7 +89,21 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await expect(page.getByText("Contoso Bank · Added today")).toBeVisible();
     await expect(page.getByText("Not analysed yet")).toBeVisible();
-    await expect(page.getByText("Nice to have: Kubernetes, Terraform.")).toBeVisible();
+    // The page is in three parts; Match is shown first for a job with nothing proposed yet.
+    const tabs = page.getByRole("tablist", { name: "Parts of this job" }).getByRole("tab");
+    await expect(tabs).toHaveText(["Match", "Tailor", "Job description"]);
+    await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("Nice to have: Kubernetes, Terraform.")).toBeHidden();
+    await tabs.nth(0).focus();
+    await page.keyboard.press("End");
+    await expect(tabs.nth(2)).toBeFocused();
+    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel", { name: "Job description" }).getByText("Nice to have: Kubernetes, Terraform.")).toBeVisible();
+    await expect(page.getByText("Not analysed yet")).toBeHidden();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("tabpanel", { name: "Tailor" }).getByRole("heading", { name: "Tailored resume" })).toBeVisible();
+    await page.keyboard.press("Home");
+    await expect(page.getByText("Not analysed yet")).toBeVisible();
     await expectNoA11yViolations(page);
     expect(posts).toBe(1);
 
@@ -86,14 +114,61 @@ test.describe("Jobs", () => {
 
     // Delete asks first.
     await row.getByRole("link", { name: title }).click();
-    await page.getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Delete this position?" });
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
-    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
     await dialog.getByRole("button", { name: "Delete position" }).click();
-    await expect(page).toHaveURL(/\/jobs$/);
+    await expect(page).toHaveURL(/\/jobs#history$/);
     await expect(page.getByRole("list", { name: "Your positions" }).getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
+  });
+
+  test("the history shows when each job was added and its versions, and a job can be deleted with its resumes", async ({ page }) => {
+    const job = (n: number, extra: Record<string, unknown>) => ({ id: `00000000-0000-7000-8000-0000000000a${n}`, title: `History role ${n}`, clientName: n === 1 ? "Contoso Bank" : null, createdAt: "2026-11-28T09:15:00", analysis: n === 1 ? { matchScore: 84 } : null, ...extra });
+    let items = [job(1, { tailoredCount: 2, lastTailoredAt: "2026-11-29T16:40:00", resumeCount: 3 }), job(2, { tailoredCount: 0, lastTailoredAt: null, resumeCount: 0 })];
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items, aiEnabled: false }) }));
+    const deletes: string[] = [];
+    await page.route("**/api/v1/positions/*", (route) => {
+      if (route.request().method() !== "DELETE") return route.continue();
+      const url = new URL(route.request().url());
+      deletes.push(url.pathname.split("/").pop() + url.search);
+      items = items.filter((p) => !url.pathname.endsWith(p.id));
+      return route.fulfill({ status: 204 });
+    });
+
+    await page.goto("/jobs#history");
+    const rows = page.getByRole("list", { name: "Your positions" }).getByRole("listitem");
+    await expect(rows).toHaveText([/Contoso Bank.*Added Nov 28, 9:15 AM.*2 versions, last Nov 29, 4:40 PM.*84% match/, /Added Nov 28, 9:15 AM.*Not tailored yet.*Not analysed/]);
+
+    // Deleting asks first, and says what goes with the job. Cancel changes nothing.
+    await rows.nth(0).getByRole("button", { name: /^Delete/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete this job?" });
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await expect(dialog.getByRole("checkbox", { name: "Also delete the 3 resumes made for this job" })).toBeChecked();
+    await expect(dialog.getByText("Your base resume is never deleted here.")).toBeVisible();
+    await expectNoA11yViolations(page);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(rows).toHaveCount(2);
+    expect(deletes).toEqual([]);
+
+    // A job with no resumes has nothing more to ask about.
+    await rows.nth(1).getByRole("button", { name: /^Delete/ }).click();
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Delete job", exact: true }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByText("“History role 2” was deleted.")).toBeVisible();
+
+    // The resumes can be kept by unticking; here they go with the job.
+    await rows.nth(0).getByRole("button", { name: /^Delete/ }).click();
+    await dialog.getByRole("checkbox").uncheck();
+    await expect(dialog.getByRole("button", { name: "Delete job", exact: true })).toBeVisible();
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "Delete job and resumes" }).click();
+    await expect(page.getByText("“History role 1” was deleted with its 3 resumes.")).toBeVisible();
+    await expect(page.getByText("No positions yet")).toBeVisible();
+    expect(deletes).toEqual(["00000000-0000-7000-8000-0000000000a2", "00000000-0000-7000-8000-0000000000a1?resumes=true"]);
   });
 
   test("an analysis shows the score, what is covered, the gaps and what to lead with", async ({ page, request }) => {
@@ -109,9 +184,9 @@ test.describe("Jobs", () => {
     await expect(page.getByText(/Analysed by the AI agent \(example-model\)/)).toBeVisible();
 
     const have = page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem");
-    await expect(have).toHaveText([/^C#Required/, /^Relational databasesRequiredCovered by your skill: Microsoft SQL Server$/, /^KubernetesNice to have$/]);
+    await expect(have).toHaveText([/^C#Required/, /^Relational databasesRequiredWhere Relational databases comes fromCovered by your skill: Microsoft SQL Server$/, /^KubernetesNice to have$/]);
     const gaps = page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem");
-    await expect(gaps).toHaveText([/^ASP\.NET CoreRequired/, /^TerraformNice to haveFrom the description: “Nice to have: Kubernetes, Terraform\.”$/]);
+    await expect(gaps).toHaveText([/^ASP\.NET CoreRequired/, /^TerraformNice to haveWhere Terraform comes fromFrom the description: “Nice to have: Kubernetes, Terraform\.”$/]);
     await expect(page.getByRole("heading", { name: "You have (3)" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Gaps (2)" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Skills to lead with" }).getByRole("listitem")).toHaveText(["C#", "Microsoft SQL Server"]);
@@ -165,6 +240,7 @@ test.describe("Jobs", () => {
   test("a job can be tailored from a resume uploaded for it instead of the base resume", async ({ page, request }) => {
     const id = await createPosition(request, unique("Own resume role"));
     await page.goto(`/jobs/${id}`);
+    await page.getByRole("tab", { name: "Tailor" }).click();
     const card = page.getByRole("region", { name: "Resume for this job" });
     const group = card.getByRole("group", { name: "Tailor from" });
     await expect(group.getByRole("radio", { name: "My base resume" })).toBeChecked();
@@ -214,6 +290,7 @@ test.describe("Jobs", () => {
   test("an experience can be added for one job and removed again", async ({ page, request }) => {
     const id = await createPosition(request, unique("Extra experience role"));
     await page.goto(`/jobs/${id}`);
+    await page.getByRole("tab", { name: "Tailor" }).click();
     const card = page.getByRole("region", { name: "Resume for this job" });
     await expect(card.getByText("None. If you have a position that is not in your resume", { exact: false })).toBeVisible();
 
@@ -251,6 +328,9 @@ test.describe("Jobs", () => {
     const title = unique("Job with experience");
     await page.getByLabel("Job title", { exact: true }).first().fill(title);
     await page.getByLabel("Job description").fill(DESCRIPTION);
+    // The experience form is one of the options, closed until asked for.
+    await expect(page.getByRole("heading", { name: "Experience to add for this job" })).toBeHidden();
+    await page.locator("summary", { hasText: "Options" }).click();
     await expect(page.getByRole("heading", { name: "Experience to add for this job" })).toBeVisible();
 
     await page.getByRole("button", { name: "Add an experience" }).click();
@@ -265,6 +345,7 @@ test.describe("Jobs", () => {
     await page.getByRole("button", { name: "Save only" }).click();
     await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]+$/);
     created.push(page.url().match(/jobs\/([0-9a-f-]+)/)![1]!);
+    await page.getByRole("tab", { name: "Tailor" }).click();
     const card = page.getByRole("region", { name: "Resume for this job" });
     await expect(card.getByRole("list", { name: "Experience added for this job" }).getByRole("listitem")).toHaveText([/Consultant, Tailspin/]);
   });
@@ -294,12 +375,13 @@ test.describe("Jobs", () => {
     await page.goto("/jobs/00000000-0000-7000-8000-0000000000ff");
     await expect(page.getByRole("heading", { name: "Position not found" })).toBeVisible();
     await page.getByRole("link", { name: "← All positions" }).click();
-    await expect(page).toHaveURL(/\/jobs$/);
+    await expect(page).toHaveURL(/\/jobs#history$/);
   });
 
   test("client research shows what the client does with its sources, and failures are explained", async ({ page, request }) => {
     const id = await createPosition(request, unique("Researched role"));
     await page.goto(`/jobs/${id}`);
+    await page.getByRole("tab", { name: "Job description" }).click();
     const about = page.getByRole("region", { name: "About Contoso Bank" });
     await expect(about.getByText(/Only the client name and job title are sent to OpenAI/)).toBeVisible();
 
@@ -345,6 +427,7 @@ test.describe("Jobs", () => {
   test("a position without a client has nothing to research", async ({ page, request }) => {
     const id = await createPosition(request, unique("No client role"), null);
     await page.goto(`/jobs/${id}`);
+    await page.getByRole("tab", { name: "Job description" }).click();
     await expect(page.getByRole("heading", { name: "Job description" })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Research / })).toHaveCount(0);
   });
@@ -415,6 +498,7 @@ test.describe("Jobs", () => {
         });
       });
       await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
 
       // Before anything is proposed: what will happen and what is sent.
@@ -423,14 +507,19 @@ test.describe("Jobs", () => {
       await panel.getByRole("button", { name: "Propose changes" }).click();
 
       await expect(panel.getByRole("heading", { name: "Tailored resume" })).toBeFocused();
-      const changes = panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem");
+      // Wording changes are grouped by where they apply; each is one line that opens to the before and after.
+      const changes = panel.getByRole("group", { name: "Proposed changes" }).getByRole("listitem");
       await expect(changes).toHaveCount(2);
-      await expect(changes.nth(0)).toContainText("Reworded bullet point · Lead Engineer · Northwind");
-      await expect(changes.nth(0)).toContainText("NowMentored 5 engineers.");
-      await expect(changes.nth(0)).toContainText("ProposedCoached and mentored 5 engineers on backend design.");
-      await expect(changes.nth(0)).toContainText("Why: The job asks for coaching.");
+      await expect(panel.getByRole("heading", { name: "Wording changes" })).toBeVisible();
+      const job = panel.getByRole("list", { name: "Wording changes for Lead Engineer · Northwind" }).getByRole("listitem");
+      await expect(job).toContainText("Reworded bullet point");
+      await expect(job.getByText("Now", { exact: true })).toBeHidden();
+      await job.locator("summary").click();
+      await expect(job).toContainText("NowMentored 5 engineers.");
+      await expect(job).toContainText("ProposedCoached and mentored 5 engineers on backend design.");
+      await expect(job.getByText("Why: The job asks for coaching.")).toBeVisible();
       await expect(panel.getByText(/1 proposal was left out because it added a figure or skill that is not in your resume/)).toBeVisible();
-      await expect(panel.getByText("2 of 2 selected")).toBeVisible();
+      await expect(panel.locator(".apply-bar").getByText("2 of 2 selected")).toBeVisible();
       await expectNoA11yViolations(page);
 
       // Untick everything: nothing to create. Then keep only the first.
@@ -440,7 +529,7 @@ test.describe("Jobs", () => {
       await second.uncheck();
       await expect(panel.getByRole("button", { name: "Create and download Word" })).toBeDisabled();
       await first.check();
-      await expect(panel.getByText("1 of 2 selected")).toBeVisible();
+      await expect(panel.locator(".apply-bar").getByText("1 of 2 selected")).toBeVisible();
 
       // The format is asked for here, and Word is the answer unless changed.
       const formats = panel.getByRole("group", { name: "Download the tailored resume as" });
@@ -493,7 +582,9 @@ test.describe("Jobs", () => {
       });
       let proposals = 0;
       await page.route("**/api/v1/positions/*/tailoring", (route) => {
-        if (route.request().method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: null, aiEnabled: false }) });
+        // Nothing is proposed until the form asks; after that the job's page finds the proposal waiting.
+        if (route.request().method() === "GET")
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: proposals > 0 ? withSkill : null, aiEnabled: false }) });
         proposals++;
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(withSkill) });
       });
@@ -525,19 +616,26 @@ test.describe("Jobs", () => {
       await page.getByLabel("Job title").fill(title);
       await page.getByLabel(/^Client/).fill("Contoso Bank");
       await page.getByLabel("Job description").fill(DESCRIPTION);
+      // Only the essentials are open; the rest is under Options.
+      await expect(page.getByLabel(/^Keywords the resume must cover/)).toBeHidden();
+      await page.locator("summary", { hasText: "Options" }).click();
       await page.getByLabel(/^Keywords the resume must cover/).fill("payments, Kafka,  payments");
       await page.getByLabel(/^Anything else to focus on/).fill("Lead with the ledger work.");
       await expectNoA11yViolations(page);
-      await page.getByRole("button", { name: "Generate tailored resume" }).click();
+      await page.getByRole("button", { name: "Review changes first" }).click();
 
       // Saved, analysed (basic, on this computer) and proposed without another click; the address is clean afterwards.
       await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
       created.push(page.url().split("/").pop()!);
       expect(sent).toMatchObject({ title, clientName: "Contoso Bank", keywords: ["payments", "Kafka"], notes: "Lead with the ledger work." });
+      // Changes are waiting, so the page opens on Tailor; the job's own text is on its tab.
+      await expect(page.getByRole("tab", { name: "Tailor" })).toHaveAttribute("aria-selected", "true");
+      await page.getByRole("tab", { name: "Job description" }).click();
       await expect(page.getByText("Keywords to cover: payments, Kafka")).toBeVisible();
       await expect(page.getByText("Lead with the ledger work.")).toBeVisible();
+      await page.getByRole("tab", { name: "Tailor" }).click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
-      const changes = panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem");
+      const changes = panel.getByRole("group", { name: "Proposed changes" }).getByRole("listitem");
       await expect(changes).toHaveCount(4);
       expect(proposals).toBe(1);
 
@@ -548,21 +646,24 @@ test.describe("Jobs", () => {
       await expect(keywords).toContainText("Covered by these changesTerraform");
       await expect(keywords).toContainText("In your profile but left outAzure");
       await expect(keywords).toContainText("Not in your resume or profileKafka");
+      await expect(keywords.getByText(/not skills that can be added to a skills list/)).toBeHidden(); // the detail is one click away
+      await keywords.getByText("Which keywords").click();
       await expect(keywords.getByText(/not skills that can be added to a skills list/)).toBeVisible();
       await expect(keywords.getByRole("link", { name: "your profile" })).toHaveAttribute("href", "/profile");
-      await expect(changes.nth(2)).toContainText("Added skill from your profile · Skills · Technologies");
-      await expect(changes.nth(2)).toContainText("NowNot in your resume");
-      await expect(changes.nth(2)).toContainText("Add to your skillsTerraform");
+      // A skill from the profile is a ticked chip.
+      const own = panel.getByRole("list", { name: "Skills from your profile" });
+      await expect(own.getByRole("checkbox", { name: "Terraform" })).toBeChecked();
 
-      // A skill that is in neither the resume nor the profile is offered unticked, with one button to tick them all.
-      await expect(changes.nth(3)).toContainText("Skill the job asks for (not in your profile) · Skills · Technologies");
-      await expect(changes.nth(3)).toContainText("tick it only if you have this skill");
-      await expect(changes.nth(3).getByRole("checkbox")).not.toBeChecked();
-      await expect(changes.nth(2).getByRole("checkbox")).toBeChecked();
-      await expect(panel.getByText("1 skill the job asks for is not in your resume or profile.")).toBeVisible();
-      await panel.getByRole("button", { name: "Tick all suggested skills" }).click();
-      await expect(changes.nth(3).getByRole("checkbox")).toBeChecked();
-      await changes.nth(3).getByRole("checkbox").uncheck();
+      // What would add a claim about the person comes first, set apart; a skill outside the profile starts unticked.
+      const confirm = panel.getByRole("region", { name: "Needs your confirmation" });
+      await expect(confirm.getByText(/New points start ticked: untick any that are not true of your work/)).toBeVisible();
+      const suggested = confirm.getByRole("list", { name: "Suggested skills" });
+      await expect(suggested.getByRole("checkbox", { name: "Jasmine" })).not.toBeChecked();
+      await expect(panel.locator(".apply-bar").getByText("3 of 4 selected")).toBeVisible();
+      await suggested.getByText("Jasmine").click();
+      await expect(suggested.getByRole("checkbox", { name: "Jasmine" })).toBeChecked();
+      await expect(panel.locator(".apply-bar").getByText("4 of 4 selected")).toBeVisible();
+      await suggested.getByRole("checkbox", { name: "Jasmine" }).uncheck();
       await expectNoA11yViolations(page);
 
       // Choose PDF instead of the default.
@@ -576,6 +677,69 @@ test.describe("Jobs", () => {
       await page.setViewportSize({ width: 390, height: 800 });
       await expectNoA11yViolations(page);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    });
+
+    test("tailor and download creates the file in one go, showing each step, and leaves out skills outside the profile", async ({ page }) => {
+      const title = unique("Quick role");
+      const quick = proposal({
+        droppedCount: 0,
+        changes: [
+          ...proposal().changes,
+          { id: "chg_3", type: "add_bullet", where: "Lead Engineer · Northwind", before: "", after: "Reviewed designs with the payments team.", reason: "The job asks for design reviews.", decision: null },
+          { id: "chg_4", type: "suggest_skill", where: "Skills · Technologies", before: "", after: "Jasmine", reason: "The job asks for this.", decision: null },
+        ],
+      });
+      let proposals = 0;
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/v1/positions/*/tailoring", async (route) => {
+        if (route.request().method() === "GET")
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: proposals > 0 ? { ...quick, status: "applied", tailoredResume: { id: "00000000-0000-7000-8000-00000000c003", name: "Quick role" } } : null, aiEnabled: false }) });
+        proposals++;
+        await held; // held back so the progress can be looked at
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(quick) });
+      });
+      let accepted: string[] = [];
+      await page.route("**/api/v1/positions/*/tailoring/*/apply", (route) => {
+        accepted = (route.request().postDataJSON() as { accepted: string[] }).accepted;
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ...quick, status: "applied", tailoredResume: { id: "00000000-0000-7000-8000-00000000c003", name: "Quick role" } }),
+        });
+      });
+      let format = "";
+      await page.route("**/api/v1/resumes/*/download*", (route) => {
+        format = new URL(route.request().url()).searchParams.get("format") ?? "";
+        return route.fulfill({ status: 200, contentType: "application/octet-stream", headers: { "Content-Disposition": "attachment; filename=\"Quick role.docx\"" }, body: "not-real" });
+      });
+
+      await page.goto("/jobs");
+      await page.getByLabel("Job title").fill(title);
+      await page.getByLabel("Job description").fill(DESCRIPTION);
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Tailor and download" }).click();
+
+      // The form gives way to the steps of this run, and only the ones that apply to it.
+      const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
+      await expect(steps).toHaveText([/Save the job/, /Compare the job with your profile/, /Work out the changes to your resume/, /Create and download the resume/]);
+      await expect(steps.nth(2)).toHaveAttribute("aria-current", "step");
+      await expect(steps.nth(0)).toContainText("(done)");
+      await expect(page.getByRole("heading", { name: `Working on ${title}` })).toBeFocused();
+      await expect(page.getByRole("progressbar", { name: "Progress" })).toBeVisible();
+      await expect(page.getByLabel("Job title")).toBeHidden();
+      await expectNoA11yViolations(page);
+      release();
+
+      expect((await download).suggestedFilename()).toBe("Quick role.docx");
+      await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?quick=done$/);
+      created.push(page.url().split("/").pop()!.split("?")[0]!);
+      expect(proposals).toBe(1);
+      expect(format).toBe("docx");
+      // What the review would start with ticked: the new point is in, the skill outside the profile is not.
+      expect(accepted).toEqual(["chg_1", "chg_2", "chg_3"]);
+      await expect(page.getByText("Your tailored resume was created and downloaded as a Word file.")).toBeVisible();
+      await expectNoA11yViolations(page);
     });
 
     test("a failed download after creating says the resume exists and offers the download again", async ({ page, request }) => {
@@ -612,6 +776,7 @@ test.describe("Jobs", () => {
           : route.fulfill(post),
       );
       await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await expect(panel.getByText(/only the order of your skills is changed/)).toBeVisible(); // no AI: says what it can and cannot do
 

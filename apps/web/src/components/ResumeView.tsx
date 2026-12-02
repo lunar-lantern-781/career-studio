@@ -89,8 +89,8 @@ export function ResumeView() {
         <section className="card" aria-labelledby="download-heading">
           <h2 id="download-heading">Download</h2>
           <p className="muted">
-            A one-column file with plain headings and no tables or text boxes, so applicant tracking systems can read it. Editing here is not
-            built yet: download the Word file to make corrections.
+            This page shows what is in the resume; it cannot be changed here yet. To correct something, download the Word file and edit
+            it there. To change the wording for a job, use Propose again on that job.
           </p>
           <DownloadControl resumeId={resume.id} announce={setAnnouncement} />
         </section>

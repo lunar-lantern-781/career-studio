@@ -50,8 +50,17 @@ public sealed class PositionManager(
             .ToListAsync(ct);
         var latest = analyses.GroupBy(a => a.PositionId).ToDictionary(g => g.Key, g => g.MaxBy(a => a.CreatedAt)!);
 
-        return positions.Select(p => new PositionSummaryDto(p.Id, p.Title, p.ClientName, p.CreatedAt,
-            latest.TryGetValue(p.Id, out var a) ? new AnalysisSummaryDto(a.MatchScore, a.Method, a.CreatedAt) : null)).ToList();
+        var links = await ResumeLinksAsync(ct);
+        var existing = (await db.Resumes.AsNoTracking().Where(r => r.UserId == currentUser.UserId).Select(r => r.Id).ToListAsync(ct)).ToHashSet();
+        var mine = links.Links.Where(l => existing.Contains(l.ResumeId)).ToLookup(l => l.PositionId);
+
+        return positions.Select(p =>
+        {
+            var tailored = mine[p.Id].Where(l => l.Kind == "tailored").ToList();
+            return new PositionSummaryDto(p.Id, p.Title, p.ClientName, DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc),
+                latest.TryGetValue(p.Id, out var a) ? new AnalysisSummaryDto(a.MatchScore, a.Method, a.CreatedAt) : null,
+                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count());
+        }).ToList();
     }
 
     public async Task<PositionDto> GetAsync(Guid id, CancellationToken ct)
@@ -106,11 +115,22 @@ public sealed class PositionManager(
         return ToDto(position, null);
     }
 
-    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    /// <summary>
+    /// Deletes the position with its analyses and proposals. With <paramref name="withResumes"/>, the resumes that
+    /// belong to this position alone go too: the ones tailored for it and one uploaded for it. The profile's base
+    /// resume is never among them.
+    /// </summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct, bool withResumes = false)
     {
         var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var resumeIds = withResumes ? (await ResumeLinksAsync(ct)).Links.Where(l => l.PositionId == id).Select(l => l.ResumeId).Distinct().ToList() : [];
         db.Positions.Remove(position);
         await db.SaveChangesAsync(ct);
+        foreach (var resumeId in resumeIds)
+        {
+            try { await resumes.DeleteAsync(resumeId, ct, evenIfActive: true); }
+            catch (NotFoundException) { /* already deleted from the library */ }
+        }
     }
 
     /// <summary>Compares the position with the caller's current profile and stores the result as a new analysis.</summary>
@@ -323,6 +343,28 @@ public sealed class PositionManager(
         if (p.ClientBriefJson is null || p.ClientBriefAt is null) return null;
         var brief = JsonSerializer.Deserialize<ClientBrief>(p.ClientBriefJson, Json);
         return brief is null ? null : new ClientBriefDto(brief.Summary, brief.Sources.Select(s => new ClientSourceDto(s.Title, s.Url)).ToList(), p.ClientBriefModel, p.ClientBriefAt.Value);
+    }
+
+    /// <summary>
+    /// How the current user's resumes relate to their jobs: the profile's base resume, each resume created by
+    /// tailoring and each resume uploaded for one job. Only the user's own positions are looked at.
+    /// </summary>
+    public async Task<ResumeLinksDto> ResumeLinksAsync(CancellationToken ct)
+    {
+        var profileBase = await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId).Select(p => p.BaseResumeId).FirstOrDefaultAsync(ct);
+        var positions = await Owned.AsNoTracking().Select(p => new { p.Id, p.Title, p.ClientName, p.BaseResumeId, p.CreatedAt }).ToListAsync(ct);
+        var ids = positions.Select(p => p.Id).ToList();
+        var results = await db.PositionTailorings.AsNoTracking().Where(t => ids.Contains(t.PositionId) && t.ResultResumeId != null)
+            .Select(t => new { t.PositionId, ResumeId = t.ResultResumeId!.Value, At = t.DecidedAt ?? t.CreatedAt }).ToListAsync(ct);
+        var byId = positions.ToDictionary(p => p.Id);
+
+        var links = results.Select(r => new ResumeLinkDto(r.ResumeId, r.PositionId, byId[r.PositionId].Title, byId[r.PositionId].ClientName, "tailored", r.At))
+            .Concat(positions.Where(p => p.BaseResumeId is not null && p.BaseResumeId != profileBase)
+                .Select(p => new ResumeLinkDto(p.BaseResumeId!.Value, p.Id, p.Title, p.ClientName, "source", p.CreatedAt)))
+            .OrderByDescending(l => l.At)
+            // Times are stored in UTC; saying so lets the page show them in the person's own time zone.
+            .Select(l => l with { At = DateTime.SpecifyKind(l.At, DateTimeKind.Utc) }).ToList();
+        return new ResumeLinksDto(profileBase, links);
     }
 
     /// <summary>

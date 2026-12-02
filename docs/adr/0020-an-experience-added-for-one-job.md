@@ -59,3 +59,33 @@ position and the agent was told to spread them.
 
 Checked with fictional data: notes asking for architecture points on one project and Kafka work on another
 produced three architecture points on the first and two Kafka points on the second, and none elsewhere.
+
+## Addition: reviewing changes by what they claim (2026-12-01)
+
+The list of proposed changes is arranged by what a change does, not by the order it was made in.
+
+- **Needs your confirmation** comes first and is set apart: new points and skills outside the profile. New
+  points start ticked, as the person asked after seeing them unticked; a skill outside the profile starts
+  unticked.
+- **Wording changes** are grouped by where they apply; each is one line that opens to the before and after.
+- **Skills from your profile** are chips, ticked. **Taken out to fit the pages** lists the removals.
+- The count of selected changes, the file format and the create button stay in view while the list scrolls.
+- The removals that are only needed to make room for new points are marked (`forNewPoints`). They start
+  ticked with the new points and stay in step with them: when new points are unticked, the same share of
+  those removals is unticked, keeping the least relevant ones first. One the person ticks or unticks by hand stays as they set it.
+- Motion is limited to short transitions and is off when the system asks for reduced motion.
+
+## Addition: one press from job to file
+
+The new-job form shows only the title, client, description and resume choice. Keywords, notes, the client
+lookup, added experience and length are under a closed **Options** section, which opens by itself when one of
+its fields has a problem.
+
+- **Tailor and download** saves the job, proposes changes and creates the Word file without a review. It uses
+  exactly what the review would start with ticked, so new points are in and skills outside the profile are
+  out. What was used is listed on the job's page afterwards.
+- **Review changes first** runs the same steps and stops at the review. **Save only** just saves.
+- While it works the form gives way to the steps of that run (only the ones that apply) with the current one
+  marked. The proposal is now made from the form, so the job's page opens with it ready; if proposing fails
+  the page asks once more and explains.
+

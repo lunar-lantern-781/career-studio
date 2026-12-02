@@ -53,3 +53,17 @@ group. It rewords nothing. If the provider fails, this is used and the result sa
 - The tailored resume can be viewed but not yet edited or exported (editor and export are not built).
 - Revision provenance still says the user created the tailored resume; marking it as produced by
   tailoring needs a small change in how resumes are created.
+
+## Addition (2026-12-01): how the summary and the points are worded
+
+The owner found the summary read as a list of technologies and asked for wording built around what the job
+asks for. The agent's instructions now say how to write, not only what may be changed:
+
+- It first works out the job's main responsibilities and the skills it names most.
+- **Summary:** three or four full sentences (55 to 85 words) that open with who the person is for the role
+  (one title), tie one or two of the job's responsibilities to matching work, and close with how they work. At
+  most seven skills, each inside a sentence about work; no runs of skills and no filler.
+- **Points:** one sentence each: a specific verb, the work in the job's own words with the one to three
+  skills that matter for it, then what it was for. Facts, figures and tools are kept and none added.
+- Each has a short invented example of the shape. The truthfulness checks in `TailoringRules` are unchanged:
+  wording that adds a figure or a skill the resume and profile do not have is still refused.

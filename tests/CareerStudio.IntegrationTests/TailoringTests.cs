@@ -143,6 +143,76 @@ public class TailoringTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Resume_links_say_which_resume_is_the_base_and_which_job_each_tailored_resume_is_for()
+    {
+        var client = await factory.NewUserClientAsync();
+        var other = await factory.NewUserClientAsync();
+        var empty = await (await client.GetAsync("/api/v1/resume-links")).ReadJsonAsync();
+        Assert.Null(empty["baseResumeId"]);
+        Assert.Empty(empty["links"]!.AsArray());
+
+        var baseId = await client.SetBaseResumeAsync();
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
+        var accepted = proposal["changes"]!.AsArray().Where(c => c!["type"]!.GetValue<string>() != "suggest_skill").Select(c => c!["id"]!.GetValue<string>()).ToArray();
+        var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted })).ReadJsonAsync();
+
+        var links = await (await client.GetAsync("/api/v1/resume-links")).ReadJsonAsync();
+        Assert.Equal(baseId, links["baseResumeId"]!.GetValue<string>());
+        var link = Assert.Single(links["links"]!.AsArray())!;
+        Assert.Equal((applied["tailoredResume"]!["id"]!.GetValue<string>(), id, "Senior Backend Engineer", "Contoso Bank", "tailored"),
+            (link["resumeId"]!.GetValue<string>(), link["positionId"]!.GetValue<string>(), link["title"]!.GetValue<string>(), link["clientName"]!.GetValue<string>(), link["kind"]!.GetValue<string>()));
+
+        Assert.EndsWith("Z", link["at"]!.GetValue<string>()); // marked as UTC, so it is shown in local time
+
+        // Someone else sees none of it, and the link goes when the job does.
+        Assert.Empty((await (await other.GetAsync("/api/v1/resume-links")).ReadJsonAsync())["links"]!.AsArray());
+        await client.DeleteAsync($"{Url}/{id}");
+        Assert.Empty((await (await client.GetAsync("/api/v1/resume-links")).ReadJsonAsync())["links"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_position_lists_its_versions_and_can_be_deleted_with_the_resumes_made_for_it()
+    {
+        var client = await factory.NewUserClientAsync();
+        var other = await factory.NewUserClientAsync();
+        var baseId = await client.SetBaseResumeAsync();
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        var keep = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+
+        async Task<string> TailorAsync(string position)
+        {
+            var proposal = await (await client.PostAsync($"{Url}/{position}/tailoring", null)).ReadJsonAsync();
+            var accepted = proposal["changes"]!.AsArray().Where(c => c!["type"]!.GetValue<string>() != "suggest_skill").Select(c => c!["id"]!.GetValue<string>()).ToArray();
+            var applied = await (await client.PostAsJsonAsync($"{Url}/{position}/tailoring/{proposal["id"]}/apply", new { accepted })).ReadJsonAsync();
+            return applied["tailoredResume"]!["id"]!.GetValue<string>();
+        }
+        var first = await TailorAsync(id);
+        var second = await TailorAsync(id);
+        var kept = await TailorAsync(keep);
+
+        var listed = (await (await client.GetAsync(Url)).ReadJsonAsync())["items"]!.AsArray().Single(p => p!["id"]!.GetValue<string>() == id)!;
+        Assert.Equal((2, 2), (listed["tailoredCount"]!.GetValue<int>(), listed["resumeCount"]!.GetValue<int>()));
+        Assert.EndsWith("Z", listed["createdAt"]!.GetValue<string>());
+        Assert.EndsWith("Z", listed["lastTailoredAt"]!.GetValue<string>());
+
+        // Someone else cannot delete it; the owner's resumes are untouched by the attempt.
+        await (await other.DeleteAsync($"{Url}/{id}?resumes=true")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/resumes/{first}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Url}/{id}?resumes=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/resumes/{first}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/resumes/{second}")).StatusCode);
+        // The base resume and another job's resume stay.
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/resumes/{baseId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/resumes/{kept}")).StatusCode);
+
+        // Without the flag only the job goes; its resume stays in the library.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Url}/{keep}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/resumes/{kept}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Tailoring_is_private_to_the_owner_and_goes_when_the_position_does()
     {
         var alice = await factory.NewUserClientAsync();

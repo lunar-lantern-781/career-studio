@@ -13,6 +13,9 @@ public static class PositionEndpoints
         // Temporary: how long each AI call took and how many tokens it used, to compare models. No prompts or answers are kept.
         api.MapGet("/ai-usage", (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log) => Results.Ok(new { calls = log.Recent(), totals = log.Totals() }));
 
+        // How resumes relate to jobs (base, tailored for a job, uploaded for a job), for arranging the resume library.
+        api.MapGet("/resume-links", async (PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResumeLinksAsync(ct)));
+
         var g = api.MapGroup("/positions");
 
         g.MapGet("/", async (PositionManager svc, CancellationToken ct) =>
@@ -26,9 +29,10 @@ public static class PositionEndpoints
 
         g.MapGet("/{id:guid}", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(id, ct)));
 
-        g.MapDelete("/{id:guid}", async (Guid id, PositionManager svc, CancellationToken ct) =>
+        // ?resumes=true also deletes the resumes made for this position (tailored for it, or uploaded for it).
+        g.MapDelete("/{id:guid}", async (Guid id, bool? resumes, PositionManager svc, CancellationToken ct) =>
         {
-            await svc.DeleteAsync(id, ct);
+            await svc.DeleteAsync(id, ct, resumes == true);
             return Results.NoContent();
         });
 

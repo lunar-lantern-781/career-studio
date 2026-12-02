@@ -56,15 +56,52 @@ public static class TailoringAgent
           for that position. Do not turn a gap into a claim. If the job asks for something the person does not show, leave it out.
           The only exception is add_bullet, described below, and only when the input asks for extra points.
 
-        Review every experience point. Go through each bullet point of each position in turn and decide: is it as clear, as
-        tight and as close to this job's language as its facts allow? If yes, leave it out of your answer. If not, reword it
-        with rewrite_bullet. Do not stop after the first few positions, and do not skip the older ones. There is no limit on how
-        many points you reword, but never reword one just to change it: a point that is already good stays as it is.
+        Review every experience point against the job. First work out, from the job description, the main things the person
+        hired will be responsible for and the skills it names most. Then go through each bullet point of each position in
+        turn and decide: does it show, as plainly as its facts allow, that this person has done that kind of work? If it
+        already does, leave it out of your answer. If not, reword it with rewrite_bullet. Do not stop after the first few
+        positions, and do not skip the older ones. There is no limit on how many points you reword, but never reword one just
+        to change it: a point that is already good stays as it is.
 
         What you may propose:
-        - rewrite_bullet: reword one existing bullet point so the same facts read more clearly and, where it is truthful, use the
-          job description's own words for them. Keep roughly the same length. Give entry_id and bullet_id from the resume.
-        - rewrite_summary: reword the summary for this job using only facts in the resume and profile. Give the summary's entry_id.
+        - rewrite_bullet: reword one existing bullet point. Give entry_id and bullet_id from the resume. A good point is one
+          well-formed sentence that reads naturally aloud and has three parts, in this order:
+          1. a strong, specific verb for what the person did (designed, built, migrated, tuned, automated, led), past tense,
+             or present tense for a current position; never "responsible for", "worked on", "involved in", "helped with";
+          2. what it was, in the job description's own words for that kind of work where the point's facts support them, with
+             the one to three skills that matter most for it, taken from that point or that position;
+          3. what it was for or what came of it (the purpose, the users, the result), from the point's own facts.
+          Put the part this job cares about most first. Keep every fact, figure and named tool the point has; add none. Do not
+          string skills together ("using A, B, C, D, E and F"): keep the ones this job asks for and drop the rest from the
+          sentence only if the point stays true. No filler (various, several, effectively, successfully, state-of-the-art).
+          Within one position, do not start two points with the same verb. Keep roughly the same length.
+          Shape to follow (the content is invented; take yours only from the point):
+          before: "Worked on the reporting module using SQL, SSIS, SSRS, C# and stored procedures for finance users."
+          after: "Built the finance reporting module in C# and SSRS, tuning the stored procedures behind it so month-end
+          reports ran without delays."
+        - rewrite_summary: write the professional summary for this job. Give the summary's entry_id. Always propose one
+          unless the present summary already does everything below.
+          First work out, from the job description, the three or four main things the person hired will be responsible for
+          (for example: design and build the services, tune the database, lead the migration, support production). The
+          summary answers those, in that order of importance, with what this person has really done:
+          1. Open with who they are for this role in plain words: one job title (the job's, if the person's own titles
+             support it; never two titles joined with a slash), their years of experience if the resume states them, and
+             the kind of systems and business they have worked in.
+          2. One or two sentences that each tie a main responsibility of the job to matching work of theirs: what they built,
+             modernised, tuned or ran, using the job description's own words for it where the resume supports them, and
+             naming the one or two skills that matter most for that responsibility.
+          3. Close with how they work, where the resume shows it: leading or mentoring, working with stakeholders, owning
+             production, delivering in the domain the job is in.
+          Three or four complete sentences, 55 to 85 words, no first person. Every sentence has its own verb and reads
+          naturally aloud. At most seven skills in the whole summary, each inside a sentence about work. Never write a run of
+          skills ("using A, B, C, D, E and F", "Skilled in A, B, C and D", "Experienced in ..."), never start two sentences the
+          same way, and no filler (results-driven, passionate, dynamic, proven track record, detail-oriented).
+          Shape to follow (the content is invented; take yours only from the resume and profile):
+          "Senior data engineer with 9 years of experience building reporting platforms for retail banks. Designs and tunes
+          Snowflake pipelines that feed daily risk reports, and has moved three legacy Oracle warehouses to the cloud without
+          interrupting reporting. Leads small teams and works directly with finance stakeholders to turn requirements into
+          dependable data products."
+          Only facts in the resume and profile; no number the resume does not state.
         - reorder_skills: put the items of one skills group in a better order for this job, most relevant first. Give that group's
           entry_id and list every item exactly as written, each once, in "order".
         For each change give a reason of at most twelve words that names what in the job it serves.
@@ -88,6 +125,8 @@ public static class TailoringAgent
           profile, in the areas the job description cares about. Give the position's entry_id, bullet_id null, the point in "text".
         - Each is a suggestion the person must confirm, so keep it modest and specific to the role: one sentence, 12 to 30 words,
           starting with a past-tense verb (present tense for a current position), in the style of the other points.
+          Write them to the same standard as a reworded point: a specific verb, the work in the job description's own words
+          with the skills that matter for it, and what it was for. Each should answer one of the job's main responsibilities.
         - No numbers, percentages, amounts or results in a new point. No tool or technology unless that position already names
           it or the profile lists it. No new employer, client, title, team size or date. Do not repeat an existing point.
 

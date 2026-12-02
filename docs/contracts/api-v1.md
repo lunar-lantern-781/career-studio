@@ -248,6 +248,8 @@ Position bodies carry `baseResume: { id, name, forThisJob, pages } | null`: the 
   and `notes: string` (≤ 1,000 characters). Position bodies return `keywords: string[]` and `notes: string | null`.
 - A change of type `suggest_skill` adds a skill the job asks for that is in neither the resume nor the profile
   (`before` empty, `after` the skill). The web app leaves it unticked; it is applied only if its id is accepted.
+- A change of type `remove_bullet` may carry `forNewPoints: true`: it is only needed to make room for the
+  suggested new points. The web app ticks it to begin with and keeps it in step with them: unticked as they are unticked.
 - A change of type `add_bullet` is a new bullet point suggested for one position (`before` is empty, `after` is
   the point, `where` names the position). See ADR 0017.
 - Tailoring bodies carry `keywordMatch` and may contain changes of type `add_skill` (`before` is empty,
@@ -272,3 +274,25 @@ While `proposed`, `after` assumes every change is accepted; once `applied` it re
 
 - `GET /resumes/{id}/download` returns the kept file when it is `current` and of the format asked for; otherwise the standard layout.
 - Tailoring bodies carry `originalFormat: true | false | null` once applied (kept / could not be kept / nothing uploaded).
+
+## Resume links
+
+`GET /resume-links` → `{ baseResumeId: string | null, links: [{ resumeId, positionId, title, clientName, kind, at }] }`.
+Read-only, for arranging the resume library. `kind` is `tailored` (created by tailoring for that position) or
+`source` (uploaded to be tailored from, for that position only). `at` is a UTC time ending in `Z`. Only the
+current user's positions are looked at; a link goes when its position is deleted.
+
+
+## Deleting a position with its resumes
+
+`DELETE /positions/{id}?resumes=true` deletes the position and the resumes that belong to it alone: the ones
+tailored for it and one uploaded for it. They are deleted whether or not they were archived, with their saved
+versions, kept Word file and exported files. The profile's base resume is never deleted this way. Without the
+flag only the position (with its analyses and proposals) is deleted, as before.
+
+Position summaries (`GET /positions`) also carry `tailoredCount`, `lastTailoredAt` and `resumeCount`;
+`createdAt` and `lastTailoredAt` are UTC times ending in `Z`.
+
+`DELETE /resumes/{id}?active=true` deletes a resume that is not archived; without the flag a resume must be
+archived first (409 `not_archived`). The web app sends the flag only after the person confirms the deletion.
+

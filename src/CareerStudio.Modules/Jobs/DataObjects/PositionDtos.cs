@@ -15,7 +15,11 @@ public sealed record SetExperiencesRequest(List<BusinessObjects.JobExperienceInp
 /// <param name="Have">Requirements from the latest analysis's gaps that the person says they do have.</param>
 public sealed record ConfirmExperienceRequest(List<string?>? Have);
 
-public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientName, DateTime CreatedAt, AnalysisSummaryDto? Analysis);
+/// <param name="TailoredCount">How many resumes tailored for this position still exist (its versions).</param>
+/// <param name="LastTailoredAt">When the newest of them was created; null when there are none.</param>
+/// <param name="ResumeCount">Every resume that belongs to this position alone: the tailored ones and one uploaded for it.</param>
+public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientName, DateTime CreatedAt, AnalysisSummaryDto? Analysis,
+    int TailoredCount = 0, DateTime? LastTailoredAt = null, int ResumeCount = 0);
 
 public sealed record AnalysisSummaryDto(int MatchScore, string Method, DateTime CreatedAt);
 
@@ -60,3 +64,10 @@ public sealed record JobAnalysisDto(
 /// <param name="ProfileSkill">The profile skill that covers it, exactly as the person named it; null when missing.</param>
 /// <param name="Evidence">The words in the description this came from, or empty.</param>
 public sealed record RequirementDto(string Skill, string Importance, string Status, string? ProfileSkill, string Evidence);
+
+/// <summary>What a resume has to do with a job: it was tailored for it, or uploaded to be tailored from for it.</summary>
+/// <param name="Kind"><c>tailored</c> or <c>source</c>.</param>
+public sealed record ResumeLinkDto(Guid ResumeId, Guid PositionId, string Title, string? ClientName, string Kind, DateTime At);
+
+/// <summary>Which resume is the base one and which resumes belong to which job, so a library can be arranged by them.</summary>
+public sealed record ResumeLinksDto(Guid? BaseResumeId, IReadOnlyList<ResumeLinkDto> Links);

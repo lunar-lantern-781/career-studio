@@ -2,12 +2,33 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
-import { relativeDay } from "@/lib/format";
-import { JOB_RESUME_LIMITS, PAGE_CHOICES, POSITION_LIMITS, pageChoiceLabel, type JobExperience, mapPositionErrors, toCreateBody, validatePosition, type PositionErrors, type PositionForm, type PositionSummary, type ResumeChoice } from "@/lib/jobs";
+import { dayAndTime } from "@/lib/library";
+import { DEFAULT_FORMAT, downloadResume } from "@/lib/download";
+import {
+  JOB_RESUME_LIMITS,
+  PAGE_CHOICES,
+  POSITION_LIMITS,
+  initialSelection,
+  mapPositionErrors,
+  pageChoiceLabel,
+  stepState,
+  tailorSteps,
+  toCreateBody,
+  validatePosition,
+  type JobExperience,
+  type PositionErrors,
+  type PositionForm,
+  type PositionSummary,
+  type ResumeChoice,
+  type TailorMode,
+  type TailorStep,
+  versionsLabel,
+} from "@/lib/jobs";
 import { checkResumeFile } from "@/lib/profile";
 import { AppShell } from "./AppShell";
+import { ConfirmDialog } from "./Dialog";
 import { JobExperiences } from "./JobExperiences";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; items: PositionSummary[]; aiEnabled: boolean };
@@ -24,6 +45,34 @@ export function JobsList() {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState("");
+  // The steps of the run in progress and the one being done, shown in place of the form while it works.
+  const [steps, setSteps] = useState<TailorStep[]>([]);
+  const [current, setCurrent] = useState<TailorStep["id"] | null>(null);
+  const progressRef = useRef<HTMLHeadingElement>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  // Deleting a job from the history: which one, whether its resumes go too, and how it is going.
+  const [removing, setRemoving] = useState<PositionSummary | null>(null);
+  const [withResumes, setWithResumes] = useState(true);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState("");
+
+  const confirmRemove = async () => {
+    if (!removing || removeBusy) return;
+    const resumes = withResumes ? (removing.resumeCount ?? 0) : 0;
+    setRemoveBusy(true);
+    setRemoveError(null);
+    try {
+      await api.deletePosition(removing.id, resumes > 0);
+      setRemoved(`“${removing.title}” was deleted${resumes > 0 ? ` with ${resumes === 1 ? "its resume" : `its ${resumes} resumes`}` : ""}.`);
+      setRemoving(null);
+      setReloadToken((n) => n + 1);
+    } catch (e) {
+      setRemoveError(describeError(e));
+    } finally {
+      setRemoveBusy(false);
+    }
+  };
   const formRef = useRef<HTMLFormElement>(null);
   const [resumeChoice, setResumeChoice] = useState<ResumeChoice>("base");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
@@ -45,6 +94,26 @@ export function JobsList() {
     return () => controller.abort();
   }, [reloadToken]);
 
+  // Two parts, one shown at a time: the form for a new job, and the jobs already added. The address says which
+  // (#history), so a link, a reload or Back lands on the right one.
+  const [tab, setTab] = useState<"new" | "history">("new");
+  const tabRefs = useRef<{ new?: HTMLButtonElement | null; history?: HTMLButtonElement | null }>({});
+  const choose = (next: "new" | "history", focus = false) => {
+    setTab(next);
+    window.history.replaceState(null, "", next === "history" ? "#history" : window.location.pathname);
+    if (focus) tabRefs.current[next]?.focus();
+  };
+  const onTabKey = (e: KeyboardEvent) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    choose(e.key === "Home" ? "new" : e.key === "End" ? "history" : tab === "new" ? "history" : "new", true);
+  };
+  useEffect(() => {
+    if (window.location.hash === "#history") setTab("history");
+    // Arriving from "Tailor a resume" on the start page: go straight to the first field.
+    if (window.location.hash === "#tailor") formRef.current?.querySelector<HTMLElement>("#position-title")?.focus();
+  }, []);
+
   const set = (field: keyof PositionForm, value: string) => {
     setForm((f) => ({ ...f, [field]: value }));
     setErrors((e) => ({ ...e, [field]: undefined }));
@@ -55,8 +124,9 @@ export function JobsList() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    // "Save only" is the other submit button; the main one also prepares the tailored resume.
-    const saveOnly = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "save";
+    // Three ways to finish: create the file straight away, look at the changes first, or only save the job.
+    const pressed = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
+    const mode: TailorMode = pressed === "save" || pressed === "review" ? pressed : "quick";
     const local = validatePosition(form);
     setErrors(local);
     setFormError(null);
@@ -64,67 +134,119 @@ export function JobsList() {
       resumeChoice !== "upload" ? null : !resumeFile ? "Choose the resume file to use for this job, or use your base resume." : checkResumeFile(resumeFile, JOB_RESUME_LIMITS);
     setResumeError(fileProblem);
     if (Object.keys(local).length > 0 || fileProblem) {
+      // A field with a problem may be inside Options: open it so the field can be seen and focused.
+      if (local.keywords || local.notes) setOptionsOpen(true);
       focusFirstError();
       return;
     }
 
+    const aiEnabled = state.kind === "ready" && state.aiEnabled;
+    const plan = tailorSteps({
+      mode,
+      upload: resumeChoice === "upload" && resumeFile !== null,
+      experiences: experiences.length,
+      research: aiEnabled && research && form.clientName.trim() !== "",
+    });
+    const at = (id: TailorStep["id"], message: string) => {
+      setCurrent(id);
+      setStep(message);
+    };
+    const has = (id: TailorStep["id"]) => plan.some((p) => p.id === id);
+    setSteps(plan);
     setSaving(true);
+    queueMicrotask(() => progressRef.current?.focus());
+
     let createdId: string;
     try {
-      setStep("Saving the position…");
+      at("save", "Saving the job…");
       createdId = (await api.createPosition({ ...toCreateBody(form), pageTarget: pageTarget === "" ? null : Number(pageTarget) })).data.id;
     } catch (err) {
       setStep("");
+      setCurrent(null);
+      setSaving(false);
       if (err instanceof ApiError && err.status === 422) {
         const mapped = mapPositionErrors(err.errors);
         setErrors(mapped.errors);
         setFormError(mapped.other.join(" ") || (Object.keys(mapped.errors).length === 0 ? err.message : null));
+        if (mapped.errors.keywords || mapped.errors.notes) setOptionsOpen(true);
         focusFirstError();
       } else {
         setFormError(`Not saved. ${describeError(err)}`);
       }
-      setSaving(false);
       return;
     }
 
-    // The position is saved, so a resume that cannot be read does not lose it: its page offers the upload again.
-    if (resumeChoice === "upload" && resumeFile) {
-      setStep("Reading the resume you uploaded… this can take up to a minute.");
+    // From here the job is saved. If a later step fails it is not lost: its page shows what is missing and
+    // offers each step again, so the person is taken there rather than shown the same failure twice.
+    const job = `/jobs/${createdId}`;
+    if (has("resume") && resumeFile) {
+      at("resume", "Reading the resume you uploaded… this can take up to a minute.");
       try {
         await api.uploadJobResume(createdId, resumeFile);
       } catch {
-        router.push(`/jobs/${createdId}?resume=failed`);
+        router.push(`${job}?resume=failed`);
         return;
       }
     }
 
     // Positions added on this form go with the job before anything is proposed, so the first proposal includes them.
-    if (experiences.length > 0) {
-      setStep("Adding your experience to the job…");
+    if (has("experience")) {
+      at("experience", "Adding your experience to the job…");
       try {
         await api.setExperiences(createdId, experiences);
       } catch {
-        // The job is saved; its page has the same form to add the experience again.
-        router.push(`/jobs/${createdId}`);
+        router.push(job);
         return;
       }
     }
 
-    if (saveOnly) {
-      router.push(`/jobs/${createdId}`);
+    if (mode === "save") {
+      router.push(job);
       return;
     }
-    // The position is saved. If a later step fails it is not lost: the position page shows what is missing
-    // and offers each step again, so failures here are not reported twice.
-    const aiEnabled = state.kind === "ready" && state.aiEnabled;
-    if (aiEnabled && research && form.clientName.trim()) {
-      setStep("Looking up what the client does…");
+    if (has("research")) {
+      at("research", "Looking up what the client does…");
       await api.researchClient(createdId).catch(() => undefined);
     }
-    setStep("Comparing the job with your profile…");
+    at("analyze", "Comparing the job with your profile…");
     await api.analyzePosition(createdId).catch(() => undefined);
-    setStep("Opening the position to propose changes to your resume…");
-    router.push(`/jobs/${createdId}?generate=1`);
+
+    at("propose", "Working out the changes to your resume… this can take a minute or two.");
+    let proposed;
+    try {
+      proposed = (await api.proposeTailoring(createdId)).data;
+    } catch {
+      // The job's page asks once more and explains what went wrong if it fails again.
+      router.push(`${job}?generate=1`);
+      return;
+    }
+    const chosen = initialSelection(proposed);
+    if (mode === "review" || chosen.length === 0) {
+      setStep("Opening the changes for you to review…");
+      router.push(job);
+      return;
+    }
+
+    // Quick: what the review would start with ticked is used as it stands. Skills outside the profile are not.
+    at("create", "Creating the tailored resume…");
+    let resumeId: string | undefined;
+    try {
+      resumeId = (await api.applyTailoring(createdId, proposed.id, chosen)).data.tailoredResume?.id;
+    } catch {
+      router.push(`${job}?quick=review`);
+      return;
+    }
+    if (!resumeId) {
+      router.push(job);
+      return;
+    }
+    try {
+      setStep("Downloading the Word file…");
+      await downloadResume(resumeId, DEFAULT_FORMAT);
+      router.push(`${job}?quick=done`);
+    } catch {
+      router.push(`${job}?quick=download`);
+    }
   };
 
   const field = (name: keyof PositionForm) => ({
@@ -151,14 +273,71 @@ export function JobsList() {
         </div>
       </div>
 
-      <div className="profile">
+      <div className="job-tabs" role="tablist" aria-label="Jobs" onKeyDown={onTabKey}>
+        {(["new", "history"] as const).map((t) => (
+          <button
+            key={t}
+            ref={(el) => {
+              tabRefs.current[t] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`jobs-tab-${t}`}
+            aria-selected={tab === t}
+            aria-controls={`jobs-panel-${t}`}
+            tabIndex={tab === t ? 0 : -1}
+            onClick={() => choose(t)}
+          >
+            {t === "new" ? "New job" : "History"}
+            {t === "history" && state.kind === "ready" && <span className="tab-note">{state.items.length}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="profile tab-panel" role="tabpanel" id="jobs-panel-new" aria-labelledby="jobs-tab-new" hidden={tab !== "new"}>
         <section className="card" aria-labelledby="add-position-heading">
           <h2 id="add-position-heading">Tailor a resume to a job</h2>
           <p className="muted">
-            The more exactly you describe the job, the closer the resume can match it. Every proposed change is shown to you before
-            anything is created.
+            Paste the job and choose your resume. The more exactly the job is described, the closer the resume can match it. Your base
+            resume is never changed.
           </p>
-          <form ref={formRef} className="stack" onSubmit={submit} noValidate>
+          {saving && (
+            <div className="tailor-progress">
+              <h3 ref={progressRef} tabIndex={-1}>
+                Working on {form.title.trim() || "your job"}
+              </h3>
+              <p className="save-status" role="status">
+                {step}
+              </p>
+              <div
+                className="progress-track"
+                role="progressbar"
+                aria-label="Progress"
+                aria-valuemin={0}
+                aria-valuemax={steps.length}
+                aria-valuenow={Math.max(steps.findIndex((s) => s.id === current), 0)}
+                aria-valuetext={step}
+              >
+                <span style={{ width: `${((Math.max(steps.findIndex((s) => s.id === current), 0) + 0.5) / Math.max(steps.length, 1)) * 100}%` }} />
+              </div>
+              <ol className="progress-steps" aria-label="Steps">
+                {steps.map((s) => {
+                  const where = stepState(steps, current, s.id);
+                  return (
+                    <li key={s.id} className={where} aria-current={where === "current" ? "step" : undefined}>
+                      <span className="mark" aria-hidden="true" />
+                      <span>
+                        {s.label}
+                        <span className="sr-only">{where === "done" ? " (done)" : where === "current" ? " (in progress)" : " (to do)"}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="hint">Keep this page open. If a step fails, the job is still saved and its page offers the step again.</p>
+            </div>
+          )}
+          <form ref={formRef} className="stack" onSubmit={submit} noValidate hidden={saving}>
             <div className="field-row two">
               <div className="field">
                 <label htmlFor="position-title">Job title</label>
@@ -207,47 +386,6 @@ export function JobsList() {
               )}
               {error("description")}
             </div>
-            <div className="field">
-              <label htmlFor="position-keywords">
-                Keywords the resume must cover <span className="optional">(optional)</span>
-              </label>
-              <input
-                id="position-keywords"
-                className="input"
-                value={form.keywords}
-                autoComplete="off"
-                onChange={(e) => set("keywords", e.target.value)}
-                {...field("keywords")}
-              />
-              {!errors.keywords && (
-                <span id="position-keywords-hint" className="hint">
-                  Separate with commas, for example: payments, PCI DSS, microservices. Use the exact words a recruiter told you matter.
-                  Up to {POSITION_LIMITS.maxKeywords}.
-                </span>
-              )}
-              {error("keywords")}
-            </div>
-            <div className="field">
-              <label htmlFor="position-notes">
-                Anything else to focus on <span className="optional">(optional)</span>
-              </label>
-              <textarea
-                id="position-notes"
-                className="textarea"
-                rows={3}
-                value={form.notes}
-                maxLength={POSITION_LIMITS.maxNotes}
-                onChange={(e) => set("notes", e.target.value)}
-                {...field("notes")}
-              />
-              {!errors.notes && (
-                <span id="position-notes-hint" className="hint">
-                  For example: lead with my cloud migration work; the team is small, so show ownership. These guide the wording but never
-                  add experience you do not have.
-                </span>
-              )}
-              {error("notes")}
-            </div>
             <fieldset className="choice-group">
               <legend>Resume to tailor</legend>
               <label className="choice">
@@ -286,26 +424,54 @@ export function JobsList() {
                 )}
               </div>
             )}
-            {state.kind === "ready" && state.aiEnabled && (
-              <div className="field">
-                <label className="choice">
-                  <input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} aria-describedby="position-research-hint" />
-                  <span>Look up what the client does on the web</span>
-                </label>
-                <span id="position-research-hint" className="hint">
-                  Uses an AI web search, which costs more than the other steps. Only the client name and job title are sent. You can also do it
-                  later from the job&apos;s page. A client looked up in the last 30 days is not searched for again.
-                </span>
-              </div>
-            )}
-            <JobExperiences
-              experiences={experiences}
-              heading="Experience to add for this job"
-              announce={setStep}
-              save={async (next) => setExperiences(next)}
-            />
+            <details className="options" open={optionsOpen} onToggle={(e) => setOptionsOpen(e.currentTarget.open)}>
+              <summary>
+                Options
+                <span className="hint"> keywords, focus, client lookup, added experience, length</span>
+              </summary>
+              <div className="stack">
             <div className="field">
-              <label htmlFor="position-pages">Length of the tailored resume</label>
+              <label htmlFor="position-keywords">
+                Keywords the resume must cover <span className="optional">(optional)</span>
+              </label>
+              <input
+                id="position-keywords"
+                className="input"
+                value={form.keywords}
+                autoComplete="off"
+                onChange={(e) => set("keywords", e.target.value)}
+                {...field("keywords")}
+              />
+              {!errors.keywords && (
+                <span id="position-keywords-hint" className="hint">
+                  Separate with commas, for example: payments, PCI DSS, microservices. Up to {POSITION_LIMITS.maxKeywords}.
+                </span>
+              )}
+              {error("keywords")}
+            </div>
+            <div className="field">
+              <label htmlFor="position-notes">
+                Anything else to focus on <span className="optional">(optional)</span>
+              </label>
+              <textarea
+                id="position-notes"
+                className="textarea"
+                rows={2}
+                value={form.notes}
+                maxLength={POSITION_LIMITS.maxNotes}
+                onChange={(e) => set("notes", e.target.value)}
+                {...field("notes")}
+              />
+              {!errors.notes && (
+                <span id="position-notes-hint" className="hint">
+                  For example: lead with my cloud migration work. This guides the wording; it never adds experience you do not have.
+                </span>
+              )}
+              {error("notes")}
+            </div>
+            <div className="option-row">
+            <div className="field inline">
+              <label htmlFor="position-pages">Resume length</label>
               <select id="position-pages" className="select" value={pageTarget} aria-describedby="position-pages-hint" onChange={(e) => setPageTarget(e.target.value)}>
                 <option value="">Same as the resume</option>
                 {PAGE_CHOICES.map((n) => (
@@ -315,31 +481,60 @@ export function JobsList() {
                 ))}
               </select>
               <span id="position-pages-hint" className="hint">
-                The tailored resume is kept to this many pages. Points that have least to do with the job are proposed for removal when it
-                would run over.
+                Kept to this many pages; the least relevant points are proposed for removal if it would run over.
               </span>
             </div>
+            {state.kind === "ready" && state.aiEnabled && (
+              <div className="field">
+                <label className="choice">
+                  <input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} aria-describedby="position-research-hint" />
+                  <span>Look up what the client does on the web</span>
+                </label>
+                <span id="position-research-hint" className="hint">
+                  An AI web search, which costs more than the other steps. Only the client name and job title are sent.
+                </span>
+              </div>
+            )}
+            </div>
+            <JobExperiences
+              experiences={experiences}
+              heading="Experience to add for this job"
+              announce={setStep}
+              save={async (next) => setExperiences(next)}
+            />
+              </div>
+            </details>
             {formError && (
               <div className="notice error" role="alert">
                 <div>{formError}</div>
               </div>
             )}
-            <div className="form-end">
-              <span className="save-status" role="status">
-                {step}
-              </span>
-              <button type="submit" name="intent" value="save" className="btn" disabled={saving}>
+            <p id="tailor-how" className="hint">
+              <strong>Tailor and download</strong> rewords your resume for this job and gives you the Word file in one go. New points are
+              included; skills that are not in your profile are not. <strong>Review changes first</strong> shows every change for you to tick.
+            </p>
+            <div className="form-end tailor-actions">
+              <button type="submit" name="intent" value="save" className="btn btn-quiet" disabled={saving}>
                 Save only
               </button>
-              <button type="submit" name="intent" value="generate" className="btn btn-primary" disabled={saving} aria-busy={saving}>
-                {saving ? "Working…" : "Generate tailored resume"}
+              <button type="submit" name="intent" value="review" className="btn" disabled={saving}>
+                Review changes first
+              </button>
+              <button type="submit" name="intent" value="quick" className="btn btn-primary" disabled={saving} aria-describedby="tailor-how">
+                Tailor and download
               </button>
             </div>
+            {/* Announces what the experience form inside Options did. While the job is worked on, the progress above speaks instead. */}
+            <span className="sr-only" role="status">
+              {saving ? "" : step}
+            </span>
           </form>
         </section>
+      </div>
 
+      <div className="profile tab-panel" role="tabpanel" id="jobs-panel-history" aria-labelledby="jobs-tab-history" hidden={tab !== "history"}>
         <section className="card" aria-labelledby="positions-heading">
-          <h2 id="positions-heading">Your positions</h2>
+          <h2 id="positions-heading">Jobs you have added</h2>
           {state.kind === "loading" && (
             <div aria-busy="true" aria-label="Loading positions">
               <div className="skeleton" />
@@ -368,7 +563,10 @@ export function JobsList() {
               {state.items.length === 0 ? (
                 <div className="empty">
                   <h3>No positions yet</h3>
-                  <p className="muted">Describe one above to see how it matches your skills and get a tailored resume.</p>
+                  <p className="muted">Add one under New job to see how it matches your skills and get a tailored resume.</p>
+                  <button type="button" className="btn" onClick={() => choose("new", true)}>
+                    New job
+                  </button>
                 </div>
               ) : (
                 <ul className="resume-list" aria-label="Your positions">
@@ -380,22 +578,68 @@ export function JobsList() {
                         </Link>
                         <div className="meta">
                           {p.clientName && <span>{p.clientName}</span>}
-                          <span>Added {relativeDay(p.createdAt)}</span>
+                          <span>Added {dayAndTime(p.createdAt)}</span>
+                          <span>{versionsLabel(p, dayAndTime)}</span>
                         </div>
                       </div>
-                      {p.analysis ? (
-                        <span className="badge score-badge">{p.analysis.matchScore}% match</span>
-                      ) : (
-                        <span className="badge">Not analysed</span>
-                      )}
+                      <div className="row-actions">
+                        {p.analysis ? (
+                          <span className="badge score-badge">{p.analysis.matchScore}% match</span>
+                        ) : (
+                          <span className="badge">Not analysed</span>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => {
+                            setRemoveError(null);
+                            setWithResumes(true);
+                            setRemoving(p);
+                          }}
+                        >
+                          Delete<span className="sr-only"> {p.title}</span>
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
               )}
             </>
           )}
+          <p className="save-status" role="status">
+            {removed}
+          </p>
         </section>
       </div>
+
+      <ConfirmDialog
+        open={removing !== null}
+        title="Delete this job?"
+        danger
+        busy={removeBusy}
+        error={removeError}
+        confirmLabel={withResumes && (removing?.resumeCount ?? 0) > 0 ? "Delete job and resumes" : "Delete job"}
+        message={
+          <div className="stack">
+            <p>
+              “{removing?.title}”, its analysis and its proposed changes will be deleted from this computer. This cannot be undone.
+            </p>
+            {(removing?.resumeCount ?? 0) > 0 ? (
+              <label className="choice">
+                <input type="checkbox" checked={withResumes} disabled={removeBusy} onChange={(e) => setWithResumes(e.target.checked)} />
+                <span>
+                  Also delete the {removing?.resumeCount === 1 ? "resume" : `${removing?.resumeCount} resumes`} made for this job
+                </span>
+              </label>
+            ) : (
+              <p className="hint">No resumes were made for this job.</p>
+            )}
+            <p className="hint">Your base resume is never deleted here.</p>
+          </div>
+        }
+        onConfirm={confirmRemove}
+        onClose={() => setRemoving(null)}
+      />
     </AppShell>
   );
 }

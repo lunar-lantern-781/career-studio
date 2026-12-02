@@ -132,6 +132,17 @@ public sealed class TailoringManager(
         var (removals, fits) = TailoringRules.ProposeRemovals(
             baseResume.Content, changes.Where(c => c.Type != ChangeTypes.SuggestSkill).ToList(), terms, Excess,
             budget.Pages, changes.Count + 1, reader, related);
+        // New points start unticked, for the person to confirm. The removals that are needed even without them come
+        // first (the choice is made in the same order either way); the rest are only there to make room for the
+        // new points, and are marked so that they start unticked too and follow the new points.
+        var needed = TailoringRules.ProposeRemovals(
+            baseResume.Content, changes.Where(c => c.Type is not (ChangeTypes.SuggestSkill or ChangeTypes.AddBullet)).ToList(), terms, Excess,
+            budget.Pages, changes.Count + 1, reader, related).Removals.Count;
+        removals = removals.Select((r, i) => i < needed ? r : r with
+        {
+            ForNewPoints = true,
+            Reason = $"Taken out to make room for the new points and keep the resume to {budget.Pages} {(budget.Pages == 1 ? "page" : "pages")}. It is among the points that have least to do with this job.",
+        }).ToList();
         // A point that is taken out does not also need rewording.
         var going = removals.Select(r => r.BulletId).ToHashSet(StringComparer.Ordinal);
         changes.RemoveAll(c => c.Type == ChangeTypes.RewriteBullet && going.Contains(c.BulletId));
@@ -303,7 +314,7 @@ public sealed class TailoringManager(
             .Where(r => r.Id == resultId && r.UserId == currentUser.UserId)
             .Select(r => new TailoredResumeDto(r.Id, r.Name)).FirstOrDefaultAsync(ct);
         return new TailoringDto(row.Id, row.Status, row.Method, row.Model, row.CreatedAt,
-            changes.Select(c => new TailoringChangeDto(c.Id, c.Type, c.Where, c.Before, c.After, c.Reason, c.Decision)).ToList(),
+            changes.Select(c => new TailoringChangeDto(c.Id, c.Type, c.Where, c.Before, c.After, c.Reason, c.Decision) { ForNewPoints = c.ForNewPoints }).ToList(),
             row.DroppedCount, tailored, warnings)
         {
             KeywordMatch = row.KeywordMatchJson is null ? null : JsonSerializer.Deserialize<KeywordMatchDto>(row.KeywordMatchJson, Json),
