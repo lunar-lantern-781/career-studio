@@ -13,12 +13,12 @@ namespace CareerStudio.Modules.Jobs.ExternalServices;
 /// Client research with OpenAI's hosted web search tool on the Responses API. Only the organisation's
 /// name and the job title are sent: nothing about the person. Stateless (<c>store</c> is false).
 /// </summary>
-public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptions> options) : IClientResearcher
+public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptions> options, Ai.BusinessObjects.AiUsageLog? usage = null) : IClientResearcher
 {
     private readonly OpenAiOptions _options = options.Value;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.ApiKey);
-    public string ModelName => _options.Model;
+    public string ModelName => _options.ModelFor(AiTasks.Research);
 
     private const string Instructions =
         """
@@ -36,11 +36,13 @@ public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptio
 
         var body = new JsonObject
         {
-            ["model"] = _options.Model,
+            ["model"] = _options.ModelFor(AiTasks.Research),
             ["instructions"] = Instructions,
             ["input"] = $"Organisation: {clientName}\nRole being hired for: {jobTitle}",
             ["tools"] = new JsonArray(new JsonObject { ["type"] = "web_search", ["search_context_size"] = "low" }),
             ["tool_choice"] = "required",
+            // Two searches are enough to place an organisation; without a limit the model may keep searching.
+            ["max_tool_calls"] = 2,
             ["include"] = new JsonArray("web_search_call.action.sources"),
             ["store"] = false,
             ["max_output_tokens"] = 6_000,
@@ -55,9 +57,11 @@ public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptio
 
         try
         {
+            var started = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(message, timeout.Token);
             if (!response.IsSuccessStatusCode) throw new AiProviderException($"The AI provider answered {(int)response.StatusCode}.");
             var reply = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token) ?? throw new AiProviderException("The AI provider returned no answer.");
+            usage?.Record(AiTasks.Research, _options.ModelFor(AiTasks.Research), started.Elapsed, reply);
             return Read(reply);
         }
         catch (AiProviderException) { throw; }

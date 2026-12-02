@@ -14,13 +14,14 @@ namespace CareerStudio.Modules.Ai.ExternalServices;
 /// conversation, and prior output (including encrypted reasoning items) is replayed by the caller.
 /// The key, the request and the provider's error bodies are never logged.
 /// </summary>
-public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions> options) : IAgentModel
+public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions> options, BusinessObjects.AiUsageLog? usage = null) : IAgentModel
 {
     private const int MaxOutputTokens = 8_000;
     private readonly OpenAiOptions _options = options.Value;
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.ApiKey);
     public string ModelName => _options.Model;
+    public string ModelFor(string? task) => _options.ModelFor(task);
 
     public async Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct)
     {
@@ -28,7 +29,7 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
 
         var body = new JsonObject
         {
-            ["model"] = _options.Model,
+            ["model"] = _options.ModelFor(request.Task),
             ["instructions"] = request.Instructions,
             ["input"] = new JsonArray(request.Input.Select(i => i.DeepClone()).ToArray()),
             ["tools"] = new JsonArray(request.Tools.Select(t => (JsonNode)new JsonObject
@@ -51,8 +52,10 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
             },
             ["store"] = false,
             ["include"] = new JsonArray("reasoning.encrypted_content"),
-            ["max_output_tokens"] = MaxOutputTokens,
+            // Reviewing every point of a long resume is a long answer; other work stays within the smaller limit.
+            ["max_output_tokens"] = request.Task == AiTasks.Tailoring ? MaxOutputTokens * 3 : MaxOutputTokens,
         };
+        if (_options.TierFor(request.Task) is { } tier) body["service_tier"] = tier;
 
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(_options.BaseUrl), "responses"));
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
@@ -63,12 +66,14 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
 
         try
         {
+            var started = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(message, timeout.Token);
             if (!response.IsSuccessStatusCode)
                 throw new AiProviderException($"The AI provider answered {(int)response.StatusCode}.");
 
             var reply = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token)
                 ?? throw new AiProviderException("The AI provider returned no answer.");
+            usage?.Record(request.Task ?? "other", _options.ModelFor(request.Task), started.Elapsed, reply);
             return Read(reply);
         }
         catch (AiProviderException) { throw; }

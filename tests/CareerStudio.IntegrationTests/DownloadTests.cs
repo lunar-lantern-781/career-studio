@@ -121,17 +121,18 @@ public class PositionFocusTests(ApiFactory factory)
         string[] Terms(System.Text.Json.Nodes.JsonNode t) => t["keywordMatch"]!["terms"]!.AsArray()
             .Select(k => $"{k!["term"]!.GetValue<string>()}:{k["status"]!.GetValue<string>()}:{k["inProfile"]!.GetValue<bool>()}").ToArray();
         Assert.Equal(
-            ["payments:covered:False", "Kafka:missing:False", "C#:covered:True", "ASP.NET Core:missing:False", "SQL Server:covered:True", "Kubernetes:covered:False", "Terraform:added:True"],
+            ["payments:covered:False", "Kafka:added:False", "C#:covered:True", "ASP.NET Core:added:False", "SQL Server:covered:True", "Kubernetes:covered:False", "Terraform:added:True"],
             Terms(proposal));
-        Assert.Equal((57, 71), (proposal["keywordMatch"]!["before"]!.GetValue<int>(), proposal["keywordMatch"]!["after"]!.GetValue<int>()));
+        Assert.Equal((57, 100), (proposal["keywordMatch"]!["before"]!.GetValue<int>(), proposal["keywordMatch"]!["after"]!.GetValue<int>()));
 
         var changes = proposal["changes"]!.AsArray();
         var add = changes.Single(c => c!["type"]!.GetValue<string>() == "add_skill")!;
         Assert.Equal(("Skills · Technologies", "", "Terraform"), (add["where"]!.GetValue<string>(), add["before"]!.GetValue<string>(), add["after"]!.GetValue<string>()));
-        Assert.DoesNotContain(changes, c => c!["after"]!.GetValue<string>() == "Kafka");
+        // Skills the profile does not list are suggested separately, for the person to tick if they have them.
+        Assert.Equal(["Kafka", "ASP.NET Core"], changes.Where(c => c!["type"]!.GetValue<string>() == "suggest_skill").Select(c => c!["after"]!.GetValue<string>()));
 
         // Accept everything except the added skill: the match is measured again for what was accepted.
-        var accepted = changes.Where(c => c!["type"]!.GetValue<string>() != "add_skill").Select(c => c!["id"]!.GetValue<string>()).ToArray();
+        var accepted = changes.Where(c => c!["type"]!.GetValue<string>() is not ("add_skill" or "suggest_skill")).Select(c => c!["id"]!.GetValue<string>()).ToArray();
         var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted })).ReadJsonAsync();
         Assert.Equal((57, 57), (applied["keywordMatch"]!["before"]!.GetValue<int>(), applied["keywordMatch"]!["after"]!.GetValue<int>()));
         Assert.Contains("Terraform:missing:True", Terms(applied));
@@ -148,13 +149,34 @@ public class PositionFocusTests(ApiFactory factory)
         var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
 
         var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
-        var all = proposal["changes"]!.AsArray().Select(c => c!["id"]!.GetValue<string>()).ToArray();
+        var all = proposal["changes"]!.AsArray().Where(c => c!["type"]!.GetValue<string>() != "suggest_skill").Select(c => c!["id"]!.GetValue<string>()).ToArray();
         var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted = all })).ReadJsonAsync();
 
         var tailored = await (await client.GetAsync($"/api/v1/resumes/{applied["tailoredResume"]!["id"]}")).ReadJsonAsync();
         Assert.Equal(["C#", "SQL Server", "Kubernetes", "Docker", "Terraform"], TailoringHelpers.Texts(TailoringHelpers.Section(tailored, "skills")["entries"]![0]!));
         var original = await (await client.GetAsync($"/api/v1/resumes/{baseId}")).ReadJsonAsync();
         Assert.Equal(["Docker", "C#", "SQL Server", "Kubernetes"], TailoringHelpers.Texts(TailoringHelpers.Section(original, "skills")["entries"]![0]!));
-        Assert.Equal(applied["keywordMatch"]!["after"]!.GetValue<int>(), proposal["keywordMatch"]!["after"]!.GetValue<int>());
+        Assert.True(applied["keywordMatch"]!["after"]!.GetValue<int>() < proposal["keywordMatch"]!["after"]!.GetValue<int>()); // the suggested skill was left out
+    }
+
+    [Fact]
+    public async Task A_suggested_skill_the_person_ticks_is_added_and_raises_the_match()
+    {
+        var client = await factory.NewUserClientAsync();
+        await client.SetSkillsAsync("C#");
+        await client.SetBaseResumeAsync();
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>(); // names ASP.NET Core and Terraform, which the resume and profile lack
+
+        var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
+        var suggested = proposal["changes"]!.AsArray().Where(c => c!["type"]!.GetValue<string>() == "suggest_skill").ToList();
+        Assert.Contains(suggested, c => c!["after"]!.GetValue<string>() == "Terraform");
+        Assert.All(suggested, c => Assert.Contains("tick it only if you have this skill", c!["reason"]!.GetValue<string>()));
+
+        var all = proposal["changes"]!.AsArray().Select(c => c!["id"]!.GetValue<string>()).ToArray();
+        var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted = all })).ReadJsonAsync();
+
+        Assert.Equal(100, applied["keywordMatch"]!["after"]!.GetValue<int>());
+        var tailored = await (await client.GetAsync($"/api/v1/resumes/{applied["tailoredResume"]!["id"]}")).ReadJsonAsync();
+        Assert.Contains("Terraform", TailoringHelpers.Texts(TailoringHelpers.Section(tailored, "skills")["entries"]![0]!));
     }
 }

@@ -219,6 +219,11 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 |-------|--------|------|-------|
 | Positions | KeywordsJson | nvarchar(max) null | the person's keywords, a JSON array of strings |
 | Positions | Notes | nvarchar(1000) null | the person's notes on what to emphasise |
+| Positions | PageTarget | int null | pages wanted for the tailored resume (1 to 3); null = as many as the resume it is tailored from |
+| PositionTailorings | PageTarget | int null | the page count the changes were proposed for; the tailored resume's standard layout is fitted to it |
+| Positions | ExtraExperienceJson | nvarchar(max) null | positions the person added for this job only, a JSON array (ADR 0020) |
+| Positions | ExperienceChangedAt | datetime2 null | when that list last changed; earlier agent wording is not reused |
+| Positions | BaseResumeId | uniqueidentifier null | a resume uploaded for this position, tailored from instead of the profile's base resume; not a foreign key (ADR 0018) |
 | PositionTailorings | KeywordMatchJson | nvarchar(max) null | keyword coverage before and after, with each term's status |
 
 Downloads add no tables: files are made on request and not stored.

@@ -28,7 +28,8 @@ public sealed record CheckedAnalysis(int MatchScore, string Summary, IReadOnlyLi
 /// The rules the application enforces on any analysis, whoever produced it. The model's word is never
 /// taken for what the person can do:
 /// <list type="bullet">
-/// <item>A requirement counts as met only if the profile really contains the skill (under any known alias).</item>
+/// <item>A requirement counts as met only if the profile really contains the skill (under any known alias), or
+/// the resume used for the position states it.</item>
 /// <item>Strengths to lead with must be skills in the profile.</item>
 /// <item>Evidence must be words that actually appear in the job description.</item>
 /// <item>The match score is calculated here.</item>
@@ -46,7 +47,8 @@ public static class JobAnalysisRules
     public const string Have = "have";
     public const string Missing = "missing";
 
-    public static CheckedAnalysis Enforce(RawAnalysis raw, IReadOnlyList<string> profileSkills, string description, RelatedSkills related)
+    /// <param name="inResume">Whether the resume used for this position states a requirement, if there is one to check.</param>
+    public static CheckedAnalysis Enforce(RawAnalysis raw, IReadOnlyList<string> profileSkills, string description, RelatedSkills related, Func<string, bool>? inResume = null)
     {
         // The person's own skills by canonical name, keeping their spelling.
         var owned = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -67,7 +69,8 @@ public static class JobAnalysisRules
             else if (ProfileRules.CleanLine(r!.ProfileSkill) is { } claimed && owned.TryGetValue(related.Canonical(claimed), out var mapped)) covering = mapped;
 
             var importance = r!.Importance?.Trim().ToLowerInvariant() == Nice ? Nice : Must;
-            requirements.Add(new RequirementDto(skill, importance, covering is null ? Missing : Have, covering, Evidence(r.Evidence, description)));
+            var met = covering is not null || inResume?.Invoke(skill) == true;
+            requirements.Add(new RequirementDto(skill, importance, met ? Have : Missing, covering, Evidence(r.Evidence, description)));
         }
 
         var strengths = (raw.StrengthsToLead ?? [])

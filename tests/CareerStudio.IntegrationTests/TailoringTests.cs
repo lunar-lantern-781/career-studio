@@ -71,7 +71,7 @@ public class TailoringTests(ApiFactory factory)
 
         var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
         Assert.Equal(("proposed", "basic"), (proposal["status"]!.GetValue<string>(), proposal["method"]!.GetValue<string>()));
-        var change = Assert.Single(proposal["changes"]!.AsArray())!;
+        var change = Assert.Single(proposal["changes"]!.AsArray(), c => c!["type"]!.GetValue<string>() != "suggest_skill")!; // skills not in the profile are offered separately
         Assert.Equal(("reorder_skills", "Skills · Technologies", "Docker, C#, SQL Server, Kubernetes", "C#, SQL Server, Kubernetes, Docker"),
             (change["type"]!.GetValue<string>(), change["where"]!.GetValue<string>(), change["before"]!.GetValue<string>(), change["after"]!.GetValue<string>()));
         Assert.Null(change["decision"]);
@@ -185,7 +185,7 @@ public class TailoringAgentApiTests(AiEnabledFactory factory) : IClassFixture<Ai
         var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
 
         Assert.Equal(("ai", "fake-model"), (proposal["method"]!.GetValue<string>(), proposal["model"]!.GetValue<string>()));
-        var change = Assert.Single(proposal["changes"]!.AsArray())!;
+        var change = Assert.Single(proposal["changes"]!.AsArray(), c => c!["type"]!.GetValue<string>() != "suggest_skill")!; // skills not in the profile are offered separately
         Assert.Equal(("Lead Engineer · Northwind", "Mentored 5 engineers.", "Coached and mentored 5 engineers."),
             (change["where"]!.GetValue<string>(), change["before"]!.GetValue<string>(), change["after"]!.GetValue<string>()));
         Assert.Equal(2, proposal["droppedCount"]!.GetValue<int>());
@@ -210,14 +210,38 @@ public class TailoringAgentApiTests(AiEnabledFactory factory) : IClassFixture<Ai
         factory.Model.Answer = """{"summary":"Fits.","requirements":[{"skill":"C#","importance":"must","profile_skill":"C#","evidence":""}],"strengths_to_lead":[],"keywords":[]}""";
         await client.PostAsync($"{Url}/{id}/analysis", null);
         factory.Model.Answer = Changes();
+
+        // The client has been researched since the last wording, so proposing again asks the agent: its earlier wording did not use that.
         var second = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
 
-        Assert.Empty(second["changes"]!.AsArray());
+        Assert.DoesNotContain(second["changes"]!.AsArray(), c => c!["type"]!.GetValue<string>() == "rewrite_bullet");
         Assert.Equal(["get_base_resume", "get_profile", "get_job_requirements", "get_client_brief", "get_past_decisions"], factory.Model.ToolsOffered.Last());
         var decisions = JsonNode.Parse(factory.Model.OutputsByTool["get_past_decisions"])!.AsArray();
         Assert.Equal(("Mentored 5 engineers.", "Coached and mentored 5 engineers.", "accepted"),
             (decisions[0]!["before"]!.GetValue<string>(), decisions[0]!["after"]!.GetValue<string>(), decisions[0]!["decision"]!.GetValue<string>()));
         Assert.Contains("retail bank", factory.Model.OutputsByTool["get_client_brief"]);
+
+        // Proposing once more, with nothing changed, uses that wording again: no AI call is made. Asking for new wording makes one.
+        var calls = factory.Model.ToolsOffered.Count;
+        var reused = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
+        Assert.Equal(calls, factory.Model.ToolsOffered.Count);
+        Assert.Equal("ai", reused["method"]!.GetValue<string>());
+        Assert.Contains("no AI call was made", reused["warnings"]![0]!.GetValue<string>());
+        await client.PostAsync($"{Url}/{id}/tailoring?fresh=true", null);
+        Assert.Equal(calls + 1, factory.Model.ToolsOffered.Count);
+
+        // The same goes for the analysis and the research: asked for again with nothing changed, the earlier result is returned.
+        var analysisAgain = await (await client.PostAsync($"{Url}/{id}/analysis", null)).ReadJsonAsync();
+        Assert.Equal(calls + 1, factory.Model.ToolsOffered.Count);
+        Assert.Contains("no AI call was made", analysisAgain["warnings"]![0]!.GetValue<string>());
+        var searches = factory.Researcher.Asked.Count;
+        await client.PostAsync($"{Url}/{id}/client-research", null);
+        Assert.Equal(searches, factory.Researcher.Asked.Count);
+        var sameClient = (await client.CreatePositionAsync("Another role at the same client"))["id"]!.GetValue<string>();
+        Assert.Contains("retail bank", (await (await client.PostAsync($"{Url}/{sameClient}/client-research", null)).ReadJsonAsync())["summary"]!.GetValue<string>());
+        Assert.Equal(searches, factory.Researcher.Asked.Count); // found for the other position within the month
+        await client.PostAsync($"{Url}/{sameClient}/client-research?fresh=true", null);
+        Assert.Equal(searches + 1, factory.Researcher.Asked.Count);
 
         // Someone else's agent run never sees those decisions.
         var other = await factory.NewUserClientAsync();

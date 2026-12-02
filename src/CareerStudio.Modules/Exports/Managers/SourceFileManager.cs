@@ -47,6 +47,117 @@ public sealed class SourceFileManager(ICareerStudioDb db, ResumeManager resumes,
         return new SourceFileContent(row.Content, SourceFileKinds.Of(row.Content) == SourceFileKinds.Pdf ? PdfWriter.ContentType : DocxWriter.ContentType, row.FileName);
     }
 
+    /// <summary>
+    /// How many pages a resume is: of its own file when one is kept for the current content (a PDF's page count,
+    /// or the count Word recorded in a Word file when it was last saved), otherwise of the standard layout.
+    /// </summary>
+    public async Task<int> PagesAsync(ResumeDto resume, CancellationToken ct)
+    {
+        var row = await db.ResumeSourceFiles.AsNoTracking().FirstOrDefaultAsync(f => f.ResumeId == resume.Id && f.RevisionId == resume.RevisionId, ct);
+        if (row is not null && FilePages(row.Content) is { } pages) return pages;
+        return PageFit.Measure(ResumeLayout.Build(resume.Content, resume.Design), resume.Design).Pages;
+    }
+
+    /// <summary>Whether a file is kept for the resume's current content: its layout is then the person's own, not the standard one.</summary>
+    public Task<bool> HasCurrentAsync(ResumeDto resume, CancellationToken ct) =>
+        db.ResumeSourceFiles.AsNoTracking().AnyAsync(f => f.ResumeId == resume.Id && f.RevisionId == resume.RevisionId, ct);
+
+    private static byte[] FillLastPage(byte[] copy, int pages)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(copy);
+        using (var now = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(stream, true))
+            if (DocxPages.Fill(now, pages) <= 0) return copy;
+        return stream.ToArray();
+    }
+
+    /// <summary>
+    /// For a resume with its own Word file: a way to tell how much too long a version of its content would be
+    /// in that file, in points, for a number of pages (zero or less means it fits). It makes the tailored copy
+    /// in memory and estimates its length from the file's own layout, which is far closer than counting lines in
+    /// the standard layout. Null when there is no Word file, and the measure
+    /// itself returns null for a version that cannot be written into the file.
+    /// </summary>
+    public async Task<Func<ResumeContent, double?>?> OwnFileExcessAsync(ResumeDto resume, int pages, CancellationToken ct)
+    {
+        if (await CurrentAsync(resume, SourceFileKinds.Docx, ct) is not { } source || FilePages(source.Content) is not { } ownPages) return null;
+        var bytes = source.Content;
+        var original = resume.Content;
+        double? Height(ResumeContent content, out double pageHeight, out double line)
+        {
+            pageHeight = line = 0;
+            try
+            {
+                if (DocxTailor.Apply(bytes, original, content).File is not { } file) return null;
+                using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(file, writable: false), false);
+                if (DocxPages.Measure(doc) is not { } size) return null;
+                (pageHeight, line) = (size.PageHeight, size.Line);
+                return size.Height;
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { return null; }
+        }
+
+        if (Height(original, out var page, out var lineHeight) is not { } own) return null;
+        // A line is held back. The original's own length is not taken as proof of anything: a file can run a few
+        // lines past the pages it was meant for, and one that does must not set the limit for its copies.
+        var allowed = pages * page - lineHeight;
+        _ = (own, ownPages);
+        return content => Height(content, out _, out _) is { } height ? height - allowed : null;
+    }
+
+    /// <summary>
+    /// About how many characters a bullet point may have to stay within two lines: worked out from the resume's
+    /// own Word file when one is kept, otherwise from the standard layout of its design.
+    /// </summary>
+    public async Task<int> TwoLineCharsAsync(ResumeDto resume, CancellationToken ct)
+    {
+        if (await CurrentAsync(resume, SourceFileKinds.Docx, ct) is { } source)
+        {
+            try
+            {
+                using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(source.Content, writable: false), false);
+                if (DocxPages.TwoLineChars(doc) is { } own) return own;
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        }
+        return PageFit.TwoLineChars(resume.Design);
+    }
+
+    /// <summary>
+    /// For a resume with its own Word file: how many more lines the file's last page could hold, by the estimate.
+    /// Null when there is no Word file for the current content.
+    /// </summary>
+    public async Task<int?> FreeLinesAsync(ResumeDto resume, CancellationToken ct)
+    {
+        if (await CurrentAsync(resume, SourceFileKinds.Docx, ct) is not { } source || FilePages(source.Content) is not { } pages) return null;
+        try
+        {
+            using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(source.Content, writable: false), false);
+            return Math.Max(0, DocxPages.FreeLines(doc, pages));
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }
+    }
+
+    internal static int? FilePages(byte[] content)
+    {
+        try
+        {
+            if (SourceFileKinds.Of(content) == SourceFileKinds.Pdf)
+            {
+                using var pdf = UglyToad.PdfPig.PdfDocument.Open(content);
+                return Math.Max(1, pdf.NumberOfPages);
+            }
+            using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(new MemoryStream(content, writable: false), false);
+            // The count Word stored is used only when it says more than one page: "1" is what a stale or missing count looks like.
+            var stored = int.TryParse(doc.ExtendedFilePropertiesPart?.Properties?.Pages?.Text, out var count) && count is > 1 and <= 50 ? count : (int?)null;
+            return stored ?? DocxPages.Estimate(doc);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The file, if there is one of this kind and it still matches the resume's current content.</summary>
     public async Task<ResumeSourceFile?> CurrentAsync(ResumeDto resume, string kind, CancellationToken ct)
     {
@@ -89,14 +200,22 @@ public sealed class SourceFileManager(ICareerStudioDb db, ResumeManager resumes,
     /// original formatting was kept, false when a change could not be placed in the file, null when the base
     /// resume has no usable file.
     /// </summary>
-    public async Task<bool?> CarryOverAsync(ResumeDto baseResume, ResumeDto tailored, CancellationToken ct)
+    /// <param name="pages">The number of pages the tailored resume was made for, when known: the copy is then spaced to end where the original did.</param>
+    public async Task<bool?> CarryOverAsync(ResumeDto baseResume, ResumeDto tailored, CancellationToken ct, int? pages = null)
     {
         if (await CurrentAsync(baseResume, SourceFileKinds.Docx, ct) is not { } source) return null;
         DocxTailor.Result result;
         try { result = DocxTailor.Apply(source.Content, baseResume.Content, tailored.Content); }
         catch (Exception e) when (e is not OperationCanceledException) { return false; }
         if (result.File is null) return false;
-        await StoreAsync(tailored.Id, tailored.RevisionId, result.File, source.FileName, ct);
+        var file = result.File;
+        if (pages is { } wanted)
+        {
+            // Best effort: if the spacing cannot be worked out the copy is kept as it is.
+            try { file = FillLastPage(file, wanted); }
+            catch (Exception e) when (e is not OperationCanceledException) { }
+        }
+        await StoreAsync(tailored.Id, tailored.RevisionId, file, source.FileName, ct);
         return true;
     }
 

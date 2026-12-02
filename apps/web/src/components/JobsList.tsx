@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { POSITION_LIMITS, mapPositionErrors, toCreateBody, validatePosition, type PositionErrors, type PositionForm, type PositionSummary } from "@/lib/jobs";
+import { JOB_RESUME_LIMITS, PAGE_CHOICES, POSITION_LIMITS, pageChoiceLabel, type JobExperience, mapPositionErrors, toCreateBody, validatePosition, type PositionErrors, type PositionForm, type PositionSummary, type ResumeChoice } from "@/lib/jobs";
+import { checkResumeFile } from "@/lib/profile";
 import { AppShell } from "./AppShell";
+import { JobExperiences } from "./JobExperiences";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; items: PositionSummary[]; aiEnabled: boolean };
 
@@ -23,6 +25,13 @@ export function JobsList() {
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const [resumeChoice, setResumeChoice] = useState<ResumeChoice>("base");
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [resumeError, setResumeError] = useState<string | null>(null);
+  const [pageTarget, setPageTarget] = useState("");
+  const [experiences, setExperiences] = useState<JobExperience[]>([]);
+  // Off unless asked for: a web search is the most expensive AI step and the tailoring works without it.
+  const [research, setResearch] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -51,7 +60,10 @@ export function JobsList() {
     const local = validatePosition(form);
     setErrors(local);
     setFormError(null);
-    if (Object.keys(local).length > 0) {
+    const fileProblem =
+      resumeChoice !== "upload" ? null : !resumeFile ? "Choose the resume file to use for this job, or use your base resume." : checkResumeFile(resumeFile, JOB_RESUME_LIMITS);
+    setResumeError(fileProblem);
+    if (Object.keys(local).length > 0 || fileProblem) {
       focusFirstError();
       return;
     }
@@ -60,7 +72,7 @@ export function JobsList() {
     let createdId: string;
     try {
       setStep("Saving the position…");
-      createdId = (await api.createPosition(toCreateBody(form))).data.id;
+      createdId = (await api.createPosition({ ...toCreateBody(form), pageTarget: pageTarget === "" ? null : Number(pageTarget) })).data.id;
     } catch (err) {
       setStep("");
       if (err instanceof ApiError && err.status === 422) {
@@ -75,6 +87,29 @@ export function JobsList() {
       return;
     }
 
+    // The position is saved, so a resume that cannot be read does not lose it: its page offers the upload again.
+    if (resumeChoice === "upload" && resumeFile) {
+      setStep("Reading the resume you uploaded… this can take up to a minute.");
+      try {
+        await api.uploadJobResume(createdId, resumeFile);
+      } catch {
+        router.push(`/jobs/${createdId}?resume=failed`);
+        return;
+      }
+    }
+
+    // Positions added on this form go with the job before anything is proposed, so the first proposal includes them.
+    if (experiences.length > 0) {
+      setStep("Adding your experience to the job…");
+      try {
+        await api.setExperiences(createdId, experiences);
+      } catch {
+        // The job is saved; its page has the same form to add the experience again.
+        router.push(`/jobs/${createdId}`);
+        return;
+      }
+    }
+
     if (saveOnly) {
       router.push(`/jobs/${createdId}`);
       return;
@@ -82,7 +117,7 @@ export function JobsList() {
     // The position is saved. If a later step fails it is not lost: the position page shows what is missing
     // and offers each step again, so failures here are not reported twice.
     const aiEnabled = state.kind === "ready" && state.aiEnabled;
-    if (aiEnabled && form.clientName.trim()) {
+    if (aiEnabled && research && form.clientName.trim()) {
       setStep("Looking up what the client does…");
       await api.researchClient(createdId).catch(() => undefined);
     }
@@ -212,6 +247,77 @@ export function JobsList() {
                 </span>
               )}
               {error("notes")}
+            </div>
+            <fieldset className="choice-group">
+              <legend>Resume to tailor</legend>
+              <label className="choice">
+                <input type="radio" name="resume-choice" checked={resumeChoice === "base"} onChange={() => { setResumeChoice("base"); setResumeError(null); }} />
+                <span>My base resume</span>
+              </label>
+              <label className="choice">
+                <input type="radio" name="resume-choice" checked={resumeChoice === "upload"} onChange={() => setResumeChoice("upload")} />
+                <span>A resume I upload for this job</span>
+              </label>
+            </fieldset>
+            {resumeChoice === "upload" && (
+              <div className="field">
+                <label htmlFor="position-resume">Resume file</label>
+                <input
+                  id="position-resume"
+                  type="file"
+                  accept={JOB_RESUME_LIMITS.accepted.join(",")}
+                  aria-invalid={resumeError ? true : undefined}
+                  aria-describedby={resumeError ? "position-resume-error" : "position-resume-hint"}
+                  onChange={(e) => {
+                    setResumeFile(e.target.files?.[0] ?? null);
+                    setResumeError(null);
+                  }}
+                />
+                {!resumeError && (
+                  <span id="position-resume-hint" className="hint">
+                    Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI. It is used for this job only;
+                    your base resume is not changed.
+                  </span>
+                )}
+                {resumeError && (
+                  <span id="position-resume-error" className="field-msg error">
+                    <span className="tag">Error:</span> {resumeError}
+                  </span>
+                )}
+              </div>
+            )}
+            {state.kind === "ready" && state.aiEnabled && (
+              <div className="field">
+                <label className="choice">
+                  <input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} aria-describedby="position-research-hint" />
+                  <span>Look up what the client does on the web</span>
+                </label>
+                <span id="position-research-hint" className="hint">
+                  Uses an AI web search, which costs more than the other steps. Only the client name and job title are sent. You can also do it
+                  later from the job&apos;s page. A client looked up in the last 30 days is not searched for again.
+                </span>
+              </div>
+            )}
+            <JobExperiences
+              experiences={experiences}
+              heading="Experience to add for this job"
+              announce={setStep}
+              save={async (next) => setExperiences(next)}
+            />
+            <div className="field">
+              <label htmlFor="position-pages">Length of the tailored resume</label>
+              <select id="position-pages" className="select" value={pageTarget} aria-describedby="position-pages-hint" onChange={(e) => setPageTarget(e.target.value)}>
+                <option value="">Same as the resume</option>
+                {PAGE_CHOICES.map((n) => (
+                  <option key={n} value={n}>
+                    {pageChoiceLabel(n)}
+                  </option>
+                ))}
+              </select>
+              <span id="position-pages-hint" className="hint">
+                The tailored resume is kept to this many pages. Points that have least to do with the job are proposed for removal when it
+                would run over.
+              </span>
             </div>
             {formError && (
               <div className="notice error" role="alert">

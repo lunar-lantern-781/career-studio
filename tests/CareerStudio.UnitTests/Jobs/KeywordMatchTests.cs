@@ -77,14 +77,26 @@ public class KeywordMatchTests
     }
 
     [Fact]
-    public void Only_skills_the_profile_lists_and_the_resume_lacks_are_proposed()
+    public void Skills_the_resume_lacks_are_proposed_and_those_outside_the_profile_only_as_suggestions()
     {
         // Profile: C#, SQL Server, Docker, Kubernetes, Azure. Resume lacks Azure and Kafka.
-        var added = TailoringRules.ProposeSkills(["C#", "Azure", "Kafka"], TailoringSample.Resume(), TailoringSample.Profile, 4, Reader, Related);
+        var added = TailoringRules.ProposeSkills(["C#", "Kafka", "Azure"], TailoringSample.Resume(), TailoringSample.Profile, 4, Reader, Related);
 
-        var change = Assert.Single(added);
-        Assert.Equal(("chg_4", ChangeTypes.AddSkill, "ent_sk", "Skills · Technologies", "", "Azure"),
-            (change.Id, change.Type, change.EntryId, change.Where, change.Before, change.After));
+        Assert.Equal(
+            [("chg_4", ChangeTypes.AddSkill, "ent_sk", "Skills · Technologies", "", "Azure"), ("chg_5", ChangeTypes.SuggestSkill, "ent_sk", "Skills · Technologies", "", "Kafka")],
+            added.Select(c => (c.Id, c.Type, c.EntryId, c.Where, c.Before, c.After)));
+        Assert.Contains("tick it only if you have this skill", added[1].Reason);
+    }
+
+    [Fact]
+    public void Only_things_a_skills_list_can_hold_are_suggested_and_without_their_version_numbers()
+    {
+        var suggested = TailoringRules.ProposeSkills(
+            ["Angular 4.0/7.0", "Jasmine", "Technical degree", "Cloud certification", "Onshore leadership of offshore teams", "Customer-facing experience", "Micro frontends"],
+            TailoringSample.Resume(), TailoringSample.Profile, 1, Reader, Related);
+
+        Assert.Equal(["Angular", "Jasmine", "Micro frontends"], suggested.Select(c => c.After));
+        Assert.All(suggested, c => Assert.Equal(ChangeTypes.SuggestSkill, c.Type));
     }
 
     [Fact]
@@ -127,4 +139,15 @@ public class KeywordMatchTests
         Assert.Contains("Lead with the ledger work.", input);
         Assert.DoesNotContain("Keywords", TailoringAgent.UserInput(context with { Keywords = [], Notes = null }, "Engineer", null, "A description."));
     }
+
+    [Theory]
+    [InlineData("Kubernetes 1.2/1.3", true)]            // a list of versions: the thing itself is named
+    [InlineData("C# (6–8 years)", true)]                // an aside
+    [InlineData("Payments processing", true)]           // not a known skill: each word is in the resume ("payments", "processing")
+    [InlineData("Engineer mentoring", true)]            // endings do not matter ("engineers", "Mentored" / "Mentoring")
+    [InlineData("Payments certification", false)]       // one word is not there
+    [InlineData("Terraform 1.2/1.3", false)]
+    [InlineData("Section 508", false)]                  // a number that is part of the name is not a version list
+    public void Versions_asides_and_plain_phrases_are_matched_the_way_a_keyword_scan_would(string term, bool covered) =>
+        Assert.Equal(covered, KeywordMatch.Covers(TailoringSample.Resume(), term, TailoringSample.Reader, RelatedSkills.Default));
 }

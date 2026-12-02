@@ -56,6 +56,70 @@ public class TailoringRulesTests
     private static TailoringRules.Result EnforceWithExtra(int perEntry, params RawChange?[] changes) =>
         TailoringRules.Enforce(changes, TailoringSample.Resume(), TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, perEntry);
 
+    private static ResumeContent WithEnvironmentLines()
+    {
+        var resume = TailoringSample.Resume();
+        var jobs = resume.Sections.Single(s => s.Type == SectionTypes.Experience).Entries;
+        jobs[0].Bullets.AddRange([
+            new ResumeBullet { Id = "b1a", Text = "Organised the team's summer picnic." },
+            new ResumeBullet { Id = "b1b", Text = "Kept the office plants alive." },
+            new ResumeBullet { Id = "env1", Text = "Environment: C#, SQL Server, Docker" }]);
+        jobs[1].Bullets.AddRange([
+            new ResumeBullet { Id = "b3a", Text = "Wrote the weekly newsletter." },
+            new ResumeBullet { Id = "b3b", Text = "Tuned SQL Server queries for the order system." },
+            new ResumeBullet { Id = "b3c", Text = "Answered the support phone on Fridays." }]);
+        return resume;
+    }
+
+    [Fact]
+    public void A_new_point_goes_before_a_closing_environment_line()
+    {
+        var resume = WithEnvironmentLines();
+        var add = new TailoringChange("chg_1", ChangeTypes.AddBullet, "ent_1", null, "x", "", "Reviewed designs for the payments team each sprint.", "r", null);
+
+        var bullets = TailoringRules.Apply(resume, [add]).Content.Sections.SelectMany(s => s.Entries).Single(e => e.Id == "ent_1").Bullets.Select(b => b.Text).ToList();
+
+        Assert.Equal("Reviewed designs for the payments team each sprint.", bullets[^2]);
+        Assert.Equal("Environment: C#, SQL Server, Docker", bullets[^1]);
+        Assert.True(TailoringRules.IsTechLine("Tech stack - Java, Kafka"));
+        Assert.False(TailoringRules.IsTechLine("Built tools for the environment team."));
+    }
+
+    [Fact]
+    public void Points_that_have_least_to_do_with_the_job_are_taken_out_to_keep_to_the_page_limit()
+    {
+        var resume = WithEnvironmentLines();
+        int Lines(ResumeContent c) => c.Sections.SelectMany(s => s.Entries).Sum(e => e.Bullets.Count);
+        var reword = new TailoringChange("chg_1", ChangeTypes.RewriteBullet, "ent_2", "b3a", "x", "Wrote the weekly newsletter.", "Wrote the weekly engineering newsletter.", "r", null);
+
+        var (removals, fits) = TailoringRules.ProposeRemovals(resume, [reword], ["C#", "SQL Server", "payments"], c => Lines(c) - (Lines(resume) - 2), 2, 2, TailoringSample.Reader, RelatedSkills.Default);
+
+        Assert.True(fits);
+        // Irrelevant points go first, from the older job first, until that job is down to three. Never an "Environment:" line or a relevant point.
+        Assert.Equal(["Answered the support phone on Fridays.", "Kept the office plants alive."], removals.Select(r => r.Before));
+        Assert.All(removals, r => Assert.Equal((ChangeTypes.RemoveBullet, ""), (r.Type, r.After)));
+        Assert.Equal(["chg_2", "chg_3"], removals.Select(r => r.Id));
+        Assert.Contains("keep the resume to 2 pages", removals[0].Reason);
+
+        var (content, applied) = TailoringRules.Apply(resume, removals);
+        Assert.Equal(2, applied);
+        Assert.Equal(Lines(resume) - 2, Lines(content));
+    }
+
+    [Fact]
+    public void Removals_stop_at_three_points_a_position_and_say_when_that_is_not_enough()
+    {
+        var resume = WithEnvironmentLines();
+        int Lines(ResumeContent c) => c.Sections.SelectMany(s => s.Entries).Sum(e => e.Bullets.Count);
+
+        var (removals, fits) = TailoringRules.ProposeRemovals(resume, [], [], c => Lines(c) - 3, 1, 1, TailoringSample.Reader, RelatedSkills.Default);
+
+        Assert.False(fits);
+        var after = TailoringRules.Apply(resume, removals).Content.Sections.Single(s => s.Type == SectionTypes.Experience).Entries;
+        Assert.All(after, e => Assert.True(e.Bullets.Count(b => !TailoringRules.IsTechLine(b.Text)) >= TailoringRules.MinBulletsKept));
+        Assert.Empty(TailoringRules.ProposeRemovals(resume, [], [], c => Lines(c) - 100, 1, 1, TailoringSample.Reader, RelatedSkills.Default).Removals);
+    }
+
     [Fact]
     public void A_new_point_is_refused_unless_extra_points_were_asked_for()
     {
@@ -224,7 +288,7 @@ public class TailoringRulesTests
     }
 
     [Fact]
-    public void At_most_thirty_changes_are_kept()
+    public void No_more_changes_than_the_limit_are_kept()
     {
         var resume = TailoringSample.Resume();
         var job = resume.Sections.Single(s => s.Type == SectionTypes.Experience).Entries[0];
@@ -232,7 +296,104 @@ public class TailoringRulesTests
         var raw = job.Bullets.Select(b => TailoringSample.Bullet("ent_1", b.Id, b.Text.Replace("Did", "Completed"))).ToArray();
 
         var result = TailoringRules.Enforce(raw, resume, TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default);
-        Assert.Equal(TailoringRules.MaxChanges, result.Changes.Count);
+        Assert.Equal(40, result.Changes.Count); // every one of the forty points may be reworded
+        Assert.True(TailoringRules.MaxChanges >= 100);
+    }
+
+    [Fact]
+    public void A_position_the_person_added_is_placed_by_its_dates_and_may_be_given_points_from_their_notes()
+    {
+        var added = JobExperiences.Validate([
+            new JobExperienceInput("Consultant", "Tailspin", null, "Austin, TX", "2022-01", "2022-02", false, "Cut report run time by 40% using Python."),
+            new JobExperienceInput(" Intern ", "Contoso", null, null, "2015-06", null, true, null, Points: 3)]);
+        var resume = JobExperiences.AddTo(TailoringSample.Resume(), added);
+
+        // A current job first, then by date: Contoso (now), Northwind (now, already there), Tailspin (2022), Fabrikam (2016–2022)… the original is untouched.
+        var jobs = resume.Sections.Single(s => s.Type == SectionTypes.Experience).Entries;
+        Assert.Equal(["Northwind", "Contoso", "Tailspin", "Fabrikam"], jobs.Select(j => j.Field("employer")));
+        Assert.Equal(2, TailoringSample.Resume().Sections.Single(s => s.Type == SectionTypes.Experience).Entries.Count);
+        Assert.Empty(jobs.Single(j => j.Field("employer") == "Tailspin").Bullets);
+
+        var notes = added.ToDictionary(e => e.Id, e => new AddedPosition(e.Notes ?? "", JobExperiences.PointsFor(e)));
+        Assert.Equal([JobExperiences.DefaultPoints, 3], added.Select(JobExperiences.PointsFor));
+        RawChange Add(string entry, string text) => new(ChangeTypes.AddBullet, entry, null, text, null, "From their notes.");
+        var result = TailoringRules.Enforce(
+            [
+                Add("ent_job_1", "Cut report run time by 40% with Python scripts for the finance team."),  // the figure and the tool are in their notes
+                Add("ent_job_1", "Cut hosting costs by 70% across the client's platform services."),      // a figure they did not give
+                Add("ent_job_2", "Supported the engineering team with testing and documentation tasks."),
+                Add("ent_1", "Reviewed designs for the payments team each sprint."),                      // an existing job: none asked for here
+            ],
+            resume, TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extraPointsPerEntry: 0, addedPositions: notes);
+
+        Assert.Equal(["ent_job_1", "ent_job_2"], result.Changes.Select(c => c.EntryId));
+        Assert.Equal(2, result.Dropped);
+        Assert.Equal("Consultant · Tailspin", result.Changes[0].Where);
+
+        Assert.Throws<CareerStudio.Modules.Shared.ValidationFailedException>(() => JobExperiences.Validate([new JobExperienceInput("x", "", null, null, "2022-13", "2021-01", false, null)]));
+    }
+
+    [Fact]
+    public void What_the_person_wrote_in_their_notes_may_be_used_in_new_points()
+    {
+        RawChange Add(string text) => new(ChangeTypes.AddBullet, "ent_1", null, text, null, "The person asked for this.");
+        var python = Add("Built Python batch jobs that fed the payments ledger overnight."); // Python: not in the position or the profile
+        var resume = TailoringSample.Resume();
+
+        Assert.Empty(TailoringRules.Enforce([python], resume, TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extraPointsPerEntry: 3).Changes);
+        var result = TailoringRules.Enforce([python], resume, TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extraPointsPerEntry: 3,
+            personNotes: "Add my Python batch work to the Northwind project.");
+        Assert.Single(result.Changes);
+    }
+
+    [Fact]
+    public void Notes_tell_the_agent_where_new_points_are_wanted()
+    {
+        var context = new TailoringContext(TailoringSample.Resume(), new AgentProfile(null, null, null, []), null, null, []) { ExtraPointsPerPosition = 3 };
+
+        Assert.Contains("suggest up to 3 new bullet point(s) for each position", TailoringAgent.UserInput(context, "Engineer", null, "A job."));
+        var withNotes = TailoringAgent.UserInput(context with { Notes = "Add architecture points to my Northwind project." }, "Engineer", null, "A job.");
+        Assert.Contains("Put them on those positions, up to 3 each", withNotes);
+        Assert.Contains("add none to positions the notes do not mention", withNotes);
+        Assert.DoesNotContain("for each position", withNotes);
+    }
+
+    [Fact]
+    public void A_point_may_not_run_past_two_lines()
+    {
+        const int limit = 60;
+        var raw = new RawChange?[]
+        {
+            // New points: one within the limit, one over it.
+            new(ChangeTypes.AddBullet, "ent_1", null, "Reviewed designs for the payments team each sprint.", null, "r"),
+            new(ChangeTypes.AddBullet, "ent_1", null, "Reviewed designs and code for the payments team each sprint and wrote the notes afterwards.", null, "r"),
+            // Reworded: longer than the limit and no shorter than before is refused; over the limit but shorter than before is still an improvement.
+            TailoringSample.Bullet("ent_1", "b2", "Mentored 5 engineers through code reviews, design sessions and regular one-to-one meetings."),
+            TailoringSample.Bullet("ent_1", "b1", "Rebuilt the payments ledger in C#, cutting the processing time by 30%."),
+            TailoringSample.Bullet("ent_2", "b3", "Maintained Java order systems."),
+        };
+        var resume = TailoringSample.Resume();
+        resume.Sections.Single(s => s.Type == SectionTypes.Experience).Entries[0].Bullets[0].Text =
+            "Rebuilt the whole of the payments ledger in C#, which ended up cutting the processing time by 30%.";
+
+        var result = TailoringRules.Enforce(raw, resume, TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extraPointsPerEntry: 3, maxPointChars: limit);
+
+        Assert.Equal(
+            ["Reviewed designs for the payments team each sprint.", "Rebuilt the payments ledger in C#, cutting the processing time by 30%.", "Maintained Java order systems."],
+            result.Changes.Select(c => c.After));
+        Assert.Equal(2, result.Dropped);
+    }
+
+    [Fact]
+    public void The_agent_is_told_the_length_limit_and_which_points_are_over_it()
+    {
+        var context = new TailoringContext(TailoringSample.Resume(), new AgentProfile(null, null, null, []), null, null, []) { MaxPointChars = 40 };
+
+        var input = TailoringAgent.UserInput(context, "Engineer", null, "A job.");
+
+        Assert.Contains("Length limit for experience points: 40 characters.", input);
+        Assert.Contains("to be shortened: b1.", input); // only the 66-character point is over
+        Assert.DoesNotContain("Length limit", TailoringAgent.UserInput(context with { MaxPointChars = null }, "Engineer", null, "A job."));
     }
 
     [Fact]
@@ -336,9 +497,9 @@ public class TailoringAgentTests
     }
 
     [Fact]
-    public async Task Reads_the_resume_through_its_tool_and_returns_the_proposed_changes()
+    public async Task The_resume_goes_in_the_one_request_and_the_proposed_changes_come_back()
     {
-        var model = new ScriptedModel(ScriptedModel.Calls(("c1", TailoringAgent.GetResumeTool, "{}"), ("c2", TailoringAgent.GetProfileTool, "{}")), ScriptedModel.Final(Answer));
+        var model = new ScriptedModel(ScriptedModel.Final(Answer));
         var (changes, run) = await TailoringAgent.RunAsync(model, Context(), "Backend Engineer", "Contoso", "We need coaching and C#.", CancellationToken.None);
 
         Assert.Equal(2, changes.Count);
@@ -354,13 +515,34 @@ public class TailoringAgentTests
     }
 
     [Fact]
-    public async Task An_answer_given_without_reading_the_resume_or_that_cannot_be_read_is_rejected()
+    public async Task Long_ids_are_sent_as_short_references_and_mapped_back()
+    {
+        var resume = TailoringSample.Resume();
+        var job = resume.Sections.Single(s => s.Type == SectionTypes.Experience).Entries[0];
+        job.Id = "ent_0123456789abcdef0123456789abcdef";
+        job.Bullets[1].Id = "bul_fedcba9876543210fedcba9876543210";
+        var ids = new TailoringAgent.ShortIds(resume);
+        Assert.Equal(("E4", "B7", "ent_2", "b1"), (ids.Short(job.Id), ids.Short(job.Bullets[1].Id), ids.Short("ent_2"), ids.Short("b1"))); // short ids are left alone
+
+        var answer = """{"changes":[{"type":"rewrite_bullet","entry_id":"E4","bullet_id":"B7","text":"Coached 5 engineers.","order":null,"reason":"r"}]}""";
+        var model = new ScriptedModel(ScriptedModel.Final(answer));
+        var context = new TailoringContext(resume, Profile, null, null, []) { MaxPointChars = 10 };
+        var (changes, _) = await TailoringAgent.RunAsync(model, context, "T", null, "D", CancellationToken.None);
+
+        Assert.Equal((job.Id, job.Bullets[1].Id), (changes[0].EntryId, changes[0].BulletId));
+        var sent = model.Requests[0].Input[0]["content"]!.GetValue<string>();
+        Assert.DoesNotContain("0123456789abcdef", sent);
+        Assert.Contains("\"entry_id\":\"E4\"", sent);
+        Assert.Contains("B7", sent[..sent.IndexOf("===", StringComparison.Ordinal)]); // the over-length list uses the short reference too
+    }
+
+    [Fact]
+    public async Task A_model_that_asks_for_a_tool_or_cannot_be_read_is_rejected()
     {
         var blind = new ScriptedModel(ScriptedModel.Calls(("c1", TailoringAgent.GetProfileTool, "{}")), ScriptedModel.Final(Answer));
-        var e = await Assert.ThrowsAsync<AiProviderException>(() => TailoringAgent.RunAsync(blind, Context(), "T", null, "D", CancellationToken.None));
-        Assert.Contains("without reading the resume", e.Message);
+        await Assert.ThrowsAsync<AiProviderException>(() => TailoringAgent.RunAsync(blind, Context(), "T", null, "D", CancellationToken.None));
 
-        var garbled = new ScriptedModel(ScriptedModel.Calls(("c1", TailoringAgent.GetResumeTool, "{}")), ScriptedModel.Final("not json"));
+        var garbled = new ScriptedModel(ScriptedModel.Final("not json"));
         await Assert.ThrowsAsync<AiProviderException>(() => TailoringAgent.RunAsync(garbled, Context(), "T", null, "D", CancellationToken.None));
     }
 }

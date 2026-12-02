@@ -8,23 +8,53 @@ import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
+import { JobResume } from "./JobResume";
 import { TailoringPanel } from "./TailoringPanel";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
 
-function RequirementList({ label, items, have }: { label: string; items: Requirement[]; have: boolean }) {
+function RequirementList({
+  label,
+  items,
+  have,
+  picked,
+  onPick,
+  disabled,
+}: {
+  label: string;
+  items: Requirement[];
+  have: boolean;
+  /** For gaps: the ones the person has ticked as "I have this". */
+  picked?: string[];
+  onPick?: (skill: string, on: boolean) => void;
+  disabled?: boolean;
+}) {
   return (
     <ul className="req-list" aria-label={label}>
       {items.map((r) => (
         <li key={r.skill} className={have ? "have" : "missing"}>
           <div className="req-main">
-            <strong>{r.skill}</strong>
+            {onPick ? (
+              <label className="choice">
+                <input
+                  type="checkbox"
+                  aria-label={`I have this: ${r.skill}`}
+                  checked={picked?.includes(r.skill) ?? false}
+                  disabled={disabled}
+                  onChange={(e) => onPick(r.skill, e.target.checked)}
+                />
+                <strong>{r.skill}</strong>
+              </label>
+            ) : (
+              <strong>{r.skill}</strong>
+            )}
             <span className={`badge ${r.importance}`}>{importanceLabel(r.importance)}</span>
           </div>
           {have && r.profileSkill && r.profileSkill.toLowerCase() !== r.skill.toLowerCase() && (
             <span className="req-note">Covered by your skill: {r.profileSkill}</span>
           )}
+          {have && !r.profileSkill && <span className="req-note">Found in the resume for this job</span>}
           {r.evidence && <span className="req-note">From the description: “{r.evidence}”</span>}
         </li>
       ))}
@@ -36,7 +66,9 @@ function RequirementList({ label, items, have }: { label: string; items: Require
 export function PositionDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const autoGenerate = useSearchParams().get("generate") === "1";
+  const params = useSearchParams();
+  const autoGenerate = params.get("generate") === "1";
+  const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
@@ -44,6 +76,8 @@ export function PositionDetail() {
   const [brief, setBrief] = useState<ClientBrief | null>(null);
   const [research, setResearch] = useState<{ kind: "idle" } | { kind: "running" } | { kind: "error"; message: string }>({ kind: "idle" });
   const briefRef = useRef<HTMLHeadingElement>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState<{ kind: "idle" } | { kind: "saving" } | { kind: "saved"; count: number } | { kind: "error"; message: string }>({ kind: "idle" });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -93,12 +127,29 @@ export function PositionDetail() {
     }
   };
 
+  const confirmExperience = async () => {
+    if (confirm.kind === "saving" || picked.length === 0) return;
+    setConfirm({ kind: "saving" });
+    try {
+      const count = picked.length;
+      const r = await api.confirmExperience(id, picked);
+      setAnalysis(r.data);
+      setPicked([]);
+      setConfirm({ kind: "saved", count });
+      setAnnouncement(`Saved to your profile. The match is now ${r.data.matchScore} percent.`);
+    } catch (e) {
+      const message = describeError(e);
+      setConfirm({ kind: "error", message });
+      setAnnouncement(`Not saved. ${message}`);
+    }
+  };
+
   const researchClient = async () => {
     if (research.kind === "running") return;
     setResearch({ kind: "running" });
     setAnnouncement("Researching the client…");
     try {
-      const r = await api.researchClient(id);
+      const r = await api.researchClient(id, brief !== null);
       setBrief(r.data);
       setResearch({ kind: "idle" });
       setAnnouncement("Client research finished.");
@@ -220,8 +271,8 @@ export function PositionDetail() {
               <div className="score-text">
                 {analysis.summary && <p>{analysis.summary}</p>}
                 <p className="hint">
-                  {methodLabel(analysis)} · {relativeDay(analysis.createdAt)}. The score is the share of requirements your profile
-                  covers, with required ones counting double.
+                  {methodLabel(analysis)} · {relativeDay(analysis.createdAt)}. The score is the share of requirements covered by your
+                  profile or by the resume used for this job, with required ones counting double.
                 </p>
               </div>
             </div>
@@ -232,6 +283,17 @@ export function PositionDetail() {
                   {analysis.warnings.map((w) => (
                     <p key={w}>{w}</p>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {confirm.kind === "saved" && (
+              <div className="notice" role="status">
+                <div>
+                  <strong>
+                    {confirm.count} {confirm.count === 1 ? "answer" : "answers"} saved to your profile.
+                  </strong>
+                  <p>Choose “Propose changes” again below so the tailored resume can use {confirm.count === 1 ? "it" : "them"}.</p>
                 </div>
               </div>
             )}
@@ -247,11 +309,32 @@ export function PositionDetail() {
                   <p className="muted">No gaps found.</p>
                 ) : (
                   <>
-                    <RequirementList label="Requirements you are missing" items={split.missing} have={false} />
-                    <p className="hint">
-                      If you do have one of these, add it to <Link href="/profile">your profile</Link> and analyse again. Gaps are
-                      never added for you.
+                    <p>
+                      <strong>Do you have any of these?</strong> They were not found in your profile or resume. Tick the ones you really
+                      have and save: they are added to <Link href="/profile">your profile</Link> as skills and the match is worked out again.
                     </p>
+                    <RequirementList
+                      label="Requirements you are missing"
+                      items={split.missing}
+                      have={false}
+                      picked={picked}
+                      disabled={confirm.kind === "saving"}
+                      onPick={(skill, on) => {
+                        setPicked((p) => (on ? [...p.filter((s) => s !== skill), skill] : p.filter((s) => s !== skill)));
+                        setConfirm({ kind: "idle" });
+                      }}
+                    />
+                    <div className="actions">
+                      <button type="button" className="btn btn-sm" onClick={confirmExperience} disabled={picked.length === 0 || confirm.kind === "saving"} aria-busy={confirm.kind === "saving"}>
+                        {confirm.kind === "saving" ? "Saving…" : picked.length > 0 ? `I have these ${picked.length}: save to my profile` : "Save to my profile"}
+                      </button>
+                    </div>
+                    {confirm.kind === "error" && (
+                      <p className="field-msg error" role="alert">
+                        <span className="tag">Error:</span> {confirm.message}
+                      </p>
+                    )}
+                    <p className="hint">Only tick what you can talk about in an interview. Nothing is added unless you tick it.</p>
                   </>
                 )}
               </div>
@@ -284,7 +367,16 @@ export function PositionDetail() {
           </section>
         )}
 
+        <JobResume
+          position={position}
+          announce={setAnnouncement}
+          uploadFailed={resumeUploadFailed}
+          onChange={(next) => setLoad({ kind: "ready", position: next })}
+        />
+
+        {/* Remounted when the resume changes: changes proposed from the other resume no longer apply. */}
         <TailoringPanel
+          key={`${position.baseResume?.id ?? "none"}:${position.pageTarget ?? "same"}:${(position.experiences ?? []).map((e) => `${e.title}|${e.start}`).join(",")}`}
           positionId={position.id}
           announce={setAnnouncement}
           autoPropose={autoGenerate}

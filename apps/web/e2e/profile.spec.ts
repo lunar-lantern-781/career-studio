@@ -681,11 +681,26 @@ test.describe("Profile", () => {
       await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^ASP\.NET CoreRequired/, /^TerraformNice to have/]);
       await expect(page.getByRole("list", { name: "Skills to lead with" }).getByRole("listitem").first()).toHaveText("Microsoft SQL Server");
 
-      // The result is kept: it is there after a reload and summarised in the list.
+      // The result is kept: it is there after a reload.
       await page.reload();
       await expect(page.getByLabel("63 percent match")).toBeVisible();
+
+      // The app asks about the gaps. Saying yes to one saves it to the profile and the match is worked out again.
+      await expect(page.getByText("Do you have any of these?")).toBeVisible();
+      const save = page.getByRole("button", { name: "Save to my profile" });
+      await expect(save).toBeDisabled();
+      await page.getByRole("checkbox", { name: "I have this: ASP.NET Core" }).check();
+      await expectNoA11yViolations(page);
+      await page.getByRole("button", { name: "I have these 1: save to my profile" }).click();
+      await expect(page.getByLabel("88 percent match")).toBeVisible();
+      await expect(page.getByText("1 answer saved to your profile.")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem")).toHaveCount(4);
+      await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^TerraformNice to have/]);
+
       await page.getByRole("link", { name: "← All positions" }).click();
-      await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("63% match");
+      await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("88% match");
+      await page.goto("/profile");
+      await expect(page.getByText("ASP.NET Core", { exact: true }).first()).toBeVisible();
     } finally {
       await page.request.delete(`/api/v1/positions/${id}`, { headers });
     }

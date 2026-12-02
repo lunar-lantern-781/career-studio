@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AiUsage } from "@/components/AiUsage";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -28,6 +29,7 @@ export default function SettingsPage() {
         Formatting options live in each resume’s Design tab. Your skills live on the Profile page. Job analysis
         arrives in a later release.
       </p>
+      <AiUsage />
     </AppShell>
   );
 }

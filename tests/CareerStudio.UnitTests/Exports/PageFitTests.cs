@@ -113,6 +113,97 @@ public class PageFitTests
     }
 
     [Fact]
+    public void A_chosen_number_of_pages_is_used_when_the_text_can_be_made_to_fit_it()
+    {
+        var design = Design(0, "Arial");
+        var blocks = Sample(4, 6); // comes to two pages when left to itself
+
+        Assert.Equal(2, PageFit.Fit(blocks, design).Pages);
+        Assert.Equal(2, PageFit.Fit(blocks, design, 2).Pages);
+        Assert.Equal(3, PageFit.Fit(blocks, design, 3).Pages);
+        // One page is not possible for this much text: the nearest count that is possible is used.
+        Assert.Equal(2, PageFit.Fit(blocks, design, 1).Pages);
+
+        var size = PageFit.Measure(blocks, design);
+        Assert.True(size.Lines > 40 && size.Pages >= 1 && size.Missing >= 0);
+    }
+
+    // The estimate is checked against files whose page count is known exactly: the ones written here.
+    [Theory]
+    [InlineData(3, 5, "Arial", 0, 1)]
+    [InlineData(5, 7, "Calibri", 1, 2)]
+    [InlineData(5, 14, "Calibri", 1, 3)]
+    public void The_page_count_of_a_word_file_is_estimated_from_its_text_and_settings(int jobs, int bullets, string font, int template, int pages)
+    {
+        var design = Design(template, font);
+        var file = DocxWriter.Write(PageFit.Fit(Sample(jobs, bullets), design), design, "x");
+
+        using var doc = WordprocessingDocument.Open(new MemoryStream(file), false);
+        Assert.Equal(pages, DocxPages.Estimate(doc));
+    }
+
+    [Fact]
+    public void A_copy_of_a_word_file_that_stops_short_is_spaced_out_towards_the_foot_of_the_page()
+    {
+        var design = Design(0, "Arial");
+        var original = DocxWriter.Write(PageFit.Fit(Sample(3, 5), design), design, "x");
+        using var stream = new MemoryStream();
+        stream.Write(original);
+        using var copy = WordprocessingDocument.Open(stream, true);
+        var bullets = copy.MainDocumentPart!.Document!.Body!.Elements<Paragraph>().Where(p => p.ParagraphProperties?.ParagraphStyleId?.Val?.Value == "ListBullet").Take(6).ToList();
+        foreach (var bullet in bullets) bullet.Remove(); // about twelve lines shorter
+
+        var before = DocxPages.Measure(copy)!;
+        Assert.InRange(DocxPages.FreeLines(copy, 1), 9, 15);
+        var added = DocxPages.Fill(copy, 1);
+        var after = DocxPages.Measure(copy)!;
+
+        Assert.True(added > 5 * before.Line, $"added {added}");
+        Assert.InRange(after.PageHeight - after.Height, 1.5 * before.Line, 7 * before.Line); // near the foot of the page, never past it
+        // Asking again never takes the text past the foot of the page.
+        DocxPages.Fill(copy, 1);
+        Assert.True(DocxPages.Measure(copy)!.Height <= after.PageHeight - 1.5 * before.Line + 0.5);
+        Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(copy));
+    }
+
+    [Fact]
+    public void Running_text_is_set_flush_with_both_margins_in_word_and_pdf()
+    {
+        var design = Design(0, "Arial");
+        var fit = PageFit.Fit(Sample(3, 5), design);
+
+        // Word: paragraphs and bullet points are justified; headings are not.
+        using var doc = WordprocessingDocument.Open(new MemoryStream(DocxWriter.Write(fit, design, "x")), false);
+        var paragraphs = doc.MainDocumentPart!.Document!.Body!.Elements<Paragraph>().ToList();
+        for (var i = 0; i < paragraphs.Count; i++)
+            Assert.Equal(PageFit.Justified(fit.Blocks[i].Block.Kind), paragraphs[i].ParagraphProperties!.Justification?.Val?.Value == JustificationValues.Both);
+        Assert.Empty(new DocumentFormat.OpenXml.Validation.OpenXmlValidator().Validate(doc));
+
+        // PDF: every line of a bullet point except its last ends on the right margin.
+        using var pdf = PdfDocument.Open(PdfWriter.Write(fit, design, "x"));
+        var edge = fit.PageWidth - fit.Spec.MarginPt;
+        var lines = pdf.GetPage(1).Letters.Where(l => l.Value.Trim().Length > 0).GroupBy(l => Math.Round(l.StartBaseLine.Y)).OrderByDescending(g => g.Key)
+            .Select(g => (Bullet: g.Any(l => l.Value == "•"), End: g.Max(l => l.EndBaseLine.X))).ToList();
+        var firstOfTwo = Enumerable.Range(0, lines.Count - 1).Where(i => lines[i].Bullet && !lines[i + 1].Bullet && lines[i + 1].End < edge - 20).Select(i => lines[i].End).ToList();
+        Assert.True(firstOfTwo.Count >= 5);
+        Assert.All(firstOfTwo, end => Assert.InRange(end, edge - 0.6, edge + 0.6));
+    }
+
+    [Fact]
+    public void Two_lines_of_a_bullet_point_hold_about_the_expected_number_of_characters()
+    {
+        var limit = PageFit.TwoLineChars(Design(0, "Arial")); // 9 pt Arial on letter paper with 0.6 in margins
+        Assert.InRange(limit, 190, 240);
+        Assert.True(PageFit.TwoLineChars("Arial", 12, 400) < PageFit.TwoLineChars("Arial", 9, 400));
+
+        // A point at the limit really does fit on two lines in the layout.
+        var text = string.Join(' ', Enumerable.Repeat("Reviewed designs and code for the payments team", 10))[..limit];
+        var fit = PageFit.Fit([new Block(BlockKind.SectionHeading, "Experience"), new Block(BlockKind.Bullet, text)], Design(0, "Arial"));
+        Assert.InRange(PageFit.Measure([new Block(BlockKind.Bullet, text)], Design(0, "Arial")).Lines, 1, 2);
+        Assert.NotEmpty(fit.Blocks);
+    }
+
+    [Fact]
     public void A_heading_is_never_left_alone_at_the_foot_of_a_page()
     {
         var fit = PageFit.Fit(Sample(5, 14), Design(1, "Calibri"));

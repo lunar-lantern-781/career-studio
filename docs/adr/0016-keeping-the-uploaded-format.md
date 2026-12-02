@@ -62,3 +62,14 @@ the outcome (`true` kept, `false` could not be kept, `null` nothing was uploaded
 - **Upload another.** The base resume card's "Upload another file" replaces the kept file; it must still
   be the same resume (a file in which none of the base resume's lines are found is refused). To change the
   resume itself, upload it on the profile and save it as the base resume again.
+
+## Addition: lining up hand-typed bullet points (2026-12-01)
+
+A tailored copy is no longer identical in look to the upload in one respect. Where a bullet point's mark was
+typed by hand ("• " followed by the text) in a paragraph with a hanging indent, the space after the mark is
+replaced by a tab, so the first line of the point starts exactly where its wrapped lines start. In the file
+that prompted this the typed mark was about 2 pt narrower than the indent, which showed as a ragged left edge.
+It is only done when the indent is clearly wider than the mark (so the tab cannot overshoot), never to real
+Word lists, and never to the stored upload itself: downloading the base resume still returns the file as
+uploaded. Checked in Word on that file: all 45 multi-line points start their first and following lines at
+the same position, and the page count did not change.

@@ -10,7 +10,7 @@ import type {
   Template,
 } from "./types";
 import type { SourceFile } from "./download";
-import type { ClientBrief, JobAnalysis, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
+import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
@@ -104,6 +104,25 @@ export interface ListParams {
   status?: "active" | "archived";
   page?: number;
   pageSize?: number;
+}
+
+export interface AiCall {
+  at: string;
+  task: string;
+  model: string;
+  seconds: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  tier: string | null;
+  /** Estimated US dollars from list prices; null when the model's price is not known. */
+  cost: number | null;
+}
+
+export interface AiUsage {
+  calls: AiCall[];
+  totals: { task: string; model: string; calls: number; averageSeconds: number; inputTokens: number; outputTokens: number; cost: number | null }[];
 }
 
 export const api = {
@@ -205,30 +224,58 @@ export const api = {
   listPositions(signal?: AbortSignal) {
     return request<{ items: PositionSummary[]; aiEnabled: boolean }>("GET", "/positions", { signal });
   },
-  createPosition(body: ReturnType<typeof toCreateBody>) {
+  createPosition(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null }) {
     return request<Position>("POST", "/positions", { body });
   },
   getPosition(id: string, signal?: AbortSignal) {
     return request<Position>("GET", `/positions/${id}`, { signal });
+  },
+  /** Reads an uploaded resume and makes it the one this job is tailored from. Slow: the AI reader is used. */
+  uploadJobResume(positionId: string, file: File) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return request<Position>("POST", `/positions/${positionId}/base-resume`, { form });
+  },
+  /** Sets how many pages the tailored resume should be; null for the same as the resume it is tailored from. */
+  setPageTarget(positionId: string, pages: number | null) {
+    return request<Position>("PUT", `/positions/${positionId}/page-target`, { body: { pages } });
+  },
+  /** Temporary: time and tokens for recent AI calls, to compare models. */
+  getAiUsage(signal?: AbortSignal) {
+    return request<AiUsage>("GET", "/ai-usage", { signal });
+  },
+  /** Replaces the positions added for this job. They appear only in the resume tailored for it. */
+  setExperiences(positionId: string, experiences: JobExperience[]) {
+    return request<Position>("PUT", `/positions/${positionId}/experiences`, { body: { experiences } });
+  },
+  /** Goes back to tailoring this job from the profile's base resume. */
+  clearJobResume(positionId: string) {
+    return request<Position>("DELETE", `/positions/${positionId}/base-resume`);
   },
   deletePosition(id: string) {
     return request<void>("DELETE", `/positions/${id}`);
   },
   /** Compares the position with the profile. With an AI key configured this runs the agent and can take a while. */
   /** Looks the position's client up on the web. Sends only the client name and job title. */
-  researchClient(id: string) {
-    return request<ClientBrief>("POST", `/positions/${id}/client-research`);
+  /** `fresh` searches the web again; otherwise a brief found in the last 30 days for this client is used again. */
+  researchClient(id: string, fresh = false) {
+    return request<ClientBrief>("POST", `/positions/${id}/client-research${fresh ? "?fresh=true" : ""}`);
   },
   getTailoring(positionId: string, signal?: AbortSignal) {
     return request<{ tailoring: Tailoring | null; aiEnabled: boolean }>("GET", `/positions/${positionId}/tailoring`, { signal });
   },
   /** Proposes changes to the base resume for this position. Nothing is changed until some are applied. */
-  proposeTailoring(positionId: string) {
-    return request<Tailoring>("POST", `/positions/${positionId}/tailoring`);
+  /** `fresh` asks the AI agent again; otherwise wording it already proposed for this resume and job is used again. */
+  proposeTailoring(positionId: string, fresh = false) {
+    return request<Tailoring>("POST", `/positions/${positionId}/tailoring${fresh ? "?fresh=true" : ""}`);
   },
   /** Creates a new resume from the base resume with the accepted changes. The base resume is not changed. */
   applyTailoring(positionId: string, tailoringId: string, accepted: string[]) {
     return request<Tailoring>("POST", `/positions/${positionId}/tailoring/${tailoringId}/apply`, { body: { accepted } });
+  },
+  /** Saves the ticked gaps to the profile as skills and returns the analysis scored again. */
+  confirmExperience(id: string, have: string[]) {
+    return request<JobAnalysis>("POST", `/positions/${id}/analysis/confirm`, { body: { have } });
   },
   analyzePosition(id: string, signal?: AbortSignal) {
     return request<JobAnalysis>("POST", `/positions/${id}/analysis`, { signal });

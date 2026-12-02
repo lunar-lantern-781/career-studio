@@ -12,11 +12,22 @@ public static class ChangeTypes
     /// <summary>Adds a skill from the profile to the resume's skills. Only ever proposed by the application, never by a tailor.</summary>
     public const string AddSkill = "add_skill";
     /// <summary>
+    /// Adds to the resume's skills a skill the job asks for that is in neither the resume nor the profile. The
+    /// application cannot know the person has it, so it is offered unticked and added only if they tick it.
+    /// Only ever proposed by the application.
+    /// </summary>
+    public const string SuggestSkill = "suggest_skill";
+    /// <summary>
     /// A new bullet point for one position, written by the tailoring agent from the job description. It is a
     /// suggestion of something the person may have done there, not something the resume states, so it is only
     /// proposed when extra points are wanted to fill the page and the person must confirm it.
     /// </summary>
     public const string AddBullet = "add_bullet";
+    /// <summary>
+    /// Takes one bullet point out, to keep the resume to the number of pages wanted. Only ever proposed by the
+    /// application, for the points that have least to do with the job.
+    /// </summary>
+    public const string RemoveBullet = "remove_bullet";
 }
 
 public static class ChangeDecisions
@@ -50,24 +61,88 @@ public sealed record TailoringChange(
 /// already state, nor a recognised skill that is in neither that position nor the profile, and each is shown
 /// to the person as new, to be accepted only if it is true.
 /// Separately, the application itself may propose adding a skill to the skills list, and only when the job
-/// asks for it and the person's profile lists it (<see cref="ProposeSkills"/>).
+/// asks for it: as a normal proposal when the person's profile lists it, and otherwise as a suggestion that is
+/// left unticked for the person to confirm (<see cref="ProposeSkills"/>).
 /// </summary>
 public static partial class TailoringRules
 {
-    public const int MaxChanges = 30;
+    /// <summary>Enough for every point of a long resume to be reworded once, with room for new points.</summary>
+    public const int MaxChanges = 120;
     public const int MaxBullet = 500;
     public const int MaxSummary = 1_200;
     public const int MaxReason = 300;
     /// <summary>The most new bullet points that may be suggested for one position.</summary>
     public const int MaxAddedPerEntry = 3;
     public const int MinAddedBullet = 25;
+    public const int MaxRemovals = 25;
+    /// <summary>A position is never cut below this many bullet points to save space.</summary>
+    public const int MinBulletsKept = 3;
+
+    /// <summary>
+    /// A line that lists what was used in a job ("Environment: C#, SQL Server"), which some resumes put after a
+    /// job's bullet points. New points go before it, and it is never removed to save space.
+    /// </summary>
+    public static bool IsTechLine(string text) => TechLine().IsMatch(text);
+
+    [GeneratedRegex(@"^\s*(environment|technologies|technology|tech(nical)?\s+stack|tools(\s+used)?|skills\s+used)\s*[:\-–]", RegexOptions.IgnoreCase)]
+    private static partial Regex TechLine();
+
+    /// <summary>
+    /// Bullet points to take out until the resume is no longer too long: the ones that
+    /// cover fewest of the job's terms first, from older positions first, leaving every position at least
+    /// <see cref="MinBulletsKept"/>. "Environment:" lines are never chosen. A point that another change rewords
+    /// may be chosen; the caller then drops that rewording, since the point is going.
+    /// </summary>
+    /// <param name="changes">The changes that will be applied unless the person unticks them.</param>
+    /// <param name="excess">How much too long a resume is, in any unit; zero or less means it fits.</param>
+    public static (IReadOnlyList<TailoringChange> Removals, bool Fits) ProposeRemovals(
+        ResumeContent resume, IReadOnlyList<TailoringChange> changes, IReadOnlyList<string> terms, Func<ResumeContent, double> excess,
+        int pages, int firstNumber, RuleBasedResumeExtractor reader, RelatedSkills related)
+    {
+        var current = Apply(resume, changes).Content;
+        if (excess(current) <= 0) return ([], true);
+
+        var entries = resume.Sections.Where(s => s.Visible && s.Type == SectionTypes.Experience).SelectMany(s => s.Entries.Select(e => (Section: s, Entry: e))).ToList();
+        var candidates = entries
+            .SelectMany((x, order) => x.Entry.Bullets.Select((b, index) => (x.Section, x.Entry, Bullet: b, Order: order, Index: index)))
+            .Where(c => !IsTechLine(c.Bullet.Text) && c.Bullet.Text.Trim().Length > 0)
+            .Select(c => (c.Section, c.Entry, c.Bullet, c.Order, c.Index, Relevance: KeywordMatch.Relevance(c.Bullet.Text, terms, reader, related)))
+            .OrderBy(c => c.Relevance).ThenByDescending(c => c.Order).ThenByDescending(c => c.Index)
+            .ToList();
+        var left = entries.ToDictionary(x => x.Entry.Id, x => x.Entry.Bullets.Count(b => !IsTechLine(b.Text)), StringComparer.Ordinal);
+
+        var removals = new List<TailoringChange>();
+        var word = pages == 1 ? "page" : "pages";
+        foreach (var c in candidates)
+        {
+            if (removals.Count >= MaxRemovals) break;
+            if (left[c.Entry.Id] <= MinBulletsKept) continue;
+            left[c.Entry.Id]--;
+            var reason = c.Relevance == 0
+                ? $"Taken out to keep the resume to {pages} {word}. It mentions none of the keywords found for this job."
+                : $"Taken out to keep the resume to {pages} {word}. It is among the points that have least to do with this job.";
+            removals.Add(new TailoringChange($"chg_{firstNumber + removals.Count}", ChangeTypes.RemoveBullet, c.Entry.Id, c.Bullet.Id, Label(c.Section, c.Entry), c.Bullet.Text, "", reason, null));
+            Locate(current, c.Entry.Id)?.Entry.Bullets.RemoveAll(b => b.Id == c.Bullet.Id);
+            if (excess(current) <= 0) return (removals, true);
+        }
+        return (removals, false);
+    }
 
     public sealed record Result(IReadOnlyList<TailoringChange> Changes, int Dropped);
 
     public static Result Enforce(
         IEnumerable<RawChange?> proposed, ResumeContent resume, IReadOnlyList<string> profileSkills,
-        RuleBasedResumeExtractor reader, RelatedSkills related, int extraPointsPerEntry = 0)
+        RuleBasedResumeExtractor reader, RelatedSkills related, int extraPointsPerEntry = 0, int? maxPointChars = null,
+        IReadOnlyDictionary<string, AddedPosition>? addedPositions = null, string? personNotes = null)
     {
+        // What the person wrote about this job ("add mainframe work to my DWD project") is their own statement, so a
+        // tool or figure named there may appear in a new point, like one named in their profile.
+        personNotes ??= "";
+        // Positions the person added for this job start with no points: as many as they asked for may be suggested,
+        // and their own notes about the work count as what the position states.
+        addedPositions ??= new Dictionary<string, AddedPosition>();
+        // A point may not run past two lines: a new one never, a reworded one unless it is at least shorter than before.
+        var longest = maxPointChars ?? MaxBullet;
         var changes = new List<TailoringChange>();
         var addedTo = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         extraPointsPerEntry = Math.Clamp(extraPointsPerEntry, 0, MaxAddedPerEntry);
@@ -95,6 +170,7 @@ public static partial class TailoringRules
                     var bullet = entry.Bullets.FirstOrDefault(b => b.Id == raw.BulletId);
                     var after = ProfileRules.CleanLine(raw.Text);
                     if (bullet is null || after is null || after.Length > MaxBullet || !targets.Add($"b:{bullet.Id}")) { dropped++; break; }
+                    if (after.Length > longest && after.Length >= bullet.Text.Length) { dropped++; break; }
                     if (Same(after, bullet.Text)) break; // not a change; nothing to report
                     var entryText = EntryText(entry);
                     if (!Numbers(after).IsSubsetOf(Numbers(bullet.Text)) || !Skills(after).IsSubsetOf(Skills(entryText))) { dropped++; break; }
@@ -105,13 +181,16 @@ public static partial class TailoringRules
                 {
                     var after = ProfileRules.CleanLine(raw.Text);
                     var added = addedTo.TryGetValue(entry.Id, out var list) ? list : addedTo[entry.Id] = [];
-                    if (after is null || after.Length < MinAddedBullet || after.Length > MaxBullet
-                        || added.Count >= extraPointsPerEntry || entry.Bullets.Count + added.Count >= ContentLimits.MaxBulletsPerEntry
+                    var notes = addedPositions.TryGetValue(entry.Id, out var position) ? position.Notes : null;
+                    var allowance = position?.Points ?? extraPointsPerEntry;
+                    if (after is null || after.Length < MinAddedBullet || after.Length > Math.Min(MaxBullet, longest)
+                        || added.Count >= allowance || entry.Bullets.Count + added.Count >= ContentLimits.MaxBulletsPerEntry
                         || entry.Bullets.Any(b => Same(b.Text, after)) || added.Any(a => Same(a, after))) { dropped++; break; }
                     // No invented figures, and no tool the person has not said they know.
-                    var allowed = Skills(EntryText(entry));
+                    var stated = EntryText(entry) + "\n" + (notes ?? "") + "\n" + personNotes;
+                    var allowed = Skills(stated);
                     allowed.UnionWith(profile);
-                    if (Numbers(after).Count > 0 && !Numbers(after).IsSubsetOf(Numbers(EntryText(entry))) || !Skills(after).IsSubsetOf(allowed)) { dropped++; break; }
+                    if (Numbers(after).Count > 0 && !Numbers(after).IsSubsetOf(Numbers(stated)) || !Skills(after).IsSubsetOf(allowed)) { dropped++; break; }
                     added.Add(after);
                     changes.Add(new TailoringChange(id, ChangeTypes.AddBullet, entry.Id, null, Label(section, entry), "", after, reason, null));
                     break;
@@ -148,9 +227,11 @@ public static partial class TailoringRules
     }
 
     /// <summary>
-    /// Proposals to add skills the job asks for that the profile lists but the resume does not mention. They go
-    /// into the first skills group. Nothing is proposed for a term the profile does not list: that would be a claim
-    /// the person has not made.
+    /// Proposals to add skills the job asks for that the resume does not mention. They go into the first skills
+    /// group. A skill the profile lists is an ordinary proposal. One the profile does not list is a suggestion
+    /// (<see cref="ChangeTypes.SuggestSkill"/>): a claim the person has not made, so they must tick it themselves.
+    /// Terms that are not something to put in a skills list (a degree, a certification, years of experience,
+    /// a long phrase) are not suggested.
     /// </summary>
     /// <param name="resume">The resume as it would be with the other proposed changes applied.</param>
     public static IReadOnlyList<TailoringChange> ProposeSkills(
@@ -163,13 +244,32 @@ public static partial class TailoringRules
         var name = group.Field(SectionTypes.Fields.Name);
         var room = Math.Min(ContentLimits.MaxBulletsPerEntry - group.Bullets.Count, MaxChanges);
 
-        return terms
-            .Where(t => t.Length <= ProfileLimits.MaxSkillName && profile.Contains(related.Canonical(t)) && !KeywordMatch.Covers(resume, t, reader, related))
+        var where = name.Length > 0 ? $"Skills · {name}" : "Skills";
+        var missing = terms.Where(t => t.Length <= ProfileLimits.MaxSkillName && !KeywordMatch.Covers(resume, t, reader, related)).ToList();
+        var owned = missing.Where(t => profile.Contains(related.Canonical(t)))
+            .Select(t => (Term: t, Type: ChangeTypes.AddSkill, Reason: "The job asks for this and your profile lists it, but your resume does not mention it."));
+        var suggested = missing.Where(t => !profile.Contains(related.Canonical(t)) && IsSkillLike(t, reader))
+            .Select(t => (Term: SkillName(t), Type: ChangeTypes.SuggestSkill, Reason: "The job asks for this. It is not in your resume or your profile, so tick it only if you have this skill."));
+        return owned.Concat(suggested)
             .Take(Math.Max(room, 0))
-            .Select((term, i) => new TailoringChange($"chg_{firstNumber + i}", ChangeTypes.AddSkill, group.Id, null,
-                name.Length > 0 ? $"Skills · {name}" : "Skills", "", term,
-                "The job asks for this and your profile lists it, but your resume does not mention it.", null))
+            .Select((c, i) => new TailoringChange($"chg_{firstNumber + i}", c.Type, group.Id, null, where, "", c.Term, c.Reason, null))
             .ToList();
+    }
+
+    private static readonly string[] NotSkills = ["degree", "certif", "experience", "years", "domain", "leadership", "customer", "team"];
+
+    /// <summary>Whether a job term is something a skills list could hold: a known skill, or a short phrase that is not a qualification.</summary>
+    private static bool IsSkillLike(string term, RuleBasedResumeExtractor reader)
+    {
+        if (NotSkills.Any(n => term.Contains(n, StringComparison.OrdinalIgnoreCase))) return false;
+        return reader.FindMentions(term).Count > 0 || term.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 3;
+    }
+
+    /// <summary>The skill as it should read in a list: without a trailing list of versions or an aside ("Angular 4.0/7.0" → "Angular").</summary>
+    private static string SkillName(string term)
+    {
+        var name = KeywordMatch.Core(term);
+        return name.Length > 0 ? name : term;
     }
 
     /// <summary>
@@ -180,7 +280,7 @@ public static partial class TailoringRules
     {
         var copy = ContentJson.DeserializeContent(ContentJson.Serialize(resume));
         var applied = 0;
-        foreach (var change in changes.OrderBy(c => c.Type == ChangeTypes.AddSkill ? 1 : 0))
+        foreach (var change in changes.OrderBy(c => c.Type is ChangeTypes.AddSkill or ChangeTypes.SuggestSkill ? 1 : 0))
         {
             if (Locate(copy, change.EntryId) is not var (section, entry)) continue;
             switch (change.Type)
@@ -205,10 +305,21 @@ public static partial class TailoringRules
                 case ChangeTypes.AddBullet:
                     if (section.Type != SectionTypes.Experience || entry.Bullets.Count >= ContentLimits.MaxBulletsPerEntry) continue;
                     if (!entry.Bullets.Any(b => Same(b.Text, change.After)))
-                        entry.Bullets.Add(new ResumeBullet { Id = ContentFactory.NewId("bul"), Text = change.After });
+                    {
+                        // Before a closing "Environment: …" line, not after it.
+                        var at = entry.Bullets.Count;
+                        while (at > 0 && IsTechLine(entry.Bullets[at - 1].Text)) at--;
+                        entry.Bullets.Insert(at, new ResumeBullet { Id = ContentFactory.NewId("bul"), Text = change.After });
+                    }
                     applied++;
                     break;
-                case ChangeTypes.AddSkill:
+                case ChangeTypes.RemoveBullet:
+                    var gone = entry.Bullets.FirstOrDefault(b => b.Id == change.BulletId);
+                    if (gone is null || gone.Text != change.Before) continue;
+                    entry.Bullets.Remove(gone);
+                    applied++;
+                    break;
+                case ChangeTypes.AddSkill or ChangeTypes.SuggestSkill:
                     if (section.Type != SectionTypes.Skills || entry.Bullets.Count >= ContentLimits.MaxBulletsPerEntry) continue;
                     if (!entry.Bullets.Any(b => Same(b.Text, change.After)))
                         entry.Bullets.Add(new ResumeBullet { Id = ContentFactory.NewId("bul"), Text = change.After });

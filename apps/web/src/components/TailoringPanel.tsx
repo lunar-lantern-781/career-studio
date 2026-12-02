@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { DEFAULT_FORMAT, downloadResume, formatName, originalFormatNote, type DownloadFormat } from "@/lib/download";
-import { changeTypeLabel, droppedLabel, initialSelection, isAddition, keywordSummary, newPointCount, toggleSelection, type KeywordMatch, type Tailoring } from "@/lib/jobs";
+import { changeTypeLabel, droppedLabel, initialSelection, isAddition, keywordSummary, newPointCount, suggestedSkillIds, toggleSelection, type KeywordMatch, type Tailoring } from "@/lib/jobs";
 import { DownloadControl, FormatChoice } from "./DownloadControl";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
@@ -52,8 +52,9 @@ function KeywordMatchBlock({ match, applied }: { match: KeywordMatch; applied: b
       </dl>
       {s.notYours.length > 0 && (
         <p className="hint">
-          The app will not claim a skill your profile does not list, so these stay out. If you do have one,{" "}
-          <Link href="/profile">add it to your profile</Link> and propose again.
+          These are not skills that can be added to a skills list (a degree, a certification, a kind of experience), so the app does
+          not add them. If your resume should say one of them, add it to the resume yourself. Skills you have can also be added to{" "}
+          <Link href="/profile">your profile</Link>.
         </p>
       )}
       {s.complete && <p className="hint">Every keyword found for this job is covered.</p>}
@@ -118,13 +119,14 @@ export function TailoringPanel({
     announce(`${what} ${message}`);
   };
 
-  const propose = async () => {
+  /** `fresh` asks the AI agent again; without it, wording the agent already proposed for this resume and job is used again. */
+  const propose = async (fresh = false) => {
     if (busy) return;
     setBusy("propose");
     setProblem(null);
     announce("Working out changes for this position…");
     try {
-      const r = await api.proposeTailoring(positionId);
+      const r = await api.proposeTailoring(positionId, fresh);
       focusHeading.current = true;
       setTailoring(r.data);
       setSelected(initialSelection(r.data));
@@ -256,6 +258,22 @@ export function TailoringPanel({
           )}
 
           {tailoring && tailoring.droppedCount > 0 && <p className="hint">{droppedLabel(tailoring.droppedCount)}</p>}
+          {tailoring && tailoring.status === "proposed" && suggestedSkillIds(tailoring).length > 0 && (
+            <div className="notice" role="note">
+              <div>
+                <strong>
+                  {suggestedSkillIds(tailoring).length} {suggestedSkillIds(tailoring).length === 1 ? "skill" : "skills"} the job asks for {suggestedSkillIds(tailoring).length === 1 ? "is" : "are"} not in your
+                  resume or profile.
+                </strong>
+                <p>They are listed below, unticked. Tick the ones you really have and they are added to your skills, which raises the keyword match.</p>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn btn-sm" onClick={() => setSelected((s) => [...new Set([...s, ...suggestedSkillIds(tailoring)])])}>
+                  Tick all suggested skills
+                </button>
+              </div>
+            </div>
+          )}
           {tailoring && tailoring.status === "proposed" && newPointCount(tailoring) > 0 && (
             <p className="notice" role="note">
               {newPointCount(tailoring)} new bullet {newPointCount(tailoring) === 1 ? "point is" : "points are"} suggested to fill the page with content for this job instead of wider spacing. They
@@ -298,8 +316,8 @@ export function TailoringPanel({
                       <dd className="description-text">{isAddition(c.type) ? <span className="muted">Not in your resume</span> : c.before}</dd>
                     </div>
                     <div>
-                      <dt>{c.type === "add_skill" ? "Add to your skills" : c.type === "add_bullet" ? "Add to this position" : "Proposed"}</dt>
-                      <dd className="description-text">{c.after}</dd>
+                      <dt>{c.type === "add_skill" || c.type === "suggest_skill" ? "Add to your skills" : c.type === "add_bullet" ? "Add to this position" : "Proposed"}</dt>
+                      <dd className="description-text">{c.type === "remove_bullet" ? <span className="muted">Taken out</span> : c.after}</dd>
                     </div>
                   </dl>
                   {c.type === "add_bullet" && !c.decision && (
@@ -339,7 +357,7 @@ export function TailoringPanel({
                 {selected.length} of {proposed.changes.length} selected
               </span>
             )}
-            <button type="button" className="btn" onClick={propose} disabled={busy !== null} aria-busy={busy === "propose"}>
+            <button type="button" className="btn" onClick={() => propose(tailoring !== null)} disabled={busy !== null} aria-busy={busy === "propose"}>
               {busy === "propose" ? "Working…" : tailoring ? "Propose again" : "Propose changes"}
             </button>
             {proposed && proposed.changes.length > 0 && (

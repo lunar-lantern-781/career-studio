@@ -100,13 +100,36 @@ public static class PageFit
     /// <summary>Line height of single-spaced text, as a multiple of its size.</summary>
     private const double SingleLine = 1.15;
 
+    private const string TypicalText = "Rebuilt the payments ledger in C# and ASP.NET Core, cutting end-of-day processing time by 30% and removing a nightly manual step.";
+
+    /// <summary>
+    /// About how many characters of ordinary text fit on two lines of a bullet point <paramref name="width"/> points
+    /// wide at this font and size, with a little held back because lines rarely fill to the last letter.
+    /// </summary>
+    public static int TwoLineChars(string fontFamily, double size, double width)
+    {
+        var perCharacter = FontMeasure.For(fontFamily).Unit(TypicalText, false) / TypicalText.Length * size;
+        return Math.Max(80, (int)Math.Floor(2 * width / perCharacter * 0.94));
+    }
+
+    /// <summary>The same for the standard layout of a design.</summary>
+    public static int TwoLineChars(ResumeDesign design)
+    {
+        var pageWidth = design.PaperSize == DesignRules.PaperA4 ? 595.3 : 612.0;
+        return TwoLineChars(design.FontFamily, design.BodyPt, pageWidth - 2 * design.MarginsIn * 72 - BulletIndent);
+    }
+
+    /// <summary>Whether a block is running text, set flush with both margins: paragraphs and bullet points, not headings.</summary>
+    public static bool Justified(BlockKind kind) => kind is BlockKind.Paragraph or BlockKind.Bullet;
+
     public static double Twip(double points) => Math.Round(points * 20, MidpointRounding.AwayFromZero) / 20;
 
-    public static Fitted Fit(IReadOnlyList<Block> blocks, ResumeDesign design)
+    /// <param name="wanted">The number of pages wanted, when the person chose one; settings that give that many pages are then preferred.</param>
+    public static Fitted Fit(IReadOnlyList<Block> blocks, ResumeDesign design, int? wanted = null)
     {
         var size = design.PaperSize == DesignRules.PaperA4 ? PdfPageSize.A4 : PdfPageSize.Letter;
         var (pageWidth, pageHeight) = size == PdfPageSize.A4 ? (595.3, 841.9) : (612.0, 792.0);
-        var measure = new FontMeasure(design.FontFamily);
+        var measure = FontMeasure.For(design.FontFamily);
         var source = blocks.Select(b => new Source(b, measure)).ToList();
         var headingStep = Math.Clamp(design.HeadingPt - design.BodyPt, 1, 3);
 
@@ -146,7 +169,7 @@ public static class PageFit
                         }
                     if (found.Pages != pages) continue;
                     var candidate = new Candidate(spec with { Gap = foundGap }, wrapped, found.Pages, found.Remaining, closeCalls, Distance(spec with { Gap = foundGap }, design, spacing));
-                    if (best is null || Better(candidate, best, textHeight)) best = candidate;
+                    if (best is null || Better(candidate, best, textHeight, wanted)) best = candidate;
                 }
             }
         }
@@ -160,26 +183,37 @@ public static class PageFit
     /// How many more lines of text it would take to fill the last page at the design's own sizes and spacing:
     /// the room there is for more content before anything has to be stretched.
     /// </summary>
-    public static int MissingLines(IReadOnlyList<Block> blocks, ResumeDesign design)
+    public static int MissingLines(IReadOnlyList<Block> blocks, ResumeDesign design) => Measure(blocks, design).Missing;
+
+    /// <param name="Lines">Lines of text at the design's own sizes.</param>
+    /// <param name="Pages">Pages those lines take at the design's own sizes.</param>
+    /// <param name="Missing">More lines the last page could hold.</param>
+    public sealed record Size(int Lines, int Pages, int Missing);
+
+    /// <summary>How long a resume is at its design's own sizes, before anything is adjusted to fill the page.</summary>
+    public static Size Measure(IReadOnlyList<Block> blocks, ResumeDesign design)
     {
-        if (blocks.Count == 0) return 0;
+        if (blocks.Count == 0) return new Size(0, 1, 0);
         var pageHeight = design.PaperSize == DesignRules.PaperA4 ? 841.9 : 792.0;
         var pageWidth = design.PaperSize == DesignRules.PaperA4 ? 595.3 : 612.0;
-        var measure = new FontMeasure(design.FontFamily);
+        var measure = FontMeasure.For(design.FontFamily);
         var source = blocks.Select(b => new Source(b, measure)).ToList();
         var spec = new FitSpec(design.BodyPt, design.BodyPt + Math.Clamp(design.HeadingPt - design.BodyPt, 1, 3), design.MarginsIn,
             SingleLine * design.LineSpacing, 1, design.ParagraphSpacingPt);
         var closeCalls = 0;
         var wrapped = source.Select(s => s.Wrap(spec, pageWidth - 2 * spec.MarginPt, measure, ref closeCalls)).ToList();
         var paged = Paginate(source, wrapped, spec, pageHeight - 2 * spec.MarginPt - HeightSafety);
-        return (int)Math.Floor(paged.Remaining / (spec.LineHeight(BlockKind.Bullet) + spec.Before(BlockKind.Bullet, BlockKind.Bullet)));
+        var missing = (int)Math.Floor(paged.Remaining / (spec.LineHeight(BlockKind.Bullet) + spec.Before(BlockKind.Bullet, BlockKind.Bullet)));
+        return new Size(wrapped.Sum(w => w.Count), paged.Pages, missing);
     }
 
     private sealed record Candidate(FitSpec Spec, List<List<FitRow>> Wrapped, int Pages, double Remaining, int CloseCalls, double Distance);
 
     /// <summary>Full pages first (within the page limit when that is possible), then whatever stays closest to the design.</summary>
-    private static bool Better(Candidate a, Candidate b, double textHeight)
+    private static bool Better(Candidate a, Candidate b, double textHeight, int? wanted)
     {
+        // The page count the person asked for comes first; when the text cannot be made to fit it, the nearest count does.
+        if (wanted is { } w && a.Pages != b.Pages) return Math.Abs(a.Pages - w) < Math.Abs(b.Pages - w) || (Math.Abs(a.Pages - w) == Math.Abs(b.Pages - w) && a.Pages < b.Pages);
         var aOver = a.Pages > MaxPages;
         var bOver = b.Pages > MaxPages;
         if (aOver != bOver) return bOver;
@@ -398,9 +432,14 @@ internal sealed class FontMeasure
 {
     private readonly PdfPageBuilder _page;
     private readonly PdfDocumentBuilder.AddedFont _regular, _bold;
-    private readonly Dictionary<(char, bool), double> _units = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(char, bool), double> _units = new();
+    private readonly Lock _gate = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, FontMeasure> Shared = new(StringComparer.OrdinalIgnoreCase);
 
-    public FontMeasure(string family)
+    /// <summary>The measure for a font family. Loading a font is slow and its widths never change, so one is kept per family.</summary>
+    public static FontMeasure For(string family) => Shared.GetOrAdd(family, f => new FontMeasure(f));
+
+    private FontMeasure(string family)
     {
         var builder = new PdfDocumentBuilder();
         var (regular, bold) = PdfWriter.FontFiles(family);
@@ -432,8 +471,11 @@ internal sealed class FontMeasure
         {
             if (!char.IsControl(ch) && !char.IsSurrogate(ch))
             {
-                var letters = _page.MeasureText(ch.ToString(), 1000, new PdfPoint(0, 0), bold ? _bold : _regular);
-                if (letters.Count == 1) width = (double)(letters[0].EndBaseLine.X - letters[0].StartBaseLine.X) / 1000;
+                lock (_gate) // the page builder is not made for use from several requests at once
+                {
+                    var letters = _page.MeasureText(ch.ToString(), 1000, new PdfPoint(0, 0), bold ? _bold : _regular);
+                    if (letters.Count == 1) width = (double)(letters[0].EndBaseLine.X - letters[0].StartBaseLine.X) / 1000;
+                }
             }
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException)

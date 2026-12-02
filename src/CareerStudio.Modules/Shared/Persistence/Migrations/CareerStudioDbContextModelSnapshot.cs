@@ -181,6 +181,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("BaseResumeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("ClientBriefAt")
                         .HasColumnType("datetime2");
 
@@ -202,12 +205,21 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("ExperienceChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExtraExperienceJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("KeywordsJson")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("PageTarget")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -240,6 +252,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<int>("MatchScore")
                         .HasColumnType("int");
@@ -305,6 +321,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<bool?>("OriginalFormat")
                         .HasColumnType("bit");
+
+                    b.Property<int?>("PageTarget")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("PositionId")
                         .HasColumnType("uniqueidentifier");

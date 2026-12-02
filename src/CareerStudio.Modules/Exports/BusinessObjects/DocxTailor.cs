@@ -11,11 +11,13 @@ namespace CareerStudio.Modules.Exports.BusinessObjects;
 /// spacing, layout and headings stay exactly as the person made them.
 /// A bullet point added to a position is written as a copy of that position's last bullet paragraph, placed
 /// straight after it, so it takes the same bullet mark, indent and font.
+/// Two deliberate changes are made to the look of the file: bullet points with a hand-typed mark are lined up
+/// (<see cref="AlignBullets"/>), and running text is set flush with both margins (<see cref="Justify"/>).
 /// It is all or nothing. If any change cannot be placed with certainty (the paragraph is not found, or a
 /// skills list is not laid out in a way that can be rewritten safely), no file is produced and the caller
 /// falls back to the standard layout: a file that silently lacks an accepted change would be worse.
 /// </summary>
-public static class DocxTailor
+public static partial class DocxTailor
 {
     /// <param name="File">The edited copy, or null when at least one change could not be placed.</param>
     /// <param name="Placed">How many changes were found a place in the file.</param>
@@ -79,10 +81,21 @@ public static class DocxTailor
 
                 var nowBullets = now.Bullets.ToDictionary(b => b.Id, b => b.Text, StringComparer.Ordinal);
                 var known = entry.Bullets.Select(b => b.Id).ToHashSet(StringComparer.Ordinal);
+                var removed = new List<Paragraph>();
                 var added = now.Bullets.Where(b => !known.Contains(b.Id) && Key(b.Text).Length > 0).Select(b => b.Text).ToList();
                 Paragraph? lastBullet = null;
                 foreach (var bullet in entry.Bullets)
                 {
+                    if (!nowBullets.ContainsKey(bullet.Id))
+                    {
+                        // A point taken out: its paragraph goes, once everything else has been placed.
+                        total++;
+                        if (Find(paragraphs, used, bullet.Text) is { } gone) { removed.Add(gone); placed++; }
+                        continue;
+                    }
+                    // A closing "Environment: …" line is not a bullet point: new points go before it, in the style of the points.
+                    var closing = TechLine(bullet.Text);
+                    var previousBullet = lastBullet;
                     var changed = nowBullets.TryGetValue(bullet.Id, out var text) && text != bullet.Text;
                     if (changed)
                     {
@@ -92,7 +105,9 @@ public static class DocxTailor
                     }
                     // Unchanged points are only looked up when a new point has to be placed after them.
                     else if (added.Count > 0) lastBullet = Find(paragraphs, used, bullet.Text);
+                    if (closing && previousBullet is not null) lastBullet = previousBullet;
                 }
+                foreach (var paragraph in removed) paragraph.Remove();
                 foreach (var text in added)
                 {
                     total++;
@@ -107,8 +122,220 @@ public static class DocxTailor
                     placed++;
                 }
             }
+            // A position that is in the new content and not in the old was added by the person for this job.
+            var existing = before.Sections.SelectMany(s => s.Entries).Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var section in after.Sections.Where(s => s.Type == SectionTypes.Experience))
+            for (var i = 0; i < section.Entries.Count; i++)
+            {
+                if (existing.Contains(section.Entries[i].Id)) continue;
+                total++;
+                var next = section.Entries.Skip(i + 1).FirstOrDefault(e => existing.Contains(e.Id));
+                var previous = section.Entries.Take(i).LastOrDefault(e => existing.Contains(e.Id));
+                if (InsertPosition(Paragraphs(doc), section.Entries[i], next ?? previous, before: next is not null)) placed++;
+            }
+
+            AlignBullets(doc, paragraphs.Concat(Paragraphs(doc)).Distinct());
+            Justify(Paragraphs(doc));
         }
         return new Result(placed == total ? stream.ToArray() : null, placed, total);
+    }
+
+    /// <summary>
+    /// Writes a new position into the file in the look of a neighbouring one: that position's heading lines are
+    /// copied with the title, employer, client, location and dates replaced (the dates in the same style, such
+    /// as "JAN 2026 - PRESENT"), and one of its bullet paragraphs is copied for each new point. Returns false,
+    /// changing nothing, unless the neighbour's heading and its dates are found with certainty.
+    /// </summary>
+    private static bool InsertPosition(List<Paragraph> paragraphs, ResumeEntry added, ResumeEntry? neighbour, bool before)
+    {
+        if (neighbour is null) return false;
+        Paragraph? ByText(string text) => Key(text).Length == 0 ? null : paragraphs.FirstOrDefault(p => Key(TextOf(p)) == Key(text));
+        var points = neighbour.Bullets.Select(b => ByText(b.Text)).Where(p => p is not null).Select(p => p!).ToList();
+        var model = neighbour.Bullets.Where(b => !TechLine(b.Text)).Select(b => ByText(b.Text)).FirstOrDefault(p => p is not null);
+        if (model is null || points.Count == 0) return false;
+        var first = points.Min(paragraphs.IndexOf);
+        var last = points.Max(paragraphs.IndexOf);
+
+        string Was(string field) => neighbour.Field(field).Trim();
+        string Now(string field) => added.Field(field).Trim();
+        string[] fields = [SectionTypes.Fields.Title, SectionTypes.Fields.Employer, SectionTypes.Fields.Client, SectionTypes.Fields.Location];
+        bool Heading(Paragraph p)
+        {
+            var text = TextOf(p);
+            return text.Trim().Length > 0 && (DateRange().IsMatch(text) || fields.Any(f => Was(f).Length >= 3 && text.Contains(Was(f), StringComparison.OrdinalIgnoreCase)));
+        }
+        var heading = new List<Paragraph>();
+        for (var i = first - 1; i >= 0 && heading.Count < 4 && Heading(paragraphs[i]); i--) heading.Insert(0, paragraphs[i]);
+        if (heading.Count == 0) return false;
+
+        var copies = new List<Paragraph>();
+        bool named = false, dated = false;
+        foreach (var line in heading)
+        {
+            var copy = (Paragraph)line.CloneNode(true);
+            foreach (var field in fields)
+            {
+                if (Was(field).Length < 3) continue;
+                var at = TextOf(copy).IndexOf(Was(field), StringComparison.OrdinalIgnoreCase);
+                if (at < 0) continue;
+                ReplaceRange(copy, at, Was(field).Length, Now(field));
+                named |= field is SectionTypes.Fields.Title or SectionTypes.Fields.Employer;
+            }
+            if (DateRange().Match(TextOf(copy)) is { Success: true } dates)
+            {
+                ReplaceRange(copy, dates.Index, dates.Length, DatesLike(dates, Now(SectionTypes.Fields.Start), Now(SectionTypes.Fields.End), Now(SectionTypes.Fields.Current) == "true"));
+                dated = true;
+            }
+            copies.Add(copy);
+        }
+        if (!named || !dated) return false;
+
+        foreach (var bullet in added.Bullets.Where(b => Key(b.Text).Length > 0))
+        {
+            var copy = (Paragraph)model.CloneNode(true);
+            var current = TextOf(copy);
+            var keep = 0;
+            while (keep < current.Length && !char.IsLetterOrDigit(current[keep])) keep++;
+            SetText(copy, keep, bullet.Text.Trim());
+            copies.Add(copy);
+        }
+
+        if (before) foreach (var copy in copies) heading[0].InsertBeforeSelf(copy);
+        else
+        {
+            var anchor = paragraphs[last];
+            foreach (var copy in copies) { anchor.InsertAfterSelf(copy); anchor = copy; }
+        }
+        return true;
+    }
+
+    /// <summary>The new dates written the way the file writes dates: its month style, capitals, separator and word for "now".</summary>
+    private static string DatesLike(System.Text.RegularExpressions.Match sample, string start, string end, bool current)
+    {
+        var from = sample.Groups["a"].Value;
+        var to = sample.Groups["b"].Value;
+        var upper = from.Any(char.IsLetter) ? from.Where(char.IsLetter).All(char.IsUpper) : to.Where(char.IsLetter).All(char.IsUpper) && to.Any(char.IsLetter);
+        string Month(string value)
+        {
+            if (!DateTime.TryParseExact(value, "yyyy-MM", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date)) return value;
+            string text;
+            if (from.Contains('/')) text = date.ToString(from.IndexOf('/') == 1 ? "M/yyyy" : "MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            else if (!from.Any(char.IsLetter)) text = date.ToString("yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            else
+            {
+                var name = new string(from.TakeWhile(c => char.IsLetter(c)).ToArray());
+                var month = date.ToString(name.Length <= 4 ? "MMM" : "MMMM", System.Globalization.CultureInfo.InvariantCulture);
+                var between = from[name.Length..].TrimEnd("0123456789".ToCharArray()); // ". " or ", " or " "
+                text = month + (between.Length > 0 ? between : " ") + date.ToString("yyyy", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            return upper ? text.ToUpperInvariant() : text;
+        }
+        var now = to.Any(char.IsLetter) && !to.Any(char.IsDigit) ? to : upper ? "PRESENT" : "Present";
+        return Month(start) + sample.Groups["sep"].Value + (current ? now : Month(end));
+    }
+
+    // Month names are spelled out so that a title running straight into the date (they are separated by a tab, which is not text) is not taken for part of it.
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<a>(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+)?(?:19|20)\d{2}|\d{1,2}/(?:19|20)\d{2})(?<sep>\s*(?:-|–|—|to)\s*)(?<b>(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?,?\s+)?(?:19|20)\d{2}|\d{1,2}/(?:19|20)\d{2}|present|current|now|till date|to date)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex DateRange();
+
+    /// <summary>Replaces <paramref name="length"/> characters of the paragraph's text from <paramref name="start"/>, leaving everything else, and its formatting, as it is.</summary>
+    private static void ReplaceRange(Paragraph paragraph, int start, int length, string text)
+    {
+        var position = 0;
+        var written = false;
+        foreach (var piece in paragraph.Descendants<Text>().ToList())
+        {
+            var size = piece.Text.Length;
+            var from = Math.Max(start - position, 0);
+            var to = Math.Min(start + length - position, size);
+            if (!written && start >= position && start <= position + size && (start < position + size || length == 0))
+            {
+                piece.Text = piece.Text[..from] + text + piece.Text[Math.Max(to, from)..];
+                piece.Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve;
+                written = true;
+            }
+            else if (written && to > 0 && from < to)
+            {
+                piece.Text = piece.Text[to..];
+                piece.Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve;
+            }
+            position += size;
+        }
+    }
+
+    private static bool TechLine(string text)
+    {
+        var start = text.TrimStart();
+        return new[] { "environment", "technologies", "technology", "tech stack", "technical stack", "tools", "skills used" }
+            .Any(label => start.StartsWith(label, StringComparison.OrdinalIgnoreCase) && start[label.Length..].TrimStart().StartsWith(':'));
+    }
+
+    /// <summary>
+    /// Sets running text flush with both margins, so the right-hand edge of the page is straight rather than
+    /// ragged. Only paragraphs long enough to wrap and not already centred, right-aligned or justified are
+    /// changed; Word leaves the last line of a paragraph, and anything on one line, as it was.
+    /// </summary>
+    private static void Justify(IEnumerable<Paragraph> paragraphs)
+    {
+        foreach (var paragraph in paragraphs)
+        {
+            if (TextOf(paragraph).Length < 90) continue;
+            var properties = paragraph.ParagraphProperties ??= new ParagraphProperties();
+            var current = properties.Justification?.Val?.Value;
+            if (current is not null && current != JustificationValues.Left && current != JustificationValues.Start) continue;
+            properties.Justification = new Justification { Val = JustificationValues.Both };
+        }
+    }
+
+    private const string BulletMarks = "•▪◦●○■□‣·∙–-*";
+
+    /// <summary>
+    /// Lines up bullet points whose mark was typed by hand. A typed "• " is rarely as wide as the paragraph's
+    /// hanging indent, so the first line of each point starts a little to the left of the lines under it. The
+    /// space after the mark is replaced by a tab, which Word stops exactly at the hanging indent, so every line
+    /// of the point starts at the same place. Only done where the indent is clearly wider than the mark;
+    /// real Word lists and everything else are left alone.
+    /// </summary>
+    private static void AlignBullets(WordprocessingDocument doc, IEnumerable<Paragraph> paragraphs)
+    {
+        var defaultSize = doc.MainDocumentPart?.StyleDefinitionsPart?.Styles?.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle?.FontSize?.Val?.Value;
+        foreach (var paragraph in paragraphs)
+        {
+            var indent = paragraph.ParagraphProperties?.Indentation;
+            if (paragraph.ParagraphProperties?.NumberingProperties is not null) continue;
+            if (!int.TryParse(indent?.Hanging?.Value, out var hanging) || !int.TryParse(indent?.Left?.Value ?? indent?.Start?.Value, out var left) || hanging > left) continue;
+
+            var pieces = paragraph.Descendants<Text>().Where(t => t.Text.Length > 0).ToList();
+            if (pieces.Count == 0 || !BulletMarks.Contains(pieces[0].Text[0])) continue;
+            var mark = pieces[0];
+            if (mark.Parent is not Run run || run.Elements<TabChar>().Any()) continue;
+            var text = string.Concat(pieces.Select(t => t.Text));
+            var spaces = 0;
+            while (1 + spaces < text.Length && text[1 + spaces] is ' ' or '\u00A0') spaces++;
+            if (spaces == 0 || 1 + spaces >= text.Length) continue;
+
+            // The mark must end before the indent, or the tab would jump to the next tab stop instead.
+            var halfPoints = int.TryParse(run.RunProperties?.FontSize?.Val?.Value ?? defaultSize, out var size) ? size : 22;
+            if (hanging < 0.6 * halfPoints * 10) continue;
+
+            var rest = mark.Text[1..];
+            mark.Text = mark.Text[..1];
+            mark.Space = null;
+            var tab = new TabChar();
+            mark.InsertAfterSelf(tab);
+            var remaining = spaces;
+            var taken = Math.Min(remaining, rest.Length);
+            rest = rest[taken..];
+            remaining -= taken;
+            if (rest.Length > 0) tab.InsertAfterSelf(new Text(rest) { Space = DocumentFormat.OpenXml.SpaceProcessingModeValues.Preserve });
+            foreach (var piece in pieces.Skip(1))
+            {
+                if (remaining == 0) break;
+                taken = Math.Min(remaining, piece.Text.Length);
+                piece.Text = piece.Text[taken..];
+                remaining -= taken;
+            }
+        }
     }
 
     private static IEnumerable<string> Wording(ResumeContent content) =>

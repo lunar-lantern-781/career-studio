@@ -64,3 +64,36 @@ wording only. It is not a prediction of how any employer's system will score the
 - No page-count target or overflow check (the design's `pageTarget` is not enforced).
 - Italic and links are not rendered in the PDF; a credential URL appears as text.
 - The match is recalculated on the server only (ticking a change does not update it until created).
+
+## Addition: suggesting skills that are not in the profile (2026-12-01)
+
+Asked for by the owner: skills the job names that are in neither the resume nor the profile should be
+suggested too, and added on approval, so the keyword match can get close to full.
+
+- The application proposes them as `suggest_skill` changes, after the profile's own `add_skill` ones. They
+  are never ticked by default: the application cannot know the person has the skill, so adding one is the
+  person's own statement. The reason on each says so, and one button ticks them all.
+- Only things a skills list can hold are suggested: a known skill or a phrase of up to three words, and
+  never a degree, certification, years or kind of experience, leadership or customer-facing requirement.
+  A version list is dropped ("Angular 4.0/7.0" is suggested as "Angular").
+- The match shown on a proposal is with every change applied, suggestions included; it is measured again
+  for what was actually accepted.
+- This replaces the earlier rule that nothing outside the profile is ever proposed. An accepted suggestion
+  is not copied into the profile.
+- The match still cannot be promised to reach a given figure: requirements that are not skills stay
+  uncovered unless the resume's own wording covers them.
+
+## Addition: asking about gaps (2026-12-01)
+
+Asked for by the owner: for requirements the analysis lists as gaps (including ones that are not tools, such
+as leading offshore teams or customer-facing work), the application asks whether the person has them and
+saves a yes as a skill in their profile.
+
+- The gaps list on a position has a tick box per gap and one button to save. A yes is the person's own
+  statement, stored like a skill they typed in (source `manual`, level `intermediate`; kind `technology`
+  when it is a recognised skill, otherwise `professional`).
+- Only gaps of the latest analysis are accepted, so the endpoint cannot write arbitrary text to the profile.
+- The analysis is scored again at once without calling the AI; a new analysis row is stored.
+- Because the profile now lists them, the next tailoring proposal offers them as ordinary `add_skill`
+  changes and may use them in the summary and in suggested points.
+- A "no" is not stored, so the same gaps are asked about again for the next job.

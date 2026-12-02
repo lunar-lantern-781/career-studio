@@ -20,8 +20,8 @@ public static class DocxWriter
     private const string BulletStyle = "ListBullet";
     private const int BulletNumberingId = 1;
 
-    public static byte[] Write(IReadOnlyList<Block> blocks, ResumeDesign design, string title) =>
-        Write(PageFit.Fit(blocks, design), design, title);
+    public static byte[] Write(IReadOnlyList<Block> blocks, ResumeDesign design, string title, int? pages = null) =>
+        Write(PageFit.Fit(blocks, design, pages), design, title);
 
     public static byte[] Write(Fitted fit, ResumeDesign design, string title)
     {
@@ -84,6 +84,9 @@ public static class DocxWriter
         {
             Before = Twips(before), After = "0", Line = Twips(fitted.LineHeight), LineRule = LineSpacingRuleValues.Exact,
         });
+        // Running text is set flush with both margins, so the right-hand edge is straight. The last line of a
+        // paragraph, and anything that fits on one line, stays as it is.
+        if (PageFit.Justified(block.Kind)) properties.Append(new Justification { Val = JustificationValues.Both });
 
         if (block.Lead is not null) p.Append(Run(block.Lead + " ", bold: true));
         if (block.Text.Length > 0) p.Append(Run(block.Text, bold: false));

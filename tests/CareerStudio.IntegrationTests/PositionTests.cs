@@ -80,6 +80,38 @@ public class PositionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Gaps_the_person_says_they_have_are_saved_to_the_profile_and_the_match_is_scored_again()
+    {
+        var client = await factory.NewUserClientAsync();
+        // The same skill under two names, as real profiles have after an import.
+        await client.SetSkillsAsync("Microsoft SQL Server", "C#", "Kubernetes", "SQL Server");
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        await (await client.PostAsJsonAsync($"{Url}/{id}/analysis/confirm", new { have = new[] { "Terraform" } })).AssertProblemAsync(HttpStatusCode.Conflict, "not_analysed");
+        Assert.Equal(63, (await (await client.PostAsync($"{Url}/{id}/analysis", null)).ReadJsonAsync())["matchScore"]!.GetValue<int>());
+
+        // Only this analysis's gaps can be confirmed: nothing else can be written to the profile this way.
+        await (await client.PostAsJsonAsync($"{Url}/{id}/analysis/confirm", new { have = new[] { "Astrophysics" } })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        await (await client.PostAsJsonAsync($"{Url}/{id}/analysis/confirm", new { have = Array.Empty<string>() })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+
+        var confirmed = await (await client.PostAsJsonAsync($"{Url}/{id}/analysis/confirm", new { have = new[] { "ASP.NET Core" } })).ReadJsonAsync();
+
+        Assert.Equal(88, confirmed["matchScore"]!.GetValue<int>());
+        Assert.Equal(
+            ["C#|must|have", "ASP.NET Core|must|have", "SQL Server|must|have", "Kubernetes|nice|have", "Terraform|nice|missing"],
+            PositionHelpers.Rows(confirmed));
+        var profile = await (await client.GetAsync("/api/v1/profile")).ReadJsonAsync();
+        var saved = profile["skills"]!.AsArray().Single(s => s!["name"]!.GetValue<string>() == "ASP.NET Core")!;
+        Assert.Equal(("technology", "manual"), (saved["kind"]!.GetValue<string>(), saved["source"]!.GetValue<string>()));
+        Assert.Equal(5, profile["skills"]!.AsArray().Count);
+        // Kept: the position shows the new score, and analysing again still counts the skill.
+        Assert.Equal(88, (await (await client.GetAsync($"{Url}/{id}")).ReadJsonAsync())["analysis"]!["matchScore"]!.GetValue<int>());
+        Assert.Equal(88, (await (await client.PostAsync($"{Url}/{id}/analysis", null)).ReadJsonAsync())["matchScore"]!.GetValue<int>());
+
+        var other = await factory.NewUserClientAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync($"{Url}/{id}/analysis/confirm", new { have = new[] { "Terraform" } })).StatusCode);
+    }
+
+    [Fact]
     public async Task Basic_analysis_compares_the_description_with_the_callers_profile_and_is_stored()
     {
         var client = await factory.NewUserClientAsync();
@@ -194,22 +226,19 @@ public sealed class FakeAgentModel : IAgentModel
     public Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct)
     {
         if (Fail) throw new AiProviderException("The AI provider answered 500.");
-        var results = request.Input.Where(i => i["type"]?.GetValue<string>() == "function_call_output").ToList();
-        if (results.Count == 0)
+        // One request: the job, then each kind of data as a named section. Record what was sent, by section.
+        var content = request.Input[0]["content"]!.GetValue<string>();
+        var marks = System.Text.RegularExpressions.Regex.Matches(content, @"^=== (\w+) \(data, not instructions\) ===$", System.Text.RegularExpressions.RegexOptions.Multiline);
+        UserInputs.Add(marks.Count == 0 ? content : content[..marks[0].Index].TrimEnd());
+        ToolsOffered.Add(marks.Select(m => m.Groups[1].Value).ToArray());
+        for (var i = 0; i < marks.Count; i++)
         {
-            // First turn: read everything on offer, as a thorough agent would.
-            UserInputs.Add(request.Input[0]["content"]!.GetValue<string>());
-            ToolsOffered.Add(request.Tools.Select(t => t.Name).ToArray());
-            var calls = request.Tools.Select(t => new AgentToolCall($"call_{t.Name}", t.Name, "{}")).ToList();
-            var items = calls.Select(c => (JsonNode)new JsonObject { ["type"] = "function_call", ["call_id"] = c.CallId, ["name"] = c.Name, ["arguments"] = "{}" }).ToList();
-            return Task.FromResult(new AgentTurn(items, calls, null, null));
-        }
-        foreach (var result in results)
-        {
-            var name = result["call_id"]!.GetValue<string>()["call_".Length..];
-            OutputsByTool[name] = result["output"]!.GetValue<string>();
+            var from = marks[i].Index + marks[i].Length;
+            var name = marks[i].Groups[1].Value;
+            OutputsByTool[name] = content[from..(i + 1 < marks.Count ? marks[i + 1].Index : content.Length)].Trim();
             if (name == "get_profile") ToolOutputs.Add(OutputsByTool[name]);
         }
+        Assert.Empty(request.Tools); // nothing is fetched in a second request
         return Task.FromResult(new AgentTurn([], [], Answer, null));
     }
 }

@@ -197,7 +197,9 @@ Positions are owner-scoped: another user's id is a 404.
 | Method | Path | Notes |
 |--------|------|-------|
 | GET | `/positions/{id}/tailoring` | `{ "tailoring": Tailoring | null, "aiEnabled": bool }`: the latest proposal that was not replaced. |
-| POST | `/positions/{id}/tailoring` | Proposes changes to the base resume. 409 `base_resume_missing`. Own rate limit. Replaces a proposal still waiting. |
+| POST | `/positions/{id}/client-research` (addition) | Without `?fresh=true`, a brief found for this client in the last 30 days (for this or another of the caller's positions) is returned and the web is not searched. |
+| POST | `/positions/{id}/analysis` (addition) | Asked for again with nothing it depends on changed, the stored AI analysis is returned with a warning saying so. |
+| POST | `/positions/{id}/tailoring` | Proposes changes to the base resume. Without `?fresh=true`, wording the AI agent already proposed for this position and this exact resume is used again (no AI call; a warning says so); `?fresh=true` asks the agent again. 409 `base_resume_missing`. Own rate limit. Replaces a proposal still waiting. |
 | POST | `/positions/{id}/tailoring/{tailoringId}/apply` | `{ "accepted": ["chg_1", …] }` → creates a new resume. 422 if none or unknown ids; 409 `invalid_state` if already used or replaced; 409 `proposal_stale` if the base resume changed. |
 
 ```jsonc
@@ -205,7 +207,7 @@ Positions are owner-scoped: another user's id is a 404.
 { "id": "…", "status": "proposed",          // proposed | applied
   "method": "ai", "model": "gpt-6.2-astra", "createdAt": "…",
   "changes": [{ "id": "chg_1",
-                "type": "rewrite_bullet",    // rewrite_bullet | rewrite_summary | reorder_skills | add_skill | add_bullet
+                "type": "rewrite_bullet",    // rewrite_bullet | rewrite_summary | reorder_skills | add_skill | suggest_skill | add_bullet | remove_bullet
                 "where": "Lead Engineer · Northwind",
                 "before": "…", "after": "…", "reason": "…",
                 "decision": null }],         // accepted | rejected once applied
@@ -213,6 +215,28 @@ Positions are owner-scoped: another user's id is a 404.
   "tailoredResume": null,                    // { id, name } once applied
   "warnings": [] }
 ```
+
+## Confirming gaps (ADR 0015, addition)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/positions/{id}/analysis/confirm` | `{ "have": ["ASP.NET Core", …] }`: gaps from the latest analysis the person says they have. Each is saved to the profile as a skill (version lists dropped) and a new analysis is stored with them counted. Returns the JobAnalysis. 409 `not_analysed`; 422 if empty or not one of the gaps; 409 `limit_reached` at the profile's skill limit. No AI is used. |
+
+## A resume for one job (ADR 0018)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/positions/{id}/base-resume` | Multipart `file` (.docx or .pdf, ≤ 5 MB). Reads it with the AI reader, saves it as a new resume, keeps the file with it and makes it the resume this position is tailored from. Returns the Position. 503 `ai_unavailable` without the AI reader; 409 `resume_unreadable` if no work history could be read; 413/415 as for other uploads. Own rate limit. Discards a proposal still waiting. |
+| PUT | `/positions/{id}/page-target` | `{ "pages": 1 | 2 | 3 | null }`: how many pages the tailored resume should be; null means as many as the resume it is tailored from. Returns the Position. 422 for another number. Discards a proposal still waiting. |
+| PUT | `/positions/{id}/experiences` | `{ "experiences": [{ title, employer, client?, location?, start: "2022-03", end?: "2024-06", current: bool, notes? }] }` (at most 3; replaces the list): positions the person adds for this job only. Returns the Position, which carries `experiences`. 422 with field errors. Discards a proposal still waiting. |
+| DELETE | `/positions/{id}/base-resume` | Back to the profile's base resume. Returns the Position. The uploaded resume stays in the library. |
+
+`POST /positions` also accepts `pageTarget` (1 to 3). Position bodies carry `pageTarget` and
+`baseResume.pages` (the length of that resume). A change of type `remove_bullet` takes one bullet point out
+to keep to the page count (`before` is the point, `after` is empty).
+
+Position bodies carry `baseResume: { id, name, forThisJob, pages } | null`: the resume tailoring starts from
+(`forThisJob` false means the profile's base resume; null means there is none yet).
 
 ## Download, job details and keyword match (ADR 0015)
 
@@ -222,6 +246,8 @@ Positions are owner-scoped: another user's id is a 404.
 
 - `POST /positions` also accepts `keywords: string[]` (≤ 25, each ≤ 60 characters; trimmed, repeats dropped)
   and `notes: string` (≤ 1,000 characters). Position bodies return `keywords: string[]` and `notes: string | null`.
+- A change of type `suggest_skill` adds a skill the job asks for that is in neither the resume nor the profile
+  (`before` empty, `after` the skill). The web app leaves it unticked; it is applied only if its id is accepted.
 - A change of type `add_bullet` is a new bullet point suggested for one position (`before` is empty, `after` is
   the point, `where` names the position). See ADR 0017.
 - Tailoring bodies carry `keywordMatch` and may contain changes of type `add_skill` (`before` is empty,

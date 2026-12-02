@@ -35,6 +35,8 @@ public sealed class PositionTailoring
     /// <summary>Whether the tailored resume kept the formatting of the uploaded Word file. Null: there was no file to keep.</summary>
     public bool? OriginalFormat { get; set; }
     public Guid? ResultResumeId { get; set; }
+    /// <summary>The number of pages the changes were proposed for; the tailored resume's standard layout is fitted to it.</summary>
+    public int? PageTarget { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? DecidedAt { get; set; }
 }

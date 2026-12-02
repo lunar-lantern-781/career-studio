@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { expectNoA11yViolations, unique } from "./helpers";
+import { docx, expectNoA11yViolations, unique } from "./helpers";
 
 const headers = { "X-CareerStudio-Client": "web" };
 const DESCRIPTION = "Senior Backend Engineer for a banking client.\nRequirements: C#, ASP.NET Core and SQL Server.\nNice to have: Kubernetes, Terraform.";
@@ -160,6 +160,134 @@ test.describe("Jobs", () => {
     await expect(alert).toContainText("Could not reach the server.");
     await expect(alert.getByRole("link", { name: "Go to your profile" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Analyse against my profile" })).toBeEnabled();
+  });
+
+  test("a job can be tailored from a resume uploaded for it instead of the base resume", async ({ page, request }) => {
+    const id = await createPosition(request, unique("Own resume role"));
+    await page.goto(`/jobs/${id}`);
+    const card = page.getByRole("region", { name: "Resume for this job" });
+    const group = card.getByRole("group", { name: "Tailor from" });
+    await expect(group.getByRole("radio", { name: "My base resume" })).toBeChecked();
+    await expect(card.getByLabel("Resume file")).toHaveCount(0);
+
+    // How long the tailored resume should be: the resume's own length unless another is chosen, and the choice is kept.
+    const pages = card.getByLabel("Length of the tailored resume");
+    await expect(pages).toHaveValue("");
+    await expect(pages.getByRole("option").first()).toHaveText(/^Same as the resume/);
+    await pages.selectOption("2");
+    await expect(card.getByText(/kept to 2 pages/)).toBeVisible();
+    await page.reload();
+    await expect(card.getByLabel("Length of the tailored resume")).toHaveValue("2");
+
+    await group.getByRole("radio", { name: "A resume I upload for this job" }).check();
+    await expect(card.getByText(/its text is sent to OpenAI/)).toBeVisible();
+    await expectNoA11yViolations(page);
+    const file = { name: "For this job.docx", mimeType: "application/octet-stream", buffer: docx(["Avery Example", "Lead Engineer, Northwind"]) };
+
+    // The wrong kind of file is refused before anything is sent.
+    await card.getByLabel("Resume file").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(card.getByRole("alert")).toContainText("Word document (.docx) or a PDF");
+
+    // No AI key in tests, so the real upload is refused with the reason.
+    await card.getByLabel("Resume file").setInputFiles(file);
+    await expect(card.getByRole("alert")).toContainText("needs the AI reader");
+
+    // With a reader: the uploaded resume is shown as the one in use, and going back restores the base resume.
+    const position = await (await request.get(`/api/v1/positions/${id}`)).json();
+    const uploaded = { ...position, baseResume: { id: "00000000-0000-7000-8000-00000000b001", name: "Own resume role – uploaded resume", forThisJob: true } };
+    let cleared = 0;
+    await page.route(`**/api/v1/positions/${id}/base-resume`, (route) => {
+      if (route.request().method() === "DELETE") cleared++;
+      return route.fulfill({ json: route.request().method() === "DELETE" ? position : uploaded });
+    });
+    await card.getByLabel("Resume file").setInputFiles(file);
+    await expect(card.getByText("Tailoring for this job starts from the resume you uploaded for it.", { exact: false })).toBeVisible();
+    await expect(card.getByRole("link", { name: "Own resume role – uploaded resume" })).toHaveAttribute("href", "/resumes/00000000-0000-7000-8000-00000000b001");
+    await expect(card.getByLabel("Upload a different resume")).toBeVisible();
+    await expect(card.getByRole("alert")).toHaveCount(0);
+
+    await group.getByRole("radio", { name: "My base resume" }).check();
+    await expect(card.getByText("Tailoring for this job starts from the resume you uploaded for it.", { exact: false })).toHaveCount(0);
+    expect(cleared).toBe(1);
+  });
+
+  test("an experience can be added for one job and removed again", async ({ page, request }) => {
+    const id = await createPosition(request, unique("Extra experience role"));
+    await page.goto(`/jobs/${id}`);
+    const card = page.getByRole("region", { name: "Resume for this job" });
+    await expect(card.getByText("None. If you have a position that is not in your resume", { exact: false })).toBeVisible();
+
+    await card.getByRole("button", { name: "Add an experience" }).click();
+    const form = card.getByRole("group", { name: "New experience" });
+    await expect(form.getByText(/your own resume is not changed/)).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // What is missing is said before anything is sent.
+    await form.getByRole("button", { name: "Add to this job" }).click();
+    await expect(card.getByRole("alert")).toContainText("Enter the job title.");
+    await form.getByLabel("Job title").fill("Consultant");
+    await form.getByLabel("Employer").fill("Tailspin");
+    await form.getByLabel("Started (year and month)").fill("2022-01");
+    await form.getByRole("button", { name: "Add to this job" }).click();
+    await expect(card.getByRole("alert")).toContainText("Enter the month you left");
+    await form.getByRole("checkbox", { name: "I work here now" }).check();
+    await form.getByLabel(/What you did there/).fill("Advised on the ledger design.");
+    await form.getByLabel("Points to write for it").selectOption("5");
+    await form.getByRole("button", { name: "Add to this job" }).click();
+
+    const list = card.getByRole("list", { name: "Experience added for this job" });
+    await expect(list.getByRole("listitem")).toHaveText([/Consultant, Tailspin \(2022-01 to now\), 5 points/]);
+    await expect(card.getByRole("alert")).toHaveCount(0);
+
+    // It is kept with the job.
+    await page.reload();
+    await expect(card.getByRole("list", { name: "Experience added for this job" }).getByRole("listitem")).toHaveCount(1);
+    await card.getByRole("button", { name: "Remove Consultant, Tailspin" }).click();
+    await expect(card.getByText("None. If you have a position that is not in your resume", { exact: false })).toBeVisible();
+  });
+
+  test("an experience entered while adding a job is saved with it", async ({ page }) => {
+    await page.goto("/jobs");
+    const title = unique("Job with experience");
+    await page.getByLabel("Job title", { exact: true }).first().fill(title);
+    await page.getByLabel("Job description").fill(DESCRIPTION);
+    await expect(page.getByRole("heading", { name: "Experience to add for this job" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Add an experience" }).click();
+    const form = page.getByRole("group", { name: "New experience" });
+    await form.getByLabel("Job title").fill("Consultant");
+    await form.getByLabel("Employer").fill("Tailspin");
+    await form.getByLabel("Started (year and month)").fill("2021-01");
+    await form.getByLabel("Left (year and month)").fill("2021-12");
+    await form.getByRole("button", { name: "Add to this job" }).click();
+    await expect(page.getByRole("list", { name: "Experience to add for this job" }).getByRole("listitem")).toHaveText([/Consultant, Tailspin \(2021-01 to 2021-12\), 4 points/]);
+
+    await page.getByRole("button", { name: "Save only" }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]+$/);
+    created.push(page.url().match(/jobs\/([0-9a-f-]+)/)![1]!);
+    const card = page.getByRole("region", { name: "Resume for this job" });
+    await expect(card.getByRole("list", { name: "Experience added for this job" }).getByRole("listitem")).toHaveText([/Consultant, Tailspin/]);
+  });
+
+  test("the new job form asks for the file when a resume is to be uploaded, and a failed upload is explained on the job", async ({ page }) => {
+    await page.goto("/jobs");
+    const title = unique("Upload on create");
+    await page.getByLabel("Job title").fill(title);
+    await page.getByLabel(/Job description/).fill(DESCRIPTION);
+    await page.getByRole("radio", { name: "A resume I upload for this job" }).check();
+    await page.getByRole("button", { name: "Save only" }).click();
+    await expect(page.getByText("Choose the resume file to use for this job, or use your base resume.")).toBeVisible();
+    await expect(page.getByLabel("Resume file")).toBeFocused();
+
+    // No AI key in tests: the job is saved, and its page says the resume could not be used.
+    await page.getByLabel("Resume file").setInputFiles({ name: "Mine.docx", mimeType: "application/octet-stream", buffer: docx(["Avery Example"]) });
+    await page.getByRole("button", { name: "Save only" }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]+\?resume=failed$/);
+    created.push(page.url().match(/jobs\/([0-9a-f-]+)/)![1]!);
+    const card = page.getByRole("region", { name: "Resume for this job" });
+    await expect(card.getByRole("alert")).toContainText("The resume you chose when adding this job could not be used.");
+    await expect(card.getByRole("radio", { name: "A resume I upload for this job" })).toBeChecked();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
   });
 
   test("an unknown position says so", async ({ page }) => {
@@ -360,6 +488,7 @@ test.describe("Jobs", () => {
         changes: [
           ...proposal().changes,
           { id: "chg_3", type: "add_skill", where: "Skills · Technologies", before: "", after: "Terraform", reason: "The job asks for this and your profile lists it, but your resume does not mention it.", decision: null },
+          { id: "chg_4", type: "suggest_skill", where: "Skills · Technologies", before: "", after: "Jasmine", reason: "The job asks for this. It is not in your resume or your profile, so tick it only if you have this skill.", decision: null },
         ],
       });
       let proposals = 0;
@@ -409,7 +538,7 @@ test.describe("Jobs", () => {
       await expect(page.getByText("Lead with the ledger work.")).toBeVisible();
       const panel = page.getByRole("region", { name: "Tailored resume" });
       const changes = panel.getByRole("list", { name: "Proposed changes" }).getByRole("listitem");
-      await expect(changes).toHaveCount(3);
+      await expect(changes).toHaveCount(4);
       expect(proposals).toBe(1);
 
       // The keyword match, and plainly what cannot be added.
@@ -419,11 +548,21 @@ test.describe("Jobs", () => {
       await expect(keywords).toContainText("Covered by these changesTerraform");
       await expect(keywords).toContainText("In your profile but left outAzure");
       await expect(keywords).toContainText("Not in your resume or profileKafka");
-      await expect(keywords.getByText(/will not claim a skill your profile does not list/)).toBeVisible();
-      await expect(keywords.getByRole("link", { name: "add it to your profile" })).toHaveAttribute("href", "/profile");
+      await expect(keywords.getByText(/not skills that can be added to a skills list/)).toBeVisible();
+      await expect(keywords.getByRole("link", { name: "your profile" })).toHaveAttribute("href", "/profile");
       await expect(changes.nth(2)).toContainText("Added skill from your profile · Skills · Technologies");
       await expect(changes.nth(2)).toContainText("NowNot in your resume");
       await expect(changes.nth(2)).toContainText("Add to your skillsTerraform");
+
+      // A skill that is in neither the resume nor the profile is offered unticked, with one button to tick them all.
+      await expect(changes.nth(3)).toContainText("Skill the job asks for (not in your profile) · Skills · Technologies");
+      await expect(changes.nth(3)).toContainText("tick it only if you have this skill");
+      await expect(changes.nth(3).getByRole("checkbox")).not.toBeChecked();
+      await expect(changes.nth(2).getByRole("checkbox")).toBeChecked();
+      await expect(panel.getByText("1 skill the job asks for is not in your resume or profile.")).toBeVisible();
+      await panel.getByRole("button", { name: "Tick all suggested skills" }).click();
+      await expect(changes.nth(3).getByRole("checkbox")).toBeChecked();
+      await changes.nth(3).getByRole("checkbox").uncheck();
       await expectNoA11yViolations(page);
 
       // Choose PDF instead of the default.

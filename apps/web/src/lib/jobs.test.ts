@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   changeTypeLabel,
+  checkExperience,
+  experienceLabel,
+  pageTargetNote,
+  samePagesLabel,
+  suggestedSkillIds,
+  jobResumeStatus,
   isAddition,
   newPointCount,
   keywordSummary,
@@ -187,5 +193,58 @@ describe("tailoring helpers", () => {
     expect(toggleSelection(["a"], "a", true)).toEqual(["a"]);
     expect(toggleSelection(["a"], "c", true)).toEqual(["a", "c"]);
     expect(toggleSelection([], "zzz", false)).toEqual([]);
+  });
+});
+
+describe("suggested skills", () => {
+  const tailoring = {
+    changes: [
+      { id: "a", type: "rewrite_bullet" },
+      { id: "b", type: "add_skill" },
+      { id: "c", type: "suggest_skill" },
+    ],
+  } as unknown as Tailoring;
+
+  it("start unticked, unlike every other change", () => {
+    expect(initialSelection(tailoring)).toEqual(["a", "b"]);
+    expect(suggestedSkillIds(tailoring)).toEqual(["c"]);
+    expect(isAddition("suggest_skill")).toBe(true);
+    expect(changeTypeLabel("suggest_skill")).toBe("Skill the job asks for (not in your profile)");
+  });
+});
+
+describe("page choice", () => {
+  const resume = { id: "r", name: "Base resume", forThisJob: false, pages: 2 };
+
+  it("defaults to the length of the resume being tailored", () => {
+    expect(samePagesLabel(resume)).toBe("Same as the resume (2 pages)");
+    expect(samePagesLabel(null)).toBe("Same as the resume");
+    expect(pageTargetNote(null, resume)).toContain("kept to 2 pages");
+    expect(pageTargetNote(1, resume)).toContain("kept to 1 page:");
+    expect(changeTypeLabel("remove_bullet")).toBe("Bullet point taken out to fit the pages");
+  });
+});
+
+describe("an experience added for a job", () => {
+  const ok = { title: "Consultant", employer: "Tailspin", client: null, location: null, start: "2022-01", end: "2022-06", current: false, notes: null };
+
+  it("needs a title, an employer and real months", () => {
+    expect(checkExperience(ok)).toBeNull();
+    expect(checkExperience({ ...ok, title: " " })).toBe("Enter the job title.");
+    expect(checkExperience({ ...ok, employer: "" })).toBe("Enter the employer.");
+    expect(checkExperience({ ...ok, start: "2022" })).toContain("month you started");
+    expect(checkExperience({ ...ok, end: null })).toContain("month you left");
+    expect(checkExperience({ ...ok, end: null, current: true })).toBeNull();
+    expect(checkExperience({ ...ok, end: "2021-12" })).toBe("The end cannot be before the start.");
+    expect(experienceLabel({ ...ok, current: true })).toBe("Consultant, Tailspin (2022-01 to now), 4 points");
+    expect(experienceLabel({ ...ok, points: 6 })).toBe("Consultant, Tailspin (2022-01 to 2022-06), 6 points");
+  });
+});
+
+describe("jobResumeStatus", () => {
+  it("says which resume a job is tailored from", () => {
+    expect(jobResumeStatus(null)).toContain("No resume yet");
+    expect(jobResumeStatus({ id: "r", name: "Base resume", forThisJob: false })).toBe("Tailoring for this job starts from your base resume.");
+    expect(jobResumeStatus({ id: "r", name: "x", forThisJob: true })).toContain("the resume you uploaded for it");
   });
 });

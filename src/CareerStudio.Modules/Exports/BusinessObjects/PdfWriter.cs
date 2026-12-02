@@ -22,8 +22,8 @@ public static class PdfWriter
         ["Calibri"] = (Load("Carlito-Regular.ttf"), Load("Carlito-Bold.ttf")),
     });
 
-    public static byte[] Write(IReadOnlyList<Block> blocks, ResumeDesign design, string title) =>
-        Write(PageFit.Fit(blocks, design), design, title);
+    public static byte[] Write(IReadOnlyList<Block> blocks, ResumeDesign design, string title, int? pages = null) =>
+        Write(PageFit.Fit(blocks, design, pages), design, title);
 
     public static byte[] Write(Fitted fit, ResumeDesign design, string title)
     {
@@ -57,6 +57,25 @@ public static class PdfWriter
                 // Each run of words in one font is written as a single string with real spaces in it, so a program
                 // that reads the text without looking at positions still gets separate words.
                 var x = margin + indent;
+                // Every line of running text except a paragraph's last is spread to the right margin, word by word.
+                // Each word is written with the space after it, so the text read out of the file is unchanged.
+                if (PageFit.Justified(kind) && !last && row.Right is null)
+                {
+                    var words = row.Pieces.SelectMany(p => p.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => (Text: w + " ", p.Bold))).ToList();
+                    var widths = words.Select(w => Width(page, w.Text.TrimEnd(), block.Size, w.Bold ? bold : regular)).ToList();
+                    var space = Width(page, "a a", block.Size, regular) - Width(page, "aa", block.Size, regular);
+                    var spare = fit.TextWidth - indent - widths.Sum() - space * (words.Count - 1);
+                    var each = words.Count > 1 ? spare / (words.Count - 1) : 0;
+                    if (each >= 0 && each <= block.Size * 0.6)
+                    {
+                        for (var w = 0; w < words.Count; w++)
+                        {
+                            page.AddText(words[w].Text, block.Size, new PdfPoint(x, baseline), words[w].Bold ? bold : regular);
+                            x += widths[w] + space + each;
+                        }
+                        continue;
+                    }
+                }
                 for (var i = 0; i < row.Pieces.Count; i++)
                 {
                     var piece = row.Pieces[i];
@@ -82,6 +101,13 @@ public static class PdfWriter
             }
         }
         return builder.Build();
+    }
+
+    private static double Width(PdfPageBuilder page, string text, double size, PdfDocumentBuilder.AddedFont font)
+    {
+        if (text.Length == 0) return 0;
+        var letters = page.MeasureText(text, size, new PdfPoint(0, 0), font);
+        return letters.Count == 0 ? 0 : (double)(letters[^1].EndBaseLine.X - letters[0].StartBaseLine.X);
     }
 
     internal static (byte[] Regular, byte[] Bold) FontFiles(string family) =>

@@ -2,7 +2,18 @@ namespace CareerStudio.Modules.Jobs.DataObjects;
 
 /// <param name="Keywords">Optional words the tailored resume should cover where it truthfully can.</param>
 /// <param name="Notes">Optional notes on what to emphasise.</param>
-public sealed record CreatePositionRequest(string? Title, string? ClientName, string? Description, List<string?>? Keywords = null, string? Notes = null);
+public sealed record CreatePositionRequest(string? Title, string? ClientName, string? Description, List<string?>? Keywords = null, string? Notes = null)
+{
+    /// <summary>1 to 3, or null for as many pages as the resume it is tailored from.</summary>
+    public int? PageTarget { get; init; }
+}
+
+public sealed record SetPageTargetRequest(int? Pages);
+
+public sealed record SetExperiencesRequest(List<BusinessObjects.JobExperienceInput?>? Experiences);
+
+/// <param name="Have">Requirements from the latest analysis's gaps that the person says they do have.</param>
+public sealed record ConfirmExperienceRequest(List<string?>? Have);
 
 public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientName, DateTime CreatedAt, AnalysisSummaryDto? Analysis);
 
@@ -12,7 +23,17 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
 {
     public IReadOnlyList<string> Keywords { get; init; } = [];
     public string? Notes { get; init; }
+    /// <summary>The resume tailoring for this position starts from, or null when there is none yet.</summary>
+    public PositionBaseResumeDto? BaseResume { get; init; }
+    /// <summary>The number of pages chosen for the tailored resume, or null for "the same as the resume it is tailored from".</summary>
+    public int? PageTarget { get; init; }
+    /// <summary>Positions the person added for this job only. They appear in the tailored resume, not in the resume it is made from.</summary>
+    public IReadOnlyList<BusinessObjects.JobExperience> Experiences { get; init; } = [];
 }
+
+/// <param name="ForThisJob">True when it was uploaded for this position; false when it is the profile's base resume.</param>
+/// <param name="Pages">How many pages that resume is: of the uploaded file when one is kept, otherwise of the standard layout.</param>
+public sealed record PositionBaseResumeDto(Guid Id, string Name, bool ForThisJob, int Pages = 1);
 
 /// <summary>What the web says about the client. Research, not fact checked by the application; sources are listed so it can be verified.</summary>
 public sealed record ClientBriefDto(string Summary, IReadOnlyList<ClientSourceDto> Sources, string? Model, DateTime CreatedAt);

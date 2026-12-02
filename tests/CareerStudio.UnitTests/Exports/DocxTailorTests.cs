@@ -147,6 +147,162 @@ public class DocxTailorTests
     }
 
     [Fact]
+    public void A_point_taken_out_loses_its_paragraph_and_a_new_point_goes_before_the_environment_line()
+    {
+        // The older job's points are followed by an "Environment:" line, which the reader took for a bullet point.
+        var before = With(r => Entry(r, "ent_1").Bullets.Add(new ResumeBullet { Id = "env", Text = "Environment: C#, SQL Server" }));
+        byte[] original;
+        using (var stream = new MemoryStream())
+        {
+            using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+                doc.AddMainDocumentPart().Document = new Document(new Body(
+                    OwnDocx.P(OwnDocx.R("Lead Engineer, Northwind", bold: true)),
+                    OwnDocx.P(OwnDocx.R("• Rebuilt the payments ledger in C#, cutting processing time by 30%.")),
+                    OwnDocx.P(OwnDocx.R("• Mentored 5 engineers.")),
+                    OwnDocx.P(OwnDocx.R("Environment: C#, SQL Server", bold: true)),
+                    OwnDocx.P(OwnDocx.R("Developer, Fabrikam", bold: true)),
+                    OwnDocx.P(OwnDocx.R("• Maintained order systems in Java."))));
+            original = stream.ToArray();
+        }
+        var after = With(r =>
+        {
+            var job = Entry(r, "ent_1");
+            job.Bullets.RemoveAll(b => b.Id == "b2");
+            job.Bullets.Add(new ResumeBullet { Id = "new", Text = "Reviewed designs for the payments team." });
+            job.Bullets.Add(new ResumeBullet { Id = "env", Text = "Environment: C#, SQL Server" });
+        });
+
+        var result = DocxTailor.Apply(original, before, after);
+
+        Assert.Equal((2, 2), (result.Placed, result.Total));
+        Assert.Equal(
+            ["Lead Engineer, Northwind", "• Rebuilt the payments ledger in C#, cutting processing time by 30%.", "• Reviewed designs for the payments team.",
+             "Environment: C#, SQL Server", "Developer, Fabrikam", "• Maintained order systems in Java."],
+            OwnDocx.Lines(result.File!));
+        using var tailored = WordprocessingDocument.Open(new MemoryStream(result.File!), false);
+        Assert.Null(OwnDocx.Paragraphs(tailored)[2].Descendants<Bold>().FirstOrDefault()); // styled like a point, not like the bold Environment line
+    }
+
+    [Fact]
+    public void Long_paragraphs_are_set_flush_with_both_margins_and_short_or_centred_ones_are_left()
+    {
+        var longText = string.Join(' ', Enumerable.Repeat("Rebuilt the payments ledger", 6));
+        byte[] file;
+        using (var stream = new MemoryStream())
+        {
+            using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+            {
+                var centred = OwnDocx.P(OwnDocx.R(longText));
+                centred.ParagraphProperties!.Append(new Justification { Val = JustificationValues.Center });
+                doc.AddMainDocumentPart().Document = new Document(new Body(OwnDocx.P(OwnDocx.R("AVERY EXAMPLE")), OwnDocx.P(OwnDocx.R("• " + longText)), centred));
+            }
+            file = stream.ToArray();
+        }
+
+        var result = DocxTailor.Apply(file, new ResumeContent(), new ResumeContent()).File!;
+
+        using var after = WordprocessingDocument.Open(new MemoryStream(result), false);
+        var alignment = OwnDocx.Paragraphs(after).Select(p => p.ParagraphProperties?.Justification?.Val?.Value).ToList();
+        Assert.Equal([null, JustificationValues.Both, JustificationValues.Center], alignment);
+        Assert.Equal(OwnDocx.Problems(file), OwnDocx.Problems(result));
+    }
+
+    [Fact]
+    public void A_position_the_person_added_is_written_in_the_look_of_its_neighbour_with_dates_in_the_files_style()
+    {
+        byte[] original;
+        using (var stream = new MemoryStream())
+        {
+            using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+                doc.AddMainDocumentPart().Document = new Document(new Body(
+                    OwnDocx.P(OwnDocx.R("PROFESSIONAL EXPERIENCE", bold: true)),
+                    new Paragraph(new Run(new RunProperties(new Bold()), new Text("Lead Engineer")), new Run(new TabChar()), new Run(new RunProperties(new Bold()), new Text("MAR 2022 - PRESENT"))),
+                    OwnDocx.P(OwnDocx.R("Northwind", font: "Arial")),
+                    OwnDocx.P(OwnDocx.R("• Rebuilt the payments ledger in C#, cutting processing time by 30%.")),
+                    OwnDocx.P(OwnDocx.R("• Mentored 5 engineers.")),
+                    new Paragraph(new Run(new RunProperties(new Bold()), new Text("Developer")), new Run(new TabChar()), new Run(new RunProperties(new Bold()), new Text("JUN 2016 - FEB 2022"))),
+                    OwnDocx.P(OwnDocx.R("Fabrikam", font: "Arial")),
+                    OwnDocx.P(OwnDocx.R("• Maintained order systems in Java."))));
+            original = stream.ToArray();
+        }
+        // Added by the person: a job between the two, and one older than both.
+        var after = With(r =>
+        {
+            var jobs = r.Sections.Single(s => s.Type == SectionTypes.Experience).Entries;
+            jobs.Insert(1, new ResumeEntry
+            {
+                Id = "ent_job_1", Fields = new() { ["title"] = "Consultant", ["employer"] = "Tailspin", ["start"] = "2022-01", ["end"] = "2022-02" },
+                Bullets = [new ResumeBullet { Id = "n1", Text = "Advised on the ledger design." }, new ResumeBullet { Id = "n2", Text = "Ran design workshops." }],
+            });
+            jobs.Add(new ResumeEntry { Id = "ent_job_2", Fields = new() { ["title"] = "Intern", ["employer"] = "Contoso", ["start"] = "2015-06", ["current"] = "true" }, Bullets = [] });
+        });
+
+        var result = DocxTailor.Apply(original, TailoringSample.Resume(), after);
+
+        Assert.Equal((2, 2), (result.Placed, result.Total));
+        using var tailored = WordprocessingDocument.Open(new MemoryStream(result.File!), false);
+        var paragraphs = OwnDocx.Paragraphs(tailored);
+        Assert.Equal(
+            ["PROFESSIONAL EXPERIENCE", "Lead EngineerMAR 2022 - PRESENT", "Northwind", "• Rebuilt the payments ledger in C#, cutting processing time by 30%.", "• Mentored 5 engineers.",
+             "ConsultantJAN 2022 - FEB 2022", "Tailspin", "• Advised on the ledger design.", "• Ran design workshops.",
+             "DeveloperJUN 2016 - FEB 2022", "Fabrikam", "• Maintained order systems in Java.",
+             "InternJUN 2015 - PRESENT", "Contoso"],
+            paragraphs.Select(p => p.InnerText));
+        // The new heading keeps the neighbour's tab and bold; the new employer line keeps its font.
+        Assert.Single(paragraphs[5].Descendants<TabChar>());
+        Assert.Equal(2, paragraphs[5].Descendants<Bold>().Count());
+        Assert.Equal("Arial", paragraphs[6].Descendants<RunFonts>().First().Ascii!.Value);
+        Assert.Equal(OwnDocx.Problems(original), OwnDocx.Problems(result.File!));
+    }
+
+    [Fact]
+    public void An_added_position_is_not_guessed_at_when_the_neighbours_dates_cannot_be_found()
+    {
+        var after = With(r => r.Sections.Single(s => s.Type == SectionTypes.Experience).Entries.Add(
+            new ResumeEntry { Id = "ent_job_1", Fields = new() { ["title"] = "Intern", ["employer"] = "Contoso", ["start"] = "2015-06", ["end"] = "2015-09" }, Bullets = [] }));
+
+        // The sample file's older job sits in a table with no dates beside it.
+        var result = DocxTailor.Apply(OwnDocx.Build(), TailoringSample.Resume(), after);
+
+        Assert.Null(result.File);
+        Assert.Equal((0, 1), (result.Placed, result.Total));
+    }
+
+    [Fact]
+    public void Hand_typed_bullets_with_a_hanging_indent_are_lined_up_with_a_tab()
+    {
+        static Paragraph Hanging(string hanging, params Run[] runs)
+        {
+            var p = OwnDocx.P(runs);
+            p.ParagraphProperties!.Append(new Indentation { Left = "187", Hanging = hanging });
+            return p;
+        }
+        byte[] file;
+        using (var stream = new MemoryStream())
+        {
+            using (var doc = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+                doc.AddMainDocumentPart().Document = new Document(new Body(
+                    Hanging("144", OwnDocx.R("• Mentored 5 engineers.")),                               // mark and text in one piece
+                    Hanging("144", OwnDocx.R("• "), OwnDocx.R("Rebuilt the ledger.")),                   // mark on its own
+                    Hanging("40", OwnDocx.R("• Indent narrower than the mark.")),                        // a tab would overshoot
+                    OwnDocx.P(OwnDocx.R("• No hanging indent.")),
+                    Hanging("144", OwnDocx.R("Not a bullet point."))));
+            file = stream.ToArray();
+        }
+
+        var result = DocxTailor.Apply(file, new ResumeContent(), new ResumeContent()).File!;
+
+        using var after = WordprocessingDocument.Open(new MemoryStream(result), false);
+        var paragraphs = OwnDocx.Paragraphs(after);
+        Assert.Equal([true, true, false, false, false], paragraphs.Select(p => p.Descendants<TabChar>().Any()));
+        Assert.Equal(["•Mentored 5 engineers.", "•Rebuilt the ledger.", "• Indent narrower than the mark.", "• No hanging indent.", "Not a bullet point."],
+            paragraphs.Select(p => string.Concat(p.Descendants<Text>().Select(t => t.Text))));
+        // The tab sits between the mark and the text.
+        Assert.IsType<TabChar>(paragraphs[0].Descendants<Text>().First().NextSibling());
+        Assert.Equal(OwnDocx.Problems(file), OwnDocx.Problems(result));
+    }
+
+    [Fact]
     public void New_wording_takes_the_formatting_of_most_of_the_paragraph_not_of_a_bold_opening_word()
     {
         var after = With(r => Entry(r, "ent_1").Bullets[0].Text = "Rebuilt the C# payments ledger, cutting processing time by 30%.");

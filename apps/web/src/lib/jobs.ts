@@ -54,7 +54,93 @@ export interface Position {
   keywords: string[];
   /** The person's notes on what to emphasise. */
   notes: string | null;
+  /** The resume tailoring for this job starts from; null when there is none yet. */
+  baseResume?: JobBaseResume | null;
+  /** The number of pages chosen for the tailored resume; null means the same as the resume it is tailored from. */
+  pageTarget?: number | null;
+  /** Positions the person added for this job only. */
+  experiences?: JobExperience[];
 }
+
+/** A position the person adds for one job: their own facts. It appears only in the resume tailored for that job. */
+export interface JobExperience {
+  id?: string;
+  title: string;
+  employer: string;
+  client: string | null;
+  location: string | null;
+  /** Year and month, "2022-03". */
+  start: string;
+  end: string | null;
+  current: boolean;
+  /** The person's own words about the work, for the agent to write points from. */
+  notes: string | null;
+  /** How many bullet points to write for it. */
+  points?: number;
+}
+
+export const EXPERIENCE_POINTS = [3, 4, 5, 6] as const;
+export const DEFAULT_EXPERIENCE_POINTS = 4;
+
+export const MAX_JOB_EXPERIENCES = 3;
+
+export const EMPTY_EXPERIENCE: JobExperience = { title: "", employer: "", client: null, location: null, start: "", end: null, current: false, notes: null, points: DEFAULT_EXPERIENCE_POINTS };
+
+const MONTH = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/;
+
+/** What is wrong with an experience before it is sent, or null. The server checks the same things. */
+export function checkExperience(e: JobExperience): string | null {
+  if (!e.title.trim()) return "Enter the job title.";
+  if (!e.employer.trim()) return "Enter the employer.";
+  if (!MONTH.test(e.start)) return "Enter the month you started, as year and month (2022-03).";
+  if (!e.current && !MONTH.test(e.end ?? "")) return "Enter the month you left (2024-06), or tick that you work there now.";
+  if (!e.current && (e.end ?? "") < e.start) return "The end cannot be before the start.";
+  if ((e.notes ?? "").length > 1000) return "Notes must be 1,000 characters or fewer.";
+  return null;
+}
+
+export const experienceLabel = (e: JobExperience) =>
+  `${e.title}, ${e.employer} (${e.start} to ${e.current ? "now" : e.end}), ${e.points ?? DEFAULT_EXPERIENCE_POINTS} points`;
+
+export interface JobBaseResume {
+  id: string;
+  name: string;
+  /** True when it was uploaded for this job; false when it is the profile's base resume. */
+  forThisJob: boolean;
+  /** How many pages that resume is. */
+  pages?: number;
+}
+
+export const PAGE_CHOICES = [1, 2, 3] as const;
+
+const pageWord = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
+
+/** The label of the default choice: as long as the resume being tailored. */
+export const samePagesLabel = (resume: JobBaseResume | null | undefined) =>
+  resume?.pages ? `Same as the resume (${pageWord(resume.pages)})` : "Same as the resume";
+
+export const pageChoiceLabel = (pages: number) => pageWord(pages);
+
+/** What the page choice means for the tailored resume, in one sentence. */
+export const pageTargetNote = (target: number | null | undefined, resume: JobBaseResume | null | undefined) => {
+  const pages = target ?? resume?.pages;
+  return pages
+    ? `The tailored resume is kept to ${pageWord(pages)}: new points are added while there is room, and when there is not, the points that have least to do with the job are proposed for removal.`
+    : "The tailored resume is kept to the length of the resume it is made from.";
+};
+
+export type ResumeChoice = "base" | "upload";
+
+/** What a resume file uploaded for one job may be. The server enforces the same limits. */
+export const JOB_RESUME_LIMITS = { maxBytes: 5 * 1024 * 1024, accepted: [".docx", ".pdf"] };
+
+/** One sentence saying which resume a job is tailored from. */
+export const jobResumeStatus = (resume: JobBaseResume | null | undefined) =>
+  !resume
+    ? "No resume yet. Upload one for this job, or save a base resume on your profile."
+    : resume.forThisJob
+      ? "Tailoring for this job starts from the resume you uploaded for it. Your base resume is not changed."
+      : "Tailoring for this job starts from your base resume.";
 
 /** Only ordinary web links are ever rendered as links, whatever the server sent. */
 export const isWebLink = (url: string) => /^https?:\/\//i.test(url);
@@ -158,7 +244,7 @@ export const methodLabel = (analysis: Pick<JobAnalysis, "method" | "model">) =>
 
 // ---- Tailoring: proposed changes to the base resume for a position ----
 
-export type ChangeType = "rewrite_bullet" | "rewrite_summary" | "reorder_skills" | "add_skill" | "add_bullet";
+export type ChangeType = "rewrite_bullet" | "rewrite_summary" | "reorder_skills" | "add_skill" | "suggest_skill" | "add_bullet" | "remove_bullet";
 
 export interface KeywordTerm {
   term: string;
@@ -208,8 +294,12 @@ export const changeTypeLabel = (type: ChangeType) =>
       ? "Reworded summary"
       : type === "add_skill"
         ? "Added skill from your profile"
-        : type === "add_bullet"
-          ? "New bullet point"
+        : type === "suggest_skill"
+          ? "Skill the job asks for (not in your profile)"
+          : type === "add_bullet"
+            ? "New bullet point"
+            : type === "remove_bullet"
+              ? "Bullet point taken out to fit the pages"
         : "Reordered skills";
 
 /** The keyword terms grouped for display, and the sentence that sums the match up. */
@@ -229,7 +319,7 @@ export function keywordSummary(match: KeywordMatch, applied: boolean) {
     added,
     /** Missing, but the profile lists it: an unticked or declined "add skill" change. */
     declined: missing.filter((t) => t.inProfile).map((t) => t.term),
-    /** Missing and not in the profile: cannot be added truthfully. */
+    /** Missing and not in the profile, and not something a skills list could hold (a degree, a certification, a long phrase). */
     notYours: missing.filter((t) => !t.inProfile).map((t) => t.term),
     complete: match.terms.length > 0 && missing.length === 0,
   };
@@ -241,12 +331,18 @@ export const droppedLabel = (count: number) =>
     : `${count} ${count === 1 ? "proposal was" : "proposals were"} left out because ${count === 1 ? "it" : "they"} added a figure or skill that is not in your resume, or could not be matched to it.`;
 
 /** A change that puts something new in the resume, rather than rewording or reordering what is there. */
-export const isAddition = (type: ChangeType) => type === "add_skill" || type === "add_bullet";
+export const isAddition = (type: ChangeType) => type === "add_skill" || type === "suggest_skill" || type === "add_bullet";
+
+/** Skills the job asks for that are in neither the resume nor the profile: offered unticked, for the person to confirm. */
+export const suggestedSkillIds = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type === "suggest_skill").map((c) => c.id);
 
 /** How many new bullet points are among the changes: suggestions the person has to confirm are true. */
 export const newPointCount = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type === "add_bullet").length;
 
-/** Every change is ticked to begin with; the person unticks what they do not want. */
-export const initialSelection = (tailoring: Tailoring) => tailoring.changes.map((c) => c.id);
+/**
+ * Changes are ticked to begin with and the person unticks what they do not want, except skills that are not in
+ * their profile: those start unticked, because only the person knows whether they have them.
+ */
+export const initialSelection = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type !== "suggest_skill").map((c) => c.id);
 
 export const toggleSelection = (selected: string[], id: string, on: boolean) => (on ? [...selected.filter((s) => s !== id), id] : selected.filter((s) => s !== id));

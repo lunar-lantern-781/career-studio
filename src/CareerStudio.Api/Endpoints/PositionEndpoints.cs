@@ -1,5 +1,8 @@
 using CareerStudio.Modules.Jobs.DataObjects;
 using CareerStudio.Modules.Jobs.Managers;
+using CareerStudio.Modules.Profiles.BusinessObjects;
+using CareerStudio.Modules.Shared;
+using Microsoft.AspNetCore.Mvc;
 
 namespace CareerStudio.Api.Endpoints;
 
@@ -7,6 +10,9 @@ public static class PositionEndpoints
 {
     public static RouteGroupBuilder MapPositionEndpoints(this RouteGroupBuilder api)
     {
+        // Temporary: how long each AI call took and how many tokens it used, to compare models. No prompts or answers are kept.
+        api.MapGet("/ai-usage", (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log) => Results.Ok(new { calls = log.Recent(), totals = log.Totals() }));
+
         var g = api.MapGroup("/positions");
 
         g.MapGet("/", async (PositionManager svc, CancellationToken ct) =>
@@ -30,20 +36,47 @@ public static class PositionEndpoints
         g.MapPost("/{id:guid}/analysis", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.AnalyzeAsync(id, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // The person's own answers about gaps: saved to their profile as skills, and the analysis is scored again. No AI.
+        g.MapPost("/{id:guid}/analysis/confirm", async (Guid id, ConfirmExperienceRequest body, PositionManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.ConfirmExperienceAsync(id, body, ct)));
+
         // Looks the client up on the web (AI provider with web search). Costly, so it shares the tighter budget.
-        g.MapPost("/{id:guid}/client-research", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResearchClientAsync(id, ct)))
+        g.MapPost("/{id:guid}/client-research", async (Guid id, bool? fresh, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResearchClientAsync(id, ct, fresh == true)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
         // Tailoring: propose changes to the base resume for this position, then create a resume from the accepted ones.
         g.MapGet("/{id:guid}/tailoring", async (Guid id, TailoringManager svc, PositionManager positions, CancellationToken ct) =>
             Results.Ok(new { tailoring = await svc.LatestAsync(id, ct), aiEnabled = positions.AiEnabled }));
 
-        g.MapPost("/{id:guid}/tailoring", async (Guid id, TailoringManager svc, CancellationToken ct) => Results.Ok(await svc.ProposeAsync(id, ct)))
+        // ?fresh=true asks the AI agent again; otherwise wording it already proposed for this resume and job is used again.
+        g.MapPost("/{id:guid}/tailoring", async (Guid id, bool? fresh, TailoringManager svc, CancellationToken ct) => Results.Ok(await svc.ProposeAsync(id, ct, fresh == true)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
         g.MapPost("/{id:guid}/tailoring/{tailoringId:guid}/apply",
             async (Guid id, Guid tailoringId, ApplyTailoringRequest body, TailoringManager svc, CancellationToken ct) =>
                 Results.Ok(await svc.ApplyAsync(id, tailoringId, body, ct)));
+
+        // A resume uploaded for this position only, to tailor from instead of the profile's base resume.
+        // Reading it uses the AI reader, so it shares the tighter budget; the body limit is raised for this route.
+        g.MapPost("/{id:guid}/base-resume", async (Guid id, IFormFile? file, JobResumeManager svc, CancellationToken ct) =>
+            {
+                if (file is null) throw ValidationFailedException.For("file", "Choose a file to upload.");
+                if (file.Length > ResumeTextReader.MaxBytes) throw new FileTooLargeException(ResumeTextReader.MaxBytes);
+                using var buffer = new MemoryStream((int)file.Length);
+                await file.CopyToAsync(buffer, ct);
+                return Results.Ok(await svc.UploadAsync(id, buffer.ToArray(), file.FileName, ct));
+            })
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(ResumeTextReader.MaxBytes + 64 * 1024))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
+        g.MapPut("/{id:guid}/page-target", async (Guid id, SetPageTargetRequest body, JobResumeManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetPageTargetAsync(id, body.Pages, ct)));
+
+        g.MapPut("/{id:guid}/experiences", async (Guid id, SetExperiencesRequest body, JobResumeManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SetExperiencesAsync(id, body, ct)));
+
+        g.MapDelete("/{id:guid}/base-resume", async (Guid id, JobResumeManager svc, CancellationToken ct) => Results.Ok(await svc.ClearAsync(id, ct)));
 
         return api;
     }

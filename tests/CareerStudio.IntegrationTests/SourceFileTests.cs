@@ -86,7 +86,7 @@ public class SourceFileTests(ApiFactory factory)
 
         var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
         Assert.Null(proposal["originalFormat"]);
-        var all = proposal["changes"]!.AsArray().Select(c => c!["id"]!.GetValue<string>()).ToArray(); // reorder skills + add Terraform
+        var all = proposal["changes"]!.AsArray().Where(c => c!["type"]!.GetValue<string>() != "suggest_skill").Select(c => c!["id"]!.GetValue<string>()).ToArray(); // reorder skills + add Terraform
         var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted = all })).ReadJsonAsync();
 
         Assert.True(applied["originalFormat"]!.GetValue<bool>());

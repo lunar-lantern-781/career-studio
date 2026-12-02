@@ -14,6 +14,21 @@ public sealed class OpenAiOptions
     public string ApiKey { get; set; } = "";
     /// <summary>Default taken from the examples in OpenAI's current guides; override with OpenAI:Model if your account differs.</summary>
     public string Model { get; set; } = "gpt-6.2-astra";
+    /// <summary>
+    /// A model for one kind of work, by task name (extraction, analysis, research, tailoring), when it should
+    /// differ from <see cref="Model"/>: the mechanical kinds do not need the strongest model.
+    /// </summary>
+    public Dictionary<string, string> Models { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// OpenAI's processing tier for one kind of work, by task name: "fast" (its priority tier) answers sooner
+    /// and is billed at a higher rate. Left out, the default tier is used.
+    /// </summary>
+    public Dictionary<string, string> ServiceTiers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? TierFor(string? task) => task is not null && ServiceTiers.TryGetValue(task, out var tier) && !string.IsNullOrWhiteSpace(tier) ? tier : null;
+
+    public string ModelFor(string? task) => task is not null && Models.TryGetValue(task, out var model) && !string.IsNullOrWhiteSpace(model) ? model : Model;
     public string BaseUrl { get; set; } = "https://api.openai.com/v1/";
     /// <summary>
     /// Reading a resume means the model writes all of it back out, so the time grows with its length: about
@@ -26,7 +41,7 @@ public sealed class OpenAiOptions
 /// Reads a resume with OpenAI's chat completions API, asking for a fixed JSON shape. The resume text is
 /// the only user data sent. Neither the text nor the key is ever logged.
 /// </summary>
-public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOptions> options) : IResumeAiExtractor
+public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOptions> options, Ai.BusinessObjects.AiUsageLog? usage = null) : IResumeAiExtractor
 {
     private readonly OpenAiOptions _options = options.Value;
 
@@ -157,7 +172,7 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
 
         var body = new JsonObject
         {
-            ["model"] = _options.Model,
+            ["model"] = _options.ModelFor("extraction"),
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = Instructions },
                 new JsonObject { ["role"] = "user", ["content"] = resumeText }),
@@ -177,11 +192,13 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
 
         try
         {
+            var started = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
                 throw new AiExtractionException($"The AI provider answered {(int)response.StatusCode}.");
 
             var reply = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token);
+            usage?.Record("extraction", _options.ModelFor("extraction"), started.Elapsed, reply);
             var message = reply?["choices"] is JsonArray { Count: > 0 } choices ? choices[0]?["message"] : null;
             var content = message?["content"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(content))
