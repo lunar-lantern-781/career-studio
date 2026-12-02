@@ -25,6 +25,9 @@ public sealed class AccountOptions
     /// </summary>
     public bool FirstAccountTakesLocalData { get; set; }
 
+    /// <summary>The account that may see app-wide figures (what the AI has cost). Empty: nobody on a copy with accounts.</summary>
+    public string OwnerEmail { get; set; } = "";
+
     public int MaxFailedSignIns { get; set; } = 5;
     public int LockMinutes { get; set; } = 15;
 }
@@ -54,6 +57,14 @@ public sealed class AccountManager(
     public bool VerificationRequired => _options.Mode == "Accounts" && email.IsConfigured;
 
     public bool CanSendEmail => email.IsConfigured;
+
+    /// <summary>Whether this account is the owner's. Without accounts the one person using the app is the owner.</summary>
+    public async Task<bool> IsOwnerAsync(Guid id, CancellationToken ct)
+    {
+        if (_options.Mode != "Accounts") return true;
+        var owner = AccountRules.NormalizeEmail(_options.OwnerEmail);
+        return owner.Length > 0 && await db.Users.AnyAsync(u => u.Id == id && u.Email == owner && (u.EmailVerifiedAt != null || !email.IsConfigured), ct);
+    }
 
     public async Task<bool> NeedsVerificationAsync(Guid id, CancellationToken ct) =>
         VerificationRequired && await db.Users.AnyAsync(u => u.Id == id && u.EmailVerifiedAt == null, ct);

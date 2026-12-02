@@ -4,13 +4,16 @@ import { expectNoA11yViolations } from "./helpers";
 // These tests are about signing in, so they start signed out.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const PASSWORD = "correct horse battery";
+const PASSWORD = "Correct-horse-9";
 const newEmail = () => `person.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}@example.test`;
 const headers = { "X-CareerStudio-Client": "web" };
 
 async function fill(page: Page, email: string, password: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
+  // The page for a new account asks for the password twice.
+  const again = page.getByLabel("Confirm password");
+  if (await again.count()) await again.fill(password);
 }
 
 test.describe("Accounts", () => {
@@ -40,12 +43,37 @@ test.describe("Accounts", () => {
     await fill(page, "not an email", "short");
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByText("Enter an email address like name@example.com.")).toBeVisible();
-    await expect(page.getByText("Use at least 10 characters.")).toBeVisible();
+    await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
     await expect(page.getByLabel("Email address")).toBeFocused();
     await expectNoA11yViolations(page);
 
+    // The rules are ticked off while typing, and each field is checked when it is left.
+    const rules = page.getByRole("list", { name: "Password rules" });
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Password", { exact: true }).fill("aaaaaaaa");
+    await expect(rules.getByText("At least 8 characters")).toContainText("(met)");
+    await expect(rules.getByText("An uppercase letter")).toContainText("(not met yet)");
+    await expect(rules.getByText("A number")).toContainText("(not met yet)");
+    await expect(rules.getByText("A special character")).toContainText("(not met yet)");
+    await page.getByLabel("Password", { exact: true }).fill("Aaaaaaa1");
+    await expect(rules.getByText("An uppercase letter")).toContainText("(met)");
+    await expect(rules.getByText("A number")).toContainText("(met)");
+    await page.getByLabel("Email address").focus();
+    await expect(page.getByText("Add a special character, such as ! or #.")).toBeVisible();
+    await page.getByLabel("Password", { exact: true }).fill(email);
+    await expect(rules.getByText("Not your email address or the name in it")).toContainText("(not met yet)");
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await expect(rules.getByText("(not met yet)")).toHaveCount(0);
+    await page.getByLabel("Confirm password").fill("something else entirely");
+    await page.getByLabel("Email address").focus();
+    await expect(page.getByText("The two passwords do not match.")).toBeVisible();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByLabel("Confirm password")).toBeFocused();
+    await expect(page).toHaveURL(/\/signup$/);
+    await expectNoA11yViolations(page);
+
     // The server refuses a password everyone tries first.
-    await fill(page, email, "password123");
+    await fill(page, email, "Password123!");
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByText("That password is too easy to guess. Choose another.")).toBeVisible();
     await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
@@ -105,7 +133,7 @@ test.describe("Accounts", () => {
 
   test("the password is changed from Settings, and the new one signs in", async ({ page }) => {
     const email = newEmail();
-    const next = "a different long password";
+    const next = "Different-pass-7";
     await page.goto("/signup");
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Create account" }).click();
@@ -114,7 +142,11 @@ test.describe("Accounts", () => {
     const account = page.getByRole("region", { name: "Account" });
 
     await account.getByLabel("Current password").fill("not my password");
-    await account.getByLabel("New password").fill(next);
+    await account.getByLabel("New password", { exact: true }).fill(next);
+    await account.getByLabel("Confirm new password").fill("not the same thing");
+    await account.getByRole("button", { name: "Change password" }).click();
+    await expect(account.getByText("The two passwords do not match.")).toBeVisible();
+    await account.getByLabel("Confirm new password").fill(next);
     await account.getByRole("button", { name: "Change password" }).click();
     await expect(account.getByText("That is not your current password.")).toBeVisible();
     await expect(account.getByLabel("Current password")).toBeFocused();

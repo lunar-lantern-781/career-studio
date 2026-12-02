@@ -1,0 +1,12 @@
+**/bin
+**/obj
+**/node_modules
+**/.next
+**/.next-e2e
+**/test-results
+.git
+.data
+artifacts
+tests
+docs
+apps

@@ -44,7 +44,7 @@ test.describe("Email links (signed out)", () => {
     await page.route("**/api/v1/auth/reset-password", async (route) => {
       const body = route.request().postDataJSON() as { token: string; password: string };
       sent.push(body);
-      if (body.password === "password123") await route.fulfill(problem(422, "validation_failed", "Check the fields.", { errors: { password: ["That password is too easy to guess. Choose another."] } }));
+      if (body.password === "Password123!") await route.fulfill(problem(422, "validation_failed", "Check the fields.", { errors: { password: ["That password is too easy to guess. Choose another."] } }));
       else await route.fulfill({ status: 204 });
     });
     await page.goto(`/reset-password#token=${TOKEN}`);
@@ -52,20 +52,26 @@ test.describe("Email links (signed out)", () => {
     await expect(page).toHaveURL(/\/reset-password$/);
     await expectNoA11yViolations(page);
 
-    await page.getByLabel("New password").fill("short");
+    await page.getByLabel("New password", { exact: true }).fill("short");
     await page.getByRole("button", { name: "Set password" }).click();
-    await expect(page.getByText("Use at least 10 characters.")).toBeVisible();
+    await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
     expect(sent).toHaveLength(0);
 
-    await page.getByLabel("New password").fill("password123");
+    await page.getByLabel("New password", { exact: true }).fill("Password123!");
+    await page.getByLabel("Confirm new password").fill("Password124!");
+    await page.getByRole("button", { name: "Set password" }).click();
+    await expect(page.getByText("The two passwords do not match.")).toBeVisible();
+    expect(sent).toHaveLength(0);
+    await page.getByLabel("Confirm new password").fill("Password123!");
     await page.getByRole("button", { name: "Set password" }).click();
     await expect(page.getByText("That password is too easy to guess. Choose another.")).toBeVisible();
-    await expect(page.getByLabel("New password")).toBeFocused();
+    await expect(page.getByLabel("New password", { exact: true })).toBeFocused();
 
-    await page.getByLabel("New password").fill("a brand new long password");
+    await page.getByLabel("New password", { exact: true }).fill("Brand-new-pass-5");
+    await page.getByLabel("Confirm new password").fill("Brand-new-pass-5");
     await page.getByRole("button", { name: "Set password" }).click();
     await expect(page.getByText("Your password is changed.")).toBeVisible();
-    expect(sent.at(-1)).toEqual({ token: TOKEN, password: "a brand new long password" });
+    expect(sent.at(-1)).toEqual({ token: TOKEN, password: "Brand-new-pass-5" });
     await expectNoA11yViolations(page);
     await page.getByRole("link", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/signin$/);
@@ -78,7 +84,8 @@ test.describe("Email links (signed out)", () => {
     await expectNoA11yViolations(page);
 
     await page.goto(`/reset-password#token=${TOKEN}`);
-    await page.getByLabel("New password").fill("a brand new long password");
+    await page.getByLabel("New password", { exact: true }).fill("Brand-new-pass-5");
+    await page.getByLabel("Confirm new password").fill("Brand-new-pass-5");
     await page.getByRole("button", { name: "Set password" }).click();
     await expect(page.getByText("This link has expired or was already used.")).toBeVisible();
     await page.getByRole("link", { name: "Send a new link" }).click();

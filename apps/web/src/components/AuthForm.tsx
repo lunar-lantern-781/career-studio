@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ACCOUNT_LIMITS, emailProblem, newPasswordProblem, safeNext } from "@/lib/account";
+import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 
 type Kind = "signin" | "signup";
@@ -13,13 +13,15 @@ export function AuthForm({ kind }: { kind: Kind }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [again, setAgain] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string; again?: string }>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
   const [query, setQuery] = useState("");
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const againRef = useRef<HTMLInputElement>(null);
   const signup = kind === "signup";
 
   useEffect(() => {
@@ -42,11 +44,13 @@ export function AuthForm({ kind }: { kind: Kind }) {
     setProblem(null);
     const found = {
       email: emailProblem(email) ?? undefined,
-      password: signup ? (newPasswordProblem(password) ?? undefined) : password ? undefined : "Enter your password.",
+      password: signup ? (newPasswordProblem(password, email) ?? undefined) : password ? undefined : "Enter your password.",
+      again: signup ? (confirmProblem(password, again) ?? undefined) : undefined,
     };
     setErrors(found);
     if (found.email) return emailRef.current?.focus();
     if (found.password) return passwordRef.current?.focus();
+    if (found.again) return againRef.current?.focus();
 
     setBusy(true);
     try {
@@ -67,11 +71,23 @@ export function AuthForm({ kind }: { kind: Kind }) {
     }
   };
 
-  const field = (name: "email" | "password") => ({
+  // A field is checked when the person leaves it, once they have typed something; the message goes as soon as it is put right.
+  const check = (name: "email" | "password" | "again") => {
+    const value = name === "email" ? email : name === "password" ? password : again;
+    if (!value) return;
+    const found =
+      name === "email" ? emailProblem(email) : name === "password" ? (signup ? newPasswordProblem(password, email) : null) : confirmProblem(password, again);
+    setErrors((e) => ({ ...e, [name]: found ?? undefined }));
+  };
+  const clear = (name: "email" | "password" | "again") => setErrors((e) => (e[name] ? { ...e, [name]: undefined } : e));
+
+  const field = (name: "email" | "password" | "again") => ({
     "aria-invalid": errors[name] ? (true as const) : undefined,
-    "aria-describedby": errors[name] ? `auth-${name}-error` : name === "password" && signup ? "auth-password-hint" : undefined,
+    "aria-describedby": errors[name] ? `auth-${name}-error` : name === "password" && signup ? "auth-password-rules" : undefined,
+    "aria-required": true as const,
+    onBlur: () => check(name),
   });
-  const error = (name: "email" | "password") =>
+  const error = (name: "email" | "password" | "again") =>
     errors[name] && (
       <span id={`auth-${name}-error`} className="field-msg error">
         <span className="tag">Error:</span> {errors[name]}
@@ -117,7 +133,10 @@ export function AuthForm({ kind }: { kind: Kind }) {
                 spellCheck={false}
                 maxLength={ACCOUNT_LIMITS.email}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clear("email");
+                }}
                 {...field("email")}
               />
               {error("email")}
@@ -132,18 +151,48 @@ export function AuthForm({ kind }: { kind: Kind }) {
                 autoComplete={signup ? "new-password" : "current-password"}
                 maxLength={ACCOUNT_LIMITS.maxPassword}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clear("password");
+                  if (again) setErrors((er) => ({ ...er, again: undefined }));
+                }}
                 {...field("password")}
               />
-              {signup && !errors.password && (
-                <span id="auth-password-hint" className="hint">
-                  At least {ACCOUNT_LIMITS.minPassword} characters. A few unrelated words make a good one.
-                </span>
-              )}
               {error("password")}
+              {signup && (
+                <ul id="auth-password-rules" className="password-rules" aria-label="Password rules">
+                  {passwordChecks(password, email).map((c) => (
+                    <li key={c.label} className={c.met ? "met" : undefined}>
+                      <span aria-hidden="true">{c.met ? "✓" : "○"}</span> {c.label}
+                      <span className="sr-only">{c.met ? " (met)" : " (not met yet)"}</span>
+                    </li>
+                  ))}
+                  <li className="hint">Passwords everyone tries first, like Password123!, are refused.</li>
+                </ul>
+              )}
+              {signup && (
+                <>
+                  <label htmlFor="auth-again">Confirm password</label>
+                  <input
+                    ref={againRef}
+                    id="auth-again"
+                    className="input"
+                    type={show ? "text" : "password"}
+                    autoComplete="new-password"
+                    maxLength={ACCOUNT_LIMITS.maxPassword}
+                    value={again}
+                    onChange={(e) => {
+                      setAgain(e.target.value);
+                      clear("again");
+                    }}
+                    {...field("again")}
+                  />
+                  {error("again")}
+                </>
+              )}
               <div className="auth-row">
                 <label className="choice">
-                  <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
+                  <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password{signup ? "s" : ""}
                 </label>
                 {!signup && <Link href="/forgot-password">Forgot your password?</Link>}
               </div>

@@ -2768,3 +2768,20 @@ html {
 .confirm-email p {
   margin: 0;
 }
+.password-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.password-rules li.met {
+  color: var(--text);
+}
+.password-rules li.met > span[aria-hidden] {
+  color: var(--success, #15803d);
+  font-weight: 700;
+}

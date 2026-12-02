@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ACCOUNT_LIMITS, emailProblem, newPasswordProblem, tokenFromHash } from "@/lib/account";
+import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, tokenFromHash } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -113,12 +113,15 @@ export function ForgotPassword() {
 export function ResetPassword() {
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [againError, setAgainError] = useState<string | null>(null);
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const againRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -146,8 +149,11 @@ export function ResetPassword() {
     if (busy || !token) return;
     setProblem(null);
     const found = newPasswordProblem(password);
+    const foundAgain = confirmProblem(password, again);
     setError(found);
+    setAgainError(foundAgain);
     if (found) return inputRef.current?.focus();
+    if (foundAgain) return againRef.current?.focus();
     setBusy(true);
     try {
       await api.resetPassword(token, password);
@@ -214,7 +220,7 @@ export function ResetPassword() {
             />
             {!error && (
               <span id="reset-password-hint" className="hint">
-                At least {ACCOUNT_LIMITS.minPassword} characters. A few unrelated words make a good one.
+                At least {ACCOUNT_LIMITS.minPassword} characters, with an uppercase letter, a number and a special character.
               </span>
             )}
             {error && (
@@ -222,8 +228,31 @@ export function ResetPassword() {
                 <span className="tag">Error:</span> {error}
               </span>
             )}
+            <label htmlFor="reset-again">Confirm new password</label>
+            <input
+              ref={againRef}
+              id="reset-again"
+              className="input"
+              type={show ? "text" : "password"}
+              autoComplete="new-password"
+              maxLength={ACCOUNT_LIMITS.maxPassword}
+              value={again}
+              onChange={(e) => {
+                setAgain(e.target.value);
+                setAgainError(null);
+              }}
+              onBlur={() => again && setAgainError(confirmProblem(password, again))}
+              aria-required
+              aria-invalid={againError ? true : undefined}
+              aria-describedby={againError ? "reset-again-error" : undefined}
+            />
+            {againError && (
+              <span id="reset-again-error" className="field-msg error">
+                <span className="tag">Error:</span> {againError}
+              </span>
+            )}
             <label className="choice">
-              <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password
+              <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show passwords
             </label>
           </div>
           <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>

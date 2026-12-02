@@ -12,7 +12,10 @@ public static class PositionEndpoints
     {
         // Temporary: how long each AI call took and how many tokens it used, to compare models. No prompts or answers are kept.
         api.MapGet("/ai-budget", async (CareerStudio.Modules.Ai.Managers.AiBudget budget, CancellationToken ct) => Results.Ok(await budget.GetAsync(ct)));
-        api.MapGet("/ai-usage", (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log) => Results.Ok(new { calls = log.Recent(), totals = log.Totals() }));
+        // App-wide figures (what every account's AI work cost): for the owner only.
+        api.MapGet("/ai-usage", async (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log, CareerStudio.Modules.Identity.Managers.AccountManager accounts,
+            CareerStudio.Modules.Identity.Managers.ICurrentUser me, CancellationToken ct) =>
+            await accounts.IsOwnerAsync(me.UserId, ct) ? Results.Ok(new { calls = log.Recent(), totals = log.Totals() }) : throw new NotFoundException());
 
         // How resumes relate to jobs (base, tailored for a job, uploaded for a job), for arranging the resume library.
         api.MapGet("/resume-links", async (PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResumeLinksAsync(ct)));

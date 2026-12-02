@@ -11,7 +11,8 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewP
 
 /// <param name="Mode">"accounts" when people sign in; "local" when the app runs for one person without a sign-in.</param>
 /// <param name="ConfirmEmail">True when this account still has to open the link emailed to it; AI features wait for that.</param>
-public sealed record SessionDto(string Mode, bool SignedIn, string? Email, bool RegistrationOpen, bool ConfirmEmail = false);
+/// <param name="Owner">True for the owner's account, which may see app-wide figures.</param>
+public sealed record SessionDto(string Mode, bool SignedIn, string? Email, bool RegistrationOpen, bool ConfirmEmail = false, bool Owner = false);
 public sealed record TokenRequest(string? Token);
 public sealed record ForgotPasswordRequest(string? Email);
 public sealed record ResetPasswordRequest(string? Token, string? Password);
@@ -27,10 +28,10 @@ public static class AuthEndpoints
         // Who is using the app. Never an error for a visitor who is not signed in: the web app asks this first.
         auth.MapGet("/session", async (HttpContext http, AccountManager svc, CancellationToken ct) =>
         {
-            if (!accounts) return Results.Ok(new SessionDto("local", true, null, false));
+            if (!accounts) return Results.Ok(new SessionDto("local", true, null, false, Owner: true));
             var user = Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? await svc.FindAsync(id, ct) : null;
             return Results.Ok(new SessionDto("accounts", user is not null, user?.Email, svc.RegistrationOpen,
-                user is { EmailVerifiedAt: null } && svc.VerificationRequired));
+                user is { EmailVerifiedAt: null } && svc.VerificationRequired, user is not null && await svc.IsOwnerAsync(user.Id, ct)));
         }).AllowAnonymous();
 
         // The link in the confirmation email. Works signed in or not: it may be opened on another device.

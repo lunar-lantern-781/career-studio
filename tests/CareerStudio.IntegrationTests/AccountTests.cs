@@ -29,7 +29,7 @@ public class AccountsFactory : ApiFactory
     }
 
     public static string NewEmail() => $"{Guid.NewGuid():N}@example.test";
-    public const string Password = "correct horse battery";
+    public const string Password = "Correct-horse-9";
 
     public async Task<(HttpClient Client, string Email)> RegisteredAsync()
     {
@@ -80,7 +80,11 @@ public sealed class EmailAccountsFactory : AccountsFactory
         ["Auth:Mode"] = "Accounts",
         ["RateLimit:AuthPerMinute"] = "100000",
         ["Email:PublicUrl"] = "https://careerstudio.example",
+        ["Auth:OwnerEmail"] = OwnerEmail,
+        ["DataProtection:Database"] = "true",
     };
+
+    public const string OwnerEmail = "owner@example.test";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -181,11 +185,13 @@ public class AccountTests(AccountsFactory factory) : IClassFixture<AccountsFacto
     }
 
     [Theory]
-    [InlineData("not-an-email", "correct horse battery", "email")]
-    [InlineData("", "correct horse battery", "email")]
+    [InlineData("not-an-email", "Correct-horse-9", "email")]
+    [InlineData("", "Correct-horse-9", "email")]
     [InlineData("someone@example.test", "short", "password")]
-    [InlineData("someone@example.test", "password123", "password")]
-    [InlineData("someone@example.test", "aaaaaaaaaaaa", "password")]
+    [InlineData("someone@example.test", "Password123!", "password")]
+    [InlineData("someone@example.test", "nouppercase-9", "password")]
+    [InlineData("someone@example.test", "NoNumber-here", "password")]
+    [InlineData("someone@example.test", "NoSpecial99", "password")]
     public async Task Registration_explains_what_is_wrong(string email, string password, string field)
     {
         var response = await factory.Browser().PostAsJsonAsync("/api/v1/auth/register", new { email, password });
@@ -261,7 +267,7 @@ public class AccountTests(AccountsFactory factory) : IClassFixture<AccountsFacto
         var (here, email) = await factory.RegisteredAsync();
         var elsewhere = factory.Browser();
         Assert.Equal(HttpStatusCode.OK, (await SignInAsync(elsewhere, email, AccountsFactory.Password)).StatusCode);
-        const string next = "a different long password";
+        const string next = "Different-pass-7";
 
         var wrongCurrent = await here.PostAsJsonAsync("/api/v1/auth/password", new { currentPassword = "nope nope nope", newPassword = next });
         await wrongCurrent.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
@@ -423,7 +429,7 @@ public class AccountEmailTests(EmailAccountsFactory factory) : IClassFixture<Ema
     {
         var (signedIn, email) = await factory.RegisteredAsync();
         var visitor = factory.Browser();
-        const string next = "a brand new long password";
+        const string next = "Brand-new-pass-5";
 
         Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsJsonAsync($"{Auth}/forgot-password", new { email = email.ToUpperInvariant() })).StatusCode);
         var message = factory.Email.LatestTo(email);
@@ -441,7 +447,7 @@ public class AccountEmailTests(EmailAccountsFactory factory) : IClassFixture<Ema
         // The session that was open is over, the old password is gone, the link is spent, the new password works.
         await (await signedIn.GetAsync("/api/v1/resumes")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
         await (await visitor.PostAsJsonAsync($"{Auth}/sign-in", new { email, password = AccountsFactory.Password })).AssertProblemAsync(HttpStatusCode.Unauthorized, "invalid_credentials");
-        await (await visitor.PostAsJsonAsync($"{Auth}/reset-password", new { token, password = "yet another long password" })).AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_token");
+        await (await visitor.PostAsJsonAsync($"{Auth}/reset-password", new { token, password = "Yet-another-3" })).AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_token");
         Assert.Equal(HttpStatusCode.OK, (await visitor.PostAsJsonAsync($"{Auth}/sign-in", new { email, password = next })).StatusCode);
         // The link reached the inbox, so the address counts as confirmed.
         Assert.False(await ConfirmNeededAsync(visitor));
@@ -475,9 +481,41 @@ public class AccountEmailTests(EmailAccountsFactory factory) : IClassFixture<Ema
         await (await visitor.PostAsJsonAsync($"{Auth}/sign-in", new { email, password = AccountsFactory.Password })).AssertProblemAsync(HttpStatusCode.TooManyRequests, "account_locked");
 
         await visitor.PostAsJsonAsync($"{Auth}/forgot-password", new { email });
-        await visitor.PostAsJsonAsync($"{Auth}/reset-password", new { token = factory.Email.TokenFor(email), password = "unlocked with a new one" });
+        await visitor.PostAsJsonAsync($"{Auth}/reset-password", new { token = factory.Email.TokenFor(email), password = "Unlocked-new-1" });
 
-        Assert.Equal(HttpStatusCode.OK, (await visitor.PostAsJsonAsync($"{Auth}/sign-in", new { email, password = "unlocked with a new one" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.PostAsJsonAsync($"{Auth}/sign-in", new { email, password = "Unlocked-new-1" })).StatusCode);
+    }
+}
+
+public class OwnerTests(EmailAccountsFactory factory) : IClassFixture<EmailAccountsFactory>
+{
+    private static async Task<bool> IsOwnerAsync(HttpClient client) =>
+        (await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["owner"]!.GetValue<bool>();
+
+    [Fact]
+    public async Task App_wide_AI_figures_are_for_the_owners_confirmed_account_only()
+    {
+        var (other, _) = await factory.RegisteredAsync();
+        Assert.False(await IsOwnerAsync(other));
+        await (await other.GetAsync("/api/v1/ai-usage")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+
+        // Registering with the owner's address is not enough: the address has to be confirmed.
+        var owner = factory.Browser();
+        await owner.PostAsJsonAsync("/api/v1/auth/register", new { email = EmailAccountsFactory.OwnerEmail, password = AccountsFactory.Password });
+        Assert.False(await IsOwnerAsync(owner));
+        await (await owner.GetAsync("/api/v1/ai-usage")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+
+        await owner.PostAsJsonAsync("/api/v1/auth/verify-email", new { token = factory.Email.TokenFor(EmailAccountsFactory.OwnerEmail) });
+        Assert.True(await IsOwnerAsync(owner));
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync("/api/v1/ai-usage")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_keys_that_seal_sessions_are_kept_in_the_database()
+    {
+        await factory.RegisteredAsync();
+
+        Assert.NotEqual(0, await factory.WithDbAsync(db => db.Set<DataProtectionKey>().CountAsync()));
     }
 }
 

@@ -8,6 +8,8 @@ using CareerStudio.Modules.Identity.Managers;
 using CareerStudio.Modules.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -28,7 +30,27 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
 // The web app forwards browser requests to this API. The visitor's address and whether they used https are
 // taken from the headers it adds, and only when the request comes from this same machine.
-builder.Services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Hosted, the API has no public address: only the platform's own proxies and the web app can reach it, and
+    // they are not on this machine. Their headers are then trusted, for as many hops as there are between a
+    // visitor and the API, so that rate limits count per visitor instead of treating everyone as one.
+    if (builder.Configuration.GetValue("Proxy:TrustForwardedHeaders", false))
+    {
+        o.KnownIPNetworks.Clear();
+        o.KnownProxies.Clear();
+        o.ForwardLimit = builder.Configuration.GetValue("Proxy:ForwardLimit", 2);
+    }
+});
+
+// Sign-in cookies are sealed with keys that must survive a restart and be shared by every copy of the API.
+if (builder.Configuration.GetValue("DataProtection:Database", false))
+{
+    builder.Services.AddDataProtection().SetApplicationName("CareerStudio");
+    builder.Services.AddOptions<KeyManagementOptions>().Configure<IServiceScopeFactory>(
+        (o, scopes) => o.XmlRepository = new DatabaseKeyRepository(scopes));
+}
 
 // ---- Errors: RFC 7807 everywhere ----
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>

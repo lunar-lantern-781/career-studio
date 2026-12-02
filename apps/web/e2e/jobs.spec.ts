@@ -187,7 +187,7 @@ test.describe("Jobs", () => {
     await panel.getByLabel(/^Work authorization/).fill("US citizen");
     await panel.getByRole("button", { name: "Write reply" }).click();
     await expect(panel.getByRole("heading", { name: "Your reply" })).toBeFocused();
-    await expect(panel.getByLabel("To")).toHaveValue("priya@agency.example");
+    await expect(panel.getByLabel("To", { exact: true })).toHaveValue("priya@agency.example");
     await expect(panel.getByLabel("Subject")).toHaveValue("Re: Backend role at Contoso");
     const message = panel.getByLabel("Message");
     await expect(message).toHaveValue(/Thank you for getting in touch about the Reply role .* position with Contoso Bank/);

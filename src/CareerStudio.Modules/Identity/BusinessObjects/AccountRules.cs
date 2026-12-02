@@ -6,18 +6,22 @@ namespace CareerStudio.Modules.Identity.BusinessObjects;
 public static class AccountRules
 {
     public const int MaxEmail = 254;
-    public const int MinPassword = 10;
+    public const int MinPassword = 8;
     public const int MaxPassword = 128;
 
     /// <summary>
-    /// Passwords people reach for first. Length is the main rule (it does more than forcing symbols), and this
-    /// short list stops the handful of long-enough passwords that every attacker tries.
+    /// Passwords people reach for first. They meet the rules (length, an uppercase letter, a number, a special
+    /// character) and are still the first ones every attacker tries. Compared without regard to case.
     /// </summary>
     private static readonly HashSet<string> Common = new(StringComparer.OrdinalIgnoreCase)
     {
         "1234567890", "12345678910", "0123456789", "0987654321", "1111111111", "0000000000", "1q2w3e4r5t", "1qaz2wsx3edc",
         "qwertyuiop", "qwerty12345", "qwerty123456", "asdfghjkl;", "password12", "password123", "password1234", "passwordpassword",
         "iloveyou123", "letmein1234", "welcome123", "welcome1234", "administrator", "changeme123", "careerstudio", "career studio",
+        "password1!", "password12!", "password123!", "password@1", "password@123", "p@ssw0rd", "p@ssword1", "p@ssw0rd!", "p@ssw0rd1", "passw0rd!",
+        "welcome1!", "welcome123!", "welcome@1", "welcome@123", "qwerty1!", "qwerty123!", "qwerty@123", "admin123!", "admin@123", "admin@1234",
+        "abc123!@#", "abcd1234!", "abcd@1234", "test1234!", "test@1234", "letmein1!", "iloveyou1!", "changeme1!", "summer2026!", "winter2026!",
+        "career@123", "careerstudio1!", "1qaz!qaz", "1qaz@wsx", "zaq1!qaz", "!qaz2wsx", "qwer1234!", "asdf1234!",
     };
 
     /// <summary>Addresses are compared without regard to case or surrounding spaces.</summary>
@@ -38,7 +42,9 @@ public static class AccountRules
         password ??= "";
         if (password.Length < MinPassword) return $"Use at least {MinPassword} characters.";
         if (password.Length > MaxPassword) return $"Use at most {MaxPassword} characters.";
-        if (password.Distinct().Count() < 4) return "Use a password with more variety.";
+        if (!password.Any(char.IsUpper)) return "Add an uppercase letter.";
+        if (!password.Any(char.IsDigit)) return "Add a number.";
+        if (!password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c))) return "Add a special character, such as ! or #.";
         var name = email.Split('@')[0];
         if (Common.Contains(password) || password.Equals(email, StringComparison.OrdinalIgnoreCase)
             || (name.Length >= 4 && password.Equals(name, StringComparison.OrdinalIgnoreCase)))

@@ -6,6 +6,8 @@ export interface Session {
   registrationOpen: boolean;
   /** The account still has to open the link emailed to it; AI features wait for that. */
   confirmEmail?: boolean;
+  /** The owner's account, which may see app-wide figures such as what the AI has cost. */
+  owner?: boolean;
 }
 
 /** The secret of an emailed link. It travels after "#", which the browser keeps to itself. */
@@ -15,7 +17,7 @@ export function tokenFromHash(hash: string): string | null {
 }
 
 /** The same limits the server applies (it has the final say). */
-export const ACCOUNT_LIMITS = { email: 254, minPassword: 10, maxPassword: 128 };
+export const ACCOUNT_LIMITS = { email: 254, minPassword: 8, maxPassword: 128 };
 
 export function emailProblem(email: string): string | null {
   const value = email.trim();
@@ -24,10 +26,35 @@ export function emailProblem(email: string): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(value) ? null : "Enter an email address like name@example.com.";
 }
 
-export function newPasswordProblem(password: string): string | null {
+/** What a new password must satisfy, each with whether this one does. Shown as a checklist while typing. */
+export function passwordChecks(password: string, email = ""): { label: string; met: boolean }[] {
+  const address = email.trim().toLowerCase();
+  const name = address.split("@")[0] ?? "";
+  const lower = password.toLowerCase();
+  return [
+    { label: `At least ${ACCOUNT_LIMITS.minPassword} characters`, met: password.length >= ACCOUNT_LIMITS.minPassword && password.length <= ACCOUNT_LIMITS.maxPassword },
+    { label: "An uppercase letter", met: /\p{Lu}/u.test(password) },
+    { label: "A number", met: /\p{Nd}/u.test(password) },
+    { label: "A special character, such as ! or #", met: /[^\p{L}\p{N}\s]/u.test(password) },
+    { label: "Not your email address or the name in it", met: password.length > 0 && lower !== address && !(name.length >= 4 && lower === name) },
+  ];
+}
+
+export function confirmProblem(password: string, again: string): string | null {
+  if (!again) return "Type the password again.";
+  return again === password ? null : "The two passwords do not match.";
+}
+
+export function newPasswordProblem(password: string, email = ""): string | null {
+  const address = email.trim().toLowerCase();
+  const name = address.split("@")[0] ?? "";
+  if (password && address && (password.toLowerCase() === address || (name.length >= 4 && password.toLowerCase() === name)))
+    return "Do not use your email address as the password.";
   if (password.length < ACCOUNT_LIMITS.minPassword) return `Use at least ${ACCOUNT_LIMITS.minPassword} characters.`;
   if (password.length > ACCOUNT_LIMITS.maxPassword) return `Use at most ${ACCOUNT_LIMITS.maxPassword} characters.`;
-  if (new Set(password).size < 4) return "Use a password with more variety.";
+  if (!/\p{Lu}/u.test(password)) return "Add an uppercase letter.";
+  if (!/\p{Nd}/u.test(password)) return "Add a number.";
+  if (!/[^\p{L}\p{N}\s]/u.test(password)) return "Add a special character, such as ! or #.";
   return null;
 }
 

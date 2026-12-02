@@ -1,5 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { emailProblem, newPasswordProblem, safeNext, signInUrl, tokenFromHash } from "./account";
+import { confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext, signInUrl, tokenFromHash } from "./account";
+
+describe("passwordChecks", () => {
+  it("ticks each rule as it is met", () => {
+    expect(passwordChecks("", "avery@example.com").map((c) => c.met)).toEqual([false, false, false, false, false]);
+    expect(passwordChecks("aaaaaaaa", "avery@example.com").map((c) => c.met)).toEqual([true, false, false, false, true]);
+    expect(passwordChecks("Aaaaaaa1", "avery@example.com").map((c) => c.met)).toEqual([true, true, true, false, true]);
+    expect(passwordChecks("Correct-horse-9", "avery@example.com").every((c) => c.met)).toBe(true);
+  });
+  it("does not accept the email address or its name as the password", () => {
+    expect(passwordChecks("Avery.Example@example.com", "avery.example@example.com").at(-1)!.met).toBe(false);
+    expect(passwordChecks("avery.example", "avery.example@example.com").at(-1)!.met).toBe(false);
+    expect(newPasswordProblem("avery.example@example.com", "avery.example@example.com")).toMatch(/email address/);
+  });
+});
+
+describe("confirmProblem", () => {
+  it("asks for the password again and for the two to match", () => {
+    expect(confirmProblem("Correct-horse-9", "")).toMatch(/again/);
+    expect(confirmProblem("Correct-horse-9", "correct horse batter")).toMatch(/do not match/);
+    expect(confirmProblem("Correct-horse-9", "Correct-horse-9")).toBeNull();
+  });
+});
 
 describe("tokenFromHash", () => {
   it("reads the secret of an emailed link", () => {
@@ -23,17 +45,20 @@ describe("emailProblem", () => {
 });
 
 describe("newPasswordProblem", () => {
-  it("accepts a long, varied password", () => {
-    expect(newPasswordProblem("correct horse battery")).toBeNull();
+  it("accepts a password that meets every rule", () => {
+    expect(newPasswordProblem("Correct-horse-9")).toBeNull();
+    expect(newPasswordProblem("Ab1!defg")).toBeNull();
   });
-  it("asks for at least ten characters", () => {
-    expect(newPasswordProblem("too short")).toMatch(/at least 10/);
+  it("asks for at least eight characters", () => {
+    expect(newPasswordProblem("Ab1!def")).toMatch(/at least 8/);
   });
-  it("refuses one repeated character", () => {
-    expect(newPasswordProblem("aaaaaaaaaaaa")).toMatch(/variety/);
+  it("names the rule that is missing", () => {
+    expect(newPasswordProblem("nouppercase-9")).toMatch(/uppercase/);
+    expect(newPasswordProblem("NoNumber-here")).toMatch(/number/);
+    expect(newPasswordProblem("NoSpecial99")).toMatch(/special character/);
   });
   it("refuses a password over the limit", () => {
-    expect(newPasswordProblem("abcd".repeat(40))).toMatch(/at most 128/);
+    expect(newPasswordProblem("Ab1!".repeat(40))).toMatch(/at most 128/);
   });
 });
 

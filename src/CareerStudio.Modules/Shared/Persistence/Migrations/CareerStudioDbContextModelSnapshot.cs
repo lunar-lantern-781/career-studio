@@ -659,6 +659,28 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("ResumeSourceFiles");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Shared.Persistence.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Templates.DataObjects.Template", b =>
                 {
                     b.Property<Guid>("Id")

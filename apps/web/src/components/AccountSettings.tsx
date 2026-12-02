@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { ACCOUNT_LIMITS, newPasswordProblem } from "@/lib/account";
+import { ACCOUNT_LIMITS, confirmProblem, newPasswordProblem } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { signOutAndLeave, useSession } from "./Session";
 
@@ -10,7 +10,9 @@ export function AccountSettings() {
   const session = useSession();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [errors, setErrors] = useState<{ current?: string; next?: string }>({});
+  const [again, setAgain] = useState("");
+  const [errors, setErrors] = useState<{ current?: string; next?: string; again?: string }>({});
+  const againRef = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,17 +37,20 @@ export function AccountSettings() {
     setDone("");
     const found = {
       current: current ? undefined : "Enter your current password.",
-      next: newPasswordProblem(next) ?? (next === current ? "Choose a password different from the current one." : undefined),
+      next: newPasswordProblem(next, session.email ?? "") ?? (next === current ? "Choose a password different from the current one." : undefined),
+      again: confirmProblem(next, again) ?? undefined,
     };
     setErrors(found);
     if (found.current) return currentRef.current?.focus();
     if (found.next) return nextRef.current?.focus();
+    if (found.again) return againRef.current?.focus();
 
     setBusy(true);
     try {
       await api.changePassword(current, next);
       setCurrent("");
       setNext("");
+      setAgain("");
       setDone("Password changed. Other devices signed in to this account have been signed out.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) {
@@ -120,12 +125,32 @@ export function AccountSettings() {
           />
           {!errors.next && (
             <span id="account-next-hint" className="hint">
-              At least {ACCOUNT_LIMITS.minPassword} characters.
+              At least {ACCOUNT_LIMITS.minPassword} characters, with an uppercase letter, a number and a special character.
             </span>
           )}
           {errors.next && (
             <span id="account-next-error" className="field-msg error">
               <span className="tag">Error:</span> {errors.next}
+            </span>
+          )}
+        </div>
+        <div className="field">
+          <label htmlFor="account-again">Confirm new password</label>
+          <input
+            ref={againRef}
+            id="account-again"
+            className="input"
+            type="password"
+            autoComplete="new-password"
+            maxLength={ACCOUNT_LIMITS.maxPassword}
+            value={again}
+            onChange={(e) => setAgain(e.target.value)}
+            aria-invalid={errors.again ? true : undefined}
+            aria-describedby={errors.again ? "account-again-error" : undefined}
+          />
+          {errors.again && (
+            <span id="account-again-error" className="field-msg error">
+              <span className="tag">Error:</span> {errors.again}
             </span>
           )}
         </div>

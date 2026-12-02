@@ -10,6 +10,11 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// Hosted, the site is only ever served over https: tell browsers to never try plain http for it.
+if (process.env.CAREERSTUDIO_HOSTED === "1") {
+  securityHeaders.push({ key: "Strict-Transport-Security", value: "max-age=31536000" });
+}
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, describeError, type AiUsage as Usage } from "@/lib/api";
+import { useSession } from "./Session";
 
 const STEP: Record<string, string> = { extraction: "Reading a resume", analysis: "Analysis", research: "Client research", tailoring: "Tailoring" };
 const number = (n: number) => n.toLocaleString("en-US");
@@ -15,8 +16,10 @@ const time = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "
 export function AiUsage() {
   const [state, setState] = useState<{ kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; usage: Usage }>({ kind: "loading" });
   const [reload, setReload] = useState(0);
+  const owner = useSession()?.owner === true;
 
   useEffect(() => {
+    if (!owner) return;
     const controller = new AbortController();
     api
       .getAiUsage(controller.signal)
@@ -25,7 +28,10 @@ export function AiUsage() {
         if (!controller.signal.aborted) setState({ kind: "error", message: describeError(e) });
       });
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, owner]);
+
+  // These figures cover every account, so only the owner sees them.
+  if (!owner) return null;
 
   return (
     <section className="card" aria-labelledby="ai-usage-heading" style={{ marginTop: 16 }}>

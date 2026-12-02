@@ -20,8 +20,9 @@ as separate steps (see "Not yet").
   outside development, 14 days sliding. The browser reaches the API through the web app's same-origin
   rewrite, so the cookie is first-party. No token is kept in script-readable storage.
 - **Passwords** are hashed with ASP.NET Core's `PasswordHasher` (PBKDF2, salted, versioned so the cost can
-  be raised later). Rules favour length: 10–128 characters, not trivially repetitive, not on a short list of
-  first-guess passwords, not the email address. No forced symbols.
+  be raised later). Rules (the owner's choice, 2026-12-02): 8–128 characters with an uppercase
+  letter, a number and a special character; not on a list of first-guess passwords that meet those rules
+  (such as `Password123!`); not the email address.
 - **Guessing** is slowed three ways: five wrong passwords lock the account for 15 minutes; sign-in and
   registration share a tight per-address rate limit (`RateLimit:AuthPerMinute`, 10); an unknown address is
   refused after the same hashing work, with the same message, as a wrong password.

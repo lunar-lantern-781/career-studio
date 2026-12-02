@@ -3,7 +3,7 @@ import { SIGNED_IN } from "../playwright.config";
 
 // A fictional account used by every browser test. The test database is kept between runs, so the account
 // may already exist: then it is signed in to instead.
-export const TEST_ACCOUNT = { email: "browser.tests@example.test", password: "correct horse battery" };
+export const TEST_ACCOUNT = { email: "browser.tests2@example.test", password: "Correct-horse-9" };
 const headers = { "X-CareerStudio-Client": "web" };
 
 setup("sign in as the test account", async ({ request }) => {

@@ -75,3 +75,9 @@ docs/                            analysis, contracts, ADRs, checklist
 
 ## Known gaps
 See "Open issues" in `docs/implementation-checklist.md`.
+
+## Hosting on Azure
+`scripts/azure/provision.sh` creates everything in the resource group `careerstudio-rg` (Central India) and
+deploys the current code; run it again to deploy a new version. It needs `az login` and Docker, and reads
+the OpenAI and ZeptoMail keys from this machine's user-secrets. See ADR 0026.
+
