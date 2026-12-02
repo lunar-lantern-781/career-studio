@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { AccountSettings } from "@/components/AccountSettings";
+import { AiAllowance } from "@/components/AiAllowance";
 import { AiUsage } from "@/components/AiUsage";
 import { AppShell } from "@/components/AppShell";
 
@@ -16,18 +18,11 @@ export default function SettingsPage() {
           <p className="muted">Change the appearance and colour theme from the Settings button in the side bar (the bottom bar on a phone).</p>
         </div>
       </div>
-      <div className="notice">
-        <div>
-          <strong>Local single-user mode</strong>
-          <p className="muted">
-            Career Studio 1.0 runs on this computer for one person, without a sign-in. Do not expose it to a network:
-            a real sign-in is required before any hosted deployment.
-          </p>
-        </div>
-      </div>
+      <AccountSettings />
       <p className="muted" style={{ marginTop: 16 }}>
         Formatting options live in each resume’s Design tab. Your skills live on the Profile page.
       </p>
+      <AiAllowance />
       <AiUsage />
     </AppShell>
   );

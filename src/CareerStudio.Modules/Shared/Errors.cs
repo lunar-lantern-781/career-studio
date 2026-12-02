@@ -45,3 +45,6 @@ public sealed class FileTooLargeException(int maxBytes)
 public sealed class UnsupportedFileException(string message) : AppException(415, "unsupported_file", message);
 
 public sealed class UnreadableFileException(string message) : AppException(422, "file_unreadable", message);
+
+/// <summary>A sign-in or account request that was refused: wrong credentials (401), locked (429), closed (403).</summary>
+public sealed class AccountException(int status, string code, string message) : AppException(status, code, message);

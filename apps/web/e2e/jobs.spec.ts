@@ -91,15 +91,17 @@ test.describe("Jobs", () => {
     await expect(page.getByText("Not analysed yet")).toBeVisible();
     // The page is in three parts; Match is shown first for a job with nothing proposed yet.
     const tabs = page.getByRole("tablist", { name: "Parts of this job" }).getByRole("tab");
-    await expect(tabs).toHaveText(["Match", "Tailor", "Job description"]);
+    await expect(tabs).toHaveText(["Match", "Tailor", "Reply", "Job description"]);
     await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("Nice to have: Kubernetes, Terraform.")).toBeHidden();
     await tabs.nth(0).focus();
     await page.keyboard.press("End");
-    await expect(tabs.nth(2)).toBeFocused();
-    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.nth(3)).toBeFocused();
+    await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel", { name: "Job description" }).getByText("Nice to have: Kubernetes, Terraform.")).toBeVisible();
     await expect(page.getByText("Not analysed yet")).toBeHidden();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("tabpanel", { name: "Reply" }).getByRole("heading", { name: "Reply to the recruiter" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tabpanel", { name: "Tailor" }).getByRole("heading", { name: "Tailored resume" })).toBeVisible();
     await page.keyboard.press("Home");
@@ -169,6 +171,56 @@ test.describe("Jobs", () => {
     await expect(page.getByText("“History role 1” was deleted with its 3 resumes.")).toBeVisible();
     await expect(page.getByText("No positions yet")).toBeVisible();
     expect(deletes).toEqual(["00000000-0000-7000-8000-0000000000a2", "00000000-0000-7000-8000-0000000000a1?resumes=true"]);
+  });
+
+  test("a reply to the recruiter is written from the pasted email, shows what to fill in, and opens in Gmail", async ({ page, request }) => {
+    const id = await createPosition(request, unique("Reply role"));
+    const recruiter = "From: Priya Shah <priya@agency.example>\nSubject: Backend role at Contoso\n\nAre you authorized to work in the US?";
+
+    await page.goto(`/jobs/${id}#reply`);
+    const panel = page.getByRole("region", { name: "Reply to the recruiter" });
+    await expect(panel.getByText("nothing is sent from here", { exact: false })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // The standing answers are saved with the first reply. Without the AI agent the reply is a general note.
+    await panel.getByLabel(/^The recruiter's email/).fill(recruiter);
+    await panel.getByLabel(/^Work authorization/).fill("US citizen");
+    await panel.getByRole("button", { name: "Write reply" }).click();
+    await expect(panel.getByRole("heading", { name: "Your reply" })).toBeFocused();
+    await expect(panel.getByLabel("To")).toHaveValue("priya@agency.example");
+    await expect(panel.getByLabel("Subject")).toHaveValue("Re: Backend role at Contoso");
+    const message = panel.getByLabel("Message");
+    await expect(message).toHaveValue(/Thank you for getting in touch about the Reply role .* position with Contoso Bank/);
+    await expect(message).toHaveValue(/Work authorization: US citizen/);
+
+    // The text can be changed. A gap in square brackets is pointed out until it is filled in.
+    const text = (await message.inputValue()).replace(/Best regards,[\s\S]*$/, "Best regards,\nAvery Example");
+    await message.fill(`${text}\n[your expected rate]`);
+    await expect(panel.getByRole("list", { name: "To fill in" }).getByRole("listitem")).toHaveText(["[your expected rate]"]);
+    await message.fill(text);
+    await expect(panel.getByRole("list", { name: "To fill in" })).toHaveCount(0);
+    const gmail = new URL((await panel.getByRole("link", { name: /^Open in Gmail/ }).getAttribute("href"))!);
+    expect(gmail.origin + gmail.pathname).toBe("https://mail.google.com/mail/");
+    expect(gmail.searchParams.get("to")).toBe("priya@agency.example");
+    expect(gmail.searchParams.get("su")).toBe("Re: Backend role at Contoso");
+    expect(gmail.searchParams.get("body")).toContain("Best regards,\nAvery Example");
+    await expect(panel.getByRole("link", { name: "Open in mail app" })).toHaveAttribute("href", /^mailto:priya%40agency\.example\?subject=/);
+    await expectNoA11yViolations(page);
+
+    // Kept with the job: the email, the reply and the answers are there after a reload.
+    await page.reload();
+    await expect(panel.getByLabel(/^The recruiter's email/)).toHaveValue(recruiter);
+    await expect(panel.getByLabel(/^Work authorization/)).toHaveValue("US citizen");
+    await expect(panel.getByLabel("Subject")).toHaveValue("Re: Backend role at Contoso");
+    await expect(panel.getByRole("button", { name: "Write it again" })).toBeVisible();
+
+    // Too long an email is refused before anything is asked for.
+    await panel.getByLabel(/^The recruiter's email/).fill("x".repeat(8001));
+    await panel.getByRole("button", { name: "Write it again" }).click();
+    await expect(panel.getByText(/The email is too long/)).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   });
 
   test("an analysis shows the score, what is covered, the gaps and what to lead with", async ({ page, request }) => {

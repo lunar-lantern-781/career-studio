@@ -1,0 +1,149 @@
+import { expect, test, type Page } from "@playwright/test";
+import { expectNoA11yViolations } from "./helpers";
+
+// These tests are about signing in, so they start signed out.
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const PASSWORD = "correct horse battery";
+const newEmail = () => `person.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}@example.test`;
+const headers = { "X-CareerStudio-Client": "web" };
+
+async function fill(page: Page, email: string, password: string) {
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+}
+
+test.describe("Accounts", () => {
+  test("a visitor is asked to sign in, and lands on the page they wanted", async ({ page, request }) => {
+    const email = newEmail();
+    expect((await request.post("/api/v1/auth/register", { headers, data: { email, password: PASSWORD } })).status()).toBe(200);
+
+    await page.goto("/jobs#history");
+    await expect(page).toHaveURL(/\/signin\?next=%2Fjobs%23history$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page).toHaveURL(/\/jobs#history$/);
+    await expect(page.getByRole("tab", { name: /History/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("an account is created, used and signed out of", async ({ page }) => {
+    const email = newEmail();
+    await page.goto("/signup");
+    await expect(page.getByRole("heading", { level: 1, name: "Create your account" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // What is wrong is said next to the field, and the field is focused.
+    await fill(page, "not an email", "short");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText("Enter an email address like name@example.com.")).toBeVisible();
+    await expect(page.getByText("Use at least 10 characters.")).toBeVisible();
+    await expect(page.getByLabel("Email address")).toBeFocused();
+    await expectNoA11yViolations(page);
+
+    // The server refuses a password everyone tries first.
+    await fill(page, email, "password123");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText("That password is too easy to guess. Choose another.")).toBeVisible();
+    await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+
+    // A new account starts with nothing: no one else's work is in it.
+    await page.goto("/resumes");
+    await expect(page.getByRole("heading", { level: 1, name: "Resumes" })).toBeVisible();
+    await expect(page.getByRole("listitem").filter({ hasText: "Open" })).toHaveCount(0);
+
+    await page.goto("/settings");
+    const account = page.getByRole("region", { name: "Account" });
+    await expect(account.getByText(email)).toBeVisible();
+    await expect(page.getByRole("region", { name: "AI allowance" })).toContainText(/0 of \d+ AI runs used today/);
+    await expectNoA11yViolations(page);
+    await account.getByRole("button", { name: "Sign out" }).click();
+
+    await expect(page).toHaveURL(/\/signin$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/signin$/);
+  });
+
+  test("a wrong password is refused without saying which part was wrong", async ({ page, request }) => {
+    const email = newEmail();
+    expect((await request.post("/api/v1/auth/register", { headers, data: { email, password: PASSWORD } })).status()).toBe(200);
+    await page.goto("/signin");
+
+    await fill(page, email, "not the right password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    const alert = page.getByRole("alert").filter({ hasText: "You could not be signed in." });
+    await expect(alert).toContainText("The email or password is not right.");
+    await expect(page).toHaveURL(/\/signin$/);
+    await expectNoA11yViolations(page);
+
+    // An address with no account gets the same answer.
+    await fill(page, newEmail(), PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(alert).toContainText("The email or password is not right.");
+  });
+
+  test("an email address that already has an account is pointed to sign in", async ({ page, request }) => {
+    const email = newEmail();
+    expect((await request.post("/api/v1/auth/register", { headers, data: { email, password: PASSWORD } })).status()).toBe(200);
+    await page.goto("/signup");
+
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Create account" }).click();
+
+    await expect(page.getByRole("alert").filter({ hasText: "The account could not be created." })).toContainText("An account with this email address already exists.");
+    await page.getByRole("link", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/signin$/);
+  });
+
+  test("the password is changed from Settings, and the new one signs in", async ({ page }) => {
+    const email = newEmail();
+    const next = "a different long password";
+    await page.goto("/signup");
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goto("/settings");
+    const account = page.getByRole("region", { name: "Account" });
+
+    await account.getByLabel("Current password").fill("not my password");
+    await account.getByLabel("New password").fill(next);
+    await account.getByRole("button", { name: "Change password" }).click();
+    await expect(account.getByText("That is not your current password.")).toBeVisible();
+    await expect(account.getByLabel("Current password")).toBeFocused();
+
+    await account.getByLabel("Current password").fill(PASSWORD);
+    await account.getByRole("button", { name: "Change password" }).click();
+    await expect(account.getByRole("status")).toContainText("Password changed.");
+
+    // Still signed in here; the old password no longer works.
+    await page.reload();
+    await expect(account.getByText(email)).toBeVisible();
+    await account.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/signin$/);
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "You could not be signed in." })).toContainText("The email or password is not right.");
+    await fill(page, email, next);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test("a link that names another site does not leave the app after sign-in", async ({ page, request }) => {
+    const email = newEmail();
+    expect((await request.post("/api/v1/auth/register", { headers, data: { email, password: PASSWORD } })).status()).toBe(200);
+    await page.goto("/signin?next=https%3A%2F%2Fexample.com%2F");
+
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page).toHaveURL(/127\.0\.0\.1:4101\/home$/);
+  });
+});

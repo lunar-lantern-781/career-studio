@@ -31,6 +31,10 @@ public sealed class Position
     public string? ClientBriefJson { get; set; }
     public string? ClientBriefModel { get; set; }
     public DateTime? ClientBriefAt { get; set; }
+    /// <summary>The email the recruiter sent about this position, as the person pasted it, if they did.</summary>
+    public string? RecruiterEmail { get; set; }
+    /// <summary>The latest reply written for it (a <c>StoredReply</c> as JSON), if one has been.</summary>
+    public string? ReplyJson { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];

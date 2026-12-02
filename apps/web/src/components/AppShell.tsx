@@ -3,20 +3,69 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
+import { SessionGate } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
 const icon = (path: ReactNode) => (
-  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg
+    aria-hidden="true"
+    width="18"
+    height="18"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
     {path}
   </svg>
 );
 
 /** The places in the app, in the order the work goes: start, describe a job, find the resume, keep the profile. */
 const PLACES = [
-  { href: "/home", label: "Home", icon: icon(<><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>) },
-  { href: "/jobs", label: "Jobs", icon: icon(<><rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></>) },
-  { href: "/resumes", label: "Resumes", icon: icon(<><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 13h6M9 17h6" /></>) },
-  { href: "/profile", label: "Profile", icon: icon(<><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>) },
+  {
+    href: "/home",
+    label: "Home",
+    icon: icon(
+      <>
+        <path d="M3 11l9-8 9 8" />
+        <path d="M5 10v10h14V10" />
+      </>,
+    ),
+  },
+  {
+    href: "/jobs",
+    label: "Jobs",
+    icon: icon(
+      <>
+        <rect x="3" y="7" width="18" height="13" rx="2" />
+        <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
+      </>,
+    ),
+  },
+  {
+    href: "/resumes",
+    label: "Resumes",
+    icon: icon(
+      <>
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5" />
+        <path d="M9 13h6M9 17h6" />
+      </>,
+    ),
+  },
+  {
+    href: "/profile",
+    label: "Profile",
+    icon: icon(
+      <>
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </>,
+    ),
+  },
 ];
 
 /**
@@ -25,32 +74,36 @@ const PLACES = [
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const current = (prefix: string) => (pathname.startsWith(prefix) ? ("page" as const) : undefined);
+  const current = (prefix: string) =>
+    pathname.startsWith(prefix) ? ("page" as const) : undefined;
 
   return (
-    <div className="shell">
-      <a className="skip-link" href="#main">
-        Skip to main content
-      </a>
-      <header className="sidebar">
-        <div className="brand">CAREER STUDIO</div>
-        <nav className="shell-nav" aria-label="Primary">
-          <ul>
-            {PLACES.map((p) => (
-              <li key={p.href}>
-                <Link href={p.href} aria-current={current(p.href)}>
-                  {p.icon}
-                  <span>{p.label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <SettingsMenu />
-      </header>
-      <main id="main" className="shell-main" tabIndex={-1}>
-        {children}
-      </main>
-    </div>
+    <SessionGate>
+      <div className="shell">
+        <a className="skip-link" href="#main">
+          Skip to main content
+        </a>
+        <header className="sidebar">
+          <div className="brand">CAREER STUDIO</div>
+          <nav className="shell-nav" aria-label="Primary">
+            <ul>
+              {PLACES.map((p) => (
+                <li key={p.href}>
+                  <Link href={p.href} aria-current={current(p.href)}>
+                    {p.icon}
+                    <span>{p.label}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <SettingsMenu />
+        </header>
+        <main id="main" className="shell-main" tabIndex={-1}>
+          <ConfirmEmailBanner />
+          {children}
+        </main>
+      </div>
+    </SessionGate>
   );
 }

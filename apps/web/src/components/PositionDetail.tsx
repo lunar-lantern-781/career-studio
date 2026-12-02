@@ -9,6 +9,7 @@ import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements,
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
+import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
@@ -73,10 +74,11 @@ function RequirementList({
   );
 }
 
-/** The three parts of a job's page, one shown at a time so the page is not one long scroll. */
+/** The parts of a job's page, one shown at a time so the page is not one long scroll. */
 const TABS = [
   { id: "match", label: "Match" },
   { id: "tailor", label: "Tailor" },
+  { id: "reply", label: "Reply" },
   { id: "description", label: "Job description" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -483,6 +485,10 @@ export function PositionDetail() {
             if (has && !tabChosen.current) setTab("tailor");
           }}
         />
+      </div>
+
+      <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
+        <JobReply positionId={position.id} announce={setAnnouncement} />
       </div>
 
       <div className="profile tab-panel" role="tabpanel" id="panel-description" aria-labelledby="tab-description" hidden={tab !== "description"}>

@@ -5,3 +5,4 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 .next-e2e/
+e2e/.auth/

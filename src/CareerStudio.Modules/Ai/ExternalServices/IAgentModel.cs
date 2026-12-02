@@ -41,6 +41,7 @@ public static class AiTasks
     public const string Analysis = "analysis";
     public const string Research = "research";
     public const string Tailoring = "tailoring";
+    public const string Reply = "reply";
 }
 
 public sealed record AgentToolDefinition(string Name, string Description, JsonNode Parameters);

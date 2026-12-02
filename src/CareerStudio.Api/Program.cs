@@ -9,6 +9,7 @@ using CareerStudio.Modules.Shared;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +26,9 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1024 * 1024)
 builder.Services.AddCareerStudioCore(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+// The web app forwards browser requests to this API. The visitor's address and whether they used https are
+// taken from the headers it adds, and only when the request comes from this same machine.
+builder.Services.Configure<ForwardedHeadersOptions>(o => o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 
 // ---- Errors: RFC 7807 everywhere ----
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
@@ -51,9 +55,17 @@ if (auth.Mode == AuthOptions.ModeLocalSingleUser)
     builder.Services.AddAuthentication(LocalSingleUserHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, LocalSingleUserHandler>(LocalSingleUserHandler.SchemeName, null);
 }
+else if (auth.Mode == AuthOptions.ModeAccounts)
+{
+    // ADR 0023. Handing the local data to the first account is only safe where the first account is the owner's.
+    if (builder.Configuration.GetValue("Auth:FirstAccountTakesLocalData", false)
+        && !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+        throw new InvalidOperationException("Auth:FirstAccountTakesLocalData is only allowed in the Development environment.");
+    builder.Services.AddAccountSessions(builder.Environment.IsDevelopment());
+}
 else if (!builder.Environment.IsEnvironment("Testing"))
 {
-    throw new InvalidOperationException("Auth:Mode is not configured. Supported in V1: LocalSingleUser.");
+    throw new InvalidOperationException("Auth:Mode is not configured. Supported: Accounts, LocalSingleUser.");
 }
 
 builder.Services.AddAuthorizationBuilder()
@@ -91,6 +103,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(ProfileEndpoints.ImportRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
         "imports:" + (context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = importsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Sign-in and registration: few tries a minute from one address, so passwords cannot be guessed in bulk.
+    var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
+    o.AddPolicy(AuthEndpoints.RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        "auth:" + (context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.OnRejected = async (ctx, _) =>
     {
         ctx.HttpContext.Response.Headers.RetryAfter = "60";
@@ -102,6 +119,7 @@ builder.Services.AddHealthChecks().AddDbContextCheck<CareerStudioDbContext>("dat
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseCorrelationId();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -115,7 +133,7 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 
-app.MapGroup("/api/v1").MapResumeEndpoints().MapProfileEndpoints().MapPositionEndpoints();
+app.MapGroup("/api/v1").MapAuthEndpoints(accounts: auth.Mode == AuthOptions.ModeAccounts).MapResumeEndpoints().MapProfileEndpoints().MapPositionEndpoints();
 
 // ---- Database: migrate + seed reference data ----
 if (!app.Environment.IsEnvironment("Testing"))

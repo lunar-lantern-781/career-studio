@@ -35,6 +35,17 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
     public IReadOnlyList<BusinessObjects.JobExperience> Experiences { get; init; } = [];
 }
 
+/// <summary>What is kept for a position's reply: the recruiter's email as pasted, and the latest reply written, if any.</summary>
+public sealed record PositionReplyDto(string? RecruiterEmail, ReplyDto? Reply);
+
+/// <param name="To">The recruiter's address found in their email, if one was.</param>
+/// <param name="ToFill">Gaps left in square brackets for the person to fill in before sending.</param>
+/// <param name="ResumeId">The resume to attach: the latest one tailored for the position, or the one it is tailored from.</param>
+public sealed record ReplyDto(string Subject, string Body, string? To, IReadOnlyList<string> ToFill, IReadOnlyList<string> Warnings,
+    string Method, string? Model, DateTime CreatedAt, Guid? ResumeId = null, string? ResumeName = null);
+
+public sealed record WriteReplyRequest(string? RecruiterEmail);
+
 /// <param name="ForThisJob">True when it was uploaded for this position; false when it is the profile's base resume.</param>
 /// <param name="Pages">How many pages that resume is: of the uploaded file when one is kept, otherwise of the standard layout.</param>
 public sealed record PositionBaseResumeDto(Guid Id, string Name, bool ForThisJob, int Pages = 1);

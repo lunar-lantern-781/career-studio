@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { signOutAndLeave, useSession } from "./Session";
 import { ThemeSettings } from "./ThemeSettings";
 
 /**
@@ -13,6 +14,7 @@ export function SettingsMenu() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const session = useSession();
 
   useEffect(() => {
     if (!open) return;
@@ -62,6 +64,16 @@ export function SettingsMenu() {
           <Link className="settings-panel-link" href="/settings" onClick={() => setOpen(false)}>
             All settings
           </Link>
+          {session?.mode === "accounts" && (
+            <div className="settings-account">
+              <span className="hint" title={session.email ?? undefined}>
+                Signed in as {session.email}
+              </span>
+              <button type="button" className="btn btn-sm" onClick={signOutAndLeave}>
+                Sign out
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

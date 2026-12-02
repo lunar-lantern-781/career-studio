@@ -53,3 +53,19 @@ navigation and chose a left side bar.
 - The colour wash behind the page is less than half as strong; buttons and cards are slightly rounder, the
   primary button is heavier, table headers stay in view and rows highlight under the pointer. All motion is
   off when the system asks for reduced motion.
+
+## Addition: editing a resume in the app
+
+The resume page was read-only and its button was labelled Edit. The owner asked for a real editor, knowing the
+cost below.
+
+- The resume page opens as it reads, with an **Edit resume** button (not offered for an archived resume). The
+  editor covers the name, contact details, each section's heading, the summary, and every entry with its
+  fields and points: add, change, reorder and remove. Adding or removing whole sections is not included.
+- Nothing is saved until **Save changes**; it uses the existing `PUT /resumes/{id}` with `If-Match`, so a resume
+  changed elsewhere is not overwritten (the person is told, and what they typed stays on the page). Leaving
+  with unsaved changes, or removing an entry that has content, asks first. Blank points and empty entries are
+  not saved.
+- **Cost, accepted by the owner:** a resume that keeps the person's own Word file loses that formatting once it
+  is edited here, because the edit cannot be written into their file; downloads then use the standard layout.
+  The editor says so before anything is changed. Tailoring is unaffected: it still works inside the file.

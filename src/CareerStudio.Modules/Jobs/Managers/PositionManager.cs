@@ -21,6 +21,7 @@ public sealed class PositionManager(
     ICareerStudioDb db,
     ICurrentUser currentUser,
     IAgentModel model,
+    Ai.Managers.AiBudget aiBudget,
     IClientResearcher researcher,
     BasicJobAnalyzer basic,
     RelatedSkills related,
@@ -164,7 +165,7 @@ public sealed class PositionManager(
                 return ToDto(same, ["Nothing this analysis depends on has changed, so the earlier result is shown and no AI call was made."]);
         }
 
-        if (model.IsConfigured)
+        if (model.IsConfigured && await aiBudget.AllowAsync(warnings, ct))
         {
             try
             {
@@ -179,6 +180,7 @@ public sealed class PositionManager(
             }
             catch (AiProviderException e)
             {
+                await aiBudget.RefundAsync(ct);
                 // Our own message only: no job description, profile data, key or provider response is logged.
                 logger.LogWarning("Job analysis agent failed, using basic analysis instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available, so basic analysis was used. It only recognises named skills.");
@@ -315,6 +317,11 @@ public sealed class PositionManager(
         if (!researcher.IsConfigured)
             throw new AiUnavailableException("Client research needs the AI provider, which is not configured.");
 
+        if (await aiBudget.TryUseAsync(ct) is { } refused)
+            throw new AccountException(429, "ai_limit_reached", refused == Ai.Managers.AiBudget.UnconfirmedMessage
+                ? "Confirm your email address to use client research: open the link we emailed you."
+                : refused.Replace(", so the built-in rules were used instead", ", and client research needs it"));
+
         ClientBrief brief;
         try
         {
@@ -323,6 +330,7 @@ public sealed class PositionManager(
         }
         catch (AiProviderException e)
         {
+            await aiBudget.RefundAsync(ct);
             logger.LogWarning("Client research failed: {Reason}", e.Message);
             throw new AiUnavailableException("The client could not be researched just now. Try again in a moment.");
         }

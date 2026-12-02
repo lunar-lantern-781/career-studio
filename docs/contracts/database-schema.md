@@ -11,8 +11,31 @@ V1.1+ entities (Profile, Employment, Evidence, Job, Match …) are intentionally
 |--------|------|-------|
 | Id | uniqueidentifier PK | |
 | Email | nvarchar(320) | unique |
-| AuthProviderId | nvarchar(200) | unique; `local:default` for the local single user |
+| AuthProviderId | nvarchar(200) | unique; `local:default` for the local single user, `password:{id}` for an account with a password |
 | CreatedAt | datetime2 | |
+| PasswordHash | nvarchar(300) null | salted PBKDF2 hash (ADR 0023); null when the account has no password |
+| SecurityStamp | nvarchar(64) | random; replaced when the password changes, which ends older sessions |
+| FailedSignIns | int | wrong passwords since the last success or lock |
+| LockedUntil | datetime2 null | sign-in refused until then |
+| LastSignInAt | datetime2 null | |
+| EmailVerifiedAt | datetime2 null | when the confirmation (or a reset) link was opened |
+
+### AccountTokens (ADR 0025)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| UserId | uniqueidentifier FK → Users | cascade delete |
+| Purpose | nvarchar(20) | `verify` \| `reset` |
+| TokenHash | nvarchar(64) | unique; SHA-256 of the link's secret, which is never stored |
+| CreatedAt, ExpiresAt | datetime2 | |
+| UsedAt | datetime2 null | set when the link is used |
+
+### AiDailyUse (ADR 0024)
+| Column | Type | Notes |
+|--------|------|-------|
+| UserId | uniqueidentifier FK → Users | cascade delete; PK with Day |
+| Day | date | UTC day |
+| Runs | int | AI runs counted that day; no content is kept |
 
 ### Resumes
 | Column | Type | Notes |
@@ -223,6 +246,9 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | PositionTailorings | PageTarget | int null | the page count the changes were proposed for; the tailored resume's standard layout is fitted to it |
 | Positions | ExtraExperienceJson | nvarchar(max) null | positions the person added for this job only, a JSON array (ADR 0020) |
 | Positions | ExperienceChangedAt | datetime2 null | when that list last changed; earlier agent wording is not reused |
+| Positions | RecruiterEmail | nvarchar(max) null | the recruiter's email as the person pasted it (at most 8,000 characters) |
+| Positions | ReplyJson | nvarchar(max) null | the latest reply written for the position |
+| Profiles | WorkAuthorization, Availability, LocationPreference | nvarchar(200) null | standing answers used in replies to recruiters |
 | Positions | BaseResumeId | uniqueidentifier null | a resume uploaded for this position, tailored from instead of the profile's base resume; not a foreign key (ADR 0018) |
 | PositionTailorings | KeywordMatchJson | nvarchar(max) null | keyword coverage before and after, with each term's status |
 

@@ -40,7 +40,7 @@ Each milestone is built, tested and gated before the next begins. `[x]` = done a
 - [x] 3g: page count per job with points taken out to fit, gaps asked about and saved to the profile, skills outside the profile suggested, fewer AI calls (ADR 0019)
 - [x] 3f: a job can be tailored from a resume uploaded for it instead of the base resume (ADR 0018); tailoring may suggest new points to fill the page; hand-typed bullets are lined up in tailored copies
 - [x] 3e: standard-layout downloads fill whole pages (one to three), checked against Word's own layout (ADR 0017); file preview opens as a popup
-- [ ] Next: resume editor (original Milestone 2), so resumes can be corrected in the app
+- [x] Resume editor on the resume page: contact, summary, entries and points, saved on request (ADR 0021). Not included: adding or removing sections, autosave, undo.
 - [ ] 1b: LinkedIn data export import with review step
 
 **Slice 1a gate:** passed 2026-11-30. Awaiting review before slice 1b.
@@ -79,5 +79,7 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 ## Open issues
 - Revision compaction policy (every changed autosave creates a revision).
 - Encryption at rest for artifacts and local drafts before any hosted deployment.
-- Real authentication scheme before any non-local deployment.
+- Accounts with email and password are in (ADR 0023). So are the daily AI allowance (ADR 0024) and
+  email confirmation with password reset (ADR 0025). Before any non-local deployment: https hosting with
+  persisted data-protection keys; then Google and Apple sign-in.
 - Inline bold/italic deferred.

@@ -25,6 +25,7 @@ public sealed class TailoringManager(
     ResumeManager resumes,
     Exports.Managers.SourceFileManager sourceFiles,
     IAgentModel model,
+    Ai.Managers.AiBudget aiBudget,
     BasicTailor basic,
     RuleBasedResumeExtractor reader,
     RelatedSkills related,
@@ -81,7 +82,7 @@ public sealed class TailoringManager(
             modelName = earlierModel;
             warnings.Add("The AI's earlier wording for this job was used again, so no AI call was made. Choose “Propose again” if you want new wording.");
         }
-        else if (model.IsConfigured)
+        else if (model.IsConfigured && await aiBudget.AllowAsync(warnings, ct))
         {
             try
             {
@@ -101,6 +102,7 @@ public sealed class TailoringManager(
             }
             catch (AiProviderException e)
             {
+                await aiBudget.RefundAsync(ct);
                 logger.LogWarning("Tailoring agent failed, using basic tailoring instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available, so only basic tailoring was done: it reorders skills and cannot reword anything.");
             }

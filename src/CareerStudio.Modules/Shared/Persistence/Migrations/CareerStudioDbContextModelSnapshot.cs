@@ -22,6 +22,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("CareerStudio.Modules.Ai.DataObjects.AiDailyUse", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "Day");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("AiDailyUse", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Exports.DataObjects.Artifact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -147,6 +165,43 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("ExportJobs");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.AccountToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Purpose");
+
+                    b.ToTable("AccountToken");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -164,6 +219,29 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
+
+                    b.Property<DateTime?>("EmailVerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FailedSignIns")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastSignInAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasDefaultValue("");
 
                     b.HasKey("Id");
 
@@ -220,6 +298,12 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<int?>("PageTarget")
                         .HasColumnType("int");
+
+                    b.Property<string>("RecruiterEmail")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReplyJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -348,6 +432,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Availability")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<Guid?>("BaseResumeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -363,6 +451,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("FullName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("LocationPreference")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
@@ -389,6 +481,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("WorkAuthorization")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 
@@ -596,6 +692,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("Templates");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Ai.DataObjects.AiDailyUse", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Exports.DataObjects.Artifact", b =>
                 {
                     b.HasOne("CareerStudio.Modules.Exports.DataObjects.ExportJob", "ExportJob")
@@ -628,6 +733,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Revision");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.AccountToken", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.Position", b =>

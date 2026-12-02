@@ -417,7 +417,7 @@ function ResumeRow({ resume: r, busy, tag, made, role, onDuplicate, onArchive, o
         ) : (
           <>
             <Link className="btn btn-sm" href={`/resumes/${r.id}/edit`}>
-              View<span className="sr-only"> {r.name}</span>
+              Open<span className="sr-only"> {r.name}</span>
             </Link>
             <a className="btn btn-sm" href={downloadUrl(r.id, "docx")}>
               Download<span className="sr-only"> {r.name} as Word</span>

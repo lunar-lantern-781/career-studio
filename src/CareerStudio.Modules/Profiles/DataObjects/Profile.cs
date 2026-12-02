@@ -20,6 +20,10 @@ public sealed class Profile
     public string? Seniority { get; set; }
     /// <summary>The base resume, if one has been set. Not a foreign key: if that resume is deleted this simply stops resolving.</summary>
     public Guid? BaseResumeId { get; set; }
+    /// <summary>Standing answers for recruiters, in the person's own words. Used only in replies they ask for.</summary>
+    public string? WorkAuthorization { get; set; }
+    public string? Availability { get; set; }
+    public string? LocationPreference { get; set; }
     public List<ProfileSkill> Skills { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -51,6 +55,9 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<Profile>
         e.Property(x => x.TargetRole).HasMaxLength(200);
         e.Property(x => x.RoleCode).HasMaxLength(10);
         e.Property(x => x.Seniority).HasMaxLength(20);
+        e.Property(x => x.WorkAuthorization).HasMaxLength(200);
+        e.Property(x => x.Availability).HasMaxLength(200);
+        e.Property(x => x.LocationPreference).HasMaxLength(200);
         e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         e.HasMany(x => x.Skills).WithOne().HasForeignKey(x => x.ProfileId).OnDelete(DeleteBehavior.Cascade);

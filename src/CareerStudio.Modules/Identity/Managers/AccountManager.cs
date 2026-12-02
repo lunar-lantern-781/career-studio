@@ -1,0 +1,278 @@
+using System.Security.Cryptography;
+using CareerStudio.Modules.Identity.BusinessObjects;
+using CareerStudio.Modules.Identity.DataObjects;
+using CareerStudio.Modules.Identity.ExternalServices;
+using CareerStudio.Modules.Shared;
+using CareerStudio.Modules.Shared.Persistence;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CareerStudio.Modules.Identity.Managers;
+
+public sealed class AccountOptions
+{
+    /// <summary>"Accounts" when people sign in (ADR 0023).</summary>
+    public string Mode { get; set; } = "";
+
+    /// <summary>Whether anyone may create an account. When false, only existing accounts can sign in.</summary>
+    public bool RegistrationOpen { get; set; } = true;
+
+    /// <summary>
+    /// On the computer where the app ran without a sign-in, the first account created takes over what was saved
+    /// there. Development only: on a server the first visitor would otherwise receive someone else's data.
+    /// </summary>
+    public bool FirstAccountTakesLocalData { get; set; }
+
+    public int MaxFailedSignIns { get; set; } = 5;
+    public int LockMinutes { get; set; } = 15;
+}
+
+/// <summary>Accounts that sign in with an email address and a password (ADR 0023).</summary>
+public sealed class AccountManager(
+    CareerStudioDbContext db, IOptions<AccountOptions> options, IEmailSender email, IOptions<EmailOptions> emailOptions,
+    TimeProvider clock, ILogger<AccountManager> logger)
+{
+    private const string BadLink = "This link has expired or was already used. Ask for a new one.";
+    private static readonly TimeSpan BetweenEmails = TimeSpan.FromMinutes(1);
+
+    private const string WrongCredentials = "The email or password is not right.";
+    private static readonly PasswordHasher<User> Hasher = new();
+    // Checked when the address is unknown, so that an unknown address takes as long to refuse as a wrong password.
+    private static readonly string DecoyHash = Hasher.HashPassword(new User(), Guid.NewGuid().ToString());
+
+    private readonly AccountOptions _options = options.Value;
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    public bool RegistrationOpen => _options.RegistrationOpen;
+
+    /// <summary>
+    /// Whether an account must confirm its email address before using the AI features. Only where people sign
+    /// in and email can actually be sent: otherwise nobody could ever confirm.
+    /// </summary>
+    public bool VerificationRequired => _options.Mode == "Accounts" && email.IsConfigured;
+
+    public bool CanSendEmail => email.IsConfigured;
+
+    public async Task<bool> NeedsVerificationAsync(Guid id, CancellationToken ct) =>
+        VerificationRequired && await db.Users.AnyAsync(u => u.Id == id && u.EmailVerifiedAt == null, ct);
+
+    public Task<User?> FindAsync(Guid id, CancellationToken ct) => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
+
+    /// <summary>Whether a session opened with this stamp is still good: the account exists and its password has not changed since.</summary>
+    public async Task<bool> IsCurrentAsync(Guid id, string? stamp, CancellationToken ct)
+    {
+        var current = await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.SecurityStamp).FirstOrDefaultAsync(ct);
+        return !string.IsNullOrEmpty(current) && current == stamp;
+    }
+
+    public async Task<User> RegisterAsync(string? email, string? password, CancellationToken ct)
+    {
+        if (!_options.RegistrationOpen)
+            throw new AccountException(403, "registration_closed", "New accounts cannot be created here.");
+
+        var address = AccountRules.NormalizeEmail(email);
+        var errors = new Dictionary<string, string[]>();
+        if (AccountRules.EmailProblem(address) is { } emailProblem) errors["email"] = [emailProblem];
+        if (AccountRules.PasswordProblem(password, address) is { } passwordProblem) errors["password"] = [passwordProblem];
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+
+        if (await db.Users.AnyAsync(u => u.Email == address, ct)) throw Taken();
+
+        // The person who used the app before it had a sign-in keeps their work: the first account takes it over.
+        User? user = null;
+        if (_options.FirstAccountTakesLocalData)
+            user = await db.Users.FirstOrDefaultAsync(u => u.Id == DatabaseInitializer.LocalUserId && u.PasswordHash == null, ct);
+        var tookLocalData = user is not null;
+        if (user is null)
+        {
+            user = new User { Id = Guid.CreateVersion7(), CreatedAt = Now };
+            db.Users.Add(user);
+        }
+
+        user.Email = address;
+        user.AuthProviderId = $"password:{user.Id:N}";
+        user.PasswordHash = Hasher.HashPassword(user, password!);
+        user.SecurityStamp = NewStamp();
+        user.LastSignInAt = Now;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Two registrations for one address at the same moment: the unique index lets one through.
+            throw Taken();
+        }
+        logger.LogInformation("Account {UserId} created (took over local data: {TookLocalData})", user.Id, tookLocalData);
+        await SendLinkAsync(user, AccountToken.Verify, ct);
+        return user;
+    }
+
+    /// <summary>Checks an email and password. Repeated wrong passwords lock the account for a while.</summary>
+    public async Task<User> VerifyAsync(string? email, string? password, CancellationToken ct)
+    {
+        var address = AccountRules.NormalizeEmail(email);
+        password ??= "";
+        if (address.Length == 0 || password.Length == 0 || address.Length > AccountRules.MaxEmail || password.Length > AccountRules.MaxPassword)
+            throw new AccountException(401, "invalid_credentials", WrongCredentials);
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == address, ct);
+        if (user?.PasswordHash is null)
+        {
+            Hasher.VerifyHashedPassword(new User(), DecoyHash, password);
+            throw new AccountException(401, "invalid_credentials", WrongCredentials);
+        }
+
+        if (user.LockedUntil is { } until && until > Now)
+            throw new AccountException(429, "account_locked", $"Too many wrong passwords. Try again in {Math.Max(1, (int)Math.Ceiling((until - Now).TotalMinutes))} minutes.");
+
+        var result = Hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        if (result == PasswordVerificationResult.Failed)
+        {
+            user.FailedSignIns++;
+            if (user.FailedSignIns >= _options.MaxFailedSignIns)
+            {
+                user.FailedSignIns = 0;
+                user.LockedUntil = Now.AddMinutes(_options.LockMinutes);
+                logger.LogWarning("Account {UserId} locked after repeated wrong passwords", user.Id);
+            }
+            await db.SaveChangesAsync(ct);
+            throw new AccountException(401, "invalid_credentials", WrongCredentials);
+        }
+
+        if (result == PasswordVerificationResult.SuccessRehashNeeded) user.PasswordHash = Hasher.HashPassword(user, password);
+        user.FailedSignIns = 0;
+        user.LockedUntil = null;
+        user.LastSignInAt = Now;
+        await db.SaveChangesAsync(ct);
+        return user;
+    }
+
+    /// <summary>Changes the password. Every session opened before the change stops working.</summary>
+    public async Task<User> ChangePasswordAsync(Guid id, string? current, string? next, CancellationToken ct)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new UnauthorizedAccessException();
+        if (user.PasswordHash is null)
+            throw new AccountException(409, "no_password", "This account does not sign in with a password.");
+        if (user.LockedUntil is { } until && until > Now)
+            throw new AccountException(429, "account_locked", "Too many wrong passwords. Try again later.");
+
+        if (Hasher.VerifyHashedPassword(user, user.PasswordHash, current ?? "") == PasswordVerificationResult.Failed)
+        {
+            user.FailedSignIns++;
+            if (user.FailedSignIns >= _options.MaxFailedSignIns)
+            {
+                user.FailedSignIns = 0;
+                user.LockedUntil = Now.AddMinutes(_options.LockMinutes);
+            }
+            await db.SaveChangesAsync(ct);
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["currentPassword"] = ["That is not your current password."] });
+        }
+        if (AccountRules.PasswordProblem(next, user.Email) is { } problem)
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["newPassword"] = [problem] });
+        if (next == current)
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["newPassword"] = ["Choose a password different from the current one."] });
+
+        user.PasswordHash = Hasher.HashPassword(user, next!);
+        user.SecurityStamp = NewStamp();
+        user.FailedSignIns = 0;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Account {UserId} changed its password", user.Id);
+        return user;
+    }
+
+    /// <summary>Sends the confirmation link again. Returns false when one was sent in the last minute or email is off.</summary>
+    public async Task<bool> ResendVerificationAsync(Guid id, CancellationToken ct)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new UnauthorizedAccessException();
+        if (user.EmailVerifiedAt is not null) return true;
+        if (!email.IsConfigured) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio.");
+        return await SendLinkAsync(user, AccountToken.Verify, ct) switch
+        {
+            Sent.Yes => true,
+            Sent.TooSoon => throw new AccountException(429, "email_recently_sent", "An email was sent a moment ago. Check your inbox and spam folder, or try again in a minute."),
+            _ => throw new AccountException(503, "email_unavailable", "The email could not be sent just now. Try again in a moment."),
+        };
+    }
+
+    public async Task VerifyEmailAsync(string? token, CancellationToken ct)
+    {
+        var (row, user) = await RedeemAsync(token, AccountToken.Verify, ct);
+        row.UsedAt = Now;
+        user.EmailVerifiedAt ??= Now;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Account {UserId} confirmed its email address", user.Id);
+    }
+
+    /// <summary>
+    /// Sends a link to set a new password, if the address has an account. It says nothing either way, so this
+    /// cannot be used to find out who has an account.
+    /// </summary>
+    public async Task ForgotPasswordAsync(string? address, CancellationToken ct)
+    {
+        var normalized = AccountRules.NormalizeEmail(address);
+        if (AccountRules.EmailProblem(normalized) is { } problem)
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["email"] = [problem] });
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalized && u.PasswordHash != null, ct);
+        if (user is not null) await SendLinkAsync(user, AccountToken.Reset, ct);
+    }
+
+    /// <summary>Sets a new password from an emailed link. Every session ends, and the address counts as confirmed.</summary>
+    public async Task ResetPasswordAsync(string? token, string? password, CancellationToken ct)
+    {
+        var (row, user) = await RedeemAsync(token, AccountToken.Reset, ct);
+        if (AccountRules.PasswordProblem(password, user.Email) is { } problem)
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["password"] = [problem] });
+
+        row.UsedAt = Now;
+        user.PasswordHash = Hasher.HashPassword(user, password!);
+        user.SecurityStamp = NewStamp();
+        user.FailedSignIns = 0;
+        user.LockedUntil = null;
+        user.EmailVerifiedAt ??= Now; // the link reached them, so the address is theirs
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Account {UserId} set a new password from an emailed link", user.Id);
+    }
+
+    private async Task<(AccountToken Row, User User)> RedeemAsync(string? token, string purpose, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 200) throw new BadRequestException("invalid_token", BadLink);
+        var hash = Hash(token.Trim());
+        var row = await db.Set<AccountToken>().FirstOrDefaultAsync(t => t.TokenHash == hash && t.Purpose == purpose, ct);
+        if (row is null || row.UsedAt is not null || row.ExpiresAt <= Now) throw new BadRequestException("invalid_token", BadLink);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == row.UserId, ct) ?? throw new BadRequestException("invalid_token", BadLink);
+        return (row, user);
+    }
+
+    /// <summary>Makes a one-time link and emails it. Earlier unused links of the same kind stop working.</summary>
+    private async Task<Sent> SendLinkAsync(User user, string purpose, CancellationToken ct)
+    {
+        if (!email.IsConfigured) return Sent.No;
+        var earlier = await db.Set<AccountToken>().Where(t => t.UserId == user.Id && t.Purpose == purpose && t.UsedAt == null).ToListAsync(ct);
+        if (earlier.Any(t => t.CreatedAt > Now - BetweenEmails)) return Sent.TooSoon;
+        db.Set<AccountToken>().RemoveRange(earlier);
+
+        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var life = purpose == AccountToken.Reset ? TimeSpan.FromMinutes(AccountEmails.ResetMinutes) : TimeSpan.FromDays(AccountEmails.VerifyDays);
+        db.Set<AccountToken>().Add(new AccountToken
+        {
+            Id = Guid.CreateVersion7(), UserId = user.Id, Purpose = purpose, TokenHash = Hash(token), CreatedAt = Now, ExpiresAt = Now + life,
+        });
+        await db.SaveChangesAsync(ct);
+
+        var publicUrl = emailOptions.Value.PublicUrl;
+        var message = purpose == AccountToken.Reset ? AccountEmails.Reset(user.Email, publicUrl, token) : AccountEmails.Verify(user.Email, publicUrl, token);
+        return await email.SendAsync(message, ct) ? Sent.Yes : Sent.No;
+    }
+
+    private enum Sent { Yes, No, TooSoon }
+
+    private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
+
+    private static AccountException Taken() =>
+        new(409, "email_taken", "An account with this email address already exists. Sign in instead.");
+
+    private static string NewStamp() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+}

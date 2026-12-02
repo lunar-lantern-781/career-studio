@@ -247,3 +247,31 @@ describe("drafts", () => {
     expect(readDraft(undefined, "r1")).toBeNull();
   });
 });
+
+describe("cleaning a snapshot for saving", () => {
+  it("trims text, drops blank points and empty entries, and keeps everything else", () => {
+    const doc: Doc = {
+      name: "  My resume ",
+      design: {} as ResumeDesign,
+      content: {
+        schemaVersion: 1,
+        contact: { fullName: " Avery Example ", email: "", phone: "", location: "", linkedin: "", portfolio: "" },
+        sections: [
+          {
+            id: "s1", type: "experience", title: " Experience ", visible: true,
+            entries: [
+              { id: "e1", fields: { title: " Lead ", employer: "Northwind", client: "  " }, bullets: [{ id: "b1", text: " Built it. " }, { id: "b2", text: "   " }] },
+              { id: "e2", fields: { current: "true" }, bullets: [{ id: "b3", text: "" }] },
+            ],
+          },
+        ],
+      },
+    };
+    const clean = d.cleanForSave(doc);
+    expect(clean.name).toBe("My resume");
+    expect(clean.content.contact.fullName).toBe("Avery Example");
+    expect(clean.content.sections[0]!.title).toBe("Experience");
+    expect(clean.content.sections[0]!.entries).toEqual([{ id: "e1", fields: { title: "Lead", employer: "Northwind" }, bullets: [{ id: "b1", text: "Built it." }] }]);
+    expect(doc.content.sections[0]!.entries).toHaveLength(2); // the original is untouched
+  });
+});

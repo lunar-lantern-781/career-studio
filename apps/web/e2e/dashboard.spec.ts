@@ -17,7 +17,7 @@ test.describe("Resume library", () => {
     const nameInput = dialog.getByLabel("Resume name");
     await expect(nameInput).toHaveValue("Untitled resume");
     await expect(nameInput).toBeFocused();
-    await expect(dialog.getByRole("radio", { name: /Existing resume/ })).toBeDisabled();
+    await expect(dialog.getByRole("link", { name: "profile" })).toHaveAttribute("href", "/profile"); // where an existing resume is uploaded
     await expect(dialog.getByRole("radio", { name: /Compact ATS/ })).toBeChecked();
 
     // Empty name is rejected in place, with the error tied to the field.
@@ -200,9 +200,9 @@ test.describe("Resume library", () => {
     await expect(page.getByRole("heading", { level: 3 }).getByRole("link", { name: "Lead Engineer" })).toHaveAttribute("href", `/jobs/${id(91)}`);
     await expect(page.getByRole("list", { name: "Other resumes" }).getByRole("listitem")).toHaveText([/Side project CV/]);
 
-    // View and Download are in view on each row; the rest is under More.
+    // Open and Download are in view on each row; the rest is under More.
     const first = contoso.first();
-    await expect(first.getByRole("link", { name: /^View/ })).toHaveAttribute("href", `/resumes/${id(3)}/edit`);
+    await expect(first.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", `/resumes/${id(3)}/edit`);
     await expect(first.getByRole("link", { name: /^Download/ })).toHaveAttribute("href", `/api/v1/resumes/${id(3)}/download?format=docx`);
     await first.getByRole("button", { name: /More actions/ }).click();
     await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Duplicate", "Archive", "Download PDF", "Delete permanently…"]);

@@ -296,3 +296,45 @@ Position summaries (`GET /positions`) also carry `tailoredCount`, `lastTailoredA
 `DELETE /resumes/{id}?active=true` deletes a resume that is not archived; without the flag a resume must be
 archived first (409 `not_archived`). The web app sends the flag only after the person confirms the deletion.
 
+
+## Replies to recruiters
+
+- `GET /reply-details`, `PUT /reply-details` → `{ workAuthorization, availability, location }`, each a string of
+  at most 200 characters or null. The person's standing answers, kept with their profile.
+- `GET /positions/{id}/reply` → `{ recruiterEmail: string | null, reply: Reply | null }`.
+- `POST /positions/{id}/reply` with `{ recruiterEmail?: string }` (at most 8,000 characters) writes a reply and
+  keeps it in place of any earlier one. Returns `Reply`:
+  `{ subject, body, to, toFill: string[], warnings: string[], method: "ai" | "basic", model, createdAt, resumeId, resumeName }`.
+  `to` is the recruiter's address found in their email; `toFill` lists gaps left in square brackets; `resumeId`
+  is the resume to attach. Nothing is sent to anyone. Rate-limited with the other AI operations.
+
+## AI allowance (ADR 0024)
+`GET /ai-budget` → `{ limit, used, remaining, resetsAt }` for the caller today (UTC); `limit` and `remaining`
+are null when no limit is set. Over the limit, analysis, tailoring, replies and resume reading answer as
+usual with `method: "basic"` and a warning; client research answers `429 ai_limit_reached`.
+
+## Accounts and sign-in (ADR 0023)
+With `Auth:Mode=Accounts` every route except these and `/health/*` needs a session and answers
+`401 unauthenticated` without one. The session is the `cs_session` cookie (HttpOnly, SameSite=Lax, Secure
+outside development). Unsafe methods need the `X-CareerStudio-Client` header as everywhere else.
+
+| Method | Path | Body | Answer |
+|--------|------|------|--------|
+| GET | `/auth/session` | – | `200 { mode: "accounts" \| "local", signedIn, email, registrationOpen }`. Never an error for a signed-out visitor. |
+| POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`. |
+| POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password); `429 account_locked` after five wrong passwords, for 15 minutes. |
+| POST | `/auth/sign-out` | – | `204`; the cookie is cleared. |
+| POST | `/auth/password` | `{ currentPassword, newPassword }` | `204`; every other session of the account ends. `422` with `errors.currentPassword` / `errors.newPassword`. |
+
+| POST | `/auth/verify-email` | `{ token }` | `204`; `400 invalid_token` when expired, used or unknown. Signed in or not. |
+| POST | `/auth/verify-email/resend` | – | `204` (signed in). `429 email_recently_sent` within a minute of the last; `503 email_unavailable`. |
+| POST | `/auth/forgot-password` | `{ email }` | `204` whether or not the address has an account. `422` for a malformed address; `503 email_unavailable` when no email service is set up. |
+| POST | `/auth/reset-password` | `{ token, password }` | `204`; every session of the account ends. `400 invalid_token`; `422` with `errors.password`. |
+
+The session also carries `confirmEmail`: true while the account has yet to open its confirmation link
+(ADR 0025). Until then AI work answers with `method: "basic"` and a warning.
+
+All of these except session and sign-out share the `auth` rate limit (`RateLimit:AuthPerMinute`, default 10 a
+minute per address): `429 rate_limited`. In `LocalSingleUser` mode the session reports `mode: "local"` and
+the other routes answer `409 accounts_off`.
+

@@ -48,6 +48,13 @@ public static class ModuleRegistration
         services.Configure<OpenAiOptions>(configuration.GetSection("OpenAI"));
         services.AddHttpClient<IResumeAiExtractor, OpenAiResumeExtractor>();
         services.AddSingleton<Ai.BusinessObjects.AiUsageLog>();
+        services.Configure<Identity.Managers.AccountOptions>(configuration.GetSection("Auth"));
+        services.Configure<Identity.ExternalServices.EmailOptions>(configuration.GetSection("Email"));
+        services.Configure<Identity.ExternalServices.ZeptoMailOptions>(configuration.GetSection("ZeptoMail"));
+        services.AddHttpClient<Identity.ExternalServices.IEmailSender, Identity.ExternalServices.ZeptoMailSender>();
+        services.AddScoped<Identity.Managers.AccountManager>();
+        services.Configure<Ai.Managers.AiBudgetOptions>(configuration.GetSection("Ai"));
+        services.AddScoped<Ai.Managers.AiBudget>();
         services.AddScoped<ResumeImportManager>();
         services.AddHttpClient<IAgentModel, OpenAiResponsesModel>();
         services.AddHttpClient<IClientResearcher, OpenAiClientResearcher>();
@@ -56,6 +63,7 @@ public static class ModuleRegistration
         services.AddScoped<JobResumeManager>();
         services.AddSingleton(sp => new BasicTailor(sp.GetRequiredService<RuleBasedResumeExtractor>()));
         services.AddScoped<TailoringManager>();
+        services.AddScoped<ReplyManager>();
         return services;
     }
 }

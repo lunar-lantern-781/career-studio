@@ -2558,3 +2558,213 @@ html {
     box-shadow: 0 2px 4px rgb(16 24 40 / 6%), 0 10px 24px rgb(16 24 40 / 9%);
   }
 }
+
+/* ---- Editing a resume ---- */
+.edit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  align-items: start;
+}
+.edit-grid .wide {
+  grid-column: 1 / -1;
+}
+.edit-grid .choice {
+  align-self: end;
+  min-height: 34px;
+}
+.edit-entry {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.edit-entry legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.edit-points {
+  display: grid;
+  gap: 6px;
+}
+.edit-points h4 {
+  margin: 0;
+  font-size: 13px;
+}
+.edit-point-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.edit-point-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.edit-point-list .textarea,
+.edit-point-list .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.edit-point-actions {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.edit-entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.edit-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 -6px 16px -12px rgb(10 14 22 / 45%);
+}
+@media (max-width: 760px) {
+  .edit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .edit-bar {
+    bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+  .edit-point-list li {
+    flex-wrap: wrap;
+  }
+}
+
+/* ---- Reply to a recruiter ---- */
+.reply-details {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.reply-details legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.reply-details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.reply-result {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.reply-result h3 {
+  margin: 0;
+}
+.reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .reply-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Sign in and accounts ---- */
+.auth-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+}
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 420px;
+  padding: 28px;
+}
+.auth-card .brand {
+  padding: 0;
+}
+.auth-card h1 {
+  margin: 0;
+  font-size: 24px;
+}
+.auth-card p {
+  margin: 0;
+}
+.auth-card .btn-primary {
+  justify-content: center;
+}
+.auth-switch {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+}
+.settings-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.settings-account .hint {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.account-card p,
+.account-card h3 {
+  margin: 0;
+}
+.account-password {
+  max-width: 420px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.auth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.auth-card > .btn {
+  align-self: flex-start;
+}
+.confirm-email {
+  margin-bottom: 16px;
+}
+.confirm-email p {
+  margin: 0;
+}

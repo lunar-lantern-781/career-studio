@@ -10,7 +10,9 @@ import type {
   Template,
 } from "./types";
 import type { ResumeLinks } from "./library";
+import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
+import { signInUrl, type Session } from "./account";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
@@ -92,6 +94,10 @@ export async function request<T>(method: string, path: string, options: RequestO
     // A gateway error without a problem body means the API itself is unreachable behind the proxy.
     if (!isJson && response.status >= 500) throw new NetworkError("The server is unavailable.");
     const body: unknown = isJson ? await response.json().catch(() => null) : null;
+    // The session ended (signed out elsewhere, password changed, or it expired): go and sign in, then come back.
+    if (response.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
+      window.location.assign(signInUrl(window.location.pathname + window.location.search + window.location.hash));
+    }
     throw parseProblem(response.status, body);
   }
 
@@ -126,7 +132,45 @@ export interface AiUsage {
   totals: { task: string; model: string; calls: number; averageSeconds: number; inputTokens: number; outputTokens: number; cost: number | null }[];
 }
 
+export interface AiBudget {
+  /** Runs allowed today; null when there is no limit. */
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  resetsAt: string;
+}
+
 export const api = {
+  getAiBudget(signal?: AbortSignal) {
+    return request<AiBudget>("GET", "/ai-budget", { signal });
+  },
+  getSession(signal?: AbortSignal) {
+    return request<Session>("GET", "/auth/session", { signal });
+  },
+  register(email: string, password: string) {
+    return request<Session>("POST", "/auth/register", { body: { email, password } });
+  },
+  signIn(email: string, password: string) {
+    return request<Session>("POST", "/auth/sign-in", { body: { email, password } });
+  },
+  signOut() {
+    return request<void>("POST", "/auth/sign-out");
+  },
+  verifyEmail(token: string) {
+    return request<void>("POST", "/auth/verify-email", { body: { token } });
+  },
+  resendVerification() {
+    return request<void>("POST", "/auth/verify-email/resend");
+  },
+  forgotPassword(email: string) {
+    return request<void>("POST", "/auth/forgot-password", { body: { email } });
+  },
+  resetPassword(token: string, password: string) {
+    return request<void>("POST", "/auth/reset-password", { body: { token, password } });
+  },
+  changePassword(currentPassword: string, newPassword: string) {
+    return request<void>("POST", "/auth/password", { body: { currentPassword, newPassword } });
+  },
   listResumes(params: ListParams, signal?: AbortSignal) {
     const q = new URLSearchParams();
     if (params.search) q.set("search", params.search);
@@ -182,6 +226,20 @@ export const api = {
   },
   acceptOverflow(id: string) {
     return request<ExportJob>("POST", `/exports/${id}/accept-overflow`);
+  },
+  getReplyDetails(signal?: AbortSignal) {
+    return request<ReplyDetails>("GET", "/reply-details", { signal });
+  },
+  saveReplyDetails(body: ReplyDetails) {
+    return request<ReplyDetails>("PUT", "/reply-details", { body });
+  },
+  /** The recruiter's email and the latest reply kept for a job. */
+  getReply(positionId: string, signal?: AbortSignal) {
+    return request<PositionReply>("GET", `/positions/${positionId}/reply`, { signal });
+  },
+  /** Writes a reply for the job. Nothing is sent to the recruiter: the text comes back for the person to send. */
+  writeReply(positionId: string, recruiterEmail: string) {
+    return request<Reply>("POST", `/positions/${positionId}/reply`, { body: { recruiterEmail } });
   },
   /** Which resume is the base one, and which job each tailored or uploaded resume belongs to. */
   resumeLinks(signal?: AbortSignal) {

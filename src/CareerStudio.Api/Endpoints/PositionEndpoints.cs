@@ -11,12 +11,24 @@ public static class PositionEndpoints
     public static RouteGroupBuilder MapPositionEndpoints(this RouteGroupBuilder api)
     {
         // Temporary: how long each AI call took and how many tokens it used, to compare models. No prompts or answers are kept.
+        api.MapGet("/ai-budget", async (CareerStudio.Modules.Ai.Managers.AiBudget budget, CancellationToken ct) => Results.Ok(await budget.GetAsync(ct)));
         api.MapGet("/ai-usage", (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log) => Results.Ok(new { calls = log.Recent(), totals = log.Totals() }));
 
         // How resumes relate to jobs (base, tailored for a job, uploaded for a job), for arranging the resume library.
         api.MapGet("/resume-links", async (PositionManager svc, CancellationToken ct) => Results.Ok(await svc.ResumeLinksAsync(ct)));
 
+        // The person's standing answers for recruiters (work authorization, availability, location), used in replies.
+        api.MapGet("/reply-details", async (ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.GetDetailsAsync(ct)));
+        api.MapPut("/reply-details", async (CareerStudio.Modules.Jobs.BusinessObjects.ReplyDetails body, ReplyManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SaveDetailsAsync(body, ct)));
+
         var g = api.MapGroup("/positions");
+
+        g.MapGet("/{id:guid}/reply", async (Guid id, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(id, ct)));
+
+        // Writes a reply to the recruiter for this position. Nothing is sent: the text is returned for the person to send.
+        g.MapPost("/{id:guid}/reply", async (Guid id, WriteReplyRequest body, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.WriteAsync(id, body, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
         g.MapGet("/", async (PositionManager svc, CancellationToken ct) =>
             Results.Ok(new { items = await svc.ListAsync(ct), aiEnabled = svc.AiEnabled }));

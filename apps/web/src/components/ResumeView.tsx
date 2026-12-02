@@ -2,35 +2,52 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { entryHeading, resumeStats, shownSections, statsLabel } from "@/lib/resumeView";
 import type { Resume } from "@/lib/types";
 import { AppShell } from "./AppShell";
 import { DownloadControl } from "./DownloadControl";
+import { ResumeEditor } from "./ResumeEditor";
 
-type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; resume: Resume };
+type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; resume: Resume; etag: string | null };
 
-/** A resume shown read-only: contact line, then each section with its entries and bullet points. */
+/** A resume as it reads, with a button to edit it: contact line, then each section with its entries and bullet points. */
 export function ResumeView() {
   const { id } = useParams<{ id: string }>();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [announcement, setAnnouncement] = useState("");
+  const [editing, setEditing] = useState(false);
+  // Whether the person's own Word file is still used for this resume: editing here ends that.
+  const [keepsFormat, setKeepsFormat] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ kind: "loading" });
     api
       .getResume(id, controller.signal)
-      .then((r) => setState({ kind: "ready", resume: r.data }))
+      .then((r) => setState({ kind: "ready", resume: r.data, etag: r.etag }))
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
         setState(e instanceof ApiError && e.status === 404 ? { kind: "missing" } : { kind: "error", message: describeError(e) });
       });
+    api
+      .getSourceFile(id, controller.signal)
+      .then((r) => setKeepsFormat(r.data.sourceFile?.kind === "docx" && r.data.sourceFile.current))
+      .catch(() => undefined); // the editor still works; it just cannot give the warning
     return () => controller.abort();
   }, [id, reloadToken]);
+
+  // A resume with nothing in it yet (just created) opens straight in the editor: there is nothing to read.
+  const openedEmpty = useRef(false);
+  useEffect(() => {
+    if (state.kind !== "ready" || openedEmpty.current) return;
+    openedEmpty.current = true;
+    const { content } = state.resume;
+    if (state.resume.status !== "archived" && state.etag && !content.contact.fullName?.trim() && shownSections(content).length === 0) setEditing(true);
+  }, [state]);
 
   if (state.kind !== "ready") {
     return (
@@ -66,7 +83,30 @@ export function ResumeView() {
     );
   }
 
-  const { resume } = state;
+  const { resume, etag } = state;
+  const canEdit = resume.status !== "archived" && etag !== null;
+
+  if (editing && etag)
+    return (
+      <AppShell>
+        <div className="page-head">
+          <div>
+            <h1>Edit resume</h1>
+            <p className="muted">{resume.name}</p>
+          </div>
+        </div>
+        <ResumeEditor
+          resume={resume}
+          etag={etag}
+          keepsFormat={keepsFormat}
+          onDone={(changed) => {
+            setEditing(false);
+            if (changed) setReloadToken((n) => n + 1);
+          }}
+        />
+      </AppShell>
+    );
+
   const { contact } = resume.content;
   const sections = shownSections(resume.content);
   const contactLine = [contact.email, contact.phone, contact.location, contact.linkedin, contact.portfolio].filter((v) => v && v.trim());
@@ -83,14 +123,21 @@ export function ResumeView() {
             {statsLabel(resumeStats(resume.content))} · Updated {relativeDay(resume.updatedAt)}
           </p>
         </div>
+        {canEdit && (
+          <div className="head-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setEditing(true)}>
+              Edit resume
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="profile">
         <section className="card" aria-labelledby="download-heading">
           <h2 id="download-heading">Download</h2>
           <p className="muted">
-            This page shows what is in the resume; it cannot be changed here yet. To correct something, download the Word file and edit
-            it there. To change the wording for a job, use Propose again on that job.
+            A one-column file with plain headings and no tables or text boxes, so applicant tracking systems can read it.
+            {resume.status === "archived" ? " An archived resume cannot be edited: restore it first." : ""}
           </p>
           <DownloadControl resumeId={resume.id} announce={setAnnouncement} />
         </section>

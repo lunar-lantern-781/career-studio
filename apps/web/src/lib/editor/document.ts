@@ -170,3 +170,24 @@ export const moveBullet = (doc: Doc, sectionId: string, entryId: string, bulletI
 export function sameDoc(a: Doc, b: Doc): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
+
+/**
+ * The snapshot as it should be saved: text trimmed at the ends, points left blank taken out, and entries with
+ * nothing in them dropped, so a half-started row does not become an empty line in the resume.
+ */
+export function cleanForSave(doc: Doc): Doc {
+  const sections = doc.content.sections.map((s) => ({
+    ...s,
+    title: s.title.trim(),
+    entries: s.entries
+      .map((e) => ({
+        ...e,
+        fields: Object.fromEntries(Object.entries(e.fields).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v !== "")),
+        bullets: e.bullets.map((b) => ({ ...b, text: b.text.trim() })).filter((b) => b.text !== ""),
+      }))
+      .filter(isEntryPopulated),
+  }));
+  const contact = Object.fromEntries(Object.entries(doc.content.contact).map(([k, v]) => [k, (v ?? "").trim()])) as unknown as Contact;
+  return { ...doc, name: doc.name.trim(), content: { ...doc.content, contact, sections } };
+}
+
