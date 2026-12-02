@@ -22,6 +22,14 @@ public static class AccountEmails
         "Confirm email address", VerifyLink(publicUrl, token),
         $"The link works for {VerifyDays} days. If you did not create a Career Studio account, ignore this email: nothing happens without the link.");
 
+    public static string SignupLink(string publicUrl, string token) => $"{publicUrl.TrimEnd('/')}/complete-signup#token={token}";
+
+    public static EmailMessage Signup(string to, string firstName, string publicUrl, string token) => Build(to,
+        "Finish creating your Career Studio account",
+        $"Hello {firstName}, confirm that this is your email address and choose a password to finish creating your Career Studio account.",
+        "Choose a password", SignupLink(publicUrl, token),
+        $"The link works for {VerifyDays} days. If you did not ask for a Career Studio account, ignore this email: without the link no account is made and what was entered is deleted.");
+
     public static EmailMessage Reset(string to, string publicUrl, string token) => Build(to,
         "Set a new Career Studio password",
         "Someone asked to set a new password for the Career Studio account with this email address.",

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, tokenFromHash } from "@/lib/account";
+import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, tokenFromHash } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -307,6 +307,172 @@ export function VerifyEmail() {
         <a className={`btn${state === "done" ? " btn-primary" : ""}`} href="/home">
           Open Career Studio
         </a>
+      )}
+    </Card>
+  );
+}
+
+/** Opened from the emailed sign-up link: greets the person, takes a password, and opens the app. */
+export function CompleteSignup() {
+  const [link, setLink] = useState<{ token: string; firstName: string; email: string } | null | undefined>(undefined);
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [show, setShow] = useState(false);
+  const [errors, setErrors] = useState<{ password?: string; again?: string }>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const againRef = useRef<HTMLInputElement>(null);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const token = tokenFromHash(window.location.hash);
+    window.history.replaceState(null, "", window.location.pathname);
+    if (!token) return setLink(null);
+    api
+      .checkSignup(token)
+      .then((r) => setLink({ token, ...r.data }))
+      .catch((e: unknown) => {
+        if (e instanceof ApiError && e.code === "invalid_token") setLink(null);
+        else {
+          setLink(null);
+          setProblem(describeError(e));
+        }
+      });
+  }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !link) return;
+    setProblem(null);
+    const found = { password: newPasswordProblem(password, link.email) ?? undefined, again: confirmProblem(password, again) ?? undefined };
+    setErrors(found);
+    if (found.password) return passwordRef.current?.focus();
+    if (found.again) return againRef.current?.focus();
+    setBusy(true);
+    try {
+      const r = await api.completeSignup(link.token, password);
+      // Signed in. With a resume waiting, go where it is read into the profile.
+      window.location.assign(r.data.signupResume ? "/profile" : "/home");
+    } catch (e) {
+      setBusy(false);
+      if (e instanceof ApiError && e.status === 422 && e.errors.password?.[0]) {
+        setErrors({ password: e.errors.password[0] });
+        passwordRef.current?.focus();
+      } else if (e instanceof ApiError && e.code === "invalid_token") setLink(null);
+      else setProblem(e instanceof ApiError && e.code === "rate_limited" ? "Too many tries. Wait a minute and try again." : describeError(e));
+    }
+  };
+
+  return (
+    <Card title={link ? `Welcome, ${link.firstName}` : "Finish creating your account"}>
+      {link === undefined && <p className="hint">Checking the link…</p>}
+      {link === null &&
+        (problem ? (
+          <div className="notice error" role="alert">
+            <div>
+              <strong>The link could not be checked.</strong>
+              <p>{problem} Open the link from the email again in a moment.</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="notice warning" role="alert">
+              <div>
+                <strong>{BAD_LINK}</strong>
+                <p>Links to finish an account work for 3 days and only once. If you already chose a password, sign in.</p>
+              </div>
+            </div>
+            <div className="reply-actions">
+              <Link className="btn" href="/signup">
+                Start again
+              </Link>
+              <Link className="btn" href="/signin">
+                Sign in
+              </Link>
+            </div>
+          </>
+        ))}
+      {link && (
+        <form className="stack" onSubmit={submit} noValidate>
+          <p className="muted">
+            Your email address <strong>{link.email}</strong> is confirmed. Choose a password to finish creating your account.
+          </p>
+          {problem && (
+            <div className="notice error" role="alert">
+              <div>
+                <strong>The account could not be finished.</strong>
+                <p>{problem}</p>
+              </div>
+            </div>
+          )}
+          {/* Lets a password manager save the password against the right account. */}
+          <input type="text" autoComplete="username" value={link.email} readOnly hidden />
+          <div className="field">
+            <label htmlFor="complete-password">Password</label>
+            <input
+              ref={passwordRef}
+              id="complete-password"
+              className="input"
+              type={show ? "text" : "password"}
+              autoComplete="new-password"
+              maxLength={ACCOUNT_LIMITS.maxPassword}
+              value={password}
+              aria-required
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={errors.password ? "complete-password-error" : "complete-password-rules"}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setErrors({});
+              }}
+              onBlur={() => password && setErrors((er) => ({ ...er, password: newPasswordProblem(password, link.email) ?? undefined }))}
+            />
+            {errors.password && (
+              <span id="complete-password-error" className="field-msg error">
+                <span className="tag">Error:</span> {errors.password}
+              </span>
+            )}
+            <ul id="complete-password-rules" className="password-rules" aria-label="Password rules">
+              {passwordChecks(password, link.email).map((c) => (
+                <li key={c.label} className={c.met ? "met" : undefined}>
+                  <span aria-hidden="true">{c.met ? "✓" : "○"}</span> {c.label}
+                  <span className="sr-only">{c.met ? " (met)" : " (not met yet)"}</span>
+                </li>
+              ))}
+            </ul>
+            <label htmlFor="complete-again">Confirm password</label>
+            <input
+              ref={againRef}
+              id="complete-again"
+              className="input"
+              type={show ? "text" : "password"}
+              autoComplete="new-password"
+              maxLength={ACCOUNT_LIMITS.maxPassword}
+              value={again}
+              aria-required
+              aria-invalid={errors.again ? true : undefined}
+              aria-describedby={errors.again ? "complete-again-error" : undefined}
+              onChange={(e) => {
+                setAgain(e.target.value);
+                setErrors((er) => ({ ...er, again: undefined }));
+              }}
+              onBlur={() => again && setErrors((er) => ({ ...er, again: confirmProblem(password, again) ?? undefined }))}
+            />
+            {errors.again && (
+              <span id="complete-again-error" className="field-msg error">
+                <span className="tag">Error:</span> {errors.again}
+              </span>
+            )}
+            <label className="choice">
+              <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show passwords
+            </label>
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
+            {busy ? "Creating…" : "Create account"}
+          </button>
+        </form>
       )}
     </Card>
   );

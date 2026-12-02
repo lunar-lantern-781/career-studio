@@ -202,6 +202,40 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("AccountToken");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.Signup", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("ResumeFile")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ResumeFileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("Signup");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -762,6 +796,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.Signup", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithOne()
+                        .HasForeignKey("CareerStudio.Modules.Identity.DataObjects.Signup", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

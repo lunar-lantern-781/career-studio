@@ -156,6 +156,39 @@ export const api = {
   signOut() {
     return request<void>("POST", "/auth/sign-out");
   },
+  /** Starts an account: the details and the optional resume are kept until the emailed link is opened. */
+  signUp(details: { firstName: string; lastName: string; email: string; location: string; resume: File | null }) {
+    const form = new FormData();
+    form.append("firstName", details.firstName);
+    form.append("lastName", details.lastName);
+    form.append("email", details.email);
+    if (details.location) form.append("location", details.location);
+    if (details.resume) form.append("resume", details.resume, details.resume.name);
+    return request<void>("POST", "/auth/sign-up", { form });
+  },
+  resendSignup(email: string) {
+    return request<void>("POST", "/auth/sign-up/resend", { body: { email } });
+  },
+  checkSignup(token: string, signal?: AbortSignal) {
+    return request<{ firstName: string; email: string }>("POST", "/auth/sign-up/check", { body: { token }, signal });
+  },
+  completeSignup(token: string, password: string) {
+    return request<Session>("POST", "/auth/sign-up/complete", { body: { token, password } });
+  },
+  /** The resume uploaded when the account was started, as a file the profile page can read. */
+  async getSignupResume(name: string): Promise<File> {
+    let response: Response;
+    try {
+      response = await fetch(`${BASE}/auth/sign-up/resume`, { cache: "no-store" });
+    } catch {
+      throw new NetworkError();
+    }
+    if (!response.ok) throw parseProblem(response.status, await response.json().catch(() => null));
+    return new File([await response.blob()], name);
+  },
+  discardSignupResume() {
+    return request<void>("DELETE", "/auth/sign-up/resume");
+  },
   verifyEmail(token: string) {
     return request<void>("POST", "/auth/verify-email", { body: { token } });
   },

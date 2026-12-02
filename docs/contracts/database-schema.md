@@ -20,12 +20,22 @@ V1.1+ entities (Profile, Employment, Evidence, Job, Match …) are intentionally
 | LastSignInAt | datetime2 null | |
 | EmailVerifiedAt | datetime2 null | when the confirmation (or a reset) link was opened |
 
+### Signups (ADR 0027)
+| Column | Type | Notes |
+|--------|------|-------|
+| UserId | uniqueidentifier PK, FK → Users | cascade delete |
+| FirstName, LastName | nvarchar(100) | as entered |
+| Location | nvarchar(200) null | |
+| ResumeFile | varbinary(max) null | the uploaded file; cleared once read into the profile or declined |
+| ResumeFileName | nvarchar(200) null | shown back only; never used as a path |
+| CreatedAt | datetime2 | |
+
 ### AccountTokens (ADR 0025)
 | Column | Type | Notes |
 |--------|------|-------|
 | Id | uniqueidentifier PK | |
 | UserId | uniqueidentifier FK → Users | cascade delete |
-| Purpose | nvarchar(20) | `verify` \| `reset` |
+| Purpose | nvarchar(20) | `verify` \| `reset` \| `signup` |
 | TokenHash | nvarchar(64) | unique; SHA-256 of the link's secret, which is never stored |
 | CreatedAt, ExpiresAt | datetime2 | |
 | UsedAt | datetime2 null | set when the link is used |

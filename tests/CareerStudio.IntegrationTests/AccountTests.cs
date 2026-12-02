@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using CareerStudio.Modules.Shared.Persistence;
+using CareerStudio.UnitTests.Profiles;
 using CareerStudio.Modules.Identity.ExternalServices;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -528,5 +529,141 @@ public class AccountWithoutEmailTests(AccountsFactory factory) : IClassFixture<A
 
         Assert.False((await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["confirmEmail"]!.GetValue<bool>());
         await (await factory.Browser().PostAsJsonAsync("/api/v1/auth/forgot-password", new { email })).AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "email_unavailable");
+    }
+}
+
+public class SignupByEmailTests(EmailAccountsFactory factory) : IClassFixture<EmailAccountsFactory>
+{
+    private const string Auth = "/api/v1/auth";
+
+    private static MultipartFormDataContent Form(string email, string first = "Avery", string last = "Example", string? location = "Springfield, IL", byte[]? resume = null, string resumeName = "avery.docx")
+    {
+        var form = new MultipartFormDataContent { { new StringContent(first), "firstName" }, { new StringContent(last), "lastName" }, { new StringContent(email), "email" } };
+        if (location is not null) form.Add(new StringContent(location), "location");
+        if (resume is not null) form.Add(new ByteArrayContent(resume), "resume", resumeName);
+        return form;
+    }
+
+    [Fact]
+    public async Task An_account_is_started_with_a_name_and_finished_from_the_emailed_link_by_choosing_a_password()
+    {
+        var client = factory.Browser();
+        var email = AccountsFactory.NewEmail();
+        Assert.True((await (await client.GetAsync($"{Auth}/session")).ReadJsonAsync())["signupByEmail"]!.GetValue<bool>());
+
+        var uploaded = ResumeFiles.SampleDocx;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"{Auth}/sign-up", Form(email.ToUpperInvariant(), resume: uploaded, resumeName: "C:\\docs\\avery cv.docx"))).StatusCode);
+
+        // Nothing can be signed in to yet, and there is no password anywhere.
+        var message = factory.Email.LatestTo(email);
+        Assert.Equal("Finish creating your Career Studio account", message.Subject);
+        Assert.Contains("Hello Avery,", message.TextBody);
+        Assert.Contains("https://careerstudio.example/complete-signup#token=", message.TextBody);
+        await (await client.GetAsync("/api/v1/resumes")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+        await (await client.PostAsJsonAsync($"{Auth}/sign-in", new { email, password = AccountsFactory.Password })).AssertProblemAsync(HttpStatusCode.Unauthorized, "invalid_credentials");
+        await client.PostAsJsonAsync($"{Auth}/forgot-password", new { email });
+        Assert.Equal(1, factory.Email.CountTo(email));
+
+        // The link says who it is for, refuses a weak password without being spent, then makes the account.
+        var token = factory.Email.TokenFor(email);
+        var who = await (await client.PostAsJsonAsync($"{Auth}/sign-up/check", new { token })).ReadJsonAsync();
+        Assert.Equal(("Avery", email), (who["firstName"]!.GetValue<string>(), who["email"]!.GetValue<string>()));
+        var weak = await client.PostAsJsonAsync($"{Auth}/sign-up/complete", new { token, password = "nouppercase-9" });
+        await weak.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+
+        var done = await client.PostAsJsonAsync($"{Auth}/sign-up/complete", new { token, password = AccountsFactory.Password });
+        Assert.Equal(HttpStatusCode.OK, done.StatusCode);
+        var session = await done.ReadJsonAsync();
+        Assert.True(session["signedIn"]!.GetValue<bool>());
+        Assert.False(session["confirmEmail"]!.GetValue<bool>()); // opening the link confirmed the address
+        Assert.Equal("avery cv.docx", session["signupResume"]!.GetValue<string>());
+
+        // Signed in, with the name and location in the profile, and the link spent.
+        var profile = await (await client.GetAsync("/api/v1/profile")).ReadJsonAsync();
+        Assert.Equal("Avery Example", profile["fullName"]!.GetValue<string>());
+        Assert.Equal("Springfield, IL", (await (await client.GetAsync("/api/v1/reply-details")).ReadJsonAsync())["location"]!.GetValue<string>());
+        await (await factory.Browser().PostAsJsonAsync($"{Auth}/sign-up/complete", new { token, password = AccountsFactory.Password })).AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_token");
+        Assert.Equal(HttpStatusCode.OK, (await factory.Browser().PostAsJsonAsync($"{Auth}/sign-in", new { email, password = AccountsFactory.Password })).StatusCode);
+
+        // The resume waits for its owner only, and is let go when read or declined.
+        var file = await client.GetAsync($"{Auth}/sign-up/resume");
+        Assert.Equal(uploaded, await file.Content.ReadAsByteArrayAsync());
+        var (other, _) = await factory.RegisteredAsync();
+        await (await other.GetAsync($"{Auth}/sign-up/resume")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{Auth}/sign-up/resume")).StatusCode);
+        await (await client.GetAsync($"{Auth}/sign-up/resume")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        Assert.Null((await (await client.GetAsync($"{Auth}/session")).ReadJsonAsync())["signupResume"]);
+    }
+
+    [Fact]
+    public async Task What_is_entered_is_checked_field_by_field()
+    {
+        var client = factory.Browser();
+
+        var response = await client.PostAsync($"{Auth}/sign-up", Form("not an email", first: "", last: "<b>x</b>", location: new string('x', 201), resume: [1, 2, 3, 4], resumeName: "cv.exe"));
+
+        await response.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        var errors = (await response.ReadJsonAsync())["errors"]!.AsObject();
+        Assert.Equal(["email", "firstName", "lastName", "location", "resume"], errors.Select(e => e.Key).Order());
+        Assert.DoesNotContain(factory.Email.Sent, m => m.To == "not an email");
+    }
+
+    [Fact]
+    public async Task Asking_again_replaces_what_was_entered_and_an_address_with_a_finished_account_is_refused()
+    {
+        var client = factory.Browser();
+        var email = AccountsFactory.NewEmail();
+        await client.PostAsync($"{Auth}/sign-up", Form(email, first: "Avry"));
+        var firstToken = factory.Email.TokenFor(email);
+
+        // Corrected a minute later: one account, the new name, a new link; the old link no longer works.
+        await factory.AMinuteLaterAsync(email);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"{Auth}/sign-up", Form(email, first: "Avery", location: null))).StatusCode);
+        Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.Email == email)));
+        await (await client.PostAsJsonAsync($"{Auth}/sign-up/check", new { token = firstToken })).AssertProblemAsync(HttpStatusCode.BadRequest, "invalid_token");
+        var who = await (await client.PostAsJsonAsync($"{Auth}/sign-up/check", new { token = factory.Email.TokenFor(email) })).ReadJsonAsync();
+        Assert.Equal("Avery", who["firstName"]!.GetValue<string>());
+
+        // "Send it again" sends once a minute and says the same for an address nobody started with.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"{Auth}/sign-up/resend", new { email })).StatusCode);
+        Assert.Equal(2, factory.Email.CountTo(email));
+        await factory.AMinuteLaterAsync(email);
+        await client.PostAsJsonAsync($"{Auth}/sign-up/resend", new { email });
+        Assert.Equal(3, factory.Email.CountTo(email));
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"{Auth}/sign-up/resend", new { email = AccountsFactory.NewEmail() })).StatusCode);
+
+        await client.PostAsJsonAsync($"{Auth}/sign-up/complete", new { token = factory.Email.TokenFor(email), password = AccountsFactory.Password });
+        await (await factory.Browser().PostAsync($"{Auth}/sign-up", Form(email))).AssertProblemAsync(HttpStatusCode.Conflict, "email_taken");
+    }
+
+    [Fact]
+    public async Task An_account_that_was_started_and_never_finished_is_removed_with_what_was_entered()
+    {
+        var client = factory.Browser();
+        var abandoned = AccountsFactory.NewEmail();
+        await client.PostAsync($"{Auth}/sign-up", Form(abandoned, resume: ResumeFiles.SampleDocx));
+        await factory.WithDbAsync(async db =>
+        {
+            (await db.Users.SingleAsync(u => u.Email == abandoned)).CreatedAt = DateTime.UtcNow.AddDays(-10);
+            return await db.SaveChangesAsync();
+        });
+
+        await client.PostAsync($"{Auth}/sign-up", Form(AccountsFactory.NewEmail()));
+
+        Assert.Equal(0, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.Email == abandoned)));
+        Assert.Equal(0, await factory.WithDbAsync(db => db.Set<CareerStudio.Modules.Identity.DataObjects.Signup>().CountAsync(s => s.FirstName == "Avery" && s.ResumeFile != null && !db.Users.Any(u => u.Id == s.UserId))));
+    }
+}
+
+public class SignupWithoutEmailTests(AccountsFactory factory) : IClassFixture<AccountsFactory>
+{
+    [Fact]
+    public async Task Without_an_email_service_an_account_is_made_with_a_password_straight_away()
+    {
+        var client = factory.Browser();
+        Assert.False((await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["signupByEmail"]!.GetValue<bool>());
+
+        var form = new MultipartFormDataContent { { new StringContent("Avery"), "firstName" }, { new StringContent("Example"), "lastName" }, { new StringContent(AccountsFactory.NewEmail()), "email" } };
+        await (await client.PostAsync("/api/v1/auth/sign-up", form)).AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "email_unavailable");
     }
 }

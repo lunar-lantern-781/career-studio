@@ -8,6 +8,10 @@ export interface Session {
   confirmEmail?: boolean;
   /** The owner's account, which may see app-wide figures such as what the AI has cost. */
   owner?: boolean;
+  /** An account is started with a name and an email address, and finished from an emailed link. */
+  signupByEmail?: boolean;
+  /** The name of the resume uploaded when the account was started, while it waits to be read into the profile. */
+  signupResume?: string | null;
 }
 
 /** The secret of an emailed link. It travels after "#", which the browser keeps to itself. */
@@ -17,7 +21,21 @@ export function tokenFromHash(hash: string): string | null {
 }
 
 /** The same limits the server applies (it has the final say). */
-export const ACCOUNT_LIMITS = { email: 254, minPassword: 8, maxPassword: 128 };
+export const ACCOUNT_LIMITS = { email: 254, minPassword: 8, maxPassword: 128, name: 100, location: 200 };
+
+/** A first or last name: anything a person is called, but not markup, a link or an email address. */
+export function nameProblem(name: string, what: string): string | null {
+  const value = name.trim();
+  if (!value) return `Enter your ${what}.`;
+  if (value.length > ACCOUNT_LIMITS.name) return `Your ${what} can be at most ${ACCOUNT_LIMITS.name} characters.`;
+  return /[<>@/\\\u0000-\u001f]/.test(value) || !/\p{L}/u.test(value) ? `Enter your ${what} using letters.` : null;
+}
+
+export function locationProblem(location: string): string | null {
+  const value = location.trim();
+  if (value.length > ACCOUNT_LIMITS.location) return `The location can be at most ${ACCOUNT_LIMITS.location} characters.`;
+  return /[<>\u0000-\u001f]/.test(value) ? "Enter a place, such as Chicago, IL." : null;
+}
 
 export function emailProblem(email: string): string | null {
   const value = email.trim();
@@ -64,7 +82,7 @@ export function newPasswordProblem(password: string, email = ""): string | null 
  */
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || /[\u0000-\u001f]/.test(next)) return "/home";
-  if (/^\/(signin|signup|forgot-password|reset-password|verify-email)(\/|\?|#|$)/.test(next)) return "/home";
+  if (/^\/(signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|\?|#|$)/.test(next)) return "/home";
   return next;
 }
 

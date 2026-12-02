@@ -28,6 +28,8 @@ public sealed class User
 public sealed class AccountToken
 {
     public const string Verify = "verify";
+    /// <summary>Finishes an account started with a name and an email address: the link leads to choosing a password.</summary>
+    public const string Signup = "signup";
     public const string Reset = "reset";
 
     public Guid Id { get; set; }
@@ -37,6 +39,35 @@ public sealed class AccountToken
     public DateTime CreatedAt { get; set; }
     public DateTime ExpiresAt { get; set; }
     public DateTime? UsedAt { get; set; }
+}
+
+/// <summary>
+/// What a person entered when they asked for an account, kept until they open the emailed link and choose a
+/// password. If they never do, it is removed with the unfinished account. The resume file stays here after
+/// that only until they have read it into their profile, or said they do not want it.
+/// </summary>
+public sealed class Signup
+{
+    public Guid UserId { get; set; }
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+    public string? Location { get; set; }
+    public byte[]? ResumeFile { get; set; }
+    public string? ResumeFileName { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+internal sealed class SignupConfiguration : IEntityTypeConfiguration<Signup>
+{
+    public void Configure(EntityTypeBuilder<Signup> e)
+    {
+        e.HasKey(x => x.UserId);
+        e.Property(x => x.FirstName).HasMaxLength(100).IsRequired();
+        e.Property(x => x.LastName).HasMaxLength(100).IsRequired();
+        e.Property(x => x.Location).HasMaxLength(200);
+        e.Property(x => x.ResumeFileName).HasMaxLength(200);
+        e.HasOne<User>().WithOne().HasForeignKey<Signup>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
 }
 
 internal sealed class AccountTokenConfiguration : IEntityTypeConfiguration<AccountToken>

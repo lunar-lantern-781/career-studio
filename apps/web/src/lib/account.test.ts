@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { locationProblem, nameProblem } from "./account";
 import { confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext, signInUrl, tokenFromHash } from "./account";
 
 describe("passwordChecks", () => {
@@ -12,6 +13,29 @@ describe("passwordChecks", () => {
     expect(passwordChecks("Avery.Example@example.com", "avery.example@example.com").at(-1)!.met).toBe(false);
     expect(passwordChecks("avery.example", "avery.example@example.com").at(-1)!.met).toBe(false);
     expect(newPasswordProblem("avery.example@example.com", "avery.example@example.com")).toMatch(/email address/);
+  });
+});
+
+describe("nameProblem", () => {
+  it.each(["Avery", "Mary-Jane", "O'Neil", "José María", "李"])("accepts %j", (name) => {
+    expect(nameProblem(name, "first name")).toBeNull();
+  });
+  it.each(["", "   ", "12345", "<b>Avery</b>", "avery@example.com", "http://example.com"])("refuses %j", (name) => {
+    expect(nameProblem(name, "first name")).not.toBeNull();
+  });
+  it("names the field in the message", () => {
+    expect(nameProblem("", "last name")).toBe("Enter your last name.");
+  });
+});
+
+describe("locationProblem", () => {
+  it("is optional free text", () => {
+    expect(locationProblem("")).toBeNull();
+    expect(locationProblem("Chicago, IL")).toBeNull();
+  });
+  it("refuses markup and anything far too long", () => {
+    expect(locationProblem("<script>")).not.toBeNull();
+    expect(locationProblem("x".repeat(201))).not.toBeNull();
   });
 });
 

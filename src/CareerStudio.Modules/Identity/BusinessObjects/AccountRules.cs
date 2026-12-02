@@ -24,6 +24,25 @@ public static class AccountRules
         "career@123", "careerstudio1!", "1qaz!qaz", "1qaz@wsx", "zaq1!qaz", "!qaz2wsx", "qwer1234!", "asdf1234!",
     };
 
+    public const int MaxName = 100;
+    public const int MaxLocation = 200;
+
+    /// <summary>A first or last name: anything a person is called, but not markup, a link or a line break.</summary>
+    public static string? NameProblem(string name, string what)
+    {
+        if (name.Length == 0) return $"Enter your {what}.";
+        if (name.Length > MaxName) return $"Your {what} can be at most {MaxName} characters.";
+        if (name.Any(c => char.IsControl(c) || c is '<' or '>' or '@' or '/' or '\\') || !name.Any(char.IsLetter))
+            return $"Enter your {what} using letters.";
+        return null;
+    }
+
+    public static string? LocationProblem(string location)
+    {
+        if (location.Length > MaxLocation) return $"The location can be at most {MaxLocation} characters.";
+        return location.Any(c => char.IsControl(c) || c is '<' or '>') ? "Enter a place, such as Chicago, IL." : null;
+    }
+
     /// <summary>Addresses are compared without regard to case or surrounding spaces.</summary>
     public static string NormalizeEmail(string? email) => (email ?? "").Trim().ToLowerInvariant();
 

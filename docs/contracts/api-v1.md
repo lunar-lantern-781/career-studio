@@ -331,6 +331,15 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | POST | `/auth/forgot-password` | `{ email }` | `204` whether or not the address has an account. `422` for a malformed address; `503 email_unavailable` when no email service is set up. |
 | POST | `/auth/reset-password` | `{ token, password }` | `204`; every session of the account ends. `400 invalid_token`; `422` with `errors.password`. |
 
+| POST | `/auth/sign-up` | form: `firstName`, `lastName`, `email`, `location`?, `resume`? (file) | `204`; a link is emailed (ADR 0027). `422` with `errors.firstName` / `lastName` / `email` / `location` / `resume`; `409 email_taken`; `413`; `503 email_unavailable`. |
+| POST | `/auth/sign-up/resend` | `{ email }` | `204` whether or not an account was started. |
+| POST | `/auth/sign-up/check` | `{ token }` | `200 { firstName, email }`; `400 invalid_token`. |
+| POST | `/auth/sign-up/complete` | `{ token, password }` | `200` session, and the cookie. `400 invalid_token`; `422` with `errors.password`. |
+| GET, DELETE | `/auth/sign-up/resume` | – | The resume uploaded at sign-up, for its owner: the file (or `404`); `204` on delete. |
+
+The session also carries `signupByEmail` (accounts are started this way) and `signupResume` (the waiting
+file's name, or null).
+
 The session also carries `confirmEmail`: true while the account has yet to open its confirmation link
 (ADR 0025). Until then AI work answers with `method: "basic"` and a warning.
 

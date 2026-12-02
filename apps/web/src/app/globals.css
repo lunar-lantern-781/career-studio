@@ -2785,3 +2785,16 @@ html {
   color: var(--success, #15803d);
   font-weight: 700;
 }
+.signup-card {
+  max-width: 520px;
+}
+.signup-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .signup-names {
+    grid-template-columns: 1fr;
+  }
+}

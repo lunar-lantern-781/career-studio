@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CareerStudio.Api.Auth;
 using CareerStudio.Modules.Identity.Managers;
+using CareerStudio.Modules.Profiles.BusinessObjects;
 using CareerStudio.Modules.Shared;
 using Microsoft.AspNetCore.Authentication;
 
@@ -12,7 +13,12 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewP
 /// <param name="Mode">"accounts" when people sign in; "local" when the app runs for one person without a sign-in.</param>
 /// <param name="ConfirmEmail">True when this account still has to open the link emailed to it; AI features wait for that.</param>
 /// <param name="Owner">True for the owner's account, which may see app-wide figures.</param>
-public sealed record SessionDto(string Mode, bool SignedIn, string? Email, bool RegistrationOpen, bool ConfirmEmail = false, bool Owner = false);
+/// <param name="SignupByEmail">True when an account is started with a name and an email address and finished from an emailed link.</param>
+/// <param name="SignupResume">The name of the resume uploaded when the account was started, while it waits to be read into the profile.</param>
+public sealed record SessionDto(string Mode, bool SignedIn, string? Email, bool RegistrationOpen, bool ConfirmEmail = false, bool Owner = false,
+    bool SignupByEmail = false, string? SignupResume = null);
+public sealed record EmailRequest(string? Email);
+public sealed record SignupLinkDto(string FirstName, string Email);
 public sealed record TokenRequest(string? Token);
 public sealed record ForgotPasswordRequest(string? Email);
 public sealed record ResetPasswordRequest(string? Token, string? Password);
@@ -31,8 +37,67 @@ public static class AuthEndpoints
             if (!accounts) return Results.Ok(new SessionDto("local", true, null, false, Owner: true));
             var user = Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? await svc.FindAsync(id, ct) : null;
             return Results.Ok(new SessionDto("accounts", user is not null, user?.Email, svc.RegistrationOpen,
-                user is { EmailVerifiedAt: null } && svc.VerificationRequired, user is not null && await svc.IsOwnerAsync(user.Id, ct)));
+                user is { EmailVerifiedAt: null } && svc.VerificationRequired, user is not null && await svc.IsOwnerAsync(user.Id, ct),
+                svc.SignupByEmail, user is null ? null : await svc.SignupResumeNameAsync(user.Id, ct)));
         }).AllowAnonymous();
+
+        // Starting an account: a name, an email address, optionally a location and a resume. Nothing can be
+        // signed in to until the emailed link is opened and a password chosen there.
+        auth.MapPost("/sign-up", async (HttpRequest request, AccountManager svc, CancellationToken ct) =>
+            {
+                RequireAccounts(accounts);
+                if (!request.HasFormContentType) throw new BadRequestException("malformed_request", "Send the details as a form.");
+                var form = await request.ReadFormAsync(ct);
+                byte[]? resume = null;
+                string? resumeName = null;
+                if (form.Files.GetFile("resume") is { } file)
+                {
+                    if (file.Length > ResumeTextReader.MaxBytes) throw new FileTooLargeException(ResumeTextReader.MaxBytes);
+                    using var buffer = new MemoryStream((int)file.Length);
+                    await file.CopyToAsync(buffer, ct);
+                    (resume, resumeName) = (buffer.ToArray(), file.FileName);
+                }
+                await svc.SignUpAsync(form["firstName"], form["lastName"], form["location"], form["email"], resume, resumeName, ct);
+                return Results.NoContent();
+            })
+            .AllowAnonymous().DisableAntiforgery()
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(ResumeTextReader.MaxBytes + 64 * 1024))
+            .RequireRateLimiting(RateLimitPolicy);
+
+        auth.MapPost("/sign-up/resend", async (EmailRequest body, AccountManager svc, CancellationToken ct) =>
+        {
+            RequireAccounts(accounts);
+            await svc.ResendSignupAsync(body.Email, ct);
+            return Results.NoContent();
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+
+        auth.MapPost("/sign-up/check", async (TokenRequest body, AccountManager svc, CancellationToken ct) =>
+        {
+            RequireAccounts(accounts);
+            var (firstName, email) = await svc.SignupForAsync(body.Token, ct);
+            return Results.Ok(new SignupLinkDto(firstName, email));
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+
+        auth.MapPost("/sign-up/complete", async (ResetPasswordRequest body, HttpContext http, AccountManager svc, CancellationToken ct) =>
+        {
+            RequireAccounts(accounts);
+            var user = await svc.CompleteSignupAsync(body.Token, body.Password, ct);
+            await http.StartSessionAsync(user);
+            return Results.Ok(new SessionDto("accounts", true, user.Email, svc.RegistrationOpen, SignupByEmail: svc.SignupByEmail,
+                SignupResume: await svc.SignupResumeNameAsync(user.Id, ct)));
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
+
+        // The resume uploaded when the account was started, for the profile page to read; then it is let go.
+        auth.MapGet("/sign-up/resume", async (AccountManager svc, ICurrentUser me, CancellationToken ct) =>
+            await svc.SignupResumeAsync(me.UserId, ct) is var (content, name)
+                ? Results.File(content, "application/octet-stream", name)
+                : throw new NotFoundException());
+
+        auth.MapDelete("/sign-up/resume", async (AccountManager svc, ICurrentUser me, CancellationToken ct) =>
+        {
+            await svc.DiscardSignupResumeAsync(me.UserId, ct);
+            return Results.NoContent();
+        });
 
         // The link in the confirmation email. Works signed in or not: it may be opened on another device.
         auth.MapPost("/verify-email", async (TokenRequest body, AccountManager svc, CancellationToken ct) =>

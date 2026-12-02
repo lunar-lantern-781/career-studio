@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, describeError } from "@/lib/api";
+import { useSession } from "./Session";
 import {
   KIND_LABELS,
   applyImport,
@@ -76,6 +77,55 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
 
   const limits = options ?? FALLBACK_OPTIONS;
 
+  // The resume uploaded when the account was started waits here until it is read or declined.
+  const waiting = useSession()?.signupResume ?? null;
+  const [waitingGone, setWaitingGone] = useState(false);
+  const fromWaiting = useRef(false);
+  const [waitingError, setWaitingError] = useState<string | null>(null);
+  const readWaiting = async () => {
+    if (!waiting || state.kind === "reading") return;
+    setWaitingError(null);
+    try {
+      const kept = await api.getSignupResume(waiting);
+      setFile(kept);
+      await readFile(kept);
+      fromWaiting.current = true;
+    } catch (e) {
+      setWaitingError(describeError(e));
+    }
+  };
+  const declineWaiting = async () => {
+    setWaitingError(null);
+    try {
+      await api.discardSignupResume();
+      setWaitingGone(true);
+      announce("The resume you uploaded when signing up was deleted.");
+    } catch (e) {
+      setWaitingError(describeError(e));
+    }
+  };
+
+  const readFile = async (chosen: File) => {
+    setState({ kind: "reading" });
+    announce("Reading your resume…");
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const r = await api.readResume(chosen, controller.signal);
+      const plan = planImport(draft, r.data);
+      setChoice(defaultChoice(plan));
+      setSaveBase(r.data.resume !== null);
+      setApplyError(null);
+      setState({ kind: "review", result: r.data, plan, fileName: chosen.name });
+      announce("Resume read. Choose what to add to your profile.");
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const message = describeError(err);
+      setState({ kind: "error", message });
+      announce(`The resume could not be read. ${message}`);
+    }
+  };
+
   const read = async (e: FormEvent) => {
     e.preventDefault();
     if (state.kind === "reading") return;
@@ -92,24 +142,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
     }
 
     setFileError(null);
-    setState({ kind: "reading" });
-    announce("Reading your resume…");
-    const controller = new AbortController();
-    request.current = controller;
-    try {
-      const r = await api.readResume(file, controller.signal);
-      const plan = planImport(draft, r.data);
-      setChoice(defaultChoice(plan));
-      setSaveBase(r.data.resume !== null);
-      setApplyError(null);
-      setState({ kind: "review", result: r.data, plan, fileName: file.name });
-      announce("Resume read. Choose what to add to your profile.");
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const message = describeError(err);
-      setState({ kind: "error", message });
-      announce(`The resume could not be read. ${message}`);
-    }
+    await readFile(file);
   };
 
   const reset = (message?: string) => {
@@ -160,6 +193,12 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
     setState({ kind: "applied", fieldsSet: result.fieldsSet, skillsAdded: result.skillsAdded, baseSaved });
     setFile(null);
     if (inputRef.current) inputRef.current.value = "";
+    // The waiting copy has done its job once its contents are in the profile form.
+    if (fromWaiting.current) {
+      fromWaiting.current = false;
+      setWaitingGone(true);
+      api.discardSignupResume().catch(() => {});
+    }
     announce(
       `${baseSaved ? `Base resume saved${formatKept === true ? ", with your file kept" : formatKept === false ? ", but your file could not be kept; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
     );
@@ -182,6 +221,28 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
         Upload your current resume and Career Studio will read your name, current position, client, skills and work history
         from it. You choose what to keep before anything is added.
       </p>
+
+      {waiting && !waitingGone && (
+        <div className="notice" role="region" aria-label="The resume you uploaded when signing up">
+          <div>
+            <strong>Your resume is waiting: {waiting}</strong>
+            <p>You uploaded it when you created your account. Read it now to fill in your profile, or delete it.</p>
+            {waitingError && (
+              <p className="field-msg error" role="alert">
+                <span className="tag">Error:</span> {waitingError}
+              </p>
+            )}
+          </div>
+          <div className="actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={readWaiting} disabled={state.kind === "reading"}>
+              Read my resume
+            </button>
+            <button type="button" className="btn btn-sm" onClick={declineWaiting} disabled={state.kind === "reading"}>
+              Delete it
+            </button>
+          </div>
+        </div>
+      )}
 
       <form className="upload" onSubmit={read} noValidate>
         <div className="field grow">

@@ -66,3 +66,39 @@ public class AccountRulesTests
     public void A_password_over_the_limit_is_refused() =>
         Assert.NotNull(AccountRules.PasswordProblem(new string('x', 60) + new string('Y', 60) + "abcdef1!ij", "avery@example.com"));
 }
+
+public class AccountNameRulesTests
+{
+    [Theory]
+    [InlineData("Avery")]
+    [InlineData("Mary-Jane")]
+    [InlineData("O'Neil")]
+    [InlineData("José María")]
+    [InlineData("李")]
+    public void A_name_people_are_called_is_accepted(string name) => Assert.Null(AccountRules.NameProblem(name, "first name"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12345")]
+    [InlineData("<b>Avery</b>")]
+    [InlineData("avery@example.com")]
+    [InlineData("http://example.com")]
+    [InlineData("Avery\nExample")]
+    public void Markup_links_numbers_alone_and_nothing_are_refused(string name) => Assert.NotNull(AccountRules.NameProblem(name, "first name"));
+
+    [Fact]
+    public void A_very_long_name_is_refused() => Assert.NotNull(AccountRules.NameProblem(new string('a', 101), "last name"));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Chicago, IL")]
+    [InlineData("Remote (US)")]
+    public void A_location_is_optional_free_text(string location) => Assert.Null(AccountRules.LocationProblem(location));
+
+    [Fact]
+    public void A_location_with_markup_or_far_too_long_is_refused()
+    {
+        Assert.NotNull(AccountRules.LocationProblem("<script>"));
+        Assert.NotNull(AccountRules.LocationProblem(new string('x', 201)));
+    }
+}

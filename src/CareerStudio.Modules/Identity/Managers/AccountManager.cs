@@ -194,6 +194,142 @@ public sealed class AccountManager(
         return user;
     }
 
+    /// <summary>Whether an account is started with a name and an email address, and finished from an emailed link.</summary>
+    public bool SignupByEmail => _options.Mode == "Accounts" && email.IsConfigured;
+
+    private static bool IsPending(User u) => u.PasswordHash is null && u.AuthProviderId.StartsWith("pending:", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Starts an account: keeps what the person entered and emails them a link. Nothing can be signed in to
+    /// until the link is opened and a password chosen. Asking again for the same address replaces what was
+    /// entered before.
+    /// </summary>
+    public async Task SignUpAsync(string? firstName, string? lastName, string? location, string? address, byte[]? resume, string? resumeName, CancellationToken ct)
+    {
+        if (!_options.RegistrationOpen) throw new AccountException(403, "registration_closed", "New accounts cannot be created here.");
+        if (!SignupByEmail) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio.");
+
+        var (first, last, place, normalized) = ((firstName ?? "").Trim(), (lastName ?? "").Trim(), (location ?? "").Trim(), AccountRules.NormalizeEmail(address));
+        var errors = new Dictionary<string, string[]>();
+        if (AccountRules.NameProblem(first, "first name") is { } p1) errors["firstName"] = [p1];
+        if (AccountRules.NameProblem(last, "last name") is { } p2) errors["lastName"] = [p2];
+        if (AccountRules.LocationProblem(place) is { } p3) errors["location"] = [p3];
+        if (AccountRules.EmailProblem(normalized) is { } p4) errors["email"] = [p4];
+        if (resume is not null)
+        {
+            if (resume.Length > Profiles.BusinessObjects.ResumeTextReader.MaxBytes) errors["resume"] = ["That file is too large. The limit is 5 MB."];
+            else if (resume.Length == 0 || Profiles.BusinessObjects.ResumeTextReader.Detect(resume) is null) errors["resume"] = ["Upload a Word document (.docx) or a PDF."];
+        }
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+
+        // Accounts that were started and never finished do not stay around, nor does what was entered for them.
+        var stale = Now.AddDays(-AccountEmails.VerifyDays - 1);
+        await db.Users.Where(u => u.PasswordHash == null && u.AuthProviderId.StartsWith("pending:") && u.CreatedAt < stale && u.Id != DatabaseInitializer.LocalUserId)
+            .ExecuteDeleteAsync(ct);
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalized, ct);
+        if (user is not null && !IsPending(user)) throw Taken();
+        if (user is null && _options.FirstAccountTakesLocalData)
+            user = await db.Users.FirstOrDefaultAsync(u => u.Id == DatabaseInitializer.LocalUserId && u.PasswordHash == null, ct);
+        if (user is null)
+        {
+            user = new User { Id = Guid.CreateVersion7(), CreatedAt = Now };
+            db.Users.Add(user);
+        }
+        user.Email = normalized;
+        user.AuthProviderId = $"pending:{user.Id:N}";
+        if (user.Id != DatabaseInitializer.LocalUserId) user.CreatedAt = Now;
+
+        var signup = await db.Set<Signup>().FirstOrDefaultAsync(s => s.UserId == user.Id, ct);
+        if (signup is null) db.Set<Signup>().Add(signup = new Signup { UserId = user.Id });
+        (signup.FirstName, signup.LastName, signup.Location, signup.CreatedAt) = (first, last, place.Length > 0 ? place : null, Now);
+        signup.ResumeFile = resume;
+        signup.ResumeFileName = resume is null ? null : SafeFileName(resumeName);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            throw Taken();
+        }
+
+        if (await SendLinkAsync(user, AccountToken.Signup, ct, first) == Sent.No)
+            throw new AccountException(503, "email_unavailable", "The email could not be sent just now. Try again in a moment.");
+        logger.LogInformation("Account {UserId} started; waiting for its emailed link", user.Id);
+    }
+
+    /// <summary>Sends the link again for an account that was started. Says nothing about whether there is one.</summary>
+    public async Task ResendSignupAsync(string? address, CancellationToken ct)
+    {
+        var normalized = AccountRules.NormalizeEmail(address);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalized, ct);
+        if (user is null || !IsPending(user)) return;
+        var first = await db.Set<Signup>().Where(s => s.UserId == user.Id).Select(s => s.FirstName).FirstOrDefaultAsync(ct);
+        await SendLinkAsync(user, AccountToken.Signup, ct, first ?? "");
+    }
+
+    /// <summary>Who an emailed sign-up link is for, so the page can greet them before they choose a password.</summary>
+    public async Task<(string FirstName, string Email)> SignupForAsync(string? token, CancellationToken ct)
+    {
+        var (_, user) = await RedeemAsync(token, AccountToken.Signup, ct);
+        var first = await db.Set<Signup>().Where(s => s.UserId == user.Id).Select(s => s.FirstName).FirstOrDefaultAsync(ct);
+        return (first ?? "", user.Email);
+    }
+
+    /// <summary>
+    /// Finishes an account from its emailed link: the password is set, the address counts as confirmed, and
+    /// the name and location go into the person's profile.
+    /// </summary>
+    public async Task<User> CompleteSignupAsync(string? token, string? password, CancellationToken ct)
+    {
+        var (row, user) = await RedeemAsync(token, AccountToken.Signup, ct);
+        if (!IsPending(user)) throw new BadRequestException("invalid_token", BadLink);
+        if (AccountRules.PasswordProblem(password, user.Email) is { } problem)
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["password"] = [problem] });
+
+        row.UsedAt = Now;
+        user.AuthProviderId = $"password:{user.Id:N}";
+        user.PasswordHash = Hasher.HashPassword(user, password!);
+        user.SecurityStamp = NewStamp();
+        user.EmailVerifiedAt = Now;
+        user.LastSignInAt = Now;
+
+        var signup = await db.Set<Signup>().FirstOrDefaultAsync(s => s.UserId == user.Id, ct);
+        if (signup is not null)
+        {
+            var profile = await db.Profiles.FirstOrDefaultAsync(p => p.UserId == user.Id, ct);
+            if (profile is null) db.Profiles.Add(profile = new Profiles.DataObjects.Profile { Id = Guid.CreateVersion7(), UserId = user.Id, CreatedAt = Now });
+            profile.FullName ??= $"{signup.FirstName} {signup.LastName}";
+            profile.LocationPreference ??= signup.Location;
+            profile.UpdatedAt = Now;
+        }
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("Account {UserId} finished from its emailed link", user.Id);
+        return user;
+    }
+
+    /// <summary>The resume uploaded when the account was started, until it has been read into the profile or declined.</summary>
+    public async Task<(byte[] Content, string FileName)?> SignupResumeAsync(Guid id, CancellationToken ct)
+    {
+        var kept = await db.Set<Signup>().AsNoTracking().Where(s => s.UserId == id && s.ResumeFile != null)
+            .Select(s => new { s.ResumeFile, s.ResumeFileName }).FirstOrDefaultAsync(ct);
+        return kept is null ? null : (kept.ResumeFile!, kept.ResumeFileName ?? "resume");
+    }
+
+    public Task<string?> SignupResumeNameAsync(Guid id, CancellationToken ct) =>
+        db.Set<Signup>().AsNoTracking().Where(s => s.UserId == id && s.ResumeFile != null).Select(s => s.ResumeFileName).FirstOrDefaultAsync(ct);
+
+    public Task DiscardSignupResumeAsync(Guid id, CancellationToken ct) =>
+        db.Set<Signup>().Where(s => s.UserId == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.ResumeFile, (byte[]?)null).SetProperty(x => x.ResumeFileName, (string?)null), ct);
+
+    /// <summary>The file's own name without any folder, kept only to show it back; never used as a path.</summary>
+    private static string SafeFileName(string? name)
+    {
+        var bare = new string((name ?? "").Split('/', '\\').Last().Where(c => !char.IsControl(c) && c is not ('<' or '>' or '"')).ToArray()).Trim();
+        return bare.Length == 0 ? "resume" : bare.Length > 200 ? bare[^200..] : bare;
+    }
+
     /// <summary>Sends the confirmation link again. Returns false when one was sent in the last minute or email is off.</summary>
     public async Task<bool> ResendVerificationAsync(Guid id, CancellationToken ct)
     {
@@ -258,7 +394,7 @@ public sealed class AccountManager(
     }
 
     /// <summary>Makes a one-time link and emails it. Earlier unused links of the same kind stop working.</summary>
-    private async Task<Sent> SendLinkAsync(User user, string purpose, CancellationToken ct)
+    private async Task<Sent> SendLinkAsync(User user, string purpose, CancellationToken ct, string firstName = "")
     {
         if (!email.IsConfigured) return Sent.No;
         var earlier = await db.Set<AccountToken>().Where(t => t.UserId == user.Id && t.Purpose == purpose && t.UsedAt == null).ToListAsync(ct);
@@ -274,7 +410,9 @@ public sealed class AccountManager(
         await db.SaveChangesAsync(ct);
 
         var publicUrl = emailOptions.Value.PublicUrl;
-        var message = purpose == AccountToken.Reset ? AccountEmails.Reset(user.Email, publicUrl, token) : AccountEmails.Verify(user.Email, publicUrl, token);
+        var message = purpose == AccountToken.Reset ? AccountEmails.Reset(user.Email, publicUrl, token)
+            : purpose == AccountToken.Signup ? AccountEmails.Signup(user.Email, firstName, publicUrl, token)
+            : AccountEmails.Verify(user.Email, publicUrl, token);
         return await email.SendAsync(message, ct) ? Sent.Yes : Sent.No;
     }
 
