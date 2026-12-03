@@ -110,6 +110,22 @@ export interface Template {
   defaults: ResumeDesign;
 }
 
+export interface RevisionSummary {
+  id: string;
+  revisionNo: number;
+  createdAt: string;
+  createdBy: string;
+}
+
+/** One earlier version in full. */
+export interface RevisionContent {
+  id: string;
+  revisionNo: number;
+  createdAt: string;
+  content: ResumeContent;
+  design: ResumeDesign;
+}
+
 export interface SaveResult {
   revisionId: string;
   revisionNo: number;

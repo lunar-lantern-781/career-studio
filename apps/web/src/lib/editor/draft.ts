@@ -11,7 +11,8 @@ export interface Draft {
   savedAt: string;
 }
 
-const key = (resumeId: string) => `careerstudio:draft:${resumeId}`;
+const PREFIX = "careerstudio:draft:";
+const key = (resumeId: string) => `${PREFIX}${resumeId}`;
 
 export function writeDraft(storage: Storage | undefined, resumeId: string, draft: Draft): void {
   try {
@@ -36,6 +37,17 @@ export function readDraft(storage: Storage | undefined, resumeId: string): Draft
 export function clearDraft(storage: Storage | undefined, resumeId: string): void {
   try {
     storage?.removeItem(key(resumeId));
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Removes every recovery copy on this device: on signing out, what one person typed is not left for the next. */
+export function clearAllDrafts(storage: Storage | undefined): void {
+  try {
+    if (!storage) return;
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter((k): k is string => k !== null && k.startsWith(PREFIX));
+    keys.forEach((k) => storage.removeItem(k));
   } catch {
     /* best-effort */
   }

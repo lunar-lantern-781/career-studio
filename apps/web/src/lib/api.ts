@@ -7,8 +7,7 @@ import type {
   ResumeDesign,
   ResumeSummary,
   SaveResult,
-  Template,
-} from "./types";
+  Template, RevisionContent, RevisionSummary } from "./types";
 import type { ResumeLinks } from "./library";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
@@ -234,6 +233,12 @@ export const api = {
   },
   getResume(id: string, signal?: AbortSignal) {
     return request<Resume>("GET", `/resumes/${id}`, { signal });
+  },
+  listRevisions(id: string, signal?: AbortSignal) {
+    return request<{ items: RevisionSummary[] }>("GET", `/resumes/${id}/revisions`, { signal });
+  },
+  getRevision(id: string, revisionId: string, signal?: AbortSignal) {
+    return request<RevisionContent>("GET", `/resumes/${id}/revisions/${revisionId}`, { signal });
   },
   saveResume(id: string, body: { name: string; content: ResumeContent; design: ResumeDesign }, etag: string, signal?: AbortSignal) {
     return request<SaveResult>("PUT", `/resumes/${id}`, { body, ifMatch: etag, signal });

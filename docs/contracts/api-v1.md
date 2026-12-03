@@ -24,6 +24,7 @@ Conventions
 | `POST /resumes/{id}/archive` | Archive (idempotent) | `200` ResumeSummary |
 | ➕ `POST /resumes/{id}/restore` | Un-archive (idempotent) | `200` ResumeSummary |
 | `GET /resumes/{id}/revisions` | Immutable versions, newest first | `200 { items: [{ id, revisionNo, createdAt, createdBy }] }` |
+| `GET /resumes/{id}/revisions/{revisionId}` | One version in full, to look at or bring back (bringing back is an ordinary save of its content) | `200 { id, revisionNo, createdAt, content, design }`; `404` if not this resume's or not the caller's |
 | `DELETE /resumes/{id}` | Permanent delete; resume must be archived (`409 not_archived` otherwise) | `204` |
 | `GET /templates` | Active template versions and defaults | `200 { items: [Template] }` |
 | `POST /resumes/{id}/exports` | Freeze and render a revision | `202` + `Location`, body = ExportJob |

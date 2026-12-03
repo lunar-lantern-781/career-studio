@@ -46,16 +46,17 @@ Each milestone is built, tested and gated before the next begins. `[x]` = done a
 **Slice 1a gate:** passed 2026-11-30. Awaiting review before slice 1b.
 
 ## Milestone 2 — Section editor, validation, autosave (Sprint 2)
-_Not started as a milestone. Already present from Milestone 1 work: `PUT /resumes/{id}` with its tests, and the editor's pure logic in `apps/web/src/lib/editor` (unit-tested, no UI)._
-- [ ] `PUT /resumes/{id}` with If-Match, revisions list
-- [ ] Editor shell (nav / form / preview panes, narrow-width tabs)
-- [ ] Section forms: contact, summary, experience, education, skills, projects, certifications, custom
-- [ ] Add / remove / reorder / hide sections; add / remove / reorder entries and bullets (drag + keyboard)
-- [ ] Autosave state machine, Ctrl/Cmd+S, offline retry, conflict handling, local draft recovery
-- [ ] Undo / redo; delete confirmation for populated entries
-- [ ] Inline display of server issues
-- [ ] Tests: reload round-trip, stale ETag, network failure (no false "Saved"), Unicode/long text
-- **Gate**: reload tests pass; concurrent edit never overwrites silently.
+_Built in slices on the resume editor that already existed (ADR 0021). The pure logic is in `apps/web/src/lib/editor` (unit-tested)._
+- [x] `PUT /resumes/{id}` with If-Match (from Milestone 1 work)
+- [x] Section forms: contact, summary, experience, education, skills, projects, certifications, custom
+- [x] Slice 2a (2026-12-03): add / remove / reorder / hide sections; reorder entries and points with buttons (keyboard); delete confirmation for populated sections and entries
+- [x] Slice 2a: undo / redo (buttons, Ctrl or Cmd+Z, Shift+Z, Y); Ctrl or Cmd+S saves
+- [x] Slice 2b (2026-12-03): changes saved as they are made (1.5 s after typing stops), offline retry with "Try again now", conflict never overwrites and offers the latest version, unsaved changes kept on the device and offered back; a resume that keeps its own Word file is still saved only on request
+- [x] Slice 2c (2026-12-03): earlier versions listed, looked at and brought back (`GET /resumes/{id}/revisions/{revisionId}`); what the server says about a save shown at the field, entry or section it is about
+- [x] Slice 2c: live preview beside the form on a wide window, Edit / Preview tabs on a narrow one; reordering points, entries and sections by dragging (buttons remain for keyboard and touch)
+- [ ] Not built: a section navigation pane, and bold or italic inside text
+- [x] Tests: network failure (no false "Saved"), reload round-trip of a recovered draft, stale ETag while typing
+- **Gate**: reload tests pass; concurrent edit never overwrites silently. **Passed 2026-12-03** (browser tests for recovery after reload, offline, and a change made elsewhere). Awaiting review before Milestone 3.
 
 ## Milestone 3 — Templates, preview, export (Sprint 3)
 _Download was built differently and more simply: see ADR 0015. The design panel, live preview, page-count checks and queued export below are not built._
@@ -75,6 +76,18 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [ ] Backup / restore and deletion procedures (`docs/operations.md`)
 - [ ] Full-stack Docker Compose profile; README reproducible from clean checkout
 - **Gate**: V1 definition of done (spec p.16).
+
+## Learning Studio (specification: Career_Studio_Learning_and_System_Design.pdf; ADR 0030)
+- [x] Slice L1 (2026-12-03): Learn page with the ten course areas; the ten-part lesson page; lesson data shape and its checks
+- [x] Slice L1: simulations as pure tested engines with components: load balancing playground, API gateway (200/401/429), AWS highly available web application
+- [x] Slice L1: three hand-written lessons with hands-on exercises (cleanup steps for the cloud one), failure scenarios, quiz and interview practice
+- [ ] L2: progress and quiz results saved per account
+- [ ] L3: simulations for caching, database replication, message queues and retries
+- [ ] L4: lessons in the database, written by AI into the lesson shape and validated; token use recorded
+- [ ] L5: a learning path from a job's missing skills
+- [ ] L6: architecture design playground and AI evaluation
+- [ ] L7: coding labs (sandboxed), AI tutor
+- [ ] L8: Azure modules, the twelve system design levels, case studies
 
 ## Open issues
 - Revision compaction policy (every changed autosave creates a revision).

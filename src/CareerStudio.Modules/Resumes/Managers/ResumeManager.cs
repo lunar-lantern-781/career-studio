@@ -70,6 +70,16 @@ public sealed class ResumeManager(
         return new(ToDto(resume, resume.CurrentRevision!), ETag.From(resume.RowVersion));
     }
 
+    /// <summary>One version of a resume the person owns, as it was saved. Versions are never changed.</summary>
+    public async Task<RevisionContentDto> GetRevisionAsync(Guid id, Guid revisionId, CancellationToken ct)
+    {
+        if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("Resume");
+        var revision = await db.ResumeRevisions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == revisionId && v.ResumeId == id, ct)
+            ?? throw new NotFoundException("Revision");
+        return new RevisionContentDto(revision.Id, revision.RevisionNo, DateTime.SpecifyKind(revision.CreatedAt, DateTimeKind.Utc),
+            ContentJson.DeserializeContent(revision.ContentJson), ContentJson.DeserializeDesign(revision.DesignJson));
+    }
+
     public async Task<IReadOnlyList<RevisionDto>> ListRevisionsAsync(Guid id, CancellationToken ct)
     {
         if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("Resume");

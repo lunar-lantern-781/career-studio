@@ -1,5 +1,6 @@
 "use client";
 
+import { clearAllDrafts } from "@/lib/editor/draft";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { isPublicPage, signInUrl, type Session } from "@/lib/account";
@@ -46,6 +47,8 @@ export async function signOutAndLeave() {
   try {
     await api.signOut();
   } finally {
+    // Unsaved resume edits kept for recovery belong to the person who typed them.
+    clearAllDrafts(typeof window === "undefined" ? undefined : window.localStorage);
     window.location.assign("/signin");
   }
 }

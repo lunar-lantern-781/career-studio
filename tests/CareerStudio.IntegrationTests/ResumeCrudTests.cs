@@ -255,6 +255,31 @@ public class ResumeCrudTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task An_earlier_version_can_be_read_in_full_and_only_from_its_own_resume()
+    {
+        var client = await factory.NewUserClientAsync();
+        var (created, etag) = await client.CreateResumeAsync();
+        var firstRevision = created["revisionId"]!.GetValue<string>();
+        created["content"]!["contact"]!["fullName"] = "Avery Example";
+        await client.PutResumeAsync(created, etag);
+        var url = $"/api/v1/resumes/{created["id"]}/revisions";
+
+        var first = await (await client.GetAsync($"{url}/{firstRevision}")).ReadJsonAsync();
+        Assert.Equal(1, first["revisionNo"]!.GetValue<int>());
+        Assert.NotEqual("Avery Example", first["content"]!["contact"]!["fullName"]?.GetValue<string>());
+        Assert.NotNull(first["design"]!["sectionOrder"]);
+
+        var latestId = (await (await client.GetAsync(url)).ReadJsonAsync())["items"]![0]!["id"]!.GetValue<string>();
+        var latest = await (await client.GetAsync($"{url}/{latestId}")).ReadJsonAsync();
+        Assert.Equal("Avery Example", latest["content"]!["contact"]!["fullName"]!.GetValue<string>());
+
+        // A version of another of the person's own resumes is not this resume's.
+        var (other, _) = await client.CreateResumeAsync("Another");
+        await (await client.GetAsync($"/api/v1/resumes/{other["id"]}/revisions/{firstRevision}")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await client.GetAsync($"{url}/{Guid.NewGuid()}")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+    }
+
+    [Fact]
     public async Task Templates_lists_both_built_in_templates()
     {
         var client = await factory.NewUserClientAsync();

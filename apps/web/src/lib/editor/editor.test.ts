@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResumeDesign } from "../types";
 import * as d from "./document";
 import { type Doc } from "./document";
-import { clearDraft, readDraft, writeDraft } from "./draft";
+import { clearAllDrafts, clearDraft, readDraft, writeDraft } from "./draft";
 import { COALESCE_MS, HISTORY_LIMIT, canRedo, canUndo, createHistory, record, redo, undo } from "./history";
 import { formatMonthInput, parseMonthInput } from "./sections";
 
@@ -220,10 +220,24 @@ describe("drafts", () => {
       setItem: (k, v) => void map.set(k, v),
       removeItem: (k) => void map.delete(k),
       clear: () => map.clear(),
-      key: () => null,
-      length: 0,
+      key: (i) => [...map.keys()][i] ?? null,
+      get length() {
+        return map.size;
+      },
     };
   };
+
+  it("signing out leaves no one's unsaved edits behind, and touches nothing else", () => {
+    const storage = memory();
+    writeDraft(storage, "r1", { doc: base(), baseRevisionId: "rev1", savedAt: "2026-11-30T00:00:00Z" });
+    writeDraft(storage, "r2", { doc: base(), baseRevisionId: "rev2", savedAt: "2026-11-30T00:00:00Z" });
+    storage.setItem("careerstudio:theme", "dark");
+    clearAllDrafts(storage);
+    expect(readDraft(storage, "r1")).toBeNull();
+    expect(readDraft(storage, "r2")).toBeNull();
+    expect(storage.getItem("careerstudio:theme")).toBe("dark");
+    expect(() => clearAllDrafts(undefined)).not.toThrow();
+  });
 
   it("round-trips and clears", () => {
     const storage = memory();

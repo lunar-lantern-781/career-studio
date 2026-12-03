@@ -66,6 +66,9 @@ public static class ResumeEndpoints
         g.MapGet("/{id:guid}/revisions", async (Guid id, ResumeManager svc, CancellationToken ct) =>
             Results.Ok(new { items = await svc.ListRevisionsAsync(id, ct) }));
 
+        g.MapGet("/{id:guid}/revisions/{revisionId:guid}", async (Guid id, Guid revisionId, ResumeManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetRevisionAsync(id, revisionId, ct)));
+
         // The resume as a file, made on request from the saved revision. Word unless ?format=pdf.
         g.MapGet("/{id:guid}/download", async (Guid id, string? format, DownloadManager svc, HttpContext http, CancellationToken ct) =>
         {

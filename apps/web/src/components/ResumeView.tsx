@@ -5,11 +5,12 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { entryHeading, resumeStats, shownSections, statsLabel } from "@/lib/resumeView";
+import { resumeStats, shownSections, statsLabel } from "@/lib/resumeView";
 import type { Resume } from "@/lib/types";
 import { AppShell } from "./AppShell";
 import { DownloadControl } from "./DownloadControl";
 import { ResumeEditor } from "./ResumeEditor";
+import { ResumeSheet } from "./ResumeSheet";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; resume: Resume; etag: string | null };
 
@@ -107,10 +108,6 @@ export function ResumeView() {
       </AppShell>
     );
 
-  const { contact } = resume.content;
-  const sections = shownSections(resume.content);
-  const contactLine = [contact.email, contact.phone, contact.location, contact.linkedin, contact.portfolio].filter((v) => v && v.trim());
-
   return (
     <AppShell>
       <p>
@@ -145,43 +142,7 @@ export function ResumeView() {
           {announcement}
         </div>
 
-        <article className="card resume-sheet" aria-label="Resume content">
-          {(contact.fullName || contactLine.length > 0) && (
-            <header className="resume-contact">
-              {contact.fullName && <p className="resume-name">{contact.fullName}</p>}
-              {contactLine.length > 0 && <p className="muted">{contactLine.join(" · ")}</p>}
-            </header>
-          )}
-
-          {sections.length === 0 && <p className="muted">This resume has no content yet.</p>}
-
-          {sections.map((section) => (
-            <section key={section.id} aria-labelledby={`sec-${section.id}`} className="resume-section">
-              <h2 id={`sec-${section.id}`}>{section.title}</h2>
-              {section.entries.map((entry) => {
-                const heading = entryHeading(section, entry);
-                const text = entry.fields.text ?? entry.fields.description ?? "";
-                return (
-                  <div key={entry.id} className="resume-entry">
-                    {heading.title && <h3>{heading.title}</h3>}
-                    {heading.detail && <p className="resume-detail">{heading.detail}</p>}
-                    {text && <p className="description-text">{text}</p>}
-                    {entry.bullets.length > 0 &&
-                      (section.type === "skills" ? (
-                        <p>{entry.bullets.map((b) => b.text).join(", ")}</p>
-                      ) : (
-                        <ul>
-                          {entry.bullets.map((b) => (
-                            <li key={b.id}>{b.text}</li>
-                          ))}
-                        </ul>
-                      ))}
-                  </div>
-                );
-              })}
-            </section>
-          ))}
-        </article>
+        <ResumeSheet content={resume.content} order={resume.design.sectionOrder} />
       </div>
     </AppShell>
   );

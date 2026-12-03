@@ -69,3 +69,30 @@ cost below.
 - **Cost, accepted by the owner:** a resume that keeps the person's own Word file loses that formatting once it
   is edited here, because the edit cannot be written into their file; downloads then use the standard layout.
   The editor says so before anything is changed. Tailoring is unaffected: it still works inside the file.
+
+## Addition (2026-12-03): sections, undo, and saving as you go
+- Sections can be added, removed (asking first when they hold anything), moved and hidden. Every change is a
+  step that can be undone and redone; typing in one box within a second is one step.
+- Changes are saved a moment after typing stops (`Autosaver`, 1.5 s), so there is no Save button. What is sent
+  is the tidied copy; the boxes keep what was typed, so nothing moves under the cursor. "Done" sends whatever is
+  waiting and leaves only once it is on the server.
+- When the server cannot be reached, the status says so (never "saved"), retries with a growing wait, and a
+  copy is kept in the browser's storage. If the page closes first, that copy is offered back next time, with a
+  warning when the resume has been saved since. Signing out removes every such copy from the device.
+- A save refused because the resume changed elsewhere stops autosave and overwrites nothing; the person can
+  load the latest version, giving up what they typed since.
+- A resume that keeps the person's own Word file is the exception: any save gives that formatting up, so it is
+  saved only when they choose "Save changes".
+- Each save that changes the content makes a revision. Saving as you go makes more of them; trimming old ones
+  is still an open issue.
+- Earlier versions can be listed, looked at as they read, and brought back. Bringing one back is an ordinary
+  change in the editor (its content replaces what is there), so it can be undone, is saved like any other
+  change, and the versions since are kept. No version is ever altered.
+- A preview of the resume as it reads sits beside the form on a wide window and behind a tab on a narrow one.
+  It shows wording and order, not fonts or page breaks: those are in the download.
+- Points, entries and sections can be dragged by a handle onto another of the same list. The handle is for
+  the mouse and hidden from assistive technology; the Move up and Move down buttons remain the way to do it
+  from the keyboard and on a touch screen.
+- What the server says about a save is shown under the field, entry or section it is about, and tied to the
+  field for screen readers; the rest is listed at the end of the form.
+- The resume's own page now shows sections in the order the editor gives them (it used the stored order before).
