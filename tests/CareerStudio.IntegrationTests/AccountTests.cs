@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using CareerStudio.Modules.Shared.Persistence;
 using CareerStudio.UnitTests.Profiles;
 using CareerStudio.Modules.Identity.ExternalServices;
@@ -665,5 +666,143 @@ public class SignupWithoutEmailTests(AccountsFactory factory) : IClassFixture<Ac
 
         var form = new MultipartFormDataContent { { new StringContent("Avery"), "firstName" }, { new StringContent("Example"), "lastName" }, { new StringContent(AccountsFactory.NewEmail()), "email" } };
         await (await client.PostAsync("/api/v1/auth/sign-up", form)).AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "email_unavailable");
+    }
+}
+
+/// <summary>Accounts, the AI agent on, and free tries with small limits so the limits can be reached.</summary>
+public sealed class GuestFactory : AiEnabledFactory
+{
+    protected override bool HeaderSignIn => false;
+    protected override Dictionary<string, string?> ExtraSettings => new()
+    {
+        ["Auth:Mode"] = "Accounts",
+        ["RateLimit:AuthPerMinute"] = "100000",
+        ["Guests:PerAddressPerDay"] = "3",
+        ["Guests:AiRunsPerGuest"] = "2",
+        ["Guests:DailyAiRuns"] = "3",
+    };
+
+    public HttpClient Browser()
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("X-CareerStudio-Client", "web");
+        return client;
+    }
+}
+
+public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
+{
+    private const string Auth = "/api/v1/auth";
+    private const string Reply = """{"subject":"Re: Backend role","body":"Hi,\n\nThank you. My resume is attached."}""";
+
+    private static async Task<JsonObject> SessionAsync(HttpClient client) => await (await client.GetAsync($"{Auth}/session")).ReadJsonAsync();
+    private static async Task<string> ReplyMethodAsync(HttpClient client, string positionId) =>
+        (await (await client.PostAsJsonAsync($"{PositionHelpers.Url}/{positionId}/reply", new { recruiterEmail = "" })).ReadJsonAsync())["method"]!.GetValue<string>();
+
+    [Fact]
+    public async Task A_visitor_may_try_the_app_once_without_an_account_within_small_limits()
+    {
+        factory.Model.Fail = false;
+        factory.Model.Answer = Reply;
+        var visitor = factory.Browser();
+        var before = await SessionAsync(visitor);
+        Assert.False(before["signedIn"]!.GetValue<bool>());
+        Assert.True(before["guestsAllowed"]!.GetValue<bool>());
+
+        // Starting a free try gives a session with no email address and nothing to confirm.
+        Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync($"{Auth}/guest", null)).StatusCode);
+        var session = await SessionAsync(visitor);
+        Assert.True(session["signedIn"]!.GetValue<bool>());
+        Assert.True(session["guest"]!.GetValue<bool>());
+        Assert.False(session["guestUsed"]!.GetValue<bool>());
+        Assert.Null(session["email"]);
+        Assert.False(session["confirmEmail"]!.GetValue<bool>());
+        // Asking again in the same browser carries on with the same try.
+        Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync($"{Auth}/guest", null)).StatusCode);
+        Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.AuthProviderId.StartsWith("guest:"))));
+
+        // One job, and so one tailored resume; it cannot be deleted to make room for another.
+        await visitor.SetBaseResumeAsync();
+        var job = (await visitor.CreatePositionAsync())["id"]!.GetValue<string>();
+        Assert.True((await SessionAsync(visitor))["guestUsed"]!.GetValue<bool>());
+        var second = await visitor.PostAsJsonAsync(PositionHelpers.Url, new { title = "Another role", description = new string('x', 200) });
+        await second.AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        await (await visitor.DeleteAsync($"{PositionHelpers.Url}/{job}")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+
+        // The AI allowance of one try is small, and what is over it is done by the built-in rules.
+        Assert.Equal("ai", await ReplyMethodAsync(visitor, job));
+        Assert.Equal("ai", await ReplyMethodAsync(visitor, job));
+        var over = await (await visitor.PostAsJsonAsync($"{PositionHelpers.Url}/{job}/reply", new { recruiterEmail = "" })).ReadJsonAsync();
+        Assert.Equal("basic", over["method"]!.GetValue<string>());
+        Assert.Contains(over["warnings"]!.AsArray(), w => w!.GetValue<string>().StartsWith("Your free try has used its AI allowance"));
+
+        // Things that need an account say so.
+        await (await visitor.PostAsync($"{Auth}/verify-email/resend", null)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+
+        // All free tries together have a daily allowance too (three here: two are used).
+        var another = factory.Browser();
+        await another.PostAsync($"{Auth}/guest", null);
+        await another.SetBaseResumeAsync();
+        var anotherJob = (await another.CreatePositionAsync())["id"]!.GetValue<string>();
+        Assert.Equal("ai", await ReplyMethodAsync(another, anotherJob));
+        var refused = await (await another.PostAsJsonAsync($"{PositionHelpers.Url}/{anotherJob}/reply", new { recruiterEmail = "" })).ReadJsonAsync();
+        Assert.Contains(refused["warnings"]!.AsArray(), w => w!.GetValue<string>().StartsWith("Today's free tries have used their AI allowance"));
+        // Each try sees only its own work.
+        await (await another.GetAsync($"{PositionHelpers.Url}/{job}")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+
+        // A try lasts a day. A minute before that it still works; after it, its session stops working at once,
+        // and its work is removed with everything under it when the next one starts.
+        Task<int> StartedAsync(TimeSpan ago) => factory.WithDbAsync(async db =>
+        {
+            foreach (var guest in await db.Users.Where(u => u.AuthProviderId.StartsWith("guest:")).ToListAsync()) guest.CreatedAt = DateTime.UtcNow - ago;
+            return await db.SaveChangesAsync();
+        });
+        await StartedAsync(TimeSpan.FromHours(23.9));
+        Assert.Equal(24, (await SessionAsync(visitor))["guestKeepHours"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{PositionHelpers.Url}/{job}")).StatusCode);
+        await StartedAsync(TimeSpan.FromHours(24.1));
+        await (await visitor.GetAsync($"{PositionHelpers.Url}/{job}")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+        Assert.Equal(2, await factory.WithDbAsync(db => db.Positions.CountAsync())); // not cleared away yet, but out of reach
+        var third = factory.Browser();
+        Assert.Equal(HttpStatusCode.NoContent, (await third.PostAsync($"{Auth}/guest", null)).StatusCode);
+        Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.AuthProviderId.StartsWith("guest:"))));
+        Assert.Equal(0, await factory.WithDbAsync(db => db.Positions.CountAsync()));
+        await (await visitor.GetAsync("/api/v1/resumes")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+
+        // Only so many tries may start from one network address in a day (three here), whatever the browser.
+        var fourth = await factory.Browser().PostAsync($"{Auth}/guest", null);
+        await fourth.AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        // No address is stored, only a key made from it and the day.
+        var keys = await factory.WithDbAsync(db => db.Set<CareerStudio.Modules.Identity.DataObjects.GuestVisit>().AsNoTracking().ToListAsync());
+        Assert.Equal((1, 3, 64), (keys.Count, keys[0].Count, keys[0].AddressKey.Length));
+
+        // "A day" is 24 hours, not "until midnight": tries from late yesterday count until they are a day old.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        Task<int> MovedToYesterdayAsync(double hoursAgo) => factory.WithDbAsync(async db =>
+        {
+            await db.Set<CareerStudio.Modules.Identity.DataObjects.GuestVisit>().ExecuteDeleteAsync();
+            db.Add(new CareerStudio.Modules.Identity.DataObjects.GuestVisit
+            {
+                AddressKey = CareerStudio.Modules.Identity.Managers.AccountManager.GuestAddressKey(today.AddDays(-1), "unknown"),
+                Day = today.AddDays(-1), Count = 3, LastAt = DateTime.UtcNow.AddHours(-hoursAgo),
+            });
+            return await db.SaveChangesAsync();
+        });
+        await MovedToYesterdayAsync(23);
+        await (await factory.Browser().PostAsync($"{Auth}/guest", null)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        await MovedToYesterdayAsync(25);
+        Assert.Equal(HttpStatusCode.NoContent, (await factory.Browser().PostAsync($"{Auth}/guest", null)).StatusCode);
+    }
+}
+
+public class NoGuestTests(ApiFactory factory) : IClassFixture<ApiFactory>
+{
+    [Fact]
+    public async Task A_copy_without_accounts_has_no_free_tries()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-CareerStudio-Client", "web");
+
+        await (await client.PostAsync("/api/v1/auth/guest", null)).AssertProblemAsync(HttpStatusCode.Conflict, "accounts_off");
     }
 }

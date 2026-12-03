@@ -50,6 +50,7 @@ public static class Accounts
     {
         var identity = new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(StampClaim, user.SecurityStamp)], Scheme);
+        if (AccountManager.IsGuest(user)) identity.AddClaim(new Claim(HttpCurrentUser.GuestClaim, "1"));
         return http.SignInAsync(Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = true });
     }
 }

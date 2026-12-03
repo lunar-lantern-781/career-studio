@@ -20,6 +20,15 @@ V1.1+ entities (Profile, Employment, Evidence, Job, Match …) are intentionally
 | LastSignInAt | datetime2 null | |
 | EmailVerifiedAt | datetime2 null | when the confirmation (or a reset) link was opened |
 
+### GuestVisits (ADR 0028)
+| Column | Type | Notes |
+|--------|------|-------|
+| AddressKey | nvarchar(64) | SHA-256 of the day and the visitor's network address; PK with Day. The address itself is never stored |
+| Day | date | UTC day |
+| Count | int | free tries started |
+
+A free try is a row in `Users` with `AuthProviderId` `guest:{id}` and a placeholder email address.
+
 ### Signups (ADR 0027)
 | Column | Type | Notes |
 |--------|------|-------|

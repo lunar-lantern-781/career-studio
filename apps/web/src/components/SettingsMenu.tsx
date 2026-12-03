@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { hasAccount } from "@/lib/account";
 import { signOutAndLeave, useSession } from "./Session";
 import { ThemeSettings } from "./ThemeSettings";
 
@@ -64,7 +65,18 @@ export function SettingsMenu() {
           <Link className="settings-panel-link" href="/settings" onClick={() => setOpen(false)}>
             All settings
           </Link>
-          {session?.mode === "accounts" && (
+          {session?.mode === "accounts" && !hasAccount(session) && (
+            <div className="settings-account">
+              <span className="hint">{session.guest ? "You are trying Career Studio without an account." : "You are not signed in."}</span>
+              <Link className="btn btn-sm btn-primary" href="/signup" onClick={() => setOpen(false)}>
+                Create an account
+              </Link>
+              <Link className="btn btn-sm" href="/signin" onClick={() => setOpen(false)}>
+                Sign in
+              </Link>
+            </div>
+          )}
+          {session?.mode === "accounts" && hasAccount(session) && (
             <div className="settings-account">
               <span className="hint" title={session.email ?? undefined}>
                 Signed in as {session.email}

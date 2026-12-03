@@ -202,6 +202,26 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("AccountToken");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.GuestVisit", b =>
+                {
+                    b.Property<string>("AddressKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("AddressKey", "Day");
+
+                    b.ToTable("GuestVisit");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.Signup", b =>
                 {
                     b.Property<Guid>("UserId")

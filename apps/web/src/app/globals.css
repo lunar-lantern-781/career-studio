@@ -2798,3 +2798,73 @@ html {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---- Start page for visitors, and pages that need an account ---- */
+.landing {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.landing-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 32px 28px;
+}
+.landing-hero h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+  line-height: 1.15;
+}
+.landing-lead {
+  max-width: 60ch;
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-muted);
+}
+.landing-hero .hint,
+.landing-hero .notice p {
+  margin: 0;
+}
+.btn-lg {
+  padding: 12px 22px;
+  font-size: 16px;
+}
+.landing-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.landing-steps h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.landing-steps p {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .landing-steps {
+    grid-template-columns: 1fr;
+  }
+}
+.account-needed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 620px;
+}
+.account-needed h1 {
+  margin: 0;
+  font-size: 24px;
+}
+.account-needed p {
+  margin: 0;
+}
+.guest-used {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.guest-used .notice p {
+  margin: 0;
+}

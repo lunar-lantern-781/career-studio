@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { needsAccount } from "@/lib/account";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
-import { SessionGate } from "./Session";
+import { AccountNeeded } from "./AccountNeeded";
+import { useSession } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
 const icon = (path: ReactNode) => (
@@ -74,11 +76,13 @@ const PLACES = [
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const session = useSession();
+  // A free try has no profile, library or settings of its own: those pages say what an account adds.
+  const gated = session?.guest === true && needsAccount(pathname);
   const current = (prefix: string) =>
     pathname.startsWith(prefix) ? ("page" as const) : undefined;
 
   return (
-    <SessionGate>
       <div className="shell">
         <a className="skip-link" href="#main">
           Skip to main content
@@ -101,9 +105,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
-          {children}
+          {gated ? <AccountNeeded /> : children}
         </main>
       </div>
-    </SessionGate>
   );
 }

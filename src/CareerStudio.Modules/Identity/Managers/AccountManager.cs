@@ -32,11 +32,100 @@ public sealed class AccountOptions
     public int LockMinutes { get; set; } = 15;
 }
 
+/// <summary>Trying the app without an account (ADR 0028).</summary>
+public sealed class GuestOptions
+{
+    public bool Enabled { get; set; } = true;
+    /// <summary>Free tries that may start from one network address in a day.</summary>
+    public int PerAddressPerDay { get; set; } = 1;
+    /// <summary>AI runs one free try may use in all: enough to read a resume, analyse a job, research the client and tailor, with a retry.</summary>
+    public int AiRunsPerGuest { get; set; } = 6;
+    /// <summary>AI runs all free tries together may use in a day.</summary>
+    public int DailyAiRuns { get; set; } = 30;
+    /// <summary>
+    /// Hours a free try lasts. After that its session stops working at once, so its work can no longer be
+    /// reached, and the work itself is deleted the next time a free try starts or an account is begun.
+    /// </summary>
+    public int KeepHours { get; set; } = 24;
+}
+
 /// <summary>Accounts that sign in with an email address and a password (ADR 0023).</summary>
 public sealed class AccountManager(
     CareerStudioDbContext db, IOptions<AccountOptions> options, IEmailSender email, IOptions<EmailOptions> emailOptions,
-    TimeProvider clock, ILogger<AccountManager> logger)
+    IOptions<GuestOptions> guestOptions, TimeProvider clock, ILogger<AccountManager> logger)
 {
+    public const string AccountRequired = "account_required";
+    private readonly GuestOptions _guests = guestOptions.Value;
+
+    public static bool IsGuest(User u) => u.AuthProviderId.StartsWith("guest:", StringComparison.Ordinal);
+
+    /// <summary>Whether a visitor may try the app without an account on this copy.</summary>
+    public bool GuestsAllowed => _guests.Enabled && _options.Mode == "Accounts";
+
+    /// <summary>Whether a free try has made its one job already.</summary>
+    public Task<bool> GuestUsedAsync(Guid id, CancellationToken ct) => db.Positions.AnyAsync(p => p.UserId == id, ct);
+
+    /// <summary>
+    /// Starts a free try: a temporary user with no email address and no password, known only by its session.
+    /// One may start from a network address per day; <paramref name="address"/> is hashed with the day and
+    /// never stored as it is.
+    /// </summary>
+    public async Task<User> StartGuestAsync(string address, CancellationToken ct)
+    {
+        if (!GuestsAllowed) throw new AccountException(403, AccountRequired, "Create an account to use Career Studio.");
+
+        var day = DateOnly.FromDateTime(Now);
+        var key = GuestAddressKey(day, address);
+        var visit = await db.Set<GuestVisit>().FirstOrDefaultAsync(v => v.AddressKey == key && v.Day == day, ct);
+        // A day is 24 hours, not "until midnight": tries from late yesterday still count until they are a day old.
+        var yesterday = day.AddDays(-1);
+        var yesterdayKey = GuestAddressKey(yesterday, address);
+        var since = Now.AddHours(-24);
+        var recent = (visit?.Count ?? 0) + await db.Set<GuestVisit>()
+            .Where(v => v.AddressKey == yesterdayKey && v.Day == yesterday && v.LastAt > since).SumAsync(v => v.Count, ct);
+        if (recent >= _guests.PerAddressPerDay)
+            throw new AccountException(403, AccountRequired, "The free try has already been used. Create an account to carry on: it is free.");
+        if (visit is null) db.Set<GuestVisit>().Add(visit = new GuestVisit { AddressKey = key, Day = day });
+        visit.Count++;
+        visit.LastAt = Now;
+
+        var user = new User { Id = Guid.CreateVersion7(), CreatedAt = Now, SecurityStamp = NewStamp(), LastSignInAt = Now };
+        user.Email = $"guest-{user.Id:N}@guest.invalid";
+        user.AuthProviderId = $"guest:{user.Id:N}";
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+        // The start of the key (not the address) is logged so that it can be checked the app sees each visitor's own address.
+        logger.LogInformation("Free try {UserId} started (address key {Key})", user.Id, key[..8]);
+
+        await RemoveOldGuestsAsync(ct);
+        return user;
+    }
+
+    public int GuestKeepHours => _guests.KeepHours;
+
+    /// <summary>What is kept in place of a visitor's network address: a hash of the day and the address.</summary>
+    public static string GuestAddressKey(DateOnly day, string address) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{day:yyyy-MM-dd}|{address}")));
+
+    /// <summary>A free try's work is not kept: once its time is up the temporary user and everything under it goes.</summary>
+    private async Task RemoveOldGuestsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var before = Now.AddHours(-_guests.KeepHours);
+            var old = db.Users.Where(u => u.AuthProviderId.StartsWith("guest:") && u.CreatedAt < before).Select(u => u.Id);
+            await db.ExportJobs.Where(j => old.Contains(j.UserId)).ExecuteDeleteAsync(ct);
+            var removed = await db.Users.Where(u => u.AuthProviderId.StartsWith("guest:") && u.CreatedAt < before).ExecuteDeleteAsync(ct);
+            var oldDay = DateOnly.FromDateTime(Now.AddDays(-2));
+            await db.Set<GuestVisit>().Where(v => v.Day < oldDay).ExecuteDeleteAsync(ct);
+            if (removed > 0) logger.LogInformation("Removed {Count} free tries older than {Hours} hours", removed, _guests.KeepHours);
+        }
+        catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
+        {
+            logger.LogWarning("Old free tries could not be removed this time: {Reason}", e.GetType().Name);
+        }
+    }
+
     private const string BadLink = "This link has expired or was already used. Ask for a new one.";
     private static readonly TimeSpan BetweenEmails = TimeSpan.FromMinutes(1);
 
@@ -67,15 +156,17 @@ public sealed class AccountManager(
     }
 
     public async Task<bool> NeedsVerificationAsync(Guid id, CancellationToken ct) =>
-        VerificationRequired && await db.Users.AnyAsync(u => u.Id == id && u.EmailVerifiedAt == null, ct);
+        VerificationRequired && await db.Users.AnyAsync(u => u.Id == id && u.EmailVerifiedAt == null && !u.AuthProviderId.StartsWith("guest:"), ct);
 
     public Task<User?> FindAsync(Guid id, CancellationToken ct) => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
 
     /// <summary>Whether a session opened with this stamp is still good: the account exists and its password has not changed since.</summary>
     public async Task<bool> IsCurrentAsync(Guid id, string? stamp, CancellationToken ct)
     {
-        var current = await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.SecurityStamp).FirstOrDefaultAsync(ct);
-        return !string.IsNullOrEmpty(current) && current == stamp;
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => new { u.SecurityStamp, u.AuthProviderId, u.CreatedAt }).FirstOrDefaultAsync(ct);
+        if (user is null || string.IsNullOrEmpty(user.SecurityStamp) || user.SecurityStamp != stamp) return false;
+        // A free try is over when its time is up, whether or not its work has been cleared away yet.
+        return !user.AuthProviderId.StartsWith("guest:", StringComparison.Ordinal) || user.CreatedAt > Now.AddHours(-_guests.KeepHours);
     }
 
     public async Task<User> RegisterAsync(string? email, string? password, CancellationToken ct)
@@ -222,6 +313,7 @@ public sealed class AccountManager(
         }
         if (errors.Count > 0) throw new ValidationFailedException(errors);
 
+        await RemoveOldGuestsAsync(ct);
         // Accounts that were started and never finished do not stay around, nor does what was entered for them.
         var stale = Now.AddDays(-AccountEmails.VerifyDays - 1);
         await db.Users.Where(u => u.PasswordHash == null && u.AuthProviderId.StartsWith("pending:") && u.CreatedAt < stale && u.Id != DatabaseInitializer.LocalUserId)
@@ -334,6 +426,7 @@ public sealed class AccountManager(
     public async Task<bool> ResendVerificationAsync(Guid id, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new UnauthorizedAccessException();
+        if (IsGuest(user)) throw new AccountException(403, AccountRequired, "Create an account first.");
         if (user.EmailVerifiedAt is not null) return true;
         if (!email.IsConfigured) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio.");
         return await SendLinkAsync(user, AccountToken.Verify, ct) switch

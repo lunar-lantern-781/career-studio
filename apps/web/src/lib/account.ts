@@ -12,7 +12,31 @@ export interface Session {
   signupByEmail?: boolean;
   /** The name of the resume uploaded when the account was started, while it waits to be read into the profile. */
   signupResume?: string | null;
+  /** A visitor trying the app without an account: one job, one tailored resume. */
+  guest?: boolean;
+  /** The free try has made its one job. */
+  guestUsed?: boolean;
+  /** This copy lets a visitor try the app without an account. */
+  guestsAllowed?: boolean;
+  /** How long a free try and its work last. */
+  guestKeepHours?: number | null;
 }
+
+/** "24 hours", "1 hour": how long a free try lasts, for sentences. */
+export const keptFor = (hours: number | null | undefined): string => {
+  const h = hours && hours > 0 ? hours : 24;
+  return h % 24 === 0 && h > 24 ? `${h / 24} days` : h === 1 ? "1 hour" : `${h} hours`;
+};
+
+/** Someone with an account of their own, as opposed to a visitor or a free try. */
+export const hasAccount = (session: Session | null | undefined): boolean => session?.signedIn === true && session.guest !== true;
+
+/** Pages anyone may open without signing in. Everything else sends a signed-out visitor to sign in. */
+export const isPublicPage = (pathname: string): boolean =>
+  /^\/(home|signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname);
+
+/** Pages that are about an account's own things, which a free try does not have. */
+export const needsAccount = (pathname: string): boolean => /^\/(profile|resumes|settings)(\/|$)/.test(pathname);
 
 /** The secret of an emailed link. It travels after "#", which the browser keeps to itself. */
 export function tokenFromHash(hash: string): string | null {

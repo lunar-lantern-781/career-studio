@@ -95,8 +95,11 @@ test.describe("Accounts", () => {
     await account.getByRole("button", { name: "Sign out" }).click();
 
     await expect(page).toHaveURL(/\/signin$/);
+    // Signed out, the pages about an account ask to sign in; the start page is open to anyone.
+    await page.goto("/resumes");
+    await expect(page).toHaveURL(/\/signin\?next=%2Fresumes$/);
     await page.goto("/home");
-    await expect(page).toHaveURL(/\/signin$/);
+    await expect(page.getByRole("heading", { level: 1, name: "A resume written for each job" })).toBeVisible();
   });
 
   test("a wrong password is refused without saying which part was wrong", async ({ page, request }) => {

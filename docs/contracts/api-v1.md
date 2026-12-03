@@ -337,6 +337,10 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | POST | `/auth/sign-up/complete` | `{ token, password }` | `200` session, and the cookie. `400 invalid_token`; `422` with `errors.password`. |
 | GET, DELETE | `/auth/sign-up/resume` | – | The resume uploaded at sign-up, for its owner: the file (or `404`); `204` on delete. |
 
+| POST | `/auth/guest` | – | `204` and the cookie: a free try (ADR 0028). `403 account_required` when one has been used from this network today or free tries are off. A free try's second job, and deleting its job, answer `403 account_required`. |
+
+The session also carries `guest`, `guestUsed` (its one job is made) and `guestsAllowed`.
+
 The session also carries `signupByEmail` (accounts are started this way) and `signupResume` (the waiting
 file's name, or null).
 

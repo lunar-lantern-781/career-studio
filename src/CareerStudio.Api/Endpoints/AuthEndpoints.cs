@@ -16,7 +16,7 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewP
 /// <param name="SignupByEmail">True when an account is started with a name and an email address and finished from an emailed link.</param>
 /// <param name="SignupResume">The name of the resume uploaded when the account was started, while it waits to be read into the profile.</param>
 public sealed record SessionDto(string Mode, bool SignedIn, string? Email, bool RegistrationOpen, bool ConfirmEmail = false, bool Owner = false,
-    bool SignupByEmail = false, string? SignupResume = null);
+    bool SignupByEmail = false, string? SignupResume = null, bool Guest = false, bool GuestUsed = false, bool GuestsAllowed = false, int? GuestKeepHours = null);
 public sealed record EmailRequest(string? Email);
 public sealed record SignupLinkDto(string FirstName, string Email);
 public sealed record TokenRequest(string? Token);
@@ -36,10 +36,26 @@ public static class AuthEndpoints
         {
             if (!accounts) return Results.Ok(new SessionDto("local", true, null, false, Owner: true));
             var user = Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? await svc.FindAsync(id, ct) : null;
+            // A visitor trying the app has a session but no account: no email address, nothing to confirm.
+            if (user is not null && AccountManager.IsGuest(user))
+                return Results.Ok(new SessionDto("accounts", true, null, svc.RegistrationOpen, SignupByEmail: svc.SignupByEmail,
+                    Guest: true, GuestUsed: await svc.GuestUsedAsync(user.Id, ct), GuestsAllowed: true, GuestKeepHours: svc.GuestKeepHours));
             return Results.Ok(new SessionDto("accounts", user is not null, user?.Email, svc.RegistrationOpen,
                 user is { EmailVerifiedAt: null } && svc.VerificationRequired, user is not null && await svc.IsOwnerAsync(user.Id, ct),
-                svc.SignupByEmail, user is null ? null : await svc.SignupResumeNameAsync(user.Id, ct)));
+                svc.SignupByEmail, user is null ? null : await svc.SignupResumeNameAsync(user.Id, ct), GuestsAllowed: svc.GuestsAllowed));
         }).AllowAnonymous();
+
+        // Trying the app without an account: a temporary session that may make one tailored resume (ADR 0028).
+        auth.MapPost("/guest", async (HttpContext http, AccountManager svc, CancellationToken ct) =>
+        {
+            RequireAccounts(accounts);
+            // Already trying it, or signed in: carry on with that.
+            if (Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) && await svc.FindAsync(id, ct) is not null)
+                return Results.NoContent();
+            var guest = await svc.StartGuestAsync(http.Connection.RemoteIpAddress?.ToString() ?? "unknown", ct);
+            await http.StartSessionAsync(guest);
+            return Results.NoContent();
+        }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
 
         // Starting an account: a name, an email address, optionally a location and a resume. Nothing can be
         // signed in to until the emailed link is opened and a password chosen there.

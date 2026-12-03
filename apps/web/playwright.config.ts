@@ -53,6 +53,8 @@ export default defineConfig({
         RateLimit__ImportsPerMinute: "100000",
         RateLimit__AuthPerMinute: "100000",
         Auth__Mode: "Accounts",
+        // Every test run starts free tries from this one machine.
+        Guests__PerAddressPerDay: "100000",
       },
     },
     {

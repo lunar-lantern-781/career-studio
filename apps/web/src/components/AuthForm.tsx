@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { hasAccount } from "@/lib/account";
 import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 
@@ -31,7 +32,7 @@ export function AuthForm({ kind }: { kind: Kind }) {
       .getSession(controller.signal)
       .then((r) => {
         // Already signed in (or this copy has no accounts): there is nothing to do here.
-        if (r.data.signedIn) window.location.replace(nextFromAddress());
+        if (hasAccount(r.data)) window.location.replace(nextFromAddress());
         else setClosed(!r.data.registrationOpen);
       })
       .catch(() => {});

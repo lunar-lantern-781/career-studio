@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { hasAccount } from "@/lib/account";
 import { ACCOUNT_LIMITS, emailProblem, locationProblem, nameProblem, safeNext, type Session } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { checkResumeFile } from "@/lib/profile";
@@ -25,7 +26,7 @@ export function SignUp() {
     api
       .getSession(controller.signal)
       .then((r) => {
-        if (r.data.signedIn) window.location.replace(safeNext(new URLSearchParams(window.location.search).get("next")));
+        if (hasAccount(r.data)) window.location.replace(safeNext(new URLSearchParams(window.location.search).get("next")));
         else setSession(r.data);
       })
       .catch(() => {

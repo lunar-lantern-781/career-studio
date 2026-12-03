@@ -27,9 +27,11 @@ import {
   versionsLabel,
 } from "@/lib/jobs";
 import { checkResumeFile } from "@/lib/profile";
+import { keptFor } from "@/lib/account";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { JobExperiences } from "./JobExperiences";
+import { useSession } from "./Session";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; items: PositionSummary[]; aiEnabled: boolean };
 
@@ -75,6 +77,13 @@ export function JobsList() {
   };
   const formRef = useRef<HTMLFormElement>(null);
   const [resumeChoice, setResumeChoice] = useState<ResumeChoice>("base");
+  // A free try has no base resume: the resume is always uploaded, and one job is all it may make.
+  const session = useSession();
+  const guest = session?.guest === true;
+  useEffect(() => {
+    if (guest) setResumeChoice("upload");
+  }, [guest]);
+  const guestUsed = guest && !saving && state.kind === "ready" && state.items.length > 0;
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [pageTarget, setPageTarget] = useState("");
@@ -131,7 +140,7 @@ export function JobsList() {
     setErrors(local);
     setFormError(null);
     const fileProblem =
-      resumeChoice !== "upload" ? null : !resumeFile ? "Choose the resume file to use for this job, or use your base resume." : checkResumeFile(resumeFile, JOB_RESUME_LIMITS);
+      resumeChoice !== "upload" ? null : !resumeFile ? (guest ? "Choose your resume file." : "Choose the resume file to use for this job, or use your base resume.") : checkResumeFile(resumeFile, JOB_RESUME_LIMITS);
     setResumeError(fileProblem);
     if (Object.keys(local).length > 0 || fileProblem) {
       // A field with a problem may be inside Options: open it so the field can be seen and focused.
@@ -269,7 +278,7 @@ export function JobsList() {
       <div className="page-head">
         <div>
           <h1>Jobs</h1>
-          <p className="muted">Describe a job and get a copy of your base resume tailored to it.</p>
+          <p className="muted">{guest ? "Describe a job and get a copy of your resume tailored to it." : "Describe a job and get a copy of your base resume tailored to it."}</p>
         </div>
       </div>
 
@@ -298,9 +307,34 @@ export function JobsList() {
         <section className="card" aria-labelledby="add-position-heading">
           <h2 id="add-position-heading">Tailor a resume to a job</h2>
           <p className="muted">
-            Paste the job and choose your resume. The more exactly the job is described, the closer the resume can match it. Your base
-            resume is never changed.
+            {guest
+              ? `Paste the job and upload your resume. The more exactly the job is described, the closer the resume can match it. This first one is free and needs no account. Download it within ${keptFor(session?.guestKeepHours)}: without an account it is not kept longer.`
+              : "Paste the job and choose your resume. The more exactly the job is described, the closer the resume can match it. Your base resume is never changed."}
           </p>
+          {guestUsed && (
+            <div className="guest-used">
+              <div className="notice" role="status">
+                <div>
+                  <strong>You have made your free resume</strong>
+                  <p>
+                    It is under History, ready to open and download for {keptFor(session?.guestKeepHours)} from when you started; after that it is
+                    deleted. Create an account to tailor more jobs and keep your resumes: it is free.
+                  </p>
+                </div>
+              </div>
+              <div className="reply-actions">
+                <Link className="btn btn-primary" href="/signup">
+                  Create an account
+                </Link>
+                <button type="button" className="btn" onClick={() => choose("history", true)}>
+                  Open my resume
+                </button>
+                <Link className="btn" href="/signin">
+                  Sign in
+                </Link>
+              </div>
+            </div>
+          )}
           {saving && (
             <div className="tailor-progress">
               <h3 ref={progressRef} tabIndex={-1}>
@@ -337,7 +371,7 @@ export function JobsList() {
               <p className="hint">Keep this page open. If a step fails, the job is still saved and its page offers the step again.</p>
             </div>
           )}
-          <form ref={formRef} className="stack" onSubmit={submit} noValidate hidden={saving}>
+          <form ref={formRef} className="stack" onSubmit={submit} noValidate hidden={saving || guestUsed}>
             <div className="field-row two">
               <div className="field">
                 <label htmlFor="position-title">Job title</label>
@@ -386,7 +420,7 @@ export function JobsList() {
               )}
               {error("description")}
             </div>
-            <fieldset className="choice-group">
+            <fieldset className="choice-group" hidden={guest}>
               <legend>Resume to tailor</legend>
               <label className="choice">
                 <input type="radio" name="resume-choice" checked={resumeChoice === "base"} onChange={() => { setResumeChoice("base"); setResumeError(null); }} />
@@ -399,7 +433,7 @@ export function JobsList() {
             </fieldset>
             {resumeChoice === "upload" && (
               <div className="field">
-                <label htmlFor="position-resume">Resume file</label>
+                <label htmlFor="position-resume">{guest ? "Your resume" : "Resume file"}</label>
                 <input
                   id="position-resume"
                   type="file"
@@ -413,8 +447,8 @@ export function JobsList() {
                 />
                 {!resumeError && (
                   <span id="position-resume-hint" className="hint">
-                    Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI. It is used for this job only;
-                    your base resume is not changed.
+                    Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI.{" "}
+                    {guest ? "A Word file keeps its own look in the tailored copy." : "It is used for this job only; your base resume is not changed."}
                   </span>
                 )}
                 {resumeError && (
@@ -588,17 +622,19 @@ export function JobsList() {
                         ) : (
                           <span className="badge">Not analysed</span>
                         )}
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-danger"
-                          onClick={() => {
-                            setRemoveError(null);
-                            setWithResumes(true);
-                            setRemoving(p);
-                          }}
-                        >
-                          Delete<span className="sr-only"> {p.title}</span>
-                        </button>
+                        {!guest && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => {
+                              setRemoveError(null);
+                              setWithResumes(true);
+                              setRemoving(p);
+                            }}
+                          >
+                            Delete<span className="sr-only"> {p.title}</span>
+                          </button>
+                        )}
                       </div>
                     </li>
                   ))}

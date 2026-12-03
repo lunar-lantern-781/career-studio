@@ -49,6 +49,7 @@ public static class ModuleRegistration
         services.AddHttpClient<IResumeAiExtractor, OpenAiResumeExtractor>();
         services.AddSingleton<Ai.BusinessObjects.AiUsageLog>();
         services.Configure<Identity.Managers.AccountOptions>(configuration.GetSection("Auth"));
+        services.Configure<Identity.Managers.GuestOptions>(configuration.GetSection("Guests"));
         services.Configure<Identity.ExternalServices.EmailOptions>(configuration.GetSection("Email"));
         services.Configure<Identity.ExternalServices.ZeptoMailOptions>(configuration.GetSection("ZeptoMail"));
         services.AddHttpClient<Identity.ExternalServices.IEmailSender, Identity.ExternalServices.ZeptoMailSender>();

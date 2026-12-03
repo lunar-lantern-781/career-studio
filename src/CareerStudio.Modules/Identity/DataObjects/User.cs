@@ -70,6 +70,28 @@ internal sealed class SignupConfiguration : IEntityTypeConfiguration<Signup>
     }
 }
 
+/// <summary>
+/// How many free tries started from one network address on one day. The address itself is not kept: only a
+/// hash of it together with the day, which is enough to count and is different every day.
+/// </summary>
+public sealed class GuestVisit
+{
+    public string AddressKey { get; set; } = "";
+    public DateOnly Day { get; set; }
+    public int Count { get; set; }
+    /// <summary>When the latest of them started, so that "one a day" means 24 hours and not "until midnight".</summary>
+    public DateTime LastAt { get; set; }
+}
+
+internal sealed class GuestVisitConfiguration : IEntityTypeConfiguration<GuestVisit>
+{
+    public void Configure(EntityTypeBuilder<GuestVisit> e)
+    {
+        e.HasKey(x => new { x.AddressKey, x.Day });
+        e.Property(x => x.AddressKey).HasMaxLength(64);
+    }
+}
+
 internal sealed class AccountTokenConfiguration : IEntityTypeConfiguration<AccountToken>
 {
     public void Configure(EntityTypeBuilder<AccountToken> e)

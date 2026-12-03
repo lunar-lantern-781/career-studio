@@ -25,10 +25,12 @@ public sealed record AiBudgetDto(int? Limit, int Used, int? Remaining, DateTime 
 /// work is still done, by the built-in rules, and the person is told.
 /// Counting never saves anything else: it writes with its own statements, not through the shared unit of work.
 /// </summary>
-public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser, AccountManager accounts, IOptions<AiBudgetOptions> options, TimeProvider clock, ILogger<AiBudget> logger)
+public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser, AccountManager accounts, IOptions<GuestOptions> guestOptions, IOptions<AiBudgetOptions> options, TimeProvider clock, ILogger<AiBudget> logger)
 {
     public const string AccountLimitMessage = "Today's AI limit for your account is used up, so the built-in rules were used instead. The limit starts again at midnight UTC.";
     public const string UnconfirmedMessage = "Confirm your email address to use the AI features: open the link we emailed you. Until then the built-in rules are used instead.";
+    public const string GuestLimitMessage = "Your free try has used its AI allowance, so the built-in rules were used instead. Create an account to carry on: it is free.";
+    public const string GuestsTotalMessage = "Today's free tries have used their AI allowance, so the built-in rules were used instead. Create an account to use the AI features.";
     public const string TotalLimitMessage = "Career Studio's AI limit for today is used up, so the built-in rules were used instead. It starts again at midnight UTC.";
 
     private readonly AiBudgetOptions _options = options.Value;
@@ -39,7 +41,15 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
     {
         var (user, day) = (currentUser.UserId, Today);
         // An address nobody has confirmed costs nothing to make, so it does not get to spend the owner's AI budget.
-        if (await accounts.NeedsVerificationAsync(user, ct)) return UnconfirmedMessage;
+        if (currentUser.IsGuest)
+        {
+            // A free try has a small allowance of its own, and all free tries together a daily one.
+            var guests = guestOptions.Value;
+            if (await db.Set<AiDailyUse>().Where(u => u.UserId == user).SumAsync(u => u.Runs, ct) >= guests.AiRunsPerGuest) return GuestLimitMessage;
+            var guestIds = db.Users.Where(u => u.AuthProviderId.StartsWith("guest:")).Select(u => u.Id);
+            if (await db.Set<AiDailyUse>().Where(u => u.Day == day && guestIds.Contains(u.UserId)).SumAsync(u => u.Runs, ct) >= guests.DailyAiRuns) return GuestsTotalMessage;
+        }
+        else if (await accounts.NeedsVerificationAsync(user, ct)) return UnconfirmedMessage;
         if (_options.DailyRunsTotal > 0 && await db.Set<AiDailyUse>().Where(u => u.Day == day).SumAsync(u => u.Runs, ct) >= _options.DailyRunsTotal)
         {
             logger.LogWarning("The total AI limit for {Day} is used up", day);
@@ -85,8 +95,10 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
     public async Task<AiBudgetDto> GetAsync(CancellationToken ct)
     {
         var (user, day) = (currentUser.UserId, Today);
-        var used = await db.Set<AiDailyUse>().Where(u => u.UserId == user && u.Day == day).Select(u => u.Runs).FirstOrDefaultAsync(ct);
-        int? limit = _options.DailyRunsPerAccount > 0 ? _options.DailyRunsPerAccount : null;
+        var used = currentUser.IsGuest
+            ? await db.Set<AiDailyUse>().Where(u => u.UserId == user).SumAsync(u => u.Runs, ct)
+            : await db.Set<AiDailyUse>().Where(u => u.UserId == user && u.Day == day).Select(u => u.Runs).FirstOrDefaultAsync(ct);
+        int? limit = currentUser.IsGuest ? guestOptions.Value.AiRunsPerGuest : _options.DailyRunsPerAccount > 0 ? _options.DailyRunsPerAccount : null;
         return new AiBudgetDto(limit, used, limit is { } l ? Math.Max(0, l - used) : null,
             DateTime.SpecifyKind(day.AddDays(1).ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc));
     }

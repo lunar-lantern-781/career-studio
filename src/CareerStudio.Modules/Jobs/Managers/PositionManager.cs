@@ -100,6 +100,10 @@ public sealed class PositionManager(
         if (request.PageTarget is < 1 or > Exports.BusinessObjects.PageFit.MaxPages) errors.Add("pageTarget", "Choose 1, 2 or 3 pages.");
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
 
+        // Without an account a visitor may make one job, and so one tailored resume.
+        if (currentUser.IsGuest && await Owned.AnyAsync(ct))
+            throw new AccountException(403, "account_required", "You have made your free resume. Create an account to tailor more: it is free.");
+
         if (await Owned.CountAsync(ct) >= PositionLimits.MaxPositions)
             throw new StateConflictException("limit_reached", $"You can keep at most {PositionLimits.MaxPositions} positions. Delete one you no longer need.");
 
@@ -123,6 +127,8 @@ public sealed class PositionManager(
     /// </summary>
     public async Task DeleteAsync(Guid id, CancellationToken ct, bool withResumes = false)
     {
+        // A free try is one job: it cannot be deleted to make room for another.
+        if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to manage your jobs: it is free.");
         var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
         var resumeIds = withResumes ? (await ResumeLinksAsync(ct)).Links.Where(l => l.PositionId == id).Select(l => l.ResumeId).Distinct().ToList() : [];
         db.Positions.Remove(position);

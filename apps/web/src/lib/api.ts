@@ -147,6 +147,10 @@ export const api = {
   getSession(signal?: AbortSignal) {
     return request<Session>("GET", "/auth/session", { signal });
   },
+  /** Starts a free try: a temporary session that may make one tailored resume. */
+  startGuest() {
+    return request<void>("POST", "/auth/guest");
+  },
   register(email: string, password: string) {
     return request<Session>("POST", "/auth/register", { body: { email, password } });
   },

@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { locationProblem, nameProblem } from "./account";
+import { hasAccount, isPublicPage, keptFor, locationProblem, nameProblem, needsAccount } from "./account";
+
+describe("keptFor", () => {
+  it("says how long a free try lasts", () => {
+    expect(keptFor(24)).toBe("24 hours");
+    expect(keptFor(1)).toBe("1 hour");
+    expect(keptFor(72)).toBe("3 days");
+    expect(keptFor(null)).toBe("24 hours");
+  });
+});
+
+describe("who may open what", () => {
+  const base = { mode: "accounts" as const, email: null, registrationOpen: true };
+  it("counts only a real account as an account", () => {
+    expect(hasAccount({ ...base, signedIn: true, email: "avery@example.com" })).toBe(true);
+    expect(hasAccount({ ...base, signedIn: true, guest: true })).toBe(false);
+    expect(hasAccount({ ...base, signedIn: false })).toBe(false);
+    expect(hasAccount(null)).toBe(false);
+  });
+  it("lets anyone open the start page and the sign-in pages, and nothing else", () => {
+    for (const path of ["/home", "/signin", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/complete-signup"]) expect(isPublicPage(path)).toBe(true);
+    for (const path of ["/jobs", "/jobs/123", "/profile", "/resumes", "/settings", "/homepage"]) expect(isPublicPage(path)).toBe(false);
+  });
+  it("keeps a free try out of the pages about an account's own things", () => {
+    for (const path of ["/profile", "/resumes", "/resumes/abc", "/settings"]) expect(needsAccount(path)).toBe(true);
+    for (const path of ["/home", "/jobs", "/jobs/123"]) expect(needsAccount(path)).toBe(false);
+  });
+});
 import { confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext, signInUrl, tokenFromHash } from "./account";
 
 describe("passwordChecks", () => {
