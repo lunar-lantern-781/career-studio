@@ -285,7 +285,16 @@ export interface TailoringChange {
   decision: "accepted" | "rejected" | null;
   /** For a removal: it is only needed to make room for the suggested new points. */
   forNewPoints?: boolean;
+  /** For a new point: skills it names that its position does not state. Only the person knows whether they used them there. */
+  unstated?: string[] | null;
 }
+
+/** A new point that says the person used a skill at a position whose own text does not say so. */
+export const claimsUnstatedSkill = (c: Pick<TailoringChange, "type" | "unstated">) => c.type === "add_bullet" && (c.unstated?.length ?? 0) > 0;
+
+/** "Docker", "Docker and Azure", "Docker, Azure and Kafka". */
+export const listOf = (items: string[]) =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 
 export interface Tailoring {
   id: string;
@@ -360,10 +369,17 @@ export const needsConfirmation = (c: Pick<TailoringChange, "type">) => c.type ==
 
 /**
  * Changes are ticked to begin with, new points included, and the person unticks what they do not want. The one
- * exception is a skill outside their profile: it starts unticked, because only the person knows whether they
- * have it. Removals that make room for new points start ticked with them, and follow them from there.
+ * exceptions are a skill outside their profile, and a new point that says they used a skill at a position that
+ * does not mention it: those start unticked, because only the person knows whether they are true. Removals that make room for new points start ticked with them, and follow them from there.
  */
-export const initialSelection = (tailoring: Tailoring) => tailoring.changes.filter((c) => c.type !== "suggest_skill").map((c) => c.id);
+export const initialSelection = (tailoring: Tailoring, confirmRecent = false) =>
+  followNewPoints(
+    tailoring,
+    // With confirmRecent the person has said beforehand that they used the job's skills in their most recent
+    // position, so the points that say so start ticked like any other new point.
+    tailoring.changes.filter((c) => c.type !== "suggest_skill" && (confirmRecent || !claimsUnstatedSkill(c))).map((c) => c.id),
+    new Set(),
+  );
 
 /**
  * Keeps the room-making removals in step with the new points: when some of the new points are ticked, the same

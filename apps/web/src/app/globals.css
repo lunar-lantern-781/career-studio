@@ -2868,3 +2868,8 @@ html {
 .guest-used .notice p {
   margin: 0;
 }
+.rv-claim {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}

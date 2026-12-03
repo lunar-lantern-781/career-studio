@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { DEFAULT_FORMAT, downloadResume, formatName, originalFormatNote, type DownloadFormat } from "@/lib/download";
-import { droppedLabel, followNewPoints, initialSelection, keywordSummary, type KeywordMatch, type Tailoring } from "@/lib/jobs";
+import { droppedLabel, followNewPoints, initialSelection, keywordSummary, type KeywordMatch, type Tailoring, claimsUnstatedSkill, listOf } from "@/lib/jobs";
 import { DownloadControl, FormatChoice } from "./DownloadControl";
 import { TailoringReview } from "./TailoringReview";
 
@@ -73,7 +73,10 @@ export function TailoringPanel({
   autoPropose = false,
   onAutoProposeStarted,
   onLoaded,
+  confirmRecent = false,
 }: {
+  /** The person said on the job form that the job's skills were used in their most recent position: those points start ticked. */
+  confirmRecent?: boolean;
   positionId: string;
   announce: (message: string) => void;
   /** Propose straight away if nothing has been proposed yet (used when arriving from "Generate tailored resume"). */
@@ -107,7 +110,7 @@ export function TailoringPanel({
       .then((r) => {
         setTailoring(r.data.tailoring);
         setAiEnabled(r.data.aiEnabled);
-        setSelected(r.data.tailoring ? initialSelection(r.data.tailoring) : []);
+        setSelected(r.data.tailoring ? initialSelection(r.data.tailoring, confirmRecent) : []);
         setLoad({ kind: "ready" });
         onLoadedRef.current?.(r.data.tailoring !== null);
       })
@@ -142,7 +145,7 @@ export function TailoringPanel({
       focusHeading.current = true;
       setTailoring(r.data);
       byHand.current = new Set();
-      setSelected(initialSelection(r.data));
+      setSelected(initialSelection(r.data, confirmRecent));
       announce(`${r.data.changes.length} ${r.data.changes.length === 1 ? "change" : "changes"} proposed.`);
     } catch (e) {
       fail(e, "Changes could not be proposed.");
@@ -199,6 +202,10 @@ export function TailoringPanel({
 
   const proposed = tailoring?.status === "proposed" ? tailoring : null;
   const applied = tailoring?.status === "applied" ? tailoring : null;
+  // Points for the most recent position that name a skill it does not state, and were not used: say so, since
+  // a resume made in one go leaves them out and they are how the job's skills reach that position.
+  const leftOut = applied ? applied.changes.filter((c) => claimsUnstatedSkill(c) && c.decision !== "accepted") : [];
+  const leftOutSkills = [...new Set(leftOut.flatMap((c) => c.unstated ?? []))];
 
   return (
     <section className="card" aria-labelledby="tailoring-heading">
@@ -257,6 +264,21 @@ export function TailoringPanel({
                     : "That resume has since been deleted. Your base resume was not changed."}
                 </p>
                 {applied.tailoredResume && originalFormatNote(applied.originalFormat) && <p>{originalFormatNote(applied.originalFormat)}</p>}
+              </div>
+            </div>
+          )}
+
+          {leftOut.length > 0 && (
+            <div className="notice warning" role="status">
+              <div>
+                <strong>
+                  {leftOut.length === 1 ? "One suggested point was" : `${leftOut.length} suggested points were`} left out of your most recent position
+                </strong>
+                <p>
+                  {leftOut.length === 1 ? "It says" : "They say"} you used {listOf(leftOutSkills)} there, which your resume does not say, so{" "}
+                  {leftOut.length === 1 ? "it was" : "they were"} not added without your say. If that is true of your work, choose Propose again, tick{" "}
+                  {leftOut.length === 1 ? "it" : "them"} under “Needs your confirmation”, and create the resume again.
+                </p>
               </div>
             </div>
           )}

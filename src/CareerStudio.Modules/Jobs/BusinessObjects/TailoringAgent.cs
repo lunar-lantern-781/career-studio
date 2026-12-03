@@ -23,6 +23,9 @@ public sealed record TailoringContext(
     public string? Notes { get; init; }
     /// <summary>How many new bullet points the agent may suggest for each position (0 = none), to fill the page.</summary>
     public int ExtraPointsPerPosition { get; init; }
+    /// <summary>The position a reader looks at first, and the job's skills the person has that it does not mention.</summary>
+    public string? RecentEntryId { get; init; }
+    public IReadOnlyList<string> RecentMissingSkills { get; init; } = [];
     /// <summary>The most characters an experience point may have to stay within two lines; null for no limit.</summary>
     public int? MaxPointChars { get; init; }
     /// <summary>Positions the person added for this job (entry id → their notes on the work and the points wanted). They have no points yet.</summary>
@@ -138,6 +141,18 @@ public static class TailoringAgent
         person's notes may be used. Never change its title, employer or dates. The resume has to stay within its pages, so
         do not also add points to other positions unless the input asks for extra points; the application takes the least
         relevant points out of other positions to make room.
+
+        The most recent position, when the input names it: a reader looks there first, so it must show this job's main
+        skills as far as the truth allows.
+        - Reword its points first and most thoroughly, so each leads with what this job cares about.
+        - The input may list skills the job names that this position does not mention, although the person has them
+          (their profile lists them, or another position shows them). For those, suggest new points on this position with
+          add_bullet, up to the number the input gives: each one sentence about work of the kind this position's title
+          and other points make plausible, built around one or two of the listed skills, to the same standard as any
+          new point. Cover the skills earliest in the list first. Use only skills from that list, this position, or the
+          profile. No numbers, results, employers, clients or dates.
+        - These are suggestions: the person is asked to confirm each before it is used. Do not write them for a skill
+          that is not in the list, and write none when the list is empty.
 
         Length of experience points, when the input gives a limit: every point you write (reworded or new) must be no longer
         than that many characters, counting spaces, so it fits on two lines. The input also lists the bullet_ids of existing
@@ -283,6 +298,12 @@ public static class TailoringAgent
         if (!string.IsNullOrWhiteSpace(context.Notes)) input += $"\n\nThe person's notes on what to emphasise:\n<<<\n{context.Notes}\n>>>";
         foreach (var (entryId, added) in context.AddedPositions)
             input += $"\n\nPosition the person added (entry_id {idOf(entryId)}), with no points yet. Points wanted: {added.Points}. Their notes on the work:\n<<<\n{(added.Notes.Length > 0 ? added.Notes : "(none given)")}\n>>>";
+        if (context.RecentEntryId is { } recentId)
+        {
+            input += $"\n\nMost recent position: entry_id {idOf(recentId)}.";
+            if (context.RecentMissingSkills.Count > 0)
+                input += $" Skills this job names that it does not mention, most important first: {string.Join(", ", context.RecentMissingSkills)}. Suggest up to {TailoringRules.RecentPoints} new point(s) on it for them (add_bullet).";
+        }
         if (context.MaxPointChars is { } limit)
         {
             input += $"\n\nLength limit for experience points: {limit} characters.";

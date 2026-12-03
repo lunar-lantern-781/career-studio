@@ -1,6 +1,6 @@
 "use client";
 
-import { arrangeChanges, changeTypeLabel, type ChangeGroup, type Tailoring, type TailoringChange } from "@/lib/jobs";
+import { arrangeChanges, changeTypeLabel, claimsUnstatedSkill, listOf, type ChangeGroup, type Tailoring, type TailoringChange } from "@/lib/jobs";
 
 interface Props {
   tailoring: Tailoring;
@@ -74,7 +74,7 @@ export function TailoringReview({ tailoring, selected, onToggle }: Props) {
             <span className="rv-count">{count([...groups.suggestedSkills, ...flat(groups.newPoints)])}</span>
           </div>
           <p className="rv-note">
-            These would say something about you that your resume does not say today. {editable ? "New points start ticked: untick any that are not true of your work. Skills outside your profile start unticked." : ""}
+            These would say something about you that your resume does not say today. {editable ? "New points start ticked: untick any that are not true of your work. Skills outside your profile, and points that name a skill their position does not mention, start unticked." : ""}
           </p>
 
           {groups.suggestedSkills.length > 0 && (
@@ -101,6 +101,12 @@ export function TailoringReview({ tailoring, selected, onToggle }: Props) {
                     <Mark change={c} label={`Add this point to ${group.where}: ${c.after}`} />
                     <div className="rv-body">
                       <p className="rv-text">{c.after}</p>
+                      {claimsUnstatedSkill(c) && (
+                        <p className="rv-claim">
+                          <span className="rv-tag">confirm</span> This says you used {listOf(c.unstated ?? [])} in this position, which your resume does not
+                          say there. {editable ? "Tick it only if that is true." : ""}
+                        </p>
+                      )}
                       {c.reason && <p className="rv-why">{c.reason}</p>}
                     </div>
                   </li>

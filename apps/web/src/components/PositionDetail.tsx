@@ -92,6 +92,7 @@ export function PositionDetail() {
   const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
   // How "Tailor and download" on the new-job form ended, when it brought the person here.
   const quick = useRef(params.get("quick")).current;
+  const confirmRecent = useRef(params.get("recent") === "1").current;
   // Arriving to tailor (from the new-job form) opens Tailor; otherwise Match, until it is known that changes
   // were already proposed, when Tailor is shown unless the person has chosen a tab themselves.
   const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : "match");
@@ -480,6 +481,7 @@ export function PositionDetail() {
           positionId={position.id}
           announce={setAnnouncement}
           autoPropose={autoGenerate}
+          confirmRecent={confirmRecent}
           onAutoProposeStarted={() => router.replace(`/jobs/${position.id}`)}
           onLoaded={(has) => {
             if (has && !tabChosen.current) setTab("tailor");

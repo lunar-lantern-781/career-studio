@@ -55,6 +55,12 @@ public sealed record TailoringChange(
     /// unticked, so this does too, and it follows them as the person ticks them.
     /// </summary>
     public bool ForNewPoints { get; init; }
+
+    /// <summary>
+    /// For a new point: skills it names that its position does not state. Such a point says the person used
+    /// them there, which only they know, so it starts unticked and names what it would claim.
+    /// </summary>
+    public IReadOnlyList<string>? Unstated { get; init; }
 }
 
 /// <summary>
@@ -84,6 +90,52 @@ public static partial class TailoringRules
     public const int MaxRemovals = 25;
     /// <summary>A position is never cut below this many bullet points to save space.</summary>
     public const int MinBulletsKept = 3;
+    /// <summary>New points that may be suggested for the most recent position, to show the job's skills where readers look first.</summary>
+    public const int RecentPoints = 3;
+    /// <summary>How many of the job's skills missing from the most recent position are put to the tailor.</summary>
+    public const int RecentSkills = 6;
+
+    /// <summary>
+    /// The position a reader looks at first: the one marked current, else the one that ended (or, failing that,
+    /// started) latest, else the first listed. Null when the resume has no experience.
+    /// </summary>
+    public static ResumeEntry? MostRecent(ResumeContent resume)
+    {
+        var entries = resume.Sections.Where(s => s.Visible && s.Type == SectionTypes.Experience).SelectMany(s => s.Entries).ToList();
+        if (entries.Count == 0) return null;
+        if (entries.FirstOrDefault(e => e.Field(SectionTypes.Fields.Current) == "true") is { } current) return current;
+        static string Latest(ResumeEntry e) => e.Field(SectionTypes.Fields.End) is { Length: > 0 } end ? end : e.Field(SectionTypes.Fields.Start);
+        // Dates are kept as YYYY-MM, which sort as text. Entries without any date keep their place in the list.
+        var dated = entries.Where(e => Latest(e).Length > 0).ToList();
+        return dated.Count == 0 ? entries[0] : dated.OrderByDescending(Latest, StringComparer.Ordinal).First();
+    }
+
+    /// <summary>
+    /// Skills the job names that the most recent position does not mention although the person has them (in
+    /// their profile, or stated elsewhere in the resume), most important first. These are what a reader of the
+    /// latest position would look for and not find.
+    /// </summary>
+    public static IReadOnlyList<string> MissingFromRecent(
+        ResumeContent resume, ResumeEntry recent, IReadOnlyList<string> terms, IReadOnlyList<string> profileSkills, RuleBasedResumeExtractor reader, RelatedSkills related)
+    {
+        HashSet<string> Skills(string text) => reader.FindMentions(text).Select(m => related.Canonical(m.Name)).ToHashSet(StringComparer.Ordinal);
+        var there = Skills(EntryText(recent));
+        var known = Skills(AllText(resume));
+        known.UnionWith(profileSkills.Select(related.Canonical));
+        var missing = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var term in terms)
+        {
+            foreach (var mention in reader.FindMentions(term))
+            {
+                var skill = related.Canonical(mention.Name);
+                if (there.Contains(skill) || !known.Contains(skill) || !seen.Add(skill)) continue;
+                missing.Add(mention.Name);
+                if (missing.Count >= RecentSkills) return missing;
+            }
+        }
+        return missing;
+    }
 
     /// <summary>
     /// A line that lists what was used in a job ("Environment: C#, SQL Server"), which some resumes put after a
@@ -140,7 +192,7 @@ public static partial class TailoringRules
     public static Result Enforce(
         IEnumerable<RawChange?> proposed, ResumeContent resume, IReadOnlyList<string> profileSkills,
         RuleBasedResumeExtractor reader, RelatedSkills related, int extraPointsPerEntry = 0, int? maxPointChars = null,
-        IReadOnlyDictionary<string, AddedPosition>? addedPositions = null, string? personNotes = null)
+        IReadOnlyDictionary<string, AddedPosition>? addedPositions = null, string? personNotes = null, string? recentEntryId = null)
     {
         // What the person wrote about this job ("add mainframe work to my DWD project") is their own statement, so a
         // tool or figure named there may appear in a new point, like one named in their profile.
@@ -189,7 +241,9 @@ public static partial class TailoringRules
                     var after = ProfileRules.CleanLine(raw.Text);
                     var added = addedTo.TryGetValue(entry.Id, out var list) ? list : addedTo[entry.Id] = [];
                     var notes = addedPositions.TryGetValue(entry.Id, out var position) ? position.Notes : null;
-                    var allowance = position?.Points ?? extraPointsPerEntry;
+                    // The most recent position may always take a few: that is where the job's skills should be seen.
+                    var recent = position is null && entry.Id == recentEntryId;
+                    var allowance = position?.Points ?? (recent ? Math.Max(extraPointsPerEntry, RecentPoints) : extraPointsPerEntry);
                     if (after is null || after.Length < MinAddedBullet || after.Length > Math.Min(MaxBullet, longest)
                         || added.Count >= allowance || entry.Bullets.Count + added.Count >= ContentLimits.MaxBulletsPerEntry
                         || entry.Bullets.Any(b => Same(b.Text, after)) || added.Any(a => Same(a, after))) { dropped++; break; }
@@ -197,9 +251,16 @@ public static partial class TailoringRules
                     var stated = EntryText(entry) + "\n" + (notes ?? "") + "\n" + personNotes;
                     var allowed = Skills(stated);
                     allowed.UnionWith(profile);
+                    // On the most recent position a skill the resume states anywhere may be named too: the person has
+                    // claimed it, though not there, so the point is marked for them to confirm.
+                    if (recent) allowed.UnionWith(resumeSkills.Value);
                     if (Numbers(after).Count > 0 && !Numbers(after).IsSubsetOf(Numbers(stated)) || !Skills(after).IsSubsetOf(allowed)) { dropped++; break; }
                     added.Add(after);
-                    changes.Add(new TailoringChange(id, ChangeTypes.AddBullet, entry.Id, null, Label(section, entry), "", after, reason, null));
+                    var statedThere = Skills(stated);
+                    var unstated = recent
+                        ? reader.FindMentions(after).Where(m => !statedThere.Contains(related.Canonical(m.Name))).Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+                        : [];
+                    changes.Add(new TailoringChange(id, ChangeTypes.AddBullet, entry.Id, null, Label(section, entry), "", after, reason, null) { Unstated = unstated.Count > 0 ? unstated : null });
                     break;
                 }
                 case ChangeTypes.RewriteSummary when section.Type == SectionTypes.Summary:

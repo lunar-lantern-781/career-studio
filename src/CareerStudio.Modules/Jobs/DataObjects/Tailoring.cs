@@ -60,6 +60,9 @@ public sealed record TailoringChangeDto(string Id, string Type, string Where, st
 {
     /// <summary>For a removal: it is only needed to make room for the suggested new points (which start unticked).</summary>
     public bool ForNewPoints { get; init; }
+
+    /// <summary>For a new point: skills it names that its position does not state, so the person must confirm it.</summary>
+    public IReadOnlyList<string>? Unstated { get; init; }
 }
 
 public sealed record TailoredResumeDto(Guid Id, string Name);

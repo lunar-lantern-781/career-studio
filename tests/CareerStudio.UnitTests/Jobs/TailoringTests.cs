@@ -568,3 +568,93 @@ public class BasicTailorTests
         Assert.Empty(TailoringSample.Enforce([.. raw]).Changes);
     }
 }
+
+public class MostRecentPositionTests
+{
+    private static RawChange Add(string entry, string text) => new(ChangeTypes.AddBullet, entry, null, text, null, "The job names this.");
+    private static TailoringRules.Result Enforce(string? recent, int extra, params RawChange?[] changes) =>
+        TailoringRules.Enforce(changes, TailoringSample.Resume(), TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extra, recentEntryId: recent);
+
+    [Fact]
+    public void The_position_a_reader_looks_at_first_is_the_current_one_or_the_one_that_ended_latest()
+    {
+        var resume = TailoringSample.Resume();
+        Assert.Equal("ent_1", TailoringRules.MostRecent(resume)!.Id);
+
+        // Nothing marked current: the latest end date wins, whatever the order they are listed in.
+        var experience = resume.Sections.Single(s => s.Type == SectionTypes.Experience);
+        experience.Entries[0].Fields.Remove("current");
+        experience.Entries[0].Fields["end"] = "2019-01";
+        Assert.Equal("ent_2", TailoringRules.MostRecent(resume)!.Id);
+
+        // No dates at all: the first one listed.
+        foreach (var entry in experience.Entries) { entry.Fields.Remove("start"); entry.Fields.Remove("end"); }
+        Assert.Equal("ent_1", TailoringRules.MostRecent(resume)!.Id);
+
+        experience.Entries.Clear();
+        Assert.Null(TailoringRules.MostRecent(resume));
+    }
+
+    [Fact]
+    public void The_jobs_skills_missing_from_it_are_those_the_person_has_but_does_not_show_there()
+    {
+        var resume = TailoringSample.Resume();
+        var recent = TailoringRules.MostRecent(resume)!;
+
+        // C# is already there; Java is shown at an older position; Docker and Azure are in the skills list or profile;
+        // Kafka the person has nowhere, so it is not something to write a point about.
+        var missing = TailoringRules.MissingFromRecent(resume, recent, ["C#", "Java", "Docker", "Kafka", "Azure", "Docker"], TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default);
+
+        Assert.Equal(["Java", "Docker", "Azure"], missing);
+    }
+
+    [Fact]
+    public void A_few_points_may_always_be_suggested_for_it_and_one_that_names_a_skill_it_does_not_state_is_marked()
+    {
+        // No extra points were asked for (the page is full), yet the most recent position may take some.
+        var result = Enforce("ent_1", extra: 0,
+            Add("ent_1", "Containerised the ledger services with Docker for repeatable releases."),
+            Add("ent_1", "Moved the ledger's reporting jobs to Java services shared with the order team."),
+            Add("ent_1", "Reviewed designs for the payments team each sprint."),
+            Add("ent_1", "Wrote runbooks for the payments team's on-call rota."),
+            Add("ent_2", "Containerised the order services with Docker."));
+
+        // Three at most, and none on an older position.
+        Assert.Equal(3, result.Changes.Count);
+        Assert.All(result.Changes, c => Assert.Equal("ent_1", c.EntryId));
+        // Docker (skills list and profile) and Java (an older position) are not stated at this position: the person must confirm.
+        Assert.Equal(["Docker"], result.Changes[0].Unstated);
+        Assert.Equal(["Java"], result.Changes[1].Unstated);
+        // A point that names no new skill claims nothing new about tools.
+        Assert.Null(result.Changes[2].Unstated);
+    }
+
+    [Fact]
+    public void A_skill_the_person_has_nowhere_still_cannot_be_written_into_it_and_other_positions_are_unchanged()
+    {
+        Assert.Empty(Enforce("ent_1", extra: 0, Add("ent_1", "Built event pipelines with Kafka for the ledger.")).Changes);
+        // Without being the most recent position, nothing may be added when no extra points were asked for,
+        // and a skill from another position may not be borrowed.
+        Assert.Empty(Enforce(null, extra: 0, Add("ent_1", "Containerised the ledger services with Docker.")).Changes);
+        // A skill shown only at another position may be borrowed by the most recent one alone.
+        Assert.Empty(Enforce(null, extra: 1, Add("ent_1", "Moved the ledger's reporting jobs to Java services for the order team.")).Changes);
+    }
+
+    [Fact]
+    public void The_tailor_is_told_which_position_it_is_and_which_skills_to_show_there()
+    {
+        var context = new TailoringContext(TailoringSample.Resume(), new AgentProfile(null, null, null, []), null, null, [])
+        { RecentEntryId = "ent_1", RecentMissingSkills = ["Docker", "Azure"] };
+
+        var input = TailoringAgent.UserInput(context, "Backend Engineer", "Contoso", "Build services with Docker on Azure.");
+
+        Assert.Contains("Most recent position: entry_id ent_1.", input);
+        Assert.Contains("Skills this job names that it does not mention, most important first: Docker, Azure.", input);
+        Assert.Contains("Suggest up to 3 new point(s) on it", input);
+
+        // Nothing missing: the position is still named, so it is reworded first, but no points are asked for.
+        var none = TailoringAgent.UserInput(context with { RecentMissingSkills = [] }, "Backend Engineer", "Contoso", "Build services.");
+        Assert.Contains("Most recent position: entry_id ent_1.", none);
+        Assert.DoesNotContain("Suggest up to", none);
+    }
+}

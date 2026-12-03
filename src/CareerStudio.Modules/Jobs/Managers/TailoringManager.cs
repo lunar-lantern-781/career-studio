@@ -75,6 +75,12 @@ public sealed class TailoringManager(
         var extraPoints = string.IsNullOrWhiteSpace(position.Notes) ? budget.ExtraPoints : TailoringRules.MaxAddedPerEntry;
         var maxPointChars = await sourceFiles.TwoLineCharsAsync(baseResume, ct);
 
+        // The job's terms, and the position a reader looks at first with the job's skills it does not show.
+        var profileSkillNames = skills.Select(s => s.Name).ToList();
+        var jobTerms = KeywordMatch.Terms(PositionManager.Keywords(position), await LatestRequirementsAsync(position.Id, ct), position.Description, reader, related);
+        var recentEntry = TailoringRules.MostRecent(baseResume.Content);
+        IReadOnlyList<string> recentMissing = recentEntry is null ? [] : TailoringRules.MissingFromRecent(baseResume.Content, recentEntry, jobTerms, profileSkillNames, reader, related);
+
         if (!fresh && await EarlierAgentChangesAsync(position, baseResume, ct) is var (earlier, earlierModel))
         {
             proposed = earlier;
@@ -93,7 +99,7 @@ public sealed class TailoringManager(
                     await LatestRequirementsAsync(position.Id, ct),
                     position.ClientBriefJson is null ? null : JsonSerializer.Deserialize<ClientBrief>(position.ClientBriefJson, Json)?.Summary,
                     await PastDecisionsAsync(ct))
-                { Keywords = PositionManager.Keywords(position), Notes = position.Notes, ExtraPointsPerPosition = extraPoints, MaxPointChars = maxPointChars, AddedPositions = addedNotes };
+                { Keywords = PositionManager.Keywords(position), Notes = position.Notes, ExtraPointsPerPosition = extraPoints, MaxPointChars = maxPointChars, AddedPositions = addedNotes, RecentEntryId = recentEntry?.Id, RecentMissingSkills = recentMissing };
                 var (agentChanges, run) = await TailoringAgent.RunAsync(model, context, position.Title, position.ClientName, position.Description, ct);
                 proposed = agentChanges;
                 method = PositionManager.MethodAi;
@@ -110,7 +116,7 @@ public sealed class TailoringManager(
 
         proposed ??= basic.Propose(baseResume.Content, position.Description, related);
         var profileSkills = skills.Select(s => s.Name).ToList();
-        var result = TailoringRules.Enforce(proposed, baseResume.Content, profileSkills, reader, related, extraPoints, maxPointChars, addedNotes, position.Notes);
+        var result = TailoringRules.Enforce(proposed, baseResume.Content, profileSkills, reader, related, extraPoints, maxPointChars, addedNotes, position.Notes, recentEntry?.Id);
 
         // Keyword coverage, and skills the profile lists that the job asks for and the resume leaves out.
         var terms = KeywordMatch.Terms(PositionManager.Keywords(position), await LatestRequirementsAsync(position.Id, ct), position.Description, reader, related);
@@ -316,7 +322,7 @@ public sealed class TailoringManager(
             .Where(r => r.Id == resultId && r.UserId == currentUser.UserId)
             .Select(r => new TailoredResumeDto(r.Id, r.Name)).FirstOrDefaultAsync(ct);
         return new TailoringDto(row.Id, row.Status, row.Method, row.Model, row.CreatedAt,
-            changes.Select(c => new TailoringChangeDto(c.Id, c.Type, c.Where, c.Before, c.After, c.Reason, c.Decision) { ForNewPoints = c.ForNewPoints }).ToList(),
+            changes.Select(c => new TailoringChangeDto(c.Id, c.Type, c.Where, c.Before, c.After, c.Reason, c.Decision) { ForNewPoints = c.ForNewPoints, Unstated = c.Unstated }).ToList(),
             row.DroppedCount, tailored, warnings)
         {
             KeywordMatch = row.KeywordMatchJson is null ? null : JsonSerializer.Deserialize<KeywordMatchDto>(row.KeywordMatchJson, Json),

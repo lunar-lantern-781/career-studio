@@ -90,6 +90,8 @@ export function JobsList() {
   const [experiences, setExperiences] = useState<JobExperience[]>([]);
   // Off unless asked for: a web search is the most expensive AI step and the tailoring works without it.
   const [research, setResearch] = useState(false);
+  // The person's say, before anything is written, that the job's skills may be shown in their most recent position.
+  const [recentSkills, setRecentSkills] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -229,10 +231,10 @@ export function JobsList() {
       router.push(`${job}?generate=1`);
       return;
     }
-    const chosen = initialSelection(proposed);
+    const chosen = initialSelection(proposed, recentSkills);
     if (mode === "review" || chosen.length === 0) {
       setStep("Opening the changes for you to review…");
-      router.push(job);
+      router.push(recentSkills ? `${job}?recent=1` : job);
       return;
     }
 
@@ -541,6 +543,19 @@ export function JobsList() {
             {formError && (
               <div className="notice error" role="alert">
                 <div>{formError}</div>
+              </div>
+            )}
+            {state.kind === "ready" && state.aiEnabled && (
+              <div className="field recent-option">
+                <label className="choice">
+                  <input type="checkbox" checked={recentSkills} onChange={(e) => setRecentSkills(e.target.checked)} aria-describedby="position-recent-hint" />
+                  <span>Show this job&apos;s skills in my most recent position</span>
+                </label>
+                <span id="position-recent-hint" className="hint">
+                  Adds up to three points to your latest position for skills the job asks for that you have but that position does not mention.
+                  Tick this only if you used them there: the resume will say you did. Left unticked, those points are suggested for you to review
+                  and are not added on their own.
+                </span>
               </div>
             )}
             <p id="tailor-how" className="hint">

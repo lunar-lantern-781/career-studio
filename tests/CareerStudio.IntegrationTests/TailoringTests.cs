@@ -322,6 +322,43 @@ public class TailoringAgentApiTests(AiEnabledFactory factory) : IClassFixture<Ai
     }
 
     [Fact]
+    public async Task The_most_recent_position_is_pointed_out_and_a_point_naming_a_skill_it_does_not_state_waits_for_confirmation()
+    {
+        factory.Model.Fail = false;
+        factory.Model.Answer = Changes(
+            "{\"type\":\"add_bullet\",\"entry_id\":\"ent_1\",\"bullet_id\":null,\"text\":\"Containerised the ledger services with Docker for repeatable releases.\",\"order\":null,\"reason\":\"The job asks for Docker.\"}",
+            "{\"type\":\"add_bullet\",\"entry_id\":\"ent_1\",\"bullet_id\":null,\"text\":\"Built event pipelines with Kafka for the payments ledger.\",\"order\":null,\"reason\":\"The job asks for Kafka.\"}"); // a skill the person has nowhere
+        var client = await factory.NewUserClientAsync();
+        await client.SetSkillsAsync("C#", "SQL Server", "Docker");
+        await client.SetBaseResumeAsync();
+        var id = (await client.CreatePositionAsync(description:
+            "We need a backend engineer to build payment services in C#, package and release them with Docker, and run event pipelines on Kafka. " +
+            "You will work with the order team's Java services and tune SQL Server queries."))["id"]!.GetValue<string>();
+
+        var proposal = await (await client.PostAsync($"{Url}/{id}/tailoring", null)).ReadJsonAsync();
+
+        // The agent was told which position readers see first and which of the job's skills it lacks:
+        // Docker, which their profile lists, but not Kafka or Java, which the person has nowhere.
+        var input = factory.Model.UserInputs.Last();
+        Assert.Contains("Most recent position: entry_id", input);
+        var told = input[input.IndexOf("Skills this job names that it does not mention", StringComparison.Ordinal)..];
+        Assert.Contains("Docker", told.Split('\n')[0]);
+        Assert.DoesNotContain("Java", told.Split('\n')[0]);
+        Assert.DoesNotContain("Kafka", told.Split('\n')[0]);
+
+        // The Docker point is offered for the current position, marked with what it would claim; the Kafka one is refused.
+        var point = Assert.Single(proposal["changes"]!.AsArray(), c => c!["type"]!.GetValue<string>() == "add_bullet")!;
+        Assert.Equal("Lead Engineer · Northwind", point["where"]!.GetValue<string>());
+        Assert.Equal("Docker", Assert.Single(point["unstated"]!.AsArray())!.GetValue<string>());
+
+        // Used only when the person accepts it.
+        var applied = await (await client.PostAsJsonAsync($"{Url}/{id}/tailoring/{proposal["id"]}/apply", new { accepted = new[] { point["id"]!.GetValue<string>() } })).ReadJsonAsync();
+        var tailored = await (await client.GetAsync($"/api/v1/resumes/{applied["tailoredResume"]!["id"]}")).ReadJsonAsync();
+        Assert.Contains("Containerised the ledger services with Docker for repeatable releases.",
+            TailoringHelpers.Texts(TailoringHelpers.Section(tailored, "experience")["entries"]![0]!));
+    }
+
+    [Fact]
     public async Task When_the_agent_fails_basic_tailoring_is_used_and_says_so()
     {
         var client = await factory.NewUserClientAsync();

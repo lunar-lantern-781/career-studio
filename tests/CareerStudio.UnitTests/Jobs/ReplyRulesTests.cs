@@ -72,4 +72,19 @@ public class ReplyRulesTests
         var empty = ReplyAgent.CandidateJson(new ReplyFacts(null, null, [], [], [], ReplyDetails.None, false));
         Assert.Equal("{\"resume_attached\":false}", empty);
     }
+
+    [Fact]
+    public void The_agent_is_given_the_work_itself_so_the_reply_can_show_the_fit()
+    {
+        var facts = Facts with { Work = [new ReplyWork("Lead Engineer, Northwind (2022-03 to now)", ["Rebuilt the payments ledger in C#, cutting processing time by 30%."])] };
+
+        var json = ReplyAgent.CandidateJson(facts);
+
+        Assert.Contains("\"work\":[{\"position\":\"Lead Engineer, Northwind (2022-03 to now)\",\"points\":[\"Rebuilt the payments ledger in C#, cutting processing time by 30%.\"]}]", json);
+        // A figure from the person's own work may appear in the reply without a warning; one from nowhere may not.
+        var finished = ReplyRules.Finish(new RawReply("Re: Role", "Hello,\n\nI cut processing time by 30% and led 40 engineers."), "Role", "Avery Example", null, null, ["", json]);
+        Assert.Contains("40", Assert.Single(finished.Warnings));
+        // The instructions ask for a reply built on that work, not a template.
+        Assert.Contains("must not read like a template", ReplyAgent.Instructions);
+    }
 }

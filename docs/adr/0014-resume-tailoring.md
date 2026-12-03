@@ -67,3 +67,17 @@ asks for. The agent's instructions now say how to write, not only what may be ch
   skills that matter for it, then what it was for. Facts, figures and tools are kept and none added.
 - Each has a short invented example of the shape. The truthfulness checks in `TailoringRules` are unchanged:
   wording that adds a figure or a skill the resume and profile do not have is still refused.
+
+## Addition (2026-12-02): the most recent position comes first
+A reader looks at the latest position first, and the job's skills were only ever shown where the resume already
+stated them, which could be an older position.
+- The most recent position (marked current, else the latest dates, else the first listed) is named to the
+  tailor, which rewords it first and most thoroughly.
+- The application works out which of the job's skills that position does not mention although the person has
+  them (in their profile, or stated elsewhere in the resume) and asks for up to three new points there for
+  them, whether or not the page has room; the usual removals keep the resume to its pages.
+- Such a point says the person used a skill at a position whose own text does not say so. Only the person
+  knows whether that is true, so it carries the skills it would claim (`unstated`), starts unticked, and the
+  review says what it claims. A resume made in one go leaves these out and says so, with how to add them.
+- A skill the person has nowhere still cannot be written into any position.
+

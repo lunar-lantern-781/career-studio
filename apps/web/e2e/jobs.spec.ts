@@ -868,3 +868,26 @@ test.describe("Jobs", () => {
     });
   });
 });
+
+test.describe("Showing the job's skills in the most recent position", () => {
+  test("is offered on the job form before anything is written, where the AI agent is on", async ({ page }) => {
+    // The test API has no AI agent: stand in for a copy that has one.
+    await page.route("**/api/v1/positions", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: { items: [], aiEnabled: true, researchEnabled: true } }) : route.continue(),
+    );
+    await page.goto("/jobs");
+
+    const option = page.getByLabel("Show this job's skills in my most recent position");
+    await expect(option).not.toBeChecked(); // never assumed: only the person knows what they did there
+    await expect(page.getByText("Tick this only if you used them there: the resume will say you did.")).toBeVisible();
+    await option.check();
+    await expect(option).toBeChecked();
+    await expectNoA11yViolations(page);
+  });
+
+  test("is not offered where there is no AI agent to write the points", async ({ page }) => {
+    await page.goto("/jobs");
+    await expect(page.getByRole("heading", { level: 2, name: "Tailor a resume to a job" })).toBeVisible();
+    await expect(page.getByLabel("Show this job's skills in my most recent position")).toHaveCount(0);
+  });
+});

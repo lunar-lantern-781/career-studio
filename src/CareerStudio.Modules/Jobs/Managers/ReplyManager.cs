@@ -82,7 +82,14 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
             covered,
             (profile?.Skills ?? []).OrderByDescending(s => s.IsTopStrength).ThenBy(s => s.Position).Take(12).Select(s => s.Name).ToList(),
             new ReplyDetails(profile?.WorkAuthorization, profile?.Availability, profile?.LocationPreference),
-            resume is not null);
+            resume is not null)
+        {
+            // What they did at their latest positions, so the reply can show the fit and not only claim it.
+            Work = resume is null ? [] : resume.Content.Sections.Where(s => s.Type == SectionTypes.Experience).SelectMany(s => s.Entries).Take(WorkPositions)
+                .Select(e => new ReplyWork(Line(e), e.Bullets.Select(b => b.Text.Trim()).Where(t => t.Length > 0 && !TailoringRules.IsTechLine(t))
+                    .Take(WorkPoints).Select(t => t.Length <= WorkPointChars ? t : t[..WorkPointChars] + "…").ToList()))
+                .Where(w => w.Position.Length > 0 && w.Points.Count > 0).ToList(),
+        };
 
         var warnings = new List<string>();
         var method = PositionManager.MethodBasic;
@@ -117,6 +124,11 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
         await db.SaveChangesAsync(ct);
         return new ReplyDto(finished.Subject, finished.Body, to, finished.ToFill, warnings, method, modelName, DateTime.SpecifyKind(now, DateTimeKind.Utc), resume?.Id, resume?.Name);
     }
+
+    /// <summary>How much of the resume's work a reply is given: enough to choose from, little enough to stay cheap.</summary>
+    private const int WorkPositions = 3;
+    private const int WorkPoints = 6;
+    private const int WorkPointChars = 320;
 
     private static string Line(ResumeEntry e)
     {

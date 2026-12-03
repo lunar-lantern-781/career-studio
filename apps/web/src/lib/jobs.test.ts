@@ -31,6 +31,9 @@ import {
   toCreateBody,
   validatePosition,
   type Requirement,
+  claimsUnstatedSkill,
+  listOf,
+  type TailoringChange,
 } from "./jobs";
 
 const description = "We need an engineer with C# and SQL Server experience for a banking client.";
@@ -42,6 +45,41 @@ const req = (skill: string, importance: Requirement["importance"], status: Requi
   status,
   profileSkill: status === "have" ? skill : null,
   evidence: "",
+});
+
+describe("points that claim a skill their position does not state", () => {
+  const change = (id: string, type: TailoringChange["type"], more: Partial<TailoringChange> = {}): TailoringChange => ({
+    id, type, where: "Lead Engineer · Northwind", before: "", after: "x", reason: "", decision: null, ...more,
+  });
+  const tailoring = (changes: TailoringChange[]) => ({ changes }) as Tailoring;
+
+  it("start unticked, while other new points start ticked", () => {
+    const t = tailoring([change("a", "add_bullet"), change("b", "add_bullet", { unstated: ["Docker"] }), change("c", "rewrite_bullet"), change("d", "suggest_skill")]);
+    expect(initialSelection(t)).toEqual(["a", "c"]);
+    // Said beforehand that the skills were used in that position: those points start ticked too. A skill outside the profile never does.
+    expect(initialSelection(t, true)).toEqual(["a", "b", "c"]);
+    expect(claimsUnstatedSkill(t.changes[1]!)).toBe(true);
+    expect(claimsUnstatedSkill(t.changes[0]!)).toBe(false);
+    expect(claimsUnstatedSkill(change("e", "rewrite_bullet", { unstated: ["Docker"] }))).toBe(false);
+  });
+
+  it("only as many room-making removals start ticked as the ticked new points need", () => {
+    const t = tailoring([
+      change("a", "add_bullet"),
+      change("b", "add_bullet", { unstated: ["Docker"] }),
+      change("r1", "remove_bullet", { forNewPoints: true }),
+      change("r2", "remove_bullet", { forNewPoints: true }),
+      change("r0", "remove_bullet"),
+    ]);
+    // One of two new points is ticked, so one of the two removals that only make room for them is.
+    expect(initialSelection(t)).toEqual(["a", "r1", "r0"]);
+  });
+
+  it("names skills in a sentence", () => {
+    expect(listOf(["Docker"])).toBe("Docker");
+    expect(listOf(["Docker", "Azure"])).toBe("Docker and Azure");
+    expect(listOf(["Docker", "Azure", "Kafka"])).toBe("Docker, Azure and Kafka");
+  });
 });
 
 describe("validatePosition", () => {
