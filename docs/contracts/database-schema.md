@@ -20,6 +20,16 @@ V1.1+ entities (Profile, Employment, Evidence, Job, Match …) are intentionally
 | LastSignInAt | datetime2 null | |
 | EmailVerifiedAt | datetime2 null | when the confirmation (or a reset) link was opened |
 
+### JobSearchResults, JobSearchUses (ADR 0029)
+| Table | Column | Type | Notes |
+|-------|--------|------|-------|
+| JobSearchResults | QueryKey | nvarchar(64) PK | SHA-256 of the normalised search; no record of who searched |
+| | ResultsJson | nvarchar(max) | the cleaned listings |
+| | FetchedAt | datetime2 | rows older than two days are deleted |
+| JobSearchUses | Scope | nvarchar(40) | an account id, or `all`; PK with Period |
+| | Period | nvarchar(10) | a day for an account, a month for `all` |
+| | Count | int | new searches made |
+
 ### GuestVisits (ADR 0028)
 | Column | Type | Notes |
 |--------|------|-------|

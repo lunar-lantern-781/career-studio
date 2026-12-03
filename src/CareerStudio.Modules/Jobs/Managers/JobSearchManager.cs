@@ -1,0 +1,229 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using CareerStudio.Modules.Identity.Managers;
+using CareerStudio.Modules.Jobs.BusinessObjects;
+using CareerStudio.Modules.Jobs.DataObjects;
+using CareerStudio.Modules.Jobs.ExternalServices;
+using CareerStudio.Modules.Profiles.BusinessObjects;
+using CareerStudio.Modules.Resumes.BusinessObjects;
+using CareerStudio.Modules.Shared;
+using CareerStudio.Modules.Shared.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CareerStudio.Modules.Jobs.Managers;
+
+/// <summary>
+/// Searching job listings (ADR 0029). The listings come from a paid service with a monthly allowance, so an
+/// identical search within a few hours is answered from what was kept, each account has a daily number of new
+/// searches, and all accounts together a monthly one. Only accounts may search: a free try may not.
+/// </summary>
+public sealed class JobSearchManager(
+    CareerStudioDbContext db, ICurrentUser currentUser, IJobSearchProvider provider, IOptions<JobSearchOptions> options,
+    RuleBasedResumeExtractor reader, RelatedSkills related, TimeProvider clock, ILogger<JobSearchManager> logger)
+{
+    public const int MaxKeywords = 120;
+    public const int MaxSkills = 120;
+    public const int MaxLocation = 100;
+    public const int MaxPage = 5;
+    /// <summary>How many leading skills (the top strengths first) go into the opening search beside the role.</summary>
+    public const int SkillsInOpeningSearch = 3;
+
+    private sealed record Skill(string Name, bool Top);
+    public static readonly IReadOnlyList<string> PostedChoices = ["all", "today", "3days", "week", "month"];
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly JobSearchOptions _options = options.Value;
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+    private string Day => Now.ToString("yyyy-MM-dd");
+    private string Month => Now.ToString("yyyy-MM");
+
+    /// <summary>What the search page starts with: the role and place in the person's profile.</summary>
+    public async Task<JobSearchDefaultsDto> DefaultsAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        var profile = await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId)
+            .Select(p => new { p.TargetRole, p.CurrentTitle, p.LocationPreference }).FirstOrDefaultAsync(ct);
+        var role = profile?.TargetRole is { Length: > 0 } target ? target : profile?.CurrentTitle;
+        var skills = await SkillsAsync(ct);
+        // A role alone ("Senior Software Engineer") fits jobs in any technology. The search is made the person's
+        // own by their leading skills, the top strengths first: one name for each, none the role already says.
+        // They go in a field of their own, so the job title stays what the person wrote.
+        var leading = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var skill in skills)
+        {
+            if (leading.Count == SkillsInOpeningSearch) break;
+            if (!seen.Add(related.Canonical(skill.Name)) || (role is not null && KeywordMatch.ContainsPhrase(role, skill.Name))) continue;
+            leading.Add(skill.Name);
+        }
+        // The location answer is free text for recruiters ("Chicago, IL; open to remote"): its first part is the place.
+        var place = profile?.LocationPreference?.Split([';', '(', '|'], 2)[0].Trim();
+        return new JobSearchDefaultsDto(provider.IsConfigured, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count);
+    }
+
+    public async Task<JobSearchDto> SearchAsync(string? keywords, string? skillWords, string? location, bool remote, string? posted, int? page, CancellationToken ct)
+    {
+        RequireAccount();
+        var title = Clean(keywords, int.MaxValue) ?? "";
+        // Skills are typed with commas between them; the service takes plain words.
+        var extra = string.Join(' ', (Clean(skillWords, int.MaxValue) ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries));
+        var what = (title + " " + extra).Trim();
+        var where = Clean(location, int.MaxValue);
+        var when = string.IsNullOrWhiteSpace(posted) ? "all" : posted.Trim().ToLowerInvariant();
+        var number = page ?? 1;
+        var errors = new Dictionary<string, string[]>();
+        if (what.Length < 2) errors["keywords"] = ["Enter a job title or some skills."];
+        if (title.Length > MaxKeywords) errors["keywords"] = [$"Keep this to {MaxKeywords} characters."];
+        if (extra.Length > MaxSkills) errors["skills"] = [$"Keep this to {MaxSkills} characters."];
+        if (where is { Length: > MaxLocation }) errors["location"] = [$"Keep this to {MaxLocation} characters."];
+        if (!PostedChoices.Contains(when)) errors["posted"] = ["Choose when the job was posted from the list."];
+        if (number is < 1 or > MaxPage) errors["page"] = [$"Choose a page from 1 to {MaxPage}."];
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+        if (!provider.IsConfigured) return new JobSearchDto(false, [], false, null, 0, number, false, 0);
+        var skills = await SkillsAsync(ct);
+
+        string KeyFor(int n) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{remote}|{when}|{n}|{_options.Country}|{_options.Pages}")));
+        var key = KeyFor(number);
+
+        var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
+        if (kept is not null && kept.FetchedAt > Now.AddMinutes(-_options.CacheMinutes))
+            return Kept(kept, await LeftTodayAsync(ct), number, skills);
+
+        // The service pages by cursor: a later page starts where the kept page before it said the next one does.
+        string? cursor = null;
+        if (number > 1)
+        {
+            var before = KeyFor(number - 1);
+            var earlier = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == before, ct);
+            cursor = earlier is null ? null : ReadKept(earlier.ResultsJson).Next;
+            if (cursor is null) throw new ValidationFailedException(new Dictionary<string, string[]> { ["page"] = ["Search again to see these results from the start."] });
+        }
+        var query = new JobQuery(what, where, remote, when, cursor);
+
+        // A new search costs one of the plan's requests: the account's daily number, then everyone's monthly one.
+        var mine = await UseAsync(currentUser.UserId.ToString("N"), Day, ct);
+        if (mine.Count >= _options.DailySearchesPerAccount)
+            throw new AccountException(429, "search_limit_reached",
+                kept is null ? "You have used today's job searches. Searches you already made today still open; new ones start again tomorrow."
+                             : "You have used today's job searches. Try this one again tomorrow.");
+        var all = await UseAsync("all", Month, ct);
+        // The service bills each page it fetches for a search as a request of its own.
+        if (all.Count + _options.Pages > _options.MonthlySearches)
+            throw new AccountException(429, "search_limit_reached", "Career Studio has used this month's job searches. They start again next month.");
+
+        JobSearchPage found;
+        try
+        {
+            found = await provider.SearchAsync(query, ct);
+        }
+        catch (JobSearchException e)
+        {
+            logger.LogWarning("Job search failed: {Reason}", e.Message);
+            // Older results are better than none when the service is down.
+            if (kept is not null) return Kept(kept, await LeftTodayAsync(ct), number, skills);
+            throw new AiUnavailableException("Job listings could not be fetched just now. Try again in a moment.");
+        }
+
+        mine.Count++;
+        all.Count += _options.Pages;
+        var row = await db.Set<JobSearchResult>().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
+        if (row is null) db.Set<JobSearchResult>().Add(row = new JobSearchResult { QueryKey = key });
+        row.ResultsJson = JsonSerializer.Serialize(found, Json);
+        row.FetchedAt = Now;
+        // What was kept and is long out of date goes, so the table stays small.
+        var old = Now.AddDays(-2);
+        await db.Set<JobSearchResult>().Where(r => r.FetchedAt < old).ExecuteDeleteAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // The same search by two people at once: the other one's results are as good.
+        }
+        return new JobSearchDto(true, Rank(found.Listings, skills), false, Utc(Now), Math.Max(0, _options.DailySearchesPerAccount - mine.Count), number,
+            found.Next is not null && number < MaxPage, skills.Count);
+    }
+
+    private void RequireAccount()
+    {
+        if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to search jobs: it is free.");
+    }
+
+    private async Task<int> LeftTodayAsync(CancellationToken ct)
+    {
+        var scope = currentUser.UserId.ToString("N");
+        var day = Day;
+        var used = await db.Set<JobSearchUse>().AsNoTracking().Where(u => u.Scope == scope && u.Period == day).Select(u => u.Count).FirstOrDefaultAsync(ct);
+        return Math.Max(0, _options.DailySearchesPerAccount - used);
+    }
+
+    private async Task<JobSearchUse> UseAsync(string scope, string period, CancellationToken ct)
+    {
+        var use = await db.Set<JobSearchUse>().FirstOrDefaultAsync(u => u.Scope == scope && u.Period == period, ct);
+        if (use is null) db.Set<JobSearchUse>().Add(use = new JobSearchUse { Scope = scope, Period = period });
+        return use;
+    }
+
+    private static JobSearchPage ReadKept(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<JobSearchPage>(json, Json) ?? new([], null);
+        }
+        catch (JsonException)
+        {
+            return new([], null);
+        }
+    }
+
+    private JobSearchDto Kept(JobSearchResult kept, int left, int number, IReadOnlyList<Skill> skills)
+    {
+        var page = ReadKept(kept.ResultsJson);
+        return new JobSearchDto(true, Rank(page.Listings, skills), true, Utc(kept.FetchedAt), left, number, page.Next is not null && number < MaxPage, skills.Count);
+    }
+
+    /// <summary>
+    /// The profile's skills, strongest first: the top strengths, then by years, then as the profile lists them.
+    /// What is kept from a search is shared; this is each person's own.
+    /// </summary>
+    private async Task<IReadOnlyList<Skill>> SkillsAsync(CancellationToken ct) =>
+        await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId).SelectMany(p => p.Skills)
+            .OrderByDescending(s => s.IsTopStrength).ThenByDescending(s => s.Years ?? 0).ThenBy(s => s.Position)
+            .Select(s => new Skill(s.Name, s.IsTopStrength)).ToListAsync(ct);
+
+    /// <summary>
+    /// Each listing with the profile skills it names, the best fit first: a top strength counts twice; listings that fit
+    /// as many stay in the order the service gave. A skill counts when the listing names it or another name for it.
+    /// </summary>
+    private IReadOnlyList<JobListingDto> Rank(IReadOnlyList<JobListing> listings, IReadOnlyList<Skill> skills)
+    {
+        if (skills.Count == 0) return listings.Select(j => ToDto(j, [], 0)).ToList();
+        return listings.Select(j =>
+        {
+            var text = j.Title + "\n" + j.Description;
+            var named = reader.FindMentions(text).Select(m => related.Canonical(m.Name)).ToHashSet(StringComparer.Ordinal);
+            // Two names for one skill in the profile ("SQL Server", "Microsoft SQL Server") count once.
+            var matched = skills.Where(s => named.Contains(related.Canonical(s.Name)) || KeywordMatch.ContainsPhrase(text, s.Name))
+                .DistinctBy(s => related.Canonical(s.Name), StringComparer.Ordinal).ToList();
+            return ToDto(j, matched.Select(s => s.Name).ToList(), matched.Count(s => s.Top));
+        }).OrderByDescending(j => j.MatchedSkills.Count + j.MatchedTopStrengths).ToList();
+    }
+
+    private static JobListingDto ToDto(JobListing j, IReadOnlyList<string> matched, int top) =>
+        new(j.Id, j.Title, j.Company, j.Location, j.Remote, j.PostedAt is { } at ? Utc(at) : null, j.Source, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, matched, top,
+            j.Sources ?? (j.Source is null ? [] : [j.Source]), JobCategories.For(j));
+
+    private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    private static string? Clean(string? value, int max)
+    {
+        var text = TextSanitizer.SingleLine(value);
+        if (text.Length == 0) return null;
+        return text.Length <= max ? text : text[..max];
+    }
+}

@@ -87,4 +87,26 @@ public class ReplyRulesTests
         // The instructions ask for a reply built on that work, not a template.
         Assert.Contains("must not read like a template", ReplyAgent.Instructions);
     }
+
+    [Fact]
+    public void Work_authorization_from_the_profile_is_always_in_the_reply_and_never_made_up()
+    {
+        var written = new RawReply("Re: Role", "Hi Priya,\n\nThanks for thinking of me for the role.\n\nAt Northwind I rebuilt the ledger.\n\nGlad to talk on a call.");
+
+        // Not mentioned: added in the person's own words, as a line of its own before the closing paragraph.
+        var added = ReplyRules.WithWorkAuthorization(written, " H-1B, transfer needed ");
+        Assert.Equal("Hi Priya,\n\nThanks for thinking of me for the role.\n\nAt Northwind I rebuilt the ledger.\n\nWork authorization: H-1B, transfer needed\n\nGlad to talk on a call.", added.Body);
+
+        // Already said, in their words or the writer's: left as it is, not said twice.
+        var said = written with { Body = written.Body!.Replace("At Northwind", "I am authorized to work in the US. At Northwind") };
+        Assert.Same(said, ReplyRules.WithWorkAuthorization(said, "US citizen"));
+        var quoted = written with { Body = written.Body + "\n\nI hold an h-1b, transfer needed." };
+        Assert.Same(quoted, ReplyRules.WithWorkAuthorization(quoted, "H-1B, transfer needed"));
+
+        // None in the profile: nothing is added.
+        Assert.Same(written, ReplyRules.WithWorkAuthorization(written, null));
+        Assert.Same(written, ReplyRules.WithWorkAuthorization(written, "  "));
+        // The reply written without AI states it too.
+        Assert.Contains("always state", ReplyAgent.Instructions);
+    }
 }

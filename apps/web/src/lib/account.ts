@@ -36,7 +36,7 @@ export const isPublicPage = (pathname: string): boolean =>
   /^\/(home|signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname);
 
 /** Pages that are about an account's own things, which a free try does not have. */
-export const needsAccount = (pathname: string): boolean => /^\/(profile|resumes|settings)(\/|$)/.test(pathname);
+export const needsAccount = (pathname: string): boolean => /^\/(profile|resumes|settings|find-jobs)(\/|$)/.test(pathname);
 
 /** The secret of an emailed link. It travels after "#", which the browser keeps to itself. */
 export function tokenFromHash(hash: string): string | null {

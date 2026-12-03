@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
+import { RecruiterDetails } from "./RecruiterDetails";
 import {
   KIND_LABELS,
   LEVELS,
@@ -469,6 +470,8 @@ export function ProfileEditor() {
               ))}
             </dl>
           </section>
+
+          <RecruiterDetails />
 
           <section className="card" aria-labelledby="view-base-heading">
             <h2 id="view-base-heading">Base resume</h2>

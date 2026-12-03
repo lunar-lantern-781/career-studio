@@ -26,7 +26,7 @@ test.describe("Home and navigation", () => {
 
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Jobs", "Resumes", "Profile"]);
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "Jobs", "Resumes", "Profile"]);
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(1);
 
@@ -39,7 +39,7 @@ test.describe("Home and navigation", () => {
 
     // On a phone the places sit along the bottom and nothing scrolls sideways.
     await page.setViewportSize({ width: 390, height: 800 });
-    await expect(nav.getByRole("link", { name: "Jobs" })).toBeInViewport();
+    await expect(nav.getByRole("link", { name: "Jobs", exact: true })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await expectNoA11yViolations(page);
     await page.setViewportSize({ width: 1280, height: 800 });

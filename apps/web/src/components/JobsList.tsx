@@ -28,6 +28,7 @@ import {
 } from "@/lib/jobs";
 import { checkResumeFile } from "@/lib/profile";
 import { keptFor } from "@/lib/account";
+import { takeHandoff } from "@/lib/jobSearch";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { JobExperiences } from "./JobExperiences";
@@ -92,6 +93,7 @@ export function JobsList() {
   const [research, setResearch] = useState(false);
   // The person's say, before anything is written, that the job's skills may be shown in their most recent position.
   const [recentSkills, setRecentSkills] = useState(false);
+  const [fromListing, setFromListing] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -121,6 +123,12 @@ export function JobsList() {
   };
   useEffect(() => {
     if (window.location.hash === "#history") setTab("history");
+    // Arriving from "Tailor my resume for this job" on Find jobs: the listing fills in the form.
+    const listing = takeHandoff();
+    if (listing) {
+      setForm((f) => ({ ...f, title: listing.title, clientName: listing.clientName, description: listing.description }));
+      setFromListing(true);
+    }
     // Arriving from "Tailor a resume" on the start page: go straight to the first field.
     if (window.location.hash === "#tailor") formRef.current?.querySelector<HTMLElement>("#position-title")?.focus();
   }, []);
@@ -313,6 +321,14 @@ export function JobsList() {
               ? `Paste the job and upload your resume. The more exactly the job is described, the closer the resume can match it. This first one is free and needs no account. Download it within ${keptFor(session?.guestKeepHours)}: without an account it is not kept longer.`
               : "Paste the job and choose your resume. The more exactly the job is described, the closer the resume can match it. Your base resume is never changed."}
           </p>
+          {fromListing && !saving && (
+            <div className="notice success" role="status">
+              <div>
+                <strong>The job is filled in from the listing</strong>
+                <p>Check the title, client and description, then choose how to tailor your resume.</p>
+              </div>
+            </div>
+          )}
           {guestUsed && (
             <div className="guest-used">
               <div className="notice" role="status">
@@ -549,11 +565,12 @@ export function JobsList() {
               <div className="field recent-option">
                 <label className="choice">
                   <input type="checkbox" checked={recentSkills} onChange={(e) => setRecentSkills(e.target.checked)} aria-describedby="position-recent-hint" />
-                  <span>Show this job&apos;s skills in my most recent position</span>
+                  <span>Show this job&apos;s skills in my two most recent positions</span>
                 </label>
                 <span id="position-recent-hint" className="hint">
-                  Adds up to three points to your latest position for skills the job asks for that you have but that position does not mention.
-                  Tick this only if you used them there: the resume will say you did. Left unticked, those points are suggested for you to review
+                  Adds up to three points to each of your two latest positions for skills the job asks for that you have but that position does not
+                  mention, and takes out the same number of points there that have nothing to do with this job. Tick this only if you used those
+                  skills there: the resume will say you did. Left unticked, those points are suggested for you to review
                   and are not added on their own.
                 </span>
               </div>

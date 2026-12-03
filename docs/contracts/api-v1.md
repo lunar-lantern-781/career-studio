@@ -308,6 +308,20 @@ archived first (409 `not_archived`). The web app sends the flag only after the p
   `to` is the recruiter's address found in their email; `toFill` lists gaps left in square brackets; `resumeId`
   is the resume to attach. Nothing is sent to anyone. Rate-limited with the other AI operations.
 
+## Job search (ADR 0029)
+Accounts only (`403 account_required` for a free try).
+- `GET /job-search/defaults` → `{ configured, keywords, skillWords, location, searchesLeftToday, skills }` from the profile:
+  `keywords` is the job title: the target role (or current title). `skillWords` is the three leading skills (top strengths first), comma-separated; `skills` is how many skills the profile has.
+- `GET /job-search?keywords=&skills=&location=&remote=&posted=&page=` → `{ configured, items, fromKept, fetchedAt,
+  searchesLeftToday, page, hasMore, skillsCompared }`. Items are ordered by how many of the caller's profile skills each
+  names (`matchedSkills` on each item, with `matchedTopStrengths`; a top strength counts twice); ties keep the service's order. One page here is up to 30 listings
+  (`JobSearch:PagesPerSearch` × 10). `posted` is `all` \| `today` \| `3days` \| `week` \| `month`; `page` 1–5, and a
+  page after the first can only follow the one before it (the service pages by cursor). Each
+  item: `id, title, company, location, remote, postedAt, source, applyUrl, description, employmentType, salary, sources, categories`
+  (`categories`: any of `linkedin`, `indeed`, `dice`, `monster`, and at most one of `vendor`, `government`, `direct`)
+  (plain text; `applyUrl` is http(s) or null). `keywords` (job title) and `skills` are sent to the service as one search and either alone will do. `422` with `errors.keywords` / `skills` / `location` / `posted` / `page`;
+  `429 search_limit_reached`; `503 ai_unavailable` when the service cannot be reached and nothing was kept.
+
 ## AI allowance (ADR 0024)
 `GET /ai-budget` → `{ limit, used, remaining, resetsAt }` for the caller today (UTC); `limit` and `remaining`
 are null when no limit is set. Over the limit, analysis, tailoring, replies and resume reading answer as

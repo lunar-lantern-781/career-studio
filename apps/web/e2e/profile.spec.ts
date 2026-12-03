@@ -389,6 +389,44 @@ test.describe("Profile", () => {
     await expect(page.getByText(/Not saved/)).toBeHidden();
   });
 
+  test("details for recruiters are kept on the profile and saved on their own", async ({ page }) => {
+    // Other tests may have left answers behind: start from none.
+    await page.request.put("/api/v1/reply-details", { headers, data: { workAuthorization: null, availability: null, location: null } });
+    await open(page);
+    await page.getByLabel("Add a skill").fill("Kept");
+    await page.getByLabel("Add a skill").press("Enter");
+    await save(page);
+    await expectSavedView(page);
+
+    const card = page.getByRole("region", { name: "Details for recruiters" });
+    await expect(card.getByText("Your work authorization is stated in every reply")).toBeVisible();
+    // Labels first, like the rest of a saved profile; the boxes come with Edit details.
+    await expect(card.getByRole("textbox")).toHaveCount(0);
+    await expect(card.getByText("Not set")).toHaveCount(3);
+    await card.getByRole("button", { name: "Edit details" }).click();
+    await expect(card.getByLabel(/Work authorization/)).toBeFocused();
+    const saveDetails = card.getByRole("button", { name: "Save details" });
+    await expect(saveDetails).toBeDisabled(); // nothing to save yet
+    await card.getByLabel(/Work authorization/).fill("US citizen");
+    await card.getByLabel(/Availability or notice/).fill("Two weeks' notice");
+    await saveDetails.click();
+    await expect(card.getByRole("status")).toHaveText("Details for recruiters saved.");
+    await expect(card.getByRole("button", { name: "Edit details" })).toBeFocused();
+    await expect(card).toContainText("US citizen");
+    await expectNoA11yViolations(page);
+
+    try {
+      await page.reload();
+      const again = page.getByRole("region", { name: "Details for recruiters" });
+      await expect(again).toContainText("US citizen");
+      await expect(again).toContainText("Two weeks' notice");
+      // The same answers the Reply tab of a job uses.
+      expect(await (await page.request.get("/api/v1/reply-details")).json()).toMatchObject({ workAuthorization: "US citizen" });
+    } finally {
+      await page.request.put("/api/v1/reply-details", { headers, data: { workAuthorization: null, availability: null, location: null } });
+    }
+  });
+
   test("load failure offers a retry", async ({ page }) => {
     let fail = true;
     await page.route("**/api/v1/profile", (route) => (fail ? route.abort() : route.continue()));

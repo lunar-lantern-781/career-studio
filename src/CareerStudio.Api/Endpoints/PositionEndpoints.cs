@@ -12,6 +12,12 @@ public static class PositionEndpoints
     {
         // Temporary: how long each AI call took and how many tokens it used, to compare models. No prompts or answers are kept.
         api.MapGet("/ai-budget", async (CareerStudio.Modules.Ai.Managers.AiBudget budget, CancellationToken ct) => Results.Ok(await budget.GetAsync(ct)));
+        // Job listings from the listings service (ADR 0029). Shares the tighter limit of the costlier operations.
+        api.MapGet("/job-search/defaults", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DefaultsAsync(ct)));
+        api.MapGet("/job-search", async (string? keywords, string? skills, string? location, bool? remote, string? posted, int? page, JobSearchManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         // App-wide figures (what every account's AI work cost): for the owner only.
         api.MapGet("/ai-usage", async (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log, CareerStudio.Modules.Identity.Managers.AccountManager accounts,
             CareerStudio.Modules.Identity.Managers.ICurrentUser me, CancellationToken ct) =>

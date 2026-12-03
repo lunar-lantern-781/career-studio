@@ -2669,6 +2669,16 @@ html {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px 14px;
 }
+.recruiter-details {
+  display: grid;
+  gap: 12px;
+}
+.recruiter-details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
 .reply-result {
   display: grid;
   gap: 10px;
@@ -2872,4 +2882,134 @@ html {
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--text);
+}
+
+/* ---- Find jobs ---- */
+.find-form {
+  display: flex;
+  /* A card stacks its children; this one is a row of fields that wraps. */
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.find-form .field {
+  margin: 0;
+}
+.find-form .field.grow {
+  flex: 1 1 220px;
+}
+.find-remote {
+  padding-bottom: 9px;
+}
+.find-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+}
+.find-results-head h2,
+.find-results-head p {
+  margin: 0;
+}
+.find-results-head {
+  align-items: center;
+}
+.find-results-head h2 {
+  margin-right: auto;
+}
+.find-tabs {
+  margin-bottom: 12px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.find-tabs .tabs {
+  white-space: nowrap;
+}
+.find-tab-count {
+  margin-left: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.find-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.find-sort label {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.find-sort .input {
+  width: auto;
+}
+.find-count {
+  flex-basis: 100%;
+}
+.find-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.find-job {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.find-job h3,
+.find-job p {
+  margin: 0;
+}
+.find-job h3 {
+  font-size: 17px;
+}
+.find-facts {
+  color: var(--text);
+}
+.find-skills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.find-skills-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.find-skill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+.find-description summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  width: fit-content;
+}
+.find-description .description-text {
+  margin-top: 8px;
+  max-height: 420px;
+  overflow: auto;
+}
+.find-job .reply-actions {
+  margin-top: 6px;
+}
+.find-pages,
+.find-note {
+  margin-top: 14px;
 }

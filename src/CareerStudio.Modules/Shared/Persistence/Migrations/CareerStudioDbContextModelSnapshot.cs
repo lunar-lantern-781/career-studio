@@ -308,6 +308,44 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchResult", b =>
+                {
+                    b.Property<string>("QueryKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResultsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("QueryKey");
+
+                    b.HasIndex("FetchedAt");
+
+                    b.ToTable("JobSearchResult");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchUse", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Period")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.HasKey("Scope", "Period");
+
+                    b.ToTable("JobSearchUse");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.Position", b =>
                 {
                     b.Property<Guid>("Id")

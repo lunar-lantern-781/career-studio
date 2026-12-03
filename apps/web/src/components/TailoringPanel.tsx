@@ -272,7 +272,7 @@ export function TailoringPanel({
             <div className="notice warning" role="status">
               <div>
                 <strong>
-                  {leftOut.length === 1 ? "One suggested point was" : `${leftOut.length} suggested points were`} left out of your most recent position
+                  {leftOut.length === 1 ? "One suggested point was" : `${leftOut.length} suggested points were`} left out of your most recent positions
                 </strong>
                 <p>
                   {leftOut.length === 1 ? "It says" : "They say"} you used {listOf(leftOutSkills)} there, which your resume does not say, so{" "}

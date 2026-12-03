@@ -84,6 +84,10 @@ public static class ReplyAgent
              Northwind for the last three years"). Do not open with "I am interested in the position" or "I am writing to".
           3. If the recruiter asked questions or asked for details, answer every one, in the order asked, each in a plain
              sentence, using get_candidate. Keep these plain: this is not the place for colour.
+             Work authorization is the exception to "if asked": when get_candidate gives work_authorization, always state
+             it here in one plain sentence, in the candidate's own words for it, whether or not the recruiter asked,
+             because recruiters need it before anything else. When get_candidate does not give it, say nothing about it
+             unless the recruiter asked, and then leave the gap [your work authorization].
           4. The proof, in two or three sentences: the one or two pieces of matching work, each as what the candidate did,
              in the job description's own words where the work supports them, with the skills that mattered and the result
              or the figure if that point gives one. Say where it was done when it helps ("At Fabrikam, ..."). At most five
@@ -199,6 +203,23 @@ public static partial class ReplyRules
 
     [GeneratedRegex(@"^\s*subject\s*:\s*(.+)$", RegexOptions.IgnoreCase | RegexOptions.Multiline)]
     private static partial Regex SubjectLine();
+
+    private static readonly string[] AuthorizationWords = ["authoriz", "authoris", "citizen", "visa", "green card", "work permit", "permanent resident", "sponsorship"];
+
+    /// <summary>
+    /// Makes sure a reply states the person's work authorization when their profile gives one: recruiters need it
+    /// before anything else. A reply that already speaks of it is left as it is; otherwise it is added in the
+    /// person's own words as a line of its own before the closing paragraph. Nothing is added when none is given.
+    /// </summary>
+    public static RawReply WithWorkAuthorization(RawReply raw, string? authorization)
+    {
+        var mine = authorization?.Trim();
+        if (string.IsNullOrEmpty(mine) || string.IsNullOrWhiteSpace(raw.Body)) return raw;
+        if (raw.Body.Contains(mine, StringComparison.OrdinalIgnoreCase) || AuthorizationWords.Any(w => raw.Body.Contains(w, StringComparison.OrdinalIgnoreCase))) return raw;
+        var paragraphs = raw.Body.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries).Select(p => p.Trim()).Where(p => p.Length > 0).ToList();
+        paragraphs.Insert(Math.Max(paragraphs.Count - 1, Math.Min(1, paragraphs.Count)), $"Work authorization: {mine}");
+        return raw with { Body = string.Join("\n\n", paragraphs) };
+    }
 
     /// <summary>The first address in the recruiter's email that is not one of the person's own: who the reply goes to.</summary>
     public static string? Recipient(string? recruiterEmail, IEnumerable<string?> own)

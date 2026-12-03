@@ -23,14 +23,16 @@ public sealed record TailoringContext(
     public string? Notes { get; init; }
     /// <summary>How many new bullet points the agent may suggest for each position (0 = none), to fill the page.</summary>
     public int ExtraPointsPerPosition { get; init; }
-    /// <summary>The position a reader looks at first, and the job's skills the person has that it does not mention.</summary>
-    public string? RecentEntryId { get; init; }
-    public IReadOnlyList<string> RecentMissingSkills { get; init; } = [];
+    /// <summary>The positions a reader looks at first, the most recent first, each with the job's skills the person has that it does not mention.</summary>
+    public IReadOnlyList<RecentPosition> Recent { get; init; } = [];
     /// <summary>The most characters an experience point may have to stay within two lines; null for no limit.</summary>
     public int? MaxPointChars { get; init; }
     /// <summary>Positions the person added for this job (entry id → their notes on the work and the points wanted). They have no points yet.</summary>
     public IReadOnlyDictionary<string, AddedPosition> AddedPositions { get; init; } = new Dictionary<string, AddedPosition>();
 }
+
+/// <param name="MissingSkills">Skills the job names that this position does not mention although the person has them, most important first.</param>
+public sealed record RecentPosition(string EntryId, IReadOnlyList<string> MissingSkills);
 
 /// <summary>
 /// The tailoring agent. It proposes wording and ordering changes to the base resume for one position. It reads
@@ -142,15 +144,18 @@ public static class TailoringAgent
         do not also add points to other positions unless the input asks for extra points; the application takes the least
         relevant points out of other positions to make room.
 
-        The most recent position, when the input names it: a reader looks there first, so it must show this job's main
-        skills as far as the truth allows.
+        The most recent positions, when the input names them (at most two): a reader looks there first, so they must show
+        this job's main skills as far as the truth allows. Treat each one named as follows.
         - Reword its points first and most thoroughly, so each leads with what this job cares about.
         - The input may list skills the job names that this position does not mention, although the person has them
           (their profile lists them, or another position shows them). For those, suggest new points on this position with
           add_bullet, up to the number the input gives: each one sentence about work of the kind this position's title
           and other points make plausible, built around one or two of the listed skills, to the same standard as any
-          new point. Cover the skills earliest in the list first. Use only skills from that list, this position, or the
-          profile. No numbers, results, employers, clients or dates.
+          new point. Cover the skills earliest in the list first, and make them the points most relevant to this job's
+          main responsibilities. Use only skills from that list, this position, or the profile. No numbers, results,
+          employers, clients or dates. Do not write the same point for both positions.
+        - The application takes out of that position the points that have nothing to do with this job to make room, so
+          do not hold back for lack of space.
         - These are suggestions: the person is asked to confirm each before it is used. Do not write them for a skill
           that is not in the list, and write none when the list is empty.
 
@@ -298,11 +303,11 @@ public static class TailoringAgent
         if (!string.IsNullOrWhiteSpace(context.Notes)) input += $"\n\nThe person's notes on what to emphasise:\n<<<\n{context.Notes}\n>>>";
         foreach (var (entryId, added) in context.AddedPositions)
             input += $"\n\nPosition the person added (entry_id {idOf(entryId)}), with no points yet. Points wanted: {added.Points}. Their notes on the work:\n<<<\n{(added.Notes.Length > 0 ? added.Notes : "(none given)")}\n>>>";
-        if (context.RecentEntryId is { } recentId)
+        foreach (var (recent, index) in context.Recent.Select((r, i) => (r, i)))
         {
-            input += $"\n\nMost recent position: entry_id {idOf(recentId)}.";
-            if (context.RecentMissingSkills.Count > 0)
-                input += $" Skills this job names that it does not mention, most important first: {string.Join(", ", context.RecentMissingSkills)}. Suggest up to {TailoringRules.RecentPoints} new point(s) on it for them (add_bullet).";
+            input += $"\n\n{(index == 0 ? "Most recent position" : "Position before it")}: entry_id {idOf(recent.EntryId)}.";
+            if (recent.MissingSkills.Count > 0)
+                input += $" Skills this job names that it does not mention, most important first: {string.Join(", ", recent.MissingSkills)}. Suggest up to {TailoringRules.RecentPoints} new point(s) on it for them (add_bullet).";
         }
         if (context.MaxPointChars is { } limit)
         {

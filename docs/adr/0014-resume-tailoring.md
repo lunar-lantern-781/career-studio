@@ -81,3 +81,15 @@ stated them, which could be an older position.
   review says what it claims. A resume made in one go leaves these out and says so, with how to add them.
 - A skill the person has nowhere still cannot be written into any position.
 
+## Addition (2026-12-03): the two most recent positions, and swapping out what does not fit
+- The same treatment now covers the two latest positions (`TailoringRules.Recent`), each with its own list of
+  the job's skills it does not mention and up to three new points.
+- New points there no longer only add length. For each new point on one of those positions, the application
+  proposes taking out one of that position's points that covers none of the job's terms (`ProposeSwaps`): the
+  last listed first, never an "Environment:" line, and never below three of the position's own points. A
+  position with no such point loses nothing; the usual removals elsewhere then keep the resume to its pages.
+- A swap is tied to the new points (`forNewPoints`): it is ticked only as far as they are, so a point is never
+  taken out for a new point the person did not accept.
+- Only points with no connection to the job are swapped out. A point that is merely less relevant is reworded,
+  not removed, because removing real work the person did is a bigger step than rewording it.
+

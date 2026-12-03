@@ -65,6 +65,9 @@ public static class ModuleRegistration
         services.AddSingleton(sp => new BasicTailor(sp.GetRequiredService<RuleBasedResumeExtractor>()));
         services.AddScoped<TailoringManager>();
         services.AddScoped<ReplyManager>();
+        services.Configure<JobSearchOptions>(configuration.GetSection("JobSearch"));
+        services.AddHttpClient<IJobSearchProvider, JSearchProvider>();
+        services.AddScoped<JobSearchManager>();
         return services;
     }
 }

@@ -180,7 +180,7 @@ var environmentDomain = ownEnvironment ? appsEnvironment!.properties.defaultDoma
 var publicUrl = 'https://${names.web}.${environmentDomain}'
 
 // Key Vault secret references (the provisioning script stores the values).
-var secretNames = ['sql-connection-string', 'openai-api-key', 'zeptomail-api-key']
+var secretNames = ['sql-connection-string', 'openai-api-key', 'zeptomail-api-key', 'jobsearch-api-key']
 var appSecrets = [
   for s in secretNames: {
     name: s
@@ -218,6 +218,8 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'ConnectionStrings__CareerStudio', secretRef: 'sql-connection-string' }
             { name: 'OpenAI__ApiKey', secretRef: 'openai-api-key' }
             { name: 'ZeptoMail__ApiKey', secretRef: 'zeptomail-api-key' }
+            // Job listings (JSearch through RapidAPI); "not-configured" until a key is given.
+            { name: 'JobSearch__ApiKey', secretRef: 'jobsearch-api-key' }
             // Links in account emails point here.
             { name: 'Email__PublicUrl', value: publicUrl }
             { name: 'Auth__OwnerEmail', value: ownerEmail }

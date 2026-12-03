@@ -13,6 +13,7 @@ import type { ResumeLinks } from "./library";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
+import type { JobSearch, JobSearchDefaults } from "./jobSearch";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
@@ -141,6 +142,13 @@ export interface AiBudget {
 }
 
 export const api = {
+  getJobSearchDefaults(signal?: AbortSignal) {
+    return request<JobSearchDefaults>("GET", "/job-search/defaults", { signal });
+  },
+  /** `query` is built by searchQuery. An identical search within a few hours is answered from what was kept. */
+  searchJobs(query: string, signal?: AbortSignal) {
+    return request<JobSearch>("GET", `/job-search?${query}`, { signal });
+  },
   getAiBudget(signal?: AbortSignal) {
     return request<AiBudget>("GET", "/ai-budget", { signal });
   },

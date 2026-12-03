@@ -52,7 +52,7 @@ test.describe("Jobs", () => {
     });
 
     await page.goto("/resumes");
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Jobs" }).click();
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Jobs", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Jobs", level: 1 })).toBeVisible();
     // The form for a new job is shown first; the jobs already added are on their own tab.
     const jobTabs = page.getByRole("tablist", { name: "Jobs" }).getByRole("tab");
@@ -877,9 +877,9 @@ test.describe("Showing the job's skills in the most recent position", () => {
     );
     await page.goto("/jobs");
 
-    const option = page.getByLabel("Show this job's skills in my most recent position");
+    const option = page.getByLabel("Show this job's skills in my two most recent positions");
     await expect(option).not.toBeChecked(); // never assumed: only the person knows what they did there
-    await expect(page.getByText("Tick this only if you used them there: the resume will say you did.")).toBeVisible();
+    await expect(page.getByText(/Tick this only if you used those\s+skills there: the resume will say you did\./)).toBeVisible();
     await option.check();
     await expect(option).toBeChecked();
     await expectNoA11yViolations(page);
@@ -888,6 +888,6 @@ test.describe("Showing the job's skills in the most recent position", () => {
   test("is not offered where there is no AI agent to write the points", async ({ page }) => {
     await page.goto("/jobs");
     await expect(page.getByRole("heading", { level: 2, name: "Tailor a resume to a job" })).toBeVisible();
-    await expect(page.getByLabel("Show this job's skills in my most recent position")).toHaveCount(0);
+    await expect(page.getByLabel("Show this job's skills in my two most recent positions")).toHaveCount(0);
   });
 });

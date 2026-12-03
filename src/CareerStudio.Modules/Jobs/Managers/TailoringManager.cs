@@ -78,8 +78,10 @@ public sealed class TailoringManager(
         // The job's terms, and the position a reader looks at first with the job's skills it does not show.
         var profileSkillNames = skills.Select(s => s.Name).ToList();
         var jobTerms = KeywordMatch.Terms(PositionManager.Keywords(position), await LatestRequirementsAsync(position.Id, ct), position.Description, reader, related);
-        var recentEntry = TailoringRules.MostRecent(baseResume.Content);
-        IReadOnlyList<string> recentMissing = recentEntry is null ? [] : TailoringRules.MissingFromRecent(baseResume.Content, recentEntry, jobTerms, profileSkillNames, reader, related);
+        // The two latest positions are where a reader looks: each is made to show the job's skills.
+        var recent = TailoringRules.Recent(baseResume.Content)
+            .Select(e => new RecentPosition(e.Id, TailoringRules.MissingFromRecent(baseResume.Content, e, jobTerms, profileSkillNames, reader, related))).ToList();
+        var recentIds = recent.Select(r => r.EntryId).ToHashSet(StringComparer.Ordinal);
 
         if (!fresh && await EarlierAgentChangesAsync(position, baseResume, ct) is var (earlier, earlierModel))
         {
@@ -99,7 +101,7 @@ public sealed class TailoringManager(
                     await LatestRequirementsAsync(position.Id, ct),
                     position.ClientBriefJson is null ? null : JsonSerializer.Deserialize<ClientBrief>(position.ClientBriefJson, Json)?.Summary,
                     await PastDecisionsAsync(ct))
-                { Keywords = PositionManager.Keywords(position), Notes = position.Notes, ExtraPointsPerPosition = extraPoints, MaxPointChars = maxPointChars, AddedPositions = addedNotes, RecentEntryId = recentEntry?.Id, RecentMissingSkills = recentMissing };
+                { Keywords = PositionManager.Keywords(position), Notes = position.Notes, ExtraPointsPerPosition = extraPoints, MaxPointChars = maxPointChars, AddedPositions = addedNotes, Recent = recent };
                 var (agentChanges, run) = await TailoringAgent.RunAsync(model, context, position.Title, position.ClientName, position.Description, ct);
                 proposed = agentChanges;
                 method = PositionManager.MethodAi;
@@ -116,7 +118,7 @@ public sealed class TailoringManager(
 
         proposed ??= basic.Propose(baseResume.Content, position.Description, related);
         var profileSkills = skills.Select(s => s.Name).ToList();
-        var result = TailoringRules.Enforce(proposed, baseResume.Content, profileSkills, reader, related, extraPoints, maxPointChars, addedNotes, position.Notes, recentEntry?.Id);
+        var result = TailoringRules.Enforce(proposed, baseResume.Content, profileSkills, reader, related, extraPoints, maxPointChars, addedNotes, position.Notes, recentIds);
 
         // Keyword coverage, and skills the profile lists that the job asks for and the resume leaves out.
         var terms = KeywordMatch.Terms(PositionManager.Keywords(position), await LatestRequirementsAsync(position.Id, ct), position.Description, reader, related);
@@ -131,6 +133,9 @@ public sealed class TailoringManager(
                 warnings.Add($"Only {written} {(written == 1 ? "point" : "points")} could be written for {experience.Title}, {experience.Employer}. Add notes on what you did there and choose “Propose again”.");
         }
 
+        // In the latest positions, points that have nothing to do with the job make way for the new ones, one for one.
+        changes.AddRange(TailoringRules.ProposeSwaps(baseResume.Content, changes, terms, recentIds, changes.Count + 1, reader, related));
+
         // Keeping to the number of pages: if what will be applied by default is too long, the points that have
         // least to do with the job are proposed for removal.
         // With the person's own Word file, length is judged in that file; otherwise by lines in the standard layout.
@@ -144,7 +149,7 @@ public sealed class TailoringManager(
         // first (the choice is made in the same order either way); the rest are only there to make room for the
         // new points, and are marked so that they start unticked too and follow the new points.
         var needed = TailoringRules.ProposeRemovals(
-            baseResume.Content, changes.Where(c => c.Type is not (ChangeTypes.SuggestSkill or ChangeTypes.AddBullet)).ToList(), terms, Excess,
+            baseResume.Content, changes.Where(c => c.Type is not (ChangeTypes.SuggestSkill or ChangeTypes.AddBullet) && !c.ForNewPoints).ToList(), terms, Excess,
             budget.Pages, changes.Count + 1, reader, related).Removals.Count;
         removals = removals.Select((r, i) => i < needed ? r : r with
         {
@@ -152,9 +157,9 @@ public sealed class TailoringManager(
             Reason = $"Taken out to make room for the new points and keep the resume to {budget.Pages} {(budget.Pages == 1 ? "page" : "pages")}. It is among the points that have least to do with this job.",
         }).ToList();
         // A point that is taken out does not also need rewording.
-        var going = removals.Select(r => r.BulletId).ToHashSet(StringComparer.Ordinal);
-        changes.RemoveAll(c => c.Type == ChangeTypes.RewriteBullet && going.Contains(c.BulletId));
         changes.AddRange(removals);
+        var going = changes.Where(c => c.Type == ChangeTypes.RemoveBullet).Select(r => r.BulletId).ToHashSet(StringComparer.Ordinal);
+        changes.RemoveAll(c => c.Type == ChangeTypes.RewriteBullet && going.Contains(c.BulletId));
         if (!fits)
             warnings.Add($"This resume is too long for {budget.Pages} {(budget.Pages == 1 ? "page" : "pages")} even after taking out the points that could go. Remove more yourself, or choose more pages.");
         var match = KeywordMatch.Measure(terms, baseResume.Content, TailoringRules.Apply(baseResume.Content, changes).Content, profileSkills, reader, related);

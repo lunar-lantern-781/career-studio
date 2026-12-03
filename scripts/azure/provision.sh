@@ -6,7 +6,7 @@
 #   OWNER_EMAIL=you@example.com scripts/azure/provision.sh   # that account may see app-wide AI cost figures
 #
 # 1. Resource group and core resources (registry, Key Vault, Azure SQL), infra/main.bicep.
-# 2. Secrets into Key Vault: the SQL connection string (generated password), and the OpenAI and ZeptoMail keys
+# 2. Secrets into Key Vault: the SQL connection string (generated password), and the OpenAI, ZeptoMail and job search keys
 #    read from this machine's user-secrets. Values are never printed or written to the repository.
 # 3. Images built here (linux/amd64) and pushed to the registry, then the two container apps.
 set -euo pipefail
@@ -84,7 +84,10 @@ put_secret openai-api-key "${OPENAI:-}"
 ZEPTO="$(secret_from_user_secrets 'ZeptoMail:ApiKey')"
 put_secret zeptomail-api-key "${ZEPTO:-not-configured}"
 [[ -n "$ZEPTO" ]] || echo "    No ZeptoMail:ApiKey in user-secrets: the hosted app will send no email."
-unset SQL_PASSWORD OPENAI ZEPTO
+JOBS="$(secret_from_user_secrets 'JobSearch:ApiKey')"
+put_secret jobsearch-api-key "${JOBS:-not-configured}"
+[[ -n "$JOBS" ]] || echo "    No JobSearch:ApiKey in user-secrets: the hosted app will have no job search."
+unset SQL_PASSWORD OPENAI ZEPTO JOBS
 
 step "Building the images here (linux/amd64) and pushing them to the registry"
 # Built with local Docker rather than ACR Tasks (az acr build), which new and free-trial subscriptions don't allow.

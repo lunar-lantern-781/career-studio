@@ -112,6 +112,7 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
             }
         }
         raw ??= ReplyRules.Basic(position.Title, position.ClientName, facts, pasted);
+        raw = ReplyRules.WithWorkAuthorization(raw, facts.Details.WorkAuthorization);
 
         var finished = ReplyRules.Finish(raw, position.Title, contact?.FullName is { Length: > 0 } name ? name : profile?.FullName, contact?.Phone, contact?.Email,
             [pasted, position.Description, position.Title, ReplyAgent.CandidateJson(facts)]);

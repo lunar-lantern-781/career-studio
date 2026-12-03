@@ -573,7 +573,7 @@ public class MostRecentPositionTests
 {
     private static RawChange Add(string entry, string text) => new(ChangeTypes.AddBullet, entry, null, text, null, "The job names this.");
     private static TailoringRules.Result Enforce(string? recent, int extra, params RawChange?[] changes) =>
-        TailoringRules.Enforce(changes, TailoringSample.Resume(), TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extra, recentEntryId: recent);
+        TailoringRules.Enforce(changes, TailoringSample.Resume(), TailoringSample.Profile, TailoringSample.Reader, RelatedSkills.Default, extra, recentEntryIds: recent is null ? null : [recent]);
 
     [Fact]
     public void The_position_a_reader_looks_at_first_is_the_current_one_or_the_one_that_ended_latest()
@@ -593,6 +593,60 @@ public class MostRecentPositionTests
 
         experience.Entries.Clear();
         Assert.Null(TailoringRules.MostRecent(resume));
+    }
+
+    [Fact]
+    public void The_two_latest_positions_are_found_the_most_recent_first()
+    {
+        var resume = TailoringSample.Resume();
+        var experience = resume.Sections.Single(s => s.Type == SectionTypes.Experience);
+        experience.Entries.Insert(0, new ResumeEntry { Id = "ent_0", Fields = new() { ["employer"] = "Tailspin", ["title"] = "Intern", ["start"] = "2014-01", ["end"] = "2016-05" } });
+
+        // Listed oldest first, and still the current one leads, then the one that ended latest.
+        Assert.Equal(["ent_1", "ent_2"], TailoringRules.Recent(resume).Select(e => e.Id));
+        Assert.Equal(["ent_1", "ent_2", "ent_0"], TailoringRules.Recent(resume, 5).Select(e => e.Id));
+
+        experience.Entries.RemoveAll(e => e.Id != "ent_2");
+        Assert.Equal(["ent_2"], TailoringRules.Recent(resume).Select(e => e.Id));
+    }
+
+    [Fact]
+    public void In_the_latest_positions_points_with_nothing_for_the_job_make_way_for_the_new_ones_one_for_one()
+    {
+        var resume = TailoringSample.Resume();
+        var experience = resume.Sections.Single(s => s.Type == SectionTypes.Experience);
+        ResumeBullet Point(string id, string text) => new() { Id = id, Text = text };
+        experience.Entries[0].Bullets.AddRange([
+            Point("b1a", "Tuned SQL Server queries behind the payments reports."),
+            Point("b1b", "Organised the team's summer outing."),
+            Point("b1c", "Kept the office plants alive."),
+            Point("b1d", "Environment: C#, SQL Server"),
+        ]);
+        experience.Entries[1].Bullets.AddRange([Point("b3a", "Wrote the weekly newsletter."), Point("b3b", "Answered the support phone on Fridays.")]);
+        string[] terms = ["C#", "SQL Server", "payments", "Docker"];
+        TailoringChange New(string id, string entry) => new(id, ChangeTypes.AddBullet, entry, null, "x", "", "Packaged the ledger services with Docker for release.", "r", null);
+
+        // One new point on the latest position: one point goes, the last listed that names none of the job's terms.
+        var one = TailoringRules.ProposeSwaps(resume, [New("chg_1", "ent_1")], terms, ["ent_1", "ent_2"], 2, TailoringSample.Reader, RelatedSkills.Default);
+        var swap = Assert.Single(one);
+        Assert.Equal(("chg_2", ChangeTypes.RemoveBullet, "ent_1", "b1c", "Kept the office plants alive.", true), (swap.Id, swap.Type, swap.EntryId, swap.BulletId, swap.Before, swap.ForNewPoints));
+        Assert.Contains("in favour of the new points", swap.Reason);
+
+        // Three new points: the position still keeps three of its own, so two go, and never a relevant one or the "Environment:" line.
+        var three = TailoringRules.ProposeSwaps(resume, [New("chg_1", "ent_1"), New("chg_2", "ent_1"), New("chg_3", "ent_1")], terms, ["ent_1", "ent_2"], 4, TailoringSample.Reader, RelatedSkills.Default);
+        Assert.Equal(["Kept the office plants alive.", "Organised the team's summer outing."], three.Select(s => s.Before));
+
+        // The position before it has three points of its own: it keeps them, new points or not.
+        Assert.Empty(TailoringRules.ProposeSwaps(resume, [New("chg_1", "ent_2")], terms, ["ent_1", "ent_2"], 2, TailoringSample.Reader, RelatedSkills.Default));
+        // No new points, or not one of the latest positions: nothing is taken out.
+        Assert.Empty(TailoringRules.ProposeSwaps(resume, [], terms, ["ent_1", "ent_2"], 1, TailoringSample.Reader, RelatedSkills.Default));
+        Assert.Empty(TailoringRules.ProposeSwaps(resume, [New("chg_1", "ent_1")], terms, ["ent_2"], 2, TailoringSample.Reader, RelatedSkills.Default));
+
+        // A point already going is not chosen again to save space, and no longer counts towards what the position keeps.
+        int Lines(ResumeContent c) => c.Sections.SelectMany(s => s.Entries).Sum(e => e.Bullets.Count);
+        var (removals, _) = TailoringRules.ProposeRemovals(resume, [.. three], terms, c => Lines(c) - (Lines(resume) - 4), 2, 6, TailoringSample.Reader, RelatedSkills.Default);
+        Assert.DoesNotContain(removals, r => three.Any(s => s.BulletId == r.BulletId));
+        Assert.DoesNotContain(removals, r => r.EntryId == "ent_1");
     }
 
     [Fact]
@@ -644,16 +698,18 @@ public class MostRecentPositionTests
     public void The_tailor_is_told_which_position_it_is_and_which_skills_to_show_there()
     {
         var context = new TailoringContext(TailoringSample.Resume(), new AgentProfile(null, null, null, []), null, null, [])
-        { RecentEntryId = "ent_1", RecentMissingSkills = ["Docker", "Azure"] };
+        { Recent = [new RecentPosition("ent_1", ["Docker", "Azure"]), new RecentPosition("ent_2", ["Kubernetes"])] };
 
         var input = TailoringAgent.UserInput(context, "Backend Engineer", "Contoso", "Build services with Docker on Azure.");
 
         Assert.Contains("Most recent position: entry_id ent_1.", input);
         Assert.Contains("Skills this job names that it does not mention, most important first: Docker, Azure.", input);
         Assert.Contains("Suggest up to 3 new point(s) on it", input);
+        // The one before it is named too, with what it lacks.
+        Assert.Contains("Position before it: entry_id ent_2. Skills this job names that it does not mention, most important first: Kubernetes.", input);
 
         // Nothing missing: the position is still named, so it is reworded first, but no points are asked for.
-        var none = TailoringAgent.UserInput(context with { RecentMissingSkills = [] }, "Backend Engineer", "Contoso", "Build services.");
+        var none = TailoringAgent.UserInput(context with { Recent = [new RecentPosition("ent_1", [])] }, "Backend Engineer", "Contoso", "Build services.");
         Assert.Contains("Most recent position: entry_id ent_1.", none);
         Assert.DoesNotContain("Suggest up to", none);
     }

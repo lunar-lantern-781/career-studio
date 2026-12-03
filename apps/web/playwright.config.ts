@@ -48,6 +48,7 @@ export default defineConfig({
         RateLimit__PermitsPerMinute: "100000",
         // Browser tests must never call the real AI provider, even when a developer key is in user secrets.
         OpenAI__ApiKey: "",
+        JobSearch__ApiKey: "",
         // Nor send real email.
         ZeptoMail__ApiKey: "",
         RateLimit__ImportsPerMinute: "100000",

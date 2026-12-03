@@ -1,0 +1,67 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace CareerStudio.Modules.Jobs.DataObjects;
+
+/// <summary>
+/// The listings one search returned, kept for a few hours so that the same search by anyone is answered without
+/// asking the paid service again. Listings are public; nothing about who searched is kept here.
+/// </summary>
+public sealed class JobSearchResult
+{
+    public string QueryKey { get; set; } = "";
+    public string ResultsJson { get; set; } = "";
+    public DateTime FetchedAt { get; set; }
+}
+
+/// <summary>How many new searches were made: by one account on one day, and by everyone in one month.</summary>
+public sealed class JobSearchUse
+{
+    /// <summary>An account's id, or "all".</summary>
+    public string Scope { get; set; } = "";
+    /// <summary>A day (yyyy-MM-dd) for an account, a month (yyyy-MM) for all.</summary>
+    public string Period { get; set; } = "";
+    public int Count { get; set; }
+}
+
+internal sealed class JobSearchResultConfiguration : IEntityTypeConfiguration<JobSearchResult>
+{
+    public void Configure(EntityTypeBuilder<JobSearchResult> e)
+    {
+        e.HasKey(x => x.QueryKey);
+        e.Property(x => x.QueryKey).HasMaxLength(64);
+        e.Property(x => x.ResultsJson).IsRequired();
+        e.HasIndex(x => x.FetchedAt);
+    }
+}
+
+internal sealed class JobSearchUseConfiguration : IEntityTypeConfiguration<JobSearchUse>
+{
+    public void Configure(EntityTypeBuilder<JobSearchUse> e)
+    {
+        e.HasKey(x => new { x.Scope, x.Period });
+        e.Property(x => x.Scope).HasMaxLength(40);
+        e.Property(x => x.Period).HasMaxLength(10);
+    }
+}
+
+/// <param name="MatchedSkills">The skills in the person's profile that the listing names, the top strengths first.</param>
+/// <param name="MatchedTopStrengths">How many of those are marked as top strengths in the profile.</param>
+/// <param name="Sources">Every site the listing was found on, the main one first.</param>
+/// <param name="Categories">The groups it belongs to (see JobCategories): job boards it is on, and the kind of employer.</param>
+public sealed record JobListingDto(
+    string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source,
+    string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string> MatchedSkills, int MatchedTopStrengths,
+    IReadOnlyList<string> Sources, IReadOnlyList<string> Categories);
+
+/// <param name="Configured">False when this copy has no listings service: there is nothing to search.</param>
+/// <param name="FromKept">True when the listings were kept from an earlier, identical search.</param>
+/// <param name="SearchesLeftToday">New searches this account may still make today.</param>
+/// <param name="HasMore">True when the service has results after these: the next page can be asked for.</param>
+/// <param name="SkillsCompared">How many profile skills the listings were compared with. They come ordered by how many each names; the page re-orders them by date by default.</param>
+public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared);
+
+/// <param name="Keywords">The job title to search for: the role in the profile.</param>
+/// <param name="SkillWords">The profile's leading skills, the top strengths first, with commas between them.</param>
+/// <param name="Skills">How many skills the profile has: listings are ordered by them.</param>
+public sealed record JobSearchDefaultsDto(bool Configured, string? Keywords, string? SkillWords, string? Location, int SearchesLeftToday, int Skills);

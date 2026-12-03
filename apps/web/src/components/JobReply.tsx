@@ -178,7 +178,7 @@ export function JobReply({ positionId, announce }: { positionId: string; announc
 
           <fieldset className="reply-details">
             <legend>Your details for replies</legend>
-            <p className="hint">Kept in your profile and used in every reply when a recruiter asks. Anything left empty is never made up.</p>
+            <p className="hint">Kept in your profile, where you can also change them. Your work authorization is stated in every reply; the others when a recruiter asks. Anything left empty is never made up.</p>
             <div className="reply-details-grid">
               {detail("workAuthorization", "Work authorization", "For example: US citizen")}
               {detail("availability", "Availability or notice", "For example: two weeks' notice")}
