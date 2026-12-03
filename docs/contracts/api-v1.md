@@ -366,3 +366,10 @@ All of these except session and sign-out share the `auth` rate limit (`RateLimit
 minute per address): `429 rate_limited`. In `LocalSingleUser` mode the session reports `mode: "local"` and
 the other routes answer `409 accounts_off`.
 
+## Learning progress (ADR 0030)
+Accounts only (`403 account_required` for a free try).
+- `GET /learning/progress` → `{ items: [{ lesson, step, done, updatedAt }] }`, the caller's own.
+- `PUT /learning/progress/{lesson}` with `{ step, done }` → the stored `{ lesson, step, done, updatedAt }`. Progress
+  only moves forward: the stored step is the larger of the two, and `done` once true stays true. `lesson` is
+  lower-case words joined by hyphens (at most 80 characters); `step` 1–50. `422` with `errors.lesson` / `step`.
+- `DELETE /learning/progress` → `204`. Forgets all of the caller's progress.

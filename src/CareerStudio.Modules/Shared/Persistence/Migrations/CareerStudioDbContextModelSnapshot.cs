@@ -519,6 +519,29 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("PositionTailorings");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.LessonProgress", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LessonSlug")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("Done")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId", "LessonSlug");
+
+                    b.ToTable("LessonProgress", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Profiles.DataObjects.Profile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -890,6 +913,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Jobs.DataObjects.Position", null)
                         .WithMany()
                         .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.LessonProgress", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

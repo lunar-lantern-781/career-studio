@@ -277,6 +277,17 @@ export const api = {
   acceptOverflow(id: string) {
     return request<ExportJob>("POST", `/exports/${id}/accept-overflow`);
   },
+  /** How far the signed-in person has got in each lesson. */
+  getLearningProgress(signal?: AbortSignal) {
+    return request<{ items: { lesson: string; step: number; done: boolean }[] }>("GET", "/learning/progress", { signal });
+  },
+  saveLessonProgress(lesson: string, body: { step: number; done: boolean }) {
+    return request<{ lesson: string; step: number; done: boolean }>("PUT", `/learning/progress/${encodeURIComponent(lesson)}`, { body });
+  },
+  /** Forgets all lesson progress for the signed-in person. */
+  resetLearningProgress() {
+    return request<void>("DELETE", "/learning/progress");
+  },
   getReplyDetails(signal?: AbortSignal) {
     return request<ReplyDetails>("GET", "/reply-details", { signal });
   },

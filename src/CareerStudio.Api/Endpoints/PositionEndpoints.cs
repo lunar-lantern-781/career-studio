@@ -31,6 +31,16 @@ public static class PositionEndpoints
         api.MapPut("/reply-details", async (CareerStudio.Modules.Jobs.BusinessObjects.ReplyDetails body, ReplyManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SaveDetailsAsync(body, ct)));
 
+        // Progress through the Learning Studio's lessons (ADR 0030), kept with the account.
+        api.MapGet("/learning/progress", async (CareerStudio.Modules.Learning.Managers.LearningManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.ListAsync(ct) }));
+        api.MapPut("/learning/progress/{lesson}", async (string lesson, CareerStudio.Modules.Learning.DataObjects.SaveLessonProgressRequest? body,
+            CareerStudio.Modules.Learning.Managers.LearningManager svc, CancellationToken ct) => Results.Ok(await svc.ReachAsync(lesson, body, ct)));
+        api.MapDelete("/learning/progress", async (CareerStudio.Modules.Learning.Managers.LearningManager svc, CancellationToken ct) =>
+        {
+            await svc.ResetAsync(ct);
+            return Results.NoContent();
+        });
+
         var g = api.MapGroup("/positions");
 
         g.MapGet("/{id:guid}/reply", async (Guid id, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(id, ct)));

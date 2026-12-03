@@ -109,7 +109,7 @@ test.describe("Jobs", () => {
     await expectNoA11yViolations(page);
     expect(posts).toBe(1);
 
-    await page.getByRole("link", { name: "← All positions" }).click();
+    await page.getByRole("link", { name: "Back to Jobs" }).click();
     const row = page.getByRole("list", { name: "Your positions" }).getByRole("listitem").filter({ hasText: title });
     await expect(row).toContainText("Contoso Bank");
     await expect(row).toContainText("Not analysed");
@@ -426,7 +426,7 @@ test.describe("Jobs", () => {
   test("an unknown position says so", async ({ page }) => {
     await page.goto("/jobs/00000000-0000-7000-8000-0000000000ff");
     await expect(page.getByRole("heading", { name: "Position not found" })).toBeVisible();
-    await page.getByRole("link", { name: "← All positions" }).click();
+    await page.getByRole("link", { name: "Back to Jobs" }).click();
     await expect(page).toHaveURL(/\/jobs#history$/);
   });
 

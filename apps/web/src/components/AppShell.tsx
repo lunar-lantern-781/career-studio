@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { needsAccount } from "@/lib/account";
+import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
@@ -58,6 +59,16 @@ const PLACES = [
     ),
   },
   {
+    href: "/learn",
+    label: "Learn",
+    icon: icon(
+      <>
+        <path d="M3 8l9-4 9 4-9 4-9-4z" />
+        <path d="M7 10.5V15c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4.5" />
+      </>,
+    ),
+  },
+  {
     href: "/resumes",
     label: "Resumes",
     icon: icon(
@@ -79,6 +90,9 @@ const PLACES = [
     ),
   },
 ];
+
+/** The pages one step below Home. */
+const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/profile", "/settings"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
@@ -115,6 +129,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
+          {/* The main pages lead back to Home. Pages below them carry their own arrow to the page above. */}
+          {TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" />}
           {gated ? <AccountNeeded /> : children}
         </main>
       </div>

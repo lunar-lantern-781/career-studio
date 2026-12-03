@@ -8,6 +8,7 @@ import { relativeDay } from "@/lib/format";
 import { resumeStats, shownSections, statsLabel } from "@/lib/resumeView";
 import type { Resume } from "@/lib/types";
 import { AppShell } from "./AppShell";
+import { BackLink } from "./BackLink";
 import { DownloadControl } from "./DownloadControl";
 import { ResumeEditor } from "./ResumeEditor";
 import { ResumeSheet } from "./ResumeSheet";
@@ -53,9 +54,7 @@ export function ResumeView() {
   if (state.kind !== "ready") {
     return (
       <AppShell>
-        <p>
-          <Link href="/resumes">← All resumes</Link>
-        </p>
+        <BackLink href="/resumes" to="Resumes" />
         {state.kind === "loading" && (
           <div aria-busy="true" aria-label="Loading resume">
             <div className="skeleton" />
@@ -110,9 +109,7 @@ export function ResumeView() {
 
   return (
     <AppShell>
-      <p>
-        <Link href="/resumes">← All resumes</Link>
-      </p>
+      <BackLink href="/resumes" to="Resumes" />
       <div className="page-head">
         <div>
           <h1>{resume.name}</h1>

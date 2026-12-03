@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
+import { learnLinkFor } from "@/lib/learn/skillLinks";
 import { RecruiterDetails } from "./RecruiterDetails";
 import {
   KIND_LABELS,
@@ -510,6 +511,9 @@ export function ProfileEditor() {
 
           <section className="card" aria-labelledby="view-skills-heading">
             <h2 id="view-skills-heading">Skills</h2>
+            {groups.some((g) => g.skills.some((s) => learnLinkFor(s.name))) && (
+              <p className="hint">A skill marked “Learn →” opens its lesson or course. More are linked as lessons are added.</p>
+            )}
             {groups.length === 0 ? (
               <p className="muted">No skills yet. Choose Edit profile to add some.</p>
             ) : (
@@ -519,12 +523,26 @@ export function ProfileEditor() {
                     {g.title} <span className="muted">({g.skills.length})</span>
                   </h3>
                   <ul className="skill-labels" aria-label={g.title}>
-                    {g.skills.map((s) => (
-                      <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}`}>
-                        <strong>{s.name}</strong>
-                        <span className="skill-meta">{skillMeta(s)}</span>
-                      </li>
-                    ))}
+                    {g.skills.map((s) => {
+                      // A skill that Learn has a lesson or course for leads there; the others are plain until one is written.
+                      const learn = learnLinkFor(s.name);
+                      return (
+                        <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}${learn ? " has-lesson" : ""}`}>
+                          {learn ? (
+                            <Link href={learn.href} className="skill-learn" title={learn.label}>
+                              <strong>{s.name}</strong>
+                              <span className="skill-learn-mark" aria-hidden="true">
+                                Learn →
+                              </span>
+                              <span className="sr-only"> ({learn.label})</span>
+                            </Link>
+                          ) : (
+                            <strong>{s.name}</strong>
+                          )}
+                          <span className="skill-meta">{skillMeta(s)}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))

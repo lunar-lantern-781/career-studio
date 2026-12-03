@@ -1,0 +1,348 @@
+import { expect, test } from "@playwright/test";
+import { expectNoA11yViolations } from "./helpers";
+
+const SHOTS = process.env.LEARN_SHOTS;
+
+test.describe("Learning Studio", () => {
+  // Progress is saved with the account, so each test starts the course from the beginning. One at a time: they share the account.
+  test.describe.configure({ mode: "serial" });
+  test.beforeEach(async ({ page }) => {
+    expect((await page.request.delete("/api/v1/learning/progress", { headers: { "X-CareerStudio-Client": "web" } })).status()).toBe(204);
+  });
+
+  test("Learn lists the courses; a course opens to its lessons by module; a lesson opens from there", async ({ page }) => {
+    await page.goto("/resumes");
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Learn" })).toBeVisible();
+
+    // Two courses can be taken; the others say what they will cover and are not links.
+    const courses = page.getByRole("list", { name: "Courses", exact: true }).getByRole("listitem");
+    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript"]);
+    await expect(courses.first()).toContainText("6 lessons");
+    await expect(courses.first()).toContainText("0 of 6 finished");
+    await expect(courses.nth(1)).toContainText("0 of 3 finished");
+    await expect(courses.nth(1).getByRole("link", { name: "Start: Copies that are not copies" })).toBeVisible();
+    const coming = page.getByRole("list", { name: "Coming courses" }).getByRole("listitem");
+    await expect(coming.getByRole("heading")).toHaveText(["TypeScript", "C# and .NET", "Angular"]);
+    await expect(coming.getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0); // nothing to forget yet
+    await expectNoA11yViolations(page);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-courses.png`, fullPage: true });
+
+    // The course: its lessons, grouped by module, with what is still to come.
+    await courses.first().getByRole("link", { name: "System design", exact: true }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design$/);
+    await expect(page.getByRole("heading", { level: 1, name: "System design" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Scalability lessons" }).getByRole("link")).toHaveText(["One server is not enough", "Load balancing"]);
+    await expect(page.getByRole("region", { name: "Your progress" })).toContainText("0 of 6 lessons finished. Saved to your account.");
+    await expect(page.getByText("Coming: Latency and throughput, HTTP in ten minutes.")).toBeVisible();
+    await expectNoA11yViolations(page);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-course.png`, fullPage: true });
+
+    await page.getByRole("link", { name: "Start: What happens when you open a page" }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design\/what-happens-when-you-open-a-page$/);
+    await expect(page.getByRole("heading", { level: 1, name: "What happens when you open a page" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "About this lesson" }).getByRole("listitem")).toHaveText(["8 min", "Beginner", "8 steps"]);
+    // The back arrow leads up a level each time: lesson, course, Learn, and from there Home.
+    await page.getByRole("link", { name: "Back to System design" }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design$/);
+    await page.getByRole("link", { name: "Back to Learn" }).click();
+    await expect(page).toHaveURL(/\/learn$/);
+    await page.getByRole("link", { name: "Back to Home" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+  });
+
+  test("a lesson is taken a step at a time: the picture, what changed, and progress", async ({ page }) => {
+    await page.goto("/learn/system-design/load-balancing");
+    const panel = page.getByRole("region", { name: "Three servers, one doing the work" });
+    await expect(panel).toContainText("Step 1 of 8");
+    await expect(panel).toContainText("Problem");
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    // The picture is also there in words, for someone who cannot see it.
+    await expect(picture.getByRole("img")).toHaveAccessibleName(/Server A \(overloaded\), CPU 100%.*Users sends heavy requests to Server A/);
+    await expect(picture).toContainText("Server A CPU100%");
+    await expect(page.getByRole("button", { name: "Back" })).toBeDisabled();
+    // The questions come at the end of the lesson, not alongside its first steps.
+    await expect(page.getByRole("region", { name: "Check what you learned" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Go deeper" })).toHaveCount(0);
+    await expectNoA11yViolations(page);
+
+    // Next names where it goes, and the step says what changed.
+    await page.getByRole("button", { name: "Next: Front door" }).click();
+    const second = page.getByRole("region", { name: "Put a load balancer in front" });
+    await expect(second).toContainText("Step 2 of 8");
+    await expect(second).toContainText("Key idea");
+    await expect(second.getByRole("heading", { name: "What changed" })).toBeVisible();
+    await expect(second).toContainText("Added: Load balancer");
+    await expect(page).toHaveURL(/\?step=2$/);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-step.png` });
+
+    // Back and Next stay exactly where they are from step to step, however long the words are.
+    const place = async (name: RegExp | string) => {
+      const box = (await page.getByRole("button", { name }).boundingBox())!;
+      return [Math.round(box.x), Math.round(box.y)];
+    };
+    const [backAt, nextAt] = [await place("Back"), await place(/^Next: /)];
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole("button", { name: /^Next: / }).click();
+      expect(await place("Back")).toEqual(backAt);
+      expect(await place(/^Next: /)).toEqual(nextAt);
+    }
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Back" }).click();
+    await expect(second).toBeVisible();
+
+    // Arrow keys step too; the timeline jumps; what is covered gets ticked.
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("region", { name: "Round robin: take turns" })).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(second).toBeVisible();
+    const goals = page.getByRole("region", { name: "You will learn" }).getByRole("listitem");
+    await expect(goals.nth(0)).toContainText("(covered)");
+    await expect(goals.nth(3)).toContainText("(not yet)");
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Health checks/ }).click();
+    await expect(page.getByRole("region", { name: "Health checks route around failure" })).toContainText("Removed: Server C down");
+    await expect(goals.nth(3)).toContainText("(covered)");
+    await expect(page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Health checks/ })).toHaveAttribute("aria-current", "step");
+
+    // Motion can be paused and replayed.
+    await picture.getByRole("button", { name: "Pause" }).click();
+    await expect(picture.getByRole("button", { name: "Play", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await picture.getByRole("button", { name: "Replay" }).click();
+    await expectNoA11yViolations(page);
+
+    // A reload opens the same step, and the course page remembers how far I got.
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Health checks route around failure" })).toBeVisible();
+    await page.goto("/learn/system-design");
+    await expect(page.getByRole("list", { name: "Scalability lessons" })).toContainText("Step 6 of 8");
+
+    // It is saved with the account, not only here: with this browser's copy gone (another device), it is still there.
+    const saved = await (await page.request.get("/api/v1/learning/progress")).json();
+    expect(saved.items).toEqual([expect.objectContaining({ lesson: "load-balancing", step: 6, done: false })]);
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await expect(page.getByRole("list", { name: "Scalability lessons" })).toContainText("Step 6 of 8");
+    await expect(page.getByRole("link", { name: "Continue: Load balancing" })).toBeVisible();
+
+    // If the server cannot be reached the lesson still works, and what was reached is sent later.
+    await page.route("**/api/v1/learning/progress/**", (route) => route.abort());
+    await page.goto("/learn/system-design/caching?step=3");
+    await expect(page.getByRole("region", { name: "First time: a miss" })).toBeVisible();
+    await page.unroute("**/api/v1/learning/progress/**");
+    await page.goto("/learn/system-design");
+    await expect(page.getByRole("list", { name: "Caching lessons" })).toContainText("Step 3 of 8");
+    await expect.poll(async () => (await (await page.request.get("/api/v1/learning/progress")).json()).items.map((i: { lesson: string }) => i.lesson)).toEqual(["caching", "load-balancing"]);
+
+    // The Learn page shows the course's progress; starting again asks first, then forgets it everywhere.
+    await page.goto("/learn");
+    await expect(page.getByRole("link", { name: "Continue: Load balancing" })).toBeVisible();
+    await page.getByRole("button", { name: "Start again" }).click();
+    const dialog = page.getByRole("dialog", { name: "Start again?" });
+    await expect(dialog).toContainText("on this device and in your account");
+    await dialog.getByRole("button", { name: "Start again" }).click();
+    await expect(page.getByRole("list", { name: "Courses", exact: true }).getByRole("listitem").first()).toContainText("0 of 6 finished");
+    await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0);
+    expect((await (await page.request.get("/api/v1/learning/progress")).json()).items).toEqual([]);
+  });
+
+  test("the try step is a playground: turns, a failed server, weights and reset", async ({ page }) => {
+    await page.goto("/learn/system-design/load-balancing?step=7");
+    await expect(page.getByRole("region", { name: "Your turn: run the load balancer" })).toContainText("Try it");
+    const sim = page.getByRole("group", { name: "Load balancing playground" });
+    const servers = sim.getByRole("list", { name: "Servers" }).getByRole("listitem");
+    const next = sim.getByRole("button", { name: "Send next request" });
+    const said = sim.locator(".sim-said");
+
+    for (let i = 0; i < 6; i++) await next.click();
+    await expect(servers).toContainText(["2 assigned", "2 assigned", "2 assigned"]);
+    await sim.getByRole("button", { name: "Mark unhealthy Server 1" }).click();
+    await next.click();
+    await next.click();
+    await expect(servers).toContainText(["Unhealthy · 2 assigned", "3 assigned", "3 assigned"]);
+    await expect(sim.locator(".sim-facts")).toContainText("Total requests8");
+    await expectNoA11yViolations(page);
+
+    await sim.getByRole("button", { name: "Reset" }).click();
+    await sim.getByLabel("Weighted 3:2:1").check();
+    for (let i = 0; i < 6; i++) await next.click();
+    await expect(servers).toContainText(["3 assigned", "2 assigned", "1 assigned"]);
+    for (const n of [1, 2, 3]) await sim.getByRole("button", { name: `Mark unhealthy Server ${n}` }).click();
+    await next.click();
+    await expect(said).toHaveText("Request 7 was dropped: no server is healthy.");
+
+    // Finishing the lesson: the last step leads to the questions, and the lesson counts as done.
+    await page.getByRole("button", { name: "Next: Recap" }).click();
+    await page.getByRole("link", { name: "Check what you learned" }).click();
+    const quiz = page.getByRole("region", { name: "Check what you learned" });
+    await expect(quiz.getByRole("button", { name: "Check my answers" })).toBeDisabled();
+    const questions = quiz.getByRole("group");
+    for (let i = 0; i < (await questions.count()); i++) await questions.nth(i).getByRole("radio").nth(1).check();
+    await quiz.getByRole("button", { name: "Check my answers" }).click();
+    await expect(quiz.getByRole("status")).toHaveText("2 of 3 correct.");
+    await expect(quiz).toContainText("Not quite. The answer is:");
+    await page.getByRole("link", { name: "Next lesson: Caching: remember the answer" }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design\/caching$/);
+    await page.goto("/learn/system-design");
+    await expect(page.getByRole("list", { name: "Scalability lessons" })).toContainText("Finished");
+    await expect(page.getByRole("region", { name: "Your progress" })).toContainText("1 of 6 lessons finished.");
+    await page.goto("/learn");
+    await expect(page.getByRole("list", { name: "Courses", exact: true })).toContainText("1 of 6 finished");
+  });
+
+  test("API gateway playground: 200, 401 and 429, with authentication checked first", async ({ page }) => {
+    await page.goto("/learn/system-design/api-gateway?step=7");
+    const sim = page.getByRole("group", { name: "API gateway simulation" });
+    const result = sim.locator(".sim-result");
+    await expect(result).toContainText("200 OK");
+    await sim.getByLabel("Valid token").uncheck();
+    await expect(result).toContainText("401 Unauthorized");
+    await sim.getByLabel(/^Rate:/).fill("150");
+    await expect(result).toContainText("401 Unauthorized"); // still: the limit is not looked at
+    await sim.getByLabel("Valid token").check();
+    await expect(result).toContainText("429 Too Many Requests");
+    await sim.getByLabel(/^Rate:/).fill("100");
+    await expect(result).toContainText("200 OK");
+    // Arrow keys inside a slider move the slider, not the lesson.
+    await sim.getByLabel(/^Rate:/).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("region", { name: "Your turn: be the client" })).toBeVisible();
+    await expectNoA11yViolations(page);
+  });
+
+  test("AWS failure playground, the optional deeper material, and a phone", async ({ page }) => {
+    await page.goto("/learn/system-design/surviving-a-failure-on-aws?step=7");
+    const sim = page.getByRole("group", { name: "AWS highly available web application simulation" });
+    const instances = sim.getByRole("list", { name: "Instances" }).getByRole("listitem");
+    await sim.getByLabel(/^Traffic:/).fill("600");
+    await sim.getByLabel("Instance in zone A has failed").check();
+    await expect(instances).toContainText(["Unhealthy", "Healthy · 300 requests a second", "Healthy · 300 requests a second"]);
+    await sim.getByLabel("Auto Scaling on").uncheck();
+    await expect(instances).toContainText(["Unhealthy", "Overloaded · 600 requests a second", "Standby"]);
+
+    // The longer material comes with the last step, closed until asked for; a cloud exercise says how to clean up.
+    await page.getByRole("button", { name: "Next: Recap" }).click();
+    const deeper = page.getByRole("region", { name: "Go deeper" });
+    await expect(deeper.getByRole("heading", { name: "Clean up afterwards" })).toBeHidden();
+    await deeper.getByText("Build it yourself").click();
+    await expect(deeper.getByRole("heading", { name: "Clean up afterwards" })).toBeVisible();
+    await deeper.getByText("Interview practice").click();
+    await expect(deeper).toContainText("RTO is how long you may be down");
+    await expectNoA11yViolations(page);
+
+    // On a phone nothing runs off the side; the picture scrolls inside its own box.
+    await page.goto("/learn/system-design/caching?step=4");
+    await page.setViewportSize({ width: 390, height: 800 });
+    await expect(page.getByRole("region", { name: "After that: a hit" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-narrow.png`, fullPage: true });
+  });
+
+  test("a coding lesson: guess first, step through the program, then write and run code", async ({ page }) => {
+    await page.goto("/learn/javascript");
+    await expect(page.getByRole("heading", { level: 1, name: "JavaScript" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Asynchronous JavaScript lessons" }).getByRole("link")).toHaveText(["The event loop"]);
+    await page.getByRole("link", { name: "The event loop" }).click();
+    await expect(page).toHaveURL(/\/learn\/javascript\/js-event-loop$/);
+
+    // Guess before being told; the answer says whether, and the reason comes when it is right.
+    const panel = page.getByRole("region", { name: "Four lines, in what order?" });
+    const guess = panel.getByRole("group", { name: "What is printed, in order?" });
+    await guess.getByLabel("A B C D").check();
+    await expect(guess.getByRole("status")).toContainText("Not this one.");
+    await guess.getByLabel("A D C B").check();
+    await expect(guess.getByRole("status")).toContainText("Right. The plain lines run first");
+    await expectNoA11yViolations(page);
+
+    // Stepping shows the running line, the call stack, what is waiting, and what has been printed.
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /The promise/ }).click();
+    await expect(picture.getByRole("list", { name: "Program, line by line" }).locator("[aria-current=step]")).toContainText("Promise.resolve().then");
+    await expect(picture.getByRole("region", { name: "Waiting to run" })).toContainText('() => log("C")');
+    await expect(picture.getByRole("region", { name: "Waiting to run" })).toContainText('() => log("B")');
+    await expect(picture.getByRole("region", { name: "Console" }).getByRole("listitem")).toHaveText(["A"]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-code.png` });
+    await expectNoA11yViolations(page);
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Then a task/ }).click();
+    await expect(picture.getByRole("region", { name: "Console" }).getByRole("listitem")).toHaveText(["A", "D", "C", "B"]);
+    await expect(picture.getByRole("region", { name: "Call stack" })).toContainText('() => log("B")');
+
+    // The exercise really runs the code: timers included, and the order is what is checked.
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Try it/ }).click();
+    const exercise = page.getByRole("group", { name: "Exercise: write and run code" });
+    await exercise.getByRole("button", { name: "Run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("Not yet.");
+    await expect(exercise.getByRole("region", { name: "What your code printed" }).getByRole("listitem")).toHaveText(["1", "3", "2"]);
+    await exercise.getByLabel("Your code", { exact: true }).fill("console.log(1);\nsetTimeout(() => {\n  console.log(2);\n  console.log(3);\n}, 0);");
+    await exercise.getByRole("button", { name: "Run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("It works.");
+    await expect(exercise.getByRole("region", { name: "What your code printed" }).getByRole("listitem")).toHaveText(["1", "2", "3"]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-exercise.png` });
+    await expectNoA11yViolations(page);
+  });
+
+  test("an exercise checks what the code returns, survives broken code, and keeps it away from the app", async ({ page }) => {
+    await page.goto("/learn/javascript/js-values-and-references?step=8");
+    const exercise = page.getByRole("group", { name: "Exercise: write and run code" });
+    const code = exercise.getByLabel("Your code", { exact: true });
+    const run = exercise.getByRole("button", { name: "Run" });
+    const checks = exercise.getByRole("list", { name: "Checks" }).getByRole("listitem");
+
+    // As given, it changes the object it was handed: two checks say so, with what they got.
+    await expect(exercise.getByRole("button", { name: "Show a solution" })).toHaveCount(0); // not before a try
+    await run.click();
+    await expect(exercise.getByRole("status")).toContainText("Not yet. 2 of 4 checks passed.");
+    await expect(checks.nth(2)).toContainText("Failed: The original is not changed");
+    await expect(checks.nth(2)).toContainText('Got "Bob"');
+
+    // A solution is offered after a try; the fix passes every check.
+    await exercise.getByRole("button", { name: "Show a solution" }).click();
+    await expect(exercise.getByRole("figure")).toContainText("return { ...user, name };");
+    await code.fill("function rename(user, name) {\n  return { ...user, name };\n}\nconsole.log(rename({ name: 'Ada', tags: ['a'] }, 'Bob'));");
+    await run.click();
+    await expect(exercise.getByRole("status")).toContainText("It works. Every check passed.");
+    await expect(exercise.getByRole("region", { name: "What your code printed" })).toContainText('{ name: "Bob", tags: ["a"] }');
+
+    // Code that does not parse, or throws, says so and breaks nothing.
+    await code.fill("function rename(user, name) {");
+    await run.click();
+    await expect(exercise.getByRole("status")).toContainText("The code stopped with an error.");
+    await expect(exercise.locator(".exercise-error")).toContainText("SyntaxError");
+
+    // A loop that never ends is stopped, and the page still works afterwards.
+    await code.fill("while (true) {}");
+    await run.click();
+    await expect(exercise.locator(".exercise-error")).toContainText("ran for too long and was stopped", { timeout: 10_000 });
+    await exercise.getByRole("button", { name: "Start over" }).click();
+    await expect(code).toHaveValue(/This changes the object it was given/);
+
+    // The code runs shut away from the app: no page, no cookies, another origin, and it cannot call the API as me.
+    await code.fill(
+      [
+        "function rename(u, n) { return { ...u, name: n }; }",
+        "console.log(typeof document, typeof localStorage, self.origin);",
+        `fetch("${new URL(page.url()).origin}/api/v1/auth/session", { credentials: "include" })`,
+        "  .then((r) => r.json()).then((s) => console.log('signed in:', s.signedIn))",
+        "  .catch(() => console.log('request refused'));",
+      ].join("\n"),
+    );
+    await run.click();
+    const printed = exercise.getByRole("region", { name: "What your code printed" }).getByRole("listitem");
+    await expect(printed.first()).toHaveText("undefined undefined null");
+    await expect(exercise.getByRole("region", { name: "What your code printed" })).not.toContainText("signed in: true");
+  });
+
+  test("an address with no lesson, no course, or a course that is not written yet says so", async ({ page }) => {
+    await page.goto("/learn/system-design/no-such-lesson");
+    await expect(page.getByRole("heading", { level: 1, name: "Lesson not found" })).toBeVisible();
+    await page.getByRole("link", { name: "See the lessons in System design" }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design$/);
+
+    await page.goto("/learn/no-such-course");
+    await expect(page.getByRole("heading", { level: 1, name: "Course not found" })).toBeVisible();
+    await page.goto("/learn/typescript");
+    await expect(page.getByRole("heading", { level: 1, name: "TypeScript is not ready yet" })).toBeVisible();
+    await page.getByRole("link", { name: "See all courses" }).click();
+    await expect(page).toHaveURL(/\/learn$/);
+  });
+});

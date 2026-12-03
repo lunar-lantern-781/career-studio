@@ -293,3 +293,14 @@ Downloads add no tables: files are made on request and not stored.
 | CreatedAt | datetime2 | |
 
 `PositionTailorings.OriginalFormat` (bit null): whether the tailored resume kept the uploaded file's formatting.
+
+## LessonProgress (ADR 0030)
+How far one account has got in one Learning Studio lesson.
+
+| Column | Type | Notes |
+|---|---|---|
+| `UserId` | uniqueidentifier | Part of the key. Foreign key to `Users`, deleted with the account. |
+| `LessonSlug` | nvarchar(80) | Part of the key. The lesson's address name; lessons themselves are in the web application. |
+| `Step` | int | The furthest step reached, from 1. Only goes up. |
+| `Done` | bit | The last step was reached. |
+| `UpdatedAt` | datetime2 | UTC. |

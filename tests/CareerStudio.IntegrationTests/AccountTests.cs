@@ -739,6 +739,7 @@ public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
         // Things that need an account say so: searching jobs is one.
         await (await visitor.GetAsync("/api/v1/job-search?keywords=Backend%20Engineer")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
         await (await visitor.GetAsync("/api/v1/job-search/defaults")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        await (await visitor.GetAsync("/api/v1/learning/progress")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
         await (await visitor.PostAsync($"{Auth}/verify-email/resend", null)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
 
         // All free tries together have a daily allowance too (three here: two are used).

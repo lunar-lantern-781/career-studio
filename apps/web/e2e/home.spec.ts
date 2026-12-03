@@ -26,7 +26,15 @@ test.describe("Home and navigation", () => {
 
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "Jobs", "Resumes", "Profile"]);
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "Jobs", "Learn", "Resumes", "Profile"]);
+
+    // Every main page has a back arrow to Home; Home itself has none.
+    await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
+    for (const path of ["/jobs", "/find-jobs", "/resumes", "/profile", "/settings", "/learn"]) {
+      await page.goto(path);
+      await page.getByRole("link", { name: "Back to Home" }).click();
+      await expect(page).toHaveURL(/\/home$/);
+    }
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(1);
 

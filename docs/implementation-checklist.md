@@ -81,7 +81,16 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [x] Slice L1 (2026-12-03): Learn page with the ten course areas; the ten-part lesson page; lesson data shape and its checks
 - [x] Slice L1: simulations as pure tested engines with components: load balancing playground, API gateway (200/401/429), AWS highly available web application
 - [x] Slice L1: three hand-written lessons with hands-on exercises (cleanup steps for the cloud one), failure scenarios, quiz and interview practice
-- [ ] L2: progress and quiz results saved per account
+- [x] Slice L1b (2026-12-03): lessons rebuilt as small step-by-step lessons with a picture that changes at each step (owner's direction); step player with timeline, arrow keys, pause and replay; playgrounds as "try" steps; long material under "Go deeper"
+- [x] Slice L1b: course of eight modules; six lessons (open a page, one server is not enough, load balancing, caching, API gateway, surviving a failure on AWS); progress kept in the browser
+- [x] L2 (2026-12-03): lesson progress saved with the account (`LessonProgress`, forward-only, merged with a browser copy that covers offline), "Start again" to clear it
+- [x] L1c (2026-12-03): Learn lists courses; a course page lists its lessons by module; System design open, JavaScript / TypeScript / C# / Angular listed as coming
+- [ ] L2: quiz results saved per account
+- [x] L9a (2026-12-03): coding lessons: program with running line, variables, objects, call stack, queues and console; predictions; exercises run in a sandboxed frame and worker with a time limit
+- [x] L9a: JavaScript course, three lessons (copies that are not copies, closures, the event loop)
+- [ ] L9b: more JavaScript lessons; TypeScript (compiler in the browser); C# and Angular as step-through lessons
+- [ ] L9c: AI: lessons written into the lesson shape and checked (output verified by running the code); hints on a failed exercise
+- [ ] L2b: more small lessons, in the order the modules list them as coming
 - [ ] L3: simulations for caching, database replication, message queues and retries
 - [ ] L4: lessons in the database, written by AI into the lesson shape and validated; token use recorded
 - [ ] L5: a learning path from a job's missing skills

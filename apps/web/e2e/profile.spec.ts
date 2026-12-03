@@ -427,6 +427,29 @@ test.describe("Profile", () => {
     }
   });
 
+  test("a skill that Learn teaches is a link to its lesson or course; the others are plain", async ({ page }) => {
+    await open(page);
+    for (const name of ["JavaScript", "Load Balancing", "Underwater Basket Weaving"]) {
+      await page.getByLabel("Add a skill").fill(name);
+      await page.getByLabel("Add a skill").press("Enter");
+    }
+    await save(page);
+    await expectSavedView(page);
+
+    const skillsCard = page.getByRole("region", { name: "Skills" });
+    await expect(skillsCard.getByText("A skill marked “Learn →” opens its lesson or course.")).toBeVisible();
+    // Nothing is written for this one yet, so it is not a link.
+    await expect(skillsCard.getByRole("link", { name: /Underwater Basket Weaving/ })).toHaveCount(0);
+    await expect(skillsCard.getByText("Underwater Basket Weaving")).toBeVisible();
+    await expect(skillsCard.getByRole("link", { name: "JavaScript (Course: JavaScript)" })).toHaveAttribute("href", "/learn/javascript");
+    await expectNoA11yViolations(page);
+
+    // A skill with its own lesson goes straight to that lesson.
+    await skillsCard.getByRole("link", { name: "Load Balancing (Lesson: Load balancing)" }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design\/load-balancing$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Load balancing" })).toBeVisible();
+  });
+
   test("load failure offers a retry", async ({ page }) => {
     let fail = true;
     await page.route("**/api/v1/profile", (route) => (fail ? route.abort() : route.continue()));
@@ -735,7 +758,7 @@ test.describe("Profile", () => {
       await expect(page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem")).toHaveCount(4);
       await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^TerraformNice to have/]);
 
-      await page.getByRole("link", { name: "← All positions" }).click();
+      await page.getByRole("link", { name: "Back to Jobs" }).click();
       await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("88% match");
       await page.goto("/profile");
       await expect(page.getByText("ASP.NET Core", { exact: true }).first()).toBeVisible();

@@ -23,7 +23,7 @@ describe("who may open what", () => {
     for (const path of ["/jobs", "/jobs/123", "/profile", "/resumes", "/settings", "/homepage"]) expect(isPublicPage(path)).toBe(false);
   });
   it("keeps a free try out of the pages about an account's own things", () => {
-    for (const path of ["/profile", "/resumes", "/resumes/abc", "/settings", "/find-jobs"]) expect(needsAccount(path)).toBe(true);
+    for (const path of ["/profile", "/resumes", "/resumes/abc", "/settings", "/find-jobs", "/learn", "/learn/load-balancing"]) expect(needsAccount(path)).toBe(true);
     for (const path of ["/home", "/jobs", "/jobs/123"]) expect(needsAccount(path)).toBe(false);
   });
 });

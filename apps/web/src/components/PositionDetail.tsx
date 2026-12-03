@@ -7,6 +7,7 @@ import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
+import { BackLink } from "./BackLink";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
 import { JobReply } from "./JobReply";
@@ -227,9 +228,7 @@ export function PositionDetail() {
   if (load.kind !== "ready") {
     return (
       <AppShell>
-        <p>
-          <Link href="/jobs#history">← All positions</Link>
-        </p>
+        <BackLink href="/jobs#history" to="Jobs" />
         {load.kind === "loading" && (
           <div aria-busy="true" aria-label="Loading position">
             <div className="skeleton" />
@@ -263,9 +262,7 @@ export function PositionDetail() {
 
   return (
     <AppShell>
-      <p>
-        <Link href="/jobs#history">← All positions</Link>
-      </p>
+      <BackLink href="/jobs#history" to="Jobs" />
       <div className="page-head">
         <div>
           <h1>{position.title}</h1>

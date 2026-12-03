@@ -3589,3 +3589,1110 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- Learning Studio: the step-by-step player ---- */
+.learn-head {
+  align-items: flex-start;
+}
+.learn-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: none;
+}
+.learn-facts li {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.learn-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.learn-stage,
+.learn-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.learn-picture {
+  gap: 10px;
+}
+.learn-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.learn-stats div {
+  display: grid;
+  gap: 1px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  min-width: 96px;
+}
+.learn-stats dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.learn-stats dd {
+  margin: 0;
+  font-weight: 600;
+}
+.learn-stats .is-good {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+.learn-stats .is-bad {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background:
+    linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 100% 36px,
+    linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 38px 100%,
+    var(--surface-2);
+  background-blend-mode: soft-light;
+}
+.scene-node > rect:first-child {
+  fill: var(--surface);
+  stroke: var(--border-strong, var(--border));
+  stroke-width: 1.5;
+}
+.scene-node-bar {
+  fill: var(--text-muted);
+}
+.scene-node.is-people .scene-node-bar,
+.scene-node.is-browser .scene-node-bar {
+  fill: #7c5cc4;
+}
+.scene-node.is-balancer .scene-node-bar,
+.scene-node.is-gateway .scene-node-bar {
+  fill: #d9822b;
+}
+.scene-node.is-server .scene-node-bar,
+.scene-node.is-service .scene-node-bar {
+  fill: #2f7fd1;
+}
+.scene-node.is-database .scene-node-bar {
+  fill: #2a9d6f;
+}
+.scene-node.is-cache .scene-node-bar,
+.scene-node.is-queue .scene-node-bar {
+  fill: #c2478c;
+}
+.scene-label {
+  fill: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.scene-note {
+  fill: var(--text-muted);
+  font-size: 11.5px;
+}
+.scene-node.is-busy > rect:first-child {
+  fill: var(--danger-soft);
+  stroke: var(--danger);
+}
+.scene-node.is-down > rect:first-child {
+  fill: var(--danger-soft);
+  stroke: var(--danger);
+  stroke-dasharray: 6 4;
+}
+.scene-node.is-down .scene-label {
+  text-decoration: line-through;
+}
+.scene-node.is-idle > rect:first-child {
+  stroke-dasharray: 4 4;
+}
+.scene-node.is-idle .scene-label {
+  fill: var(--text-muted);
+}
+.scene-node.is-new > rect:first-child {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.scene-link line {
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+}
+.scene-arrowhead {
+  fill: var(--text-muted);
+}
+.scene-link.is-request line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.scene-link.is-heavy line {
+  stroke: var(--danger);
+  stroke-width: 3;
+}
+.scene-link.is-probe line,
+.scene-link.is-copy line {
+  stroke: var(--success);
+  stroke-dasharray: 5 4;
+}
+.scene-link.is-blocked line {
+  stroke: var(--danger);
+  stroke-dasharray: 3 5;
+}
+.scene-cross {
+  fill: var(--danger);
+  font-size: 18px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--surface-2);
+  stroke-width: 5px;
+}
+.scene-link-label {
+  fill: var(--text);
+  font-size: 11.5px;
+  paint-order: stroke;
+  stroke: var(--surface-2);
+  stroke-width: 4px;
+}
+.scene-dot {
+  fill: var(--accent);
+}
+.scene-link.is-heavy .scene-dot {
+  fill: var(--danger);
+}
+.scene-link.is-probe .scene-dot,
+.scene-link.is-copy .scene-dot {
+  fill: var(--success);
+}
+.learn-picture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.learn-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.learn-legend li::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 3px solid var(--accent);
+}
+.learn-legend .is-heavy::before {
+  border-top-color: var(--danger);
+  border-top-width: 5px;
+}
+.learn-legend .is-probe::before {
+  border-top: 3px dashed var(--success);
+}
+.learn-legend .is-blocked::before {
+  border-top: 3px dotted var(--danger);
+}
+.learn-motion {
+  display: flex;
+  gap: 6px;
+}
+.learn-timeline {
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.learn-timeline ol {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: max-content;
+}
+.learn-timeline li {
+  flex: 1 1 0;
+  min-width: 72px;
+}
+.learn-timeline button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.learn-timeline button:hover {
+  background: var(--surface-2);
+}
+.learn-timeline-number {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--border-strong, var(--border));
+  border-radius: 50%;
+  background: var(--surface);
+  font-weight: 600;
+}
+.learn-timeline .is-seen .learn-timeline-number {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--text);
+}
+.learn-timeline .is-current button {
+  color: var(--text);
+  font-weight: 600;
+}
+.learn-timeline .is-current .learn-timeline-number {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+.learn-step-panel h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.learn-step-panel p {
+  margin: 0;
+}
+.learn-step-panel code,
+.learn-deeper code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+.learn-step-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.learn-kind {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+}
+.learn-kind.is-problem {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.learn-kind.is-solution,
+.learn-kind.is-recap {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+.learn-kind.is-technique,
+.learn-kind.is-try {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.learn-callout {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.learn-callout strong {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.learn-callout.is-key {
+  border-left-color: var(--accent);
+}
+.learn-callout.is-watch {
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+}
+.learn-callout.is-know {
+  border-left-color: var(--success);
+}
+.learn-changes h3,
+.learn-small-heading {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.learn-changes ul,
+.learn-goals {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.learn-changes li,
+.learn-goals li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.learn-sign {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 13px;
+  background: var(--surface-2);
+}
+.learn-sign.is-added {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.learn-sign.is-removed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.learn-step-nav {
+  display: flex;
+  gap: 8px;
+}
+.learn-step-nav .btn {
+  /* One line each, whatever the next step is called, so the row keeps its height. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.learn-step-nav .btn:first-child {
+  flex: none;
+}
+.learn-step-nav .btn-primary {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+}
+.learn-keys {
+  margin: 0;
+}
+.learn-goals li {
+  color: var(--text-muted);
+}
+.learn-goals .is-reached {
+  color: var(--text);
+}
+.learn-goals .is-reached > span:first-child {
+  color: var(--success);
+  font-weight: 700;
+}
+.learn-check,
+.learn-deeper {
+  margin-bottom: 16px;
+}
+.learn-check h2,
+.learn-deeper h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.learn-deeper p,
+.learn-deeper ul,
+.learn-deeper ol {
+  margin: 8px 0 0;
+}
+.learn-deeper h3 {
+  margin: 10px 0 0;
+  font-size: 15px;
+}
+.learn-deeper .learn-failures h3 {
+  margin: 0;
+}
+.learn-interview + .learn-interview {
+  margin-top: 8px;
+}
+.learn-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.learn-next .btn {
+  text-decoration: none;
+}
+.learn-progress {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.learn-progress p {
+  margin: 0;
+}
+.learn-progress .btn {
+  text-decoration: none;
+}
+.learn-modules {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+.learn-module-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.learn-module-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 18px;
+}
+.learn-modules p {
+  margin: 0;
+}
+.learn-lessons li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+@media (max-width: 1100px) {
+  .learn-player {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* On one column the words come first, then the picture they describe. */
+  .learn-side {
+    order: -1;
+  }
+}
+.scene-scroll {
+  overflow-x: auto;
+  border-radius: 10px;
+}
+.scene-scroll .scene {
+  min-width: 620px;
+}
+.learn-stage,
+.learn-side {
+  grid-template-columns: minmax(0, 1fr);
+}
+.learn-head {
+  flex-wrap: wrap;
+}
+.learn-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- Learning Studio: the whole page, and colour ---- */
+/* A lesson uses the width of the window: the picture is the point, and it reads better large. */
+.shell-main:has(.learn-player) {
+  max-width: 1800px;
+}
+.learn-player {
+  grid-template-columns: minmax(0, 2.2fr) minmax(320px, 1fr);
+}
+/* Each kind of part has its own colour, used for its box, its bar and its outline. The colours are mixed into
+   the surface and text colours of the theme, so they hold up in light and dark. */
+.scene-node {
+  --hue: #64748b;
+}
+.scene-node.is-people,
+.scene-node.is-browser {
+  --hue: #7c3aed;
+}
+.scene-node.is-dns,
+.scene-node.is-cdn {
+  --hue: #0891b2;
+}
+.scene-node.is-balancer,
+.scene-node.is-gateway {
+  --hue: #ea580c;
+}
+.scene-node.is-server,
+.scene-node.is-service {
+  --hue: #2563eb;
+}
+.scene-node.is-database {
+  --hue: #059669;
+}
+.scene-node.is-cache,
+.scene-node.is-queue {
+  --hue: #db2777;
+}
+.scene-node > rect:first-child {
+  fill: color-mix(in srgb, var(--hue) 16%, var(--surface));
+  stroke: color-mix(in srgb, var(--hue) 65%, var(--text));
+  stroke-width: 2;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.12));
+}
+.scene-node .scene-node-bar {
+  fill: var(--hue);
+}
+.scene-node.is-idle > rect:first-child {
+  fill: color-mix(in srgb, var(--hue) 6%, var(--surface));
+}
+.scene-node.is-new > rect:first-child {
+  fill: color-mix(in srgb, var(--hue) 26%, var(--surface));
+  stroke: var(--accent);
+  stroke-width: 3.5;
+}
+.scene-node.is-busy > rect:first-child,
+.scene-node.is-down > rect:first-child {
+  fill: var(--danger-soft);
+  stroke: var(--danger);
+  stroke-width: 2.5;
+}
+.scene-node.is-busy .scene-node-bar,
+.scene-node.is-down .scene-node-bar {
+  fill: var(--danger);
+}
+.scene {
+  background:
+    radial-gradient(circle at 12% 18%, rgb(var(--w1) / 0.16), transparent 42%),
+    radial-gradient(circle at 88% 80%, rgb(var(--w2) / 0.16), transparent 45%),
+    radial-gradient(circle at 60% 10%, rgb(var(--w3) / 0.1), transparent 40%),
+    var(--surface-2);
+}
+.scene-link.is-request line {
+  stroke-width: 2.5;
+}
+.scene-dot {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.scene-link-label,
+.scene-cross {
+  stroke: var(--surface);
+}
+/* The numbers along the top, the timeline and the step panel carry the colour of what they are about. */
+.learn-stats div {
+  border-width: 1.5px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.learn-stats dd {
+  font-size: 17px;
+}
+.learn-timeline li {
+  --kind: var(--accent);
+}
+.learn-timeline .is-kind-problem {
+  --kind: var(--danger);
+}
+.learn-timeline .is-kind-solution,
+.learn-timeline .is-kind-recap {
+  --kind: var(--success);
+}
+.learn-timeline .learn-timeline-number {
+  border-color: var(--kind);
+  border-width: 2px;
+}
+.learn-timeline .is-seen .learn-timeline-number {
+  border-color: var(--kind);
+  background: color-mix(in srgb, var(--kind) 18%, var(--surface));
+}
+.learn-timeline .is-current .learn-timeline-number {
+  border-color: var(--kind);
+  background: var(--kind);
+  color: var(--surface);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--kind) 25%, transparent);
+}
+.learn-step-panel {
+  border-top: 5px solid var(--accent);
+}
+.learn-step-panel.is-problem {
+  border-top-color: var(--danger);
+}
+.learn-step-panel.is-solution,
+.learn-step-panel.is-recap {
+  border-top-color: var(--success);
+}
+.learn-callout.is-key {
+  background: var(--accent-soft);
+}
+.learn-callout.is-know {
+  background: var(--success-soft);
+}
+.learn-facts li:nth-child(1) {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+}
+.learn-facts li:nth-child(2) {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+.learn-facts li:nth-child(3) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+/* The course page: each module has a colour of its own. */
+.learn-modules > li {
+  --module: #2563eb;
+  border-left: 5px solid var(--module);
+}
+.learn-modules > li:nth-child(8n + 1) { --module: #7c3aed; }
+.learn-modules > li:nth-child(8n + 2) { --module: #2563eb; }
+.learn-modules > li:nth-child(8n + 3) { --module: #db2777; }
+.learn-modules > li:nth-child(8n + 4) { --module: #059669; }
+.learn-modules > li:nth-child(8n + 5) { --module: #ea580c; }
+.learn-modules > li:nth-child(8n + 6) { --module: #dc2626; }
+.learn-modules > li:nth-child(8n + 7) { --module: #0891b2; }
+.learn-modules > li:nth-child(8n + 8) { --module: #4f46e5; }
+.learn-modules .learn-step-number {
+  background: var(--module);
+  color: #fff;
+}
+.learn-modules .learn-lessons li {
+  background: color-mix(in srgb, var(--module) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--module) 30%, var(--border));
+}
+.learn-progress {
+  background: linear-gradient(120deg, var(--accent-soft), var(--surface) 70%);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.scene-node {
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-node {
+    transition: none;
+  }
+}
+
+/* ---- Learning Studio: the courses ---- */
+.learn-courses-section {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+.learn-courses-section > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.learn-courses-section > p {
+  margin: 0;
+}
+.learn-courses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.learn-course {
+  --course: #2563eb;
+  border-top: 5px solid var(--course);
+  align-content: start;
+}
+.learn-courses li:nth-child(5n + 1) { --course: #7c3aed; }
+.learn-courses li:nth-child(5n + 2) { --course: #ca8a04; }
+.learn-courses li:nth-child(5n + 3) { --course: #2563eb; }
+.learn-courses li:nth-child(5n + 4) { --course: #059669; }
+.learn-courses li:nth-child(5n + 5) { --course: #dc2626; }
+.learn-course h3 {
+  margin: 0;
+  font-size: 19px;
+}
+.learn-course p {
+  margin: 0;
+}
+.learn-course.is-coming {
+  background: color-mix(in srgb, var(--course) 5%, var(--surface));
+}
+.learn-course .badge {
+  justify-self: start;
+  align-self: flex-start;
+}
+.learn-course-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.learn-course-progress progress {
+  flex: 1;
+  height: 8px;
+  accent-color: var(--course);
+}
+.learn-course-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+.learn-course-actions .btn {
+  text-decoration: none;
+}
+
+/* A back arrow at the top of a page, to the page above it. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 5px 12px 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.back-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---- Learning Studio: coding lessons ---- */
+.code-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.code-view h3,
+.exercise .code-panel h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.code-pane,
+.code-panel {
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  min-width: 0;
+}
+.code-pane {
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+.code-view code,
+.exercise code,
+.learn-predict code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+.code-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+.code-lines li {
+  display: flex;
+  gap: 10px;
+  padding: 2px 6px;
+  border-left: 4px solid transparent;
+  border-radius: 4px;
+  white-space: pre;
+}
+.code-lines li + li {
+  margin-top: 0;
+}
+.code-gutter {
+  flex: none;
+  width: 18px;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 21px;
+  user-select: none;
+}
+.code-lines li.is-running {
+  border-left-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 22%, var(--surface));
+  font-weight: 600;
+}
+.code-lines li.is-running .code-gutter {
+  color: #b45309;
+}
+.code-state {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.code-panel p {
+  margin: 0;
+}
+.code-panel.is-variables {
+  border-color: color-mix(in srgb, #2563eb 45%, var(--border));
+  background: color-mix(in srgb, #2563eb 6%, var(--surface));
+}
+.code-panel.is-objects {
+  border-color: color-mix(in srgb, #059669 45%, var(--border));
+  background: color-mix(in srgb, #059669 6%, var(--surface));
+}
+.code-panel.is-stack {
+  border-color: color-mix(in srgb, #7c3aed 45%, var(--border));
+  background: color-mix(in srgb, #7c3aed 6%, var(--surface));
+}
+.code-panel.is-queues {
+  border-color: color-mix(in srgb, #db2777 45%, var(--border));
+  background: color-mix(in srgb, #db2777 6%, var(--surface));
+}
+.code-panel.is-console {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+.code-panel table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.code-panel th,
+.code-panel td {
+  padding: 3px 6px;
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 500;
+}
+.code-panel th {
+  width: 45%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+.code-scope {
+  display: block;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.code-panel .is-changed td,
+.code-panel li.is-changed {
+  background: color-mix(in srgb, #f59e0b 24%, transparent);
+  border-radius: 4px;
+}
+.code-panel ul,
+.code-panel ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.code-panel li + li {
+  margin-top: 0;
+}
+.code-panel.is-objects li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 4px;
+}
+.code-ref {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #059669;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.code-panel.is-stack li {
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, #7c3aed 35%, var(--border));
+  border-radius: 6px;
+  background: var(--surface);
+}
+.code-panel.is-stack li.is-top {
+  border-color: #7c3aed;
+  border-width: 2px;
+  font-weight: 600;
+}
+.code-panel.is-queues dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.code-panel.is-queues dt {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.code-panel.is-queues dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  min-height: 26px;
+}
+.code-panel.is-queues dd code {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, #db2777 40%, var(--border));
+  border-radius: 6px;
+  background: var(--surface);
+}
+.code-panel.is-console li {
+  padding: 1px 4px;
+}
+.code-panel.is-console li::before {
+  content: "› ";
+  color: var(--text-muted);
+}
+.learn-predict {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.learn-predict p {
+  margin: 4px 0 0;
+}
+.exercise {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.exercise p {
+  margin: 0;
+}
+.exercise-task {
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.exercise-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
+  tab-size: 2;
+}
+.exercise-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exercise-status:empty {
+  display: none;
+}
+.exercise-verdict {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.exercise-verdict.is-right {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+.exercise-verdict.is-wrong {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+.exercise-result {
+  display: grid;
+  gap: 8px;
+}
+.exercise-error {
+  padding: 8px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+}
+.exercise-tests {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.exercise-tests li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.exercise-tests li + li {
+  margin-top: 0;
+}
+.exercise-tests .is-right > span:first-child {
+  color: var(--success);
+  font-weight: 700;
+}
+.exercise-tests .is-wrong > span:first-child {
+  color: var(--danger);
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .code-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A skill in the profile that Learn has something for. */
+.skill-learn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+.skill-learn strong {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+.skill-learn-mark {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.skill-learn:hover strong {
+  color: var(--accent);
+}
