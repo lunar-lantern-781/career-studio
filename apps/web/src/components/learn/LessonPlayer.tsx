@@ -14,6 +14,7 @@ import { ExerciseBox } from "./ExerciseBox";
 import { HaArchitectureSim } from "./HaArchitectureSim";
 import { LoadBalancerSim } from "./LoadBalancerSim";
 import { Scene } from "./Scene";
+import { useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
 
 /** The playgrounds a "try" step may name. A lesson is data; these are the only things that data can put on the page. */
@@ -210,7 +211,8 @@ const typingIn = (target: EventTarget | null) => target instanceof HTMLElement &
 export function LessonPlayer() {
   const { course: courseKey, lesson: slug } = useParams<{ course: string; lesson: string }>();
   const course = findCourse(courseKey);
-  const lesson = findLesson(courseKey, slug);
+  const { all, drafts, loaded } = useLessons();
+  const lesson = findLesson(courseKey, slug, all);
   const { progress, reach } = useProgress();
   const total = lesson?.steps.length ?? 1;
   const [step, setStep] = useState(1);
@@ -250,6 +252,17 @@ export function LessonPlayer() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go, step]);
 
+  // A lesson that is not one of the built-in ones may be a written one that has not arrived yet.
+  if (!lesson && course && !loaded)
+    return (
+      <AppShell>
+        <div aria-busy="true" aria-label="Loading the lesson">
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>
+      </AppShell>
+    );
+
   if (!lesson || !course)
     return (
       <AppShell>
@@ -265,13 +278,23 @@ export function LessonPlayer() {
 
   const current = lesson.steps[step - 1]!;
   const moduleInfo = MODULES.find((m) => m.key === lesson.module)!;
-  const inModule = lessonsIn(course.key).filter((l) => l.module === lesson.module);
-  const { previous, next } = neighbours(lesson);
+  const inModule = lessonsIn(course.key, all).filter((l) => l.module === lesson.module);
+  const { previous, next } = neighbours(lesson, all);
   const last = step === total;
 
   return (
     <AppShell>
       <BackLink href={`/learn/${course.key}`} to={course.title} />
+      {drafts.has(lesson.slug) && (
+        <div className="notice warning">
+          <div>
+            <strong>This is a draft written by AI. Only you can see it.</strong>
+            <p>
+              Read every step before publishing it from the <Link href="/learn/studio">lesson studio</Link>.
+            </p>
+          </div>
+        </div>
+      )}
       <div className="page-head learn-head">
         <div>
           <p className="hint">

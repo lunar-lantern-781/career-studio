@@ -52,8 +52,8 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
             },
             ["store"] = false,
             ["include"] = new JsonArray("reasoning.encrypted_content"),
-            // Reviewing every point of a long resume is a long answer; other work stays within the smaller limit.
-            ["max_output_tokens"] = request.Task == AiTasks.Tailoring ? MaxOutputTokens * 3 : MaxOutputTokens,
+            // Reviewing every point of a long resume, or writing a whole lesson, is a long answer; other work stays within the smaller limit.
+            ["max_output_tokens"] = request.Task is AiTasks.Tailoring or AiTasks.LessonWriting ? MaxOutputTokens * 3 : MaxOutputTokens,
         };
         if (_options.TierFor(request.Task) is { } tier) body["service_tier"] = tier;
 

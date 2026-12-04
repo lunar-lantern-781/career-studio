@@ -17,25 +17,29 @@ export const findCourse = (key: string) => COURSES.find((c) => c.key === key);
 /** The course a lesson belongs to: the one that has its module. */
 export const courseOf = (lesson: StepLesson) => COURSES.find((c) => c.modules.includes(lesson.module))!;
 
-export const lessonsIn = (courseKey: string): StepLesson[] => {
+/**
+ * A course's lessons in the order they are taken: module by module. `all` is every lesson there is; it
+ * defaults to the ones that ship with the application, and the pages pass those plus the written ones.
+ */
+export const lessonsIn = (courseKey: string, all: StepLesson[] = LESSONS): StepLesson[] => {
   const modules = findCourse(courseKey)?.modules ?? [];
-  return LESSONS.filter((l) => modules.includes(l.module));
+  return modules.flatMap((m) => all.filter((l) => l.module === m));
 };
 
 /** A lesson by its course and its own name; nothing when either is wrong, or the lesson is in another course. */
-export const findLesson = (courseKey: string, slug: string): StepLesson | undefined => lessonsIn(courseKey).find((l) => l.slug === slug);
+export const findLesson = (courseKey: string, slug: string, all: StepLesson[] = LESSONS): StepLesson | undefined => lessonsIn(courseKey, all).find((l) => l.slug === slug);
 
 export const lessonPath = (lesson: StepLesson) => `/learn/${courseOf(lesson).key}/${lesson.slug}`;
 
 /** The lesson before and after, within its course. */
-export function neighbours(lesson: StepLesson): { previous?: StepLesson; next?: StepLesson } {
-  const all = lessonsIn(courseOf(lesson).key);
-  const at = all.indexOf(lesson);
-  return { previous: all[at - 1], next: all[at + 1] };
+export function neighbours(lesson: StepLesson, all: StepLesson[] = LESSONS): { previous?: StepLesson; next?: StepLesson } {
+  const inCourse = lessonsIn(courseOf(lesson).key, all);
+  const at = inCourse.indexOf(lesson);
+  return { previous: inCourse[at - 1], next: inCourse[at + 1] };
 }
 
 /** A course's modules in order, each with the lessons it has now and the ones still to come. */
-export const modulesIn = (courseKey: string): { key: ModuleKey; title: string; about: string; coming: readonly string[]; lessons: StepLesson[] }[] => {
+export const modulesIn = (courseKey: string, all: StepLesson[] = LESSONS): { key: ModuleKey; title: string; about: string; coming: readonly string[]; lessons: StepLesson[] }[] => {
   const modules = findCourse(courseKey)?.modules ?? [];
-  return MODULES.filter((m) => modules.includes(m.key)).map((m) => ({ ...m, lessons: LESSONS.filter((l) => l.module === m.key) }));
+  return MODULES.filter((m) => modules.includes(m.key)).map((m) => ({ ...m, lessons: all.filter((l) => l.module === m.key) }));
 };

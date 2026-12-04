@@ -41,6 +41,19 @@ public static class PositionEndpoints
             return Results.NoContent();
         });
 
+        // Lessons written by AI: read by every account once published; written, published and removed by the owner only.
+        var lessons = api.MapGroup("/learning/lessons");
+        lessons.MapGet("/", async (CareerStudio.Modules.Learning.Managers.LessonWriterManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.ListAsync(ct) }));
+        lessons.MapPost("/", async (CareerStudio.Modules.Learning.DataObjects.WriteLessonRequest? body, CareerStudio.Modules.Learning.Managers.LessonWriterManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.WriteAsync(body, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        lessons.MapPost("/{id:guid}/publish", async (Guid id, CareerStudio.Modules.Learning.Managers.LessonWriterManager svc, CancellationToken ct) => Results.Ok(await svc.PublishAsync(id, ct)));
+        lessons.MapPost("/{id:guid}/unpublish", async (Guid id, CareerStudio.Modules.Learning.Managers.LessonWriterManager svc, CancellationToken ct) => Results.Ok(await svc.UnpublishAsync(id, ct)));
+        lessons.MapDelete("/{id:guid}", async (Guid id, CareerStudio.Modules.Learning.Managers.LessonWriterManager svc, CancellationToken ct) =>
+        {
+            await svc.DeleteAsync(id, ct);
+            return Results.NoContent();
+        });
+
         var g = api.MapGroup("/positions");
 
         g.MapGet("/{id:guid}/reply", async (Guid id, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(id, ct)));

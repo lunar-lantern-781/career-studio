@@ -69,6 +69,7 @@ public static class ModuleRegistration
         services.AddHttpClient<IJobSearchProvider, JSearchProvider>();
         services.AddScoped<JobSearchManager>();
         services.AddScoped<Learning.Managers.LearningManager>();
+        services.AddScoped<Learning.Managers.LessonWriterManager>();
         return services;
     }
 }

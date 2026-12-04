@@ -1,3 +1,4 @@
+import type { GeneratedLesson } from "./learn/generated";
 import type {
   ExportJob,
   Issue,
@@ -287,6 +288,20 @@ export const api = {
   /** Forgets all lesson progress for the signed-in person. */
   resetLearningProgress() {
     return request<void>("DELETE", "/learning/progress");
+  },
+  /** Lessons written by AI: the published ones, and for the owner their drafts too. */
+  getGeneratedLessons(signal?: AbortSignal) {
+    return request<{ items: GeneratedLesson[] }>("GET", "/learning/lessons", { signal });
+  },
+  /** Owner only. One AI run; the lesson comes back as a draft. */
+  writeLesson(body: { course: string; courseTitle: string; module: string; moduleTitle: string; kind: "code" | "system"; topic: string; existing: { slug: string; title: string }[] }) {
+    return request<GeneratedLesson>("POST", "/learning/lessons", { body });
+  },
+  publishLesson(id: string, publish: boolean) {
+    return request<GeneratedLesson>("POST", `/learning/lessons/${id}/${publish ? "publish" : "unpublish"}`);
+  },
+  deleteGeneratedLesson(id: string) {
+    return request<void>("DELETE", `/learning/lessons/${id}`);
   },
   getReplyDetails(signal?: AbortSignal) {
     return request<ReplyDetails>("GET", "/reply-details", { signal });

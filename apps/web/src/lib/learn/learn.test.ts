@@ -8,6 +8,7 @@ import { evaluate as ha, INSTANCE_CAPACITY } from "./haArchitecture";
 import { healthyCount, initialBalancer, reset, send, setAlgorithm, toggleHealth, type BalancerState } from "./loadBalancer";
 import { ahead, doneCount, merge, ownerKey, reach, readProgress, writeProgress } from "./progress";
 import { HEIGHT, MAX_ZOOM, NODE, WIDTH, fit, layout } from "./sceneLayout";
+import { readLesson, type GeneratedLesson } from "./generated";
 import { judge, runnerDocument } from "./runCode";
 import { learnLinkFor, normalizeSkill, skillLinkTargets } from "./skillLinks";
 import { lessonProblems } from "./types";
@@ -304,6 +305,40 @@ describe("from a skill to where it is taught", () => {
     const { lessons, courses } = skillLinkTargets();
     for (const slug of lessons) expect(LESSONS.some((l) => l.slug === slug)).toBe(true);
     for (const key of courses) expect(lessonsIn(key).length).toBeGreaterThan(0);
+  });
+});
+
+describe("lessons written by AI", () => {
+  const closures = findIn("javascript", "js-closures")!;
+  const stored = (over: Partial<GeneratedLesson> = {}, lesson: unknown = { ...closures, slug: "javascript-written" }): GeneratedLesson => ({
+    id: "1", slug: "javascript-written", course: "javascript", module: "js-functions", title: "Written", status: "draft", model: "m", createdAt: "2026-12-03T00:00:00Z", lesson, ...over,
+  });
+  const none = new Set<string>();
+
+  it("a stored lesson that passes the checks is shown, in its course, after the built-in ones", () => {
+    const read = readLesson(stored(), none);
+    expect(read.problems).toEqual([]);
+    const all = [...LESSONS, read.lesson!];
+    expect(lessonsIn("javascript", all).map((l) => l.slug)).toEqual(["js-values-and-references", "js-closures", "javascript-written", "js-event-loop"]);
+    expect(findIn("javascript", "javascript-written", all)?.title).toBe(closures.title);
+    expect(neighbours(read.lesson!, all).previous?.slug).toBe("js-closures");
+    expect(modulesIn("javascript", all).find((m) => m.key === "js-functions")!.lessons).toHaveLength(2);
+    // Without it in the list, it is not found: the built-in list is the default.
+    expect(findIn("javascript", "javascript-written")).toBeUndefined();
+  });
+
+  it("anything else that was stored is refused, with the reason", () => {
+    const why = (item: GeneratedLesson, taken = none) => readLesson(item, taken).problems.join(" | ");
+    expect(why(stored({}, null))).toContain("not a lesson");
+    expect(why(stored({}, { title: "x" }))).toContain("not a lesson");
+    expect(why(stored({}, { ...closures, slug: "javascript-written", steps: closures.steps.slice(0, 2) }))).toContain("5 to 12 steps");
+    expect(why(stored({}, { ...closures, slug: "something-else" }))).toContain("does not match where it was stored");
+    expect(why(stored({ module: "no-such-module" }, { ...closures, slug: "javascript-written", module: "no-such-module" }))).toContain("module does not exist");
+    expect(why(stored(), new Set(["javascript-written"]))).toContain("already has this address");
+    const playground = { ...closures, slug: "javascript-written", steps: closures.steps.map((s) => (s.kind === "try" ? { ...s, exercise: undefined, simulation: "load_balancer" } : s)) };
+    expect(why(stored({}, playground))).toContain("cannot use a playground");
+    // Steps that are not objects at all must not break the page.
+    expect(readLesson(stored({}, { ...closures, slug: "javascript-written", steps: [1, 2, 3, 4, 5] }), none).lesson).toBeNull();
   });
 });
 

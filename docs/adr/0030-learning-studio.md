@@ -102,6 +102,27 @@ the signed-in person). Not yet checked in Firefox or Safari. The editor is a pla
 with highlighting (the specification suggests Monaco) is a later decision. TypeScript, C# and Angular are
 separate later steps: TypeScript needs its compiler in the browser, C# and Angular cannot run this way.
 
+## Addition (2026-12-03): lessons written by AI
+The owner can have a lesson written by AI (`/learn/studio`, `LessonWriterManager`, `LessonWriterAgent`).
+- **What the model returns is data in the lesson shape**, enforced by the provider's structured output, never
+  interface code. It is given the topic, the course and module, and the titles of existing lessons: nothing
+  about any person.
+- **Checked twice.** `LessonRules` on the server applies the same limits as the web application's check
+  before anything is stored; the web application checks again when it loads a stored lesson, and leaves out
+  one that fails. A written lesson may not name a hand-built playground.
+- **One correction round.** An answer that fails the checks is sent back once with what was wrong. A lesson
+  that still fails is not kept, and the AI run is given back.
+- **Written once, kept, and read from storage** (`GeneratedLessons`): reading a lesson never calls AI.
+- **A draft until the owner publishes it.** Only the owner is sent drafts; only the owner may write, publish,
+  take back or remove. Others get "not found" for those requests.
+- **Checked by running.** In the studio the owner can run a coding lesson's programs in the sandbox: what
+  each prints is compared with what the lesson says, and the exercise's solution must pass its checks while
+  its starting code must not. The values shown for variables at each step cannot be checked that way and
+  need reading, which the studio says.
+- Tried for real once (2026-12-03, a lesson on == and ===): written in about 40 seconds, needed the
+  correction round for two names that were too long, then passed both checks, and every program printed
+  what the lesson said. One lesson is not a measure of quality in general.
+
 ## Not built yet (the specification's later phases)
 1. Assessment (quiz) results saved per account. Step progress is saved (see the revision above).
 2. More simulations: distributed caching, database replication and consistency, message queues and retries

@@ -4696,3 +4696,78 @@ html {
 .skill-learn:hover strong {
   color: var(--accent);
 }
+
+/* ---- Learning Studio: the owner's lesson studio ---- */
+.studio-form h2,
+.studio-list > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.studio-where {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.studio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.studio-actions .btn {
+  text-decoration: none;
+}
+.studio-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+}
+.studio-list > ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.studio-item-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.studio-list p {
+  margin: 0;
+}
+.studio-findings {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  list-style: none;
+}
+.studio-findings li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.studio-findings .is-right > span:first-child {
+  color: var(--success);
+  font-weight: 700;
+}
+.studio-findings .is-wrong > span:first-child {
+  color: var(--danger);
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .studio-where {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

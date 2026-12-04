@@ -6,6 +6,7 @@ import { findCourse, lessonPath, lessonsIn, modulesIn } from "@/lib/learn/catalo
 import { doneCount } from "@/lib/learn/progress";
 import { AppShell } from "../AppShell";
 import { BackLink } from "../BackLink";
+import { useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
 
 /** One course: its modules in order, each with its small lessons, how far you have got, and what is still to come. */
@@ -13,7 +14,8 @@ export function CourseView() {
   const { course: key } = useParams<{ course: string }>();
   const course = findCourse(key);
   const { progress } = useProgress();
-  const lessons = lessonsIn(key);
+  const { all, drafts } = useLessons();
+  const lessons = lessonsIn(key, all);
 
   if (!course || lessons.length === 0)
     return (
@@ -28,7 +30,7 @@ export function CourseView() {
       </AppShell>
     );
 
-  const modules = modulesIn(key);
+  const modules = modulesIn(key, all);
   const done = doneCount(progress, lessons.map((l) => l.slug));
   const upNext = lessons.find((l) => progress[l.slug] && !progress[l.slug]!.done) ?? lessons.find((l) => !progress[l.slug]?.done);
   const begun = lessons.some((l) => progress[l.slug]);
@@ -85,6 +87,7 @@ export function CourseView() {
                       <Link href={lessonPath(lesson)} className="learn-lesson-link">
                         {lesson.title}
                       </Link>
+                      {drafts.has(lesson.slug) && <span className="badge">Draft: only you see this</span>}
                       <span className="hint">
                         {lesson.minutes} min · {lesson.steps.length} steps · {lesson.level}
                         {mine?.done ? " · Finished" : mine ? ` · Step ${mine.step} of ${lesson.steps.length}` : ""}

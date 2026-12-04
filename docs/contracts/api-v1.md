@@ -373,3 +373,13 @@ Accounts only (`403 account_required` for a free try).
   only moves forward: the stored step is the larger of the two, and `done` once true stays true. `lesson` is
   lower-case words joined by hyphens (at most 80 characters); `step` 1–50. `422` with `errors.lesson` / `step`.
 - `DELETE /learning/progress` → `204`. Forgets all of the caller's progress.
+
+## Lessons written by AI (ADR 0030)
+- `GET /learning/lessons` → `{ items: [{ id, slug, course, module, title, status, model, createdAt, lesson }] }`. Every
+  account gets the published ones; the owner also gets drafts. `lesson` is the lesson in the web application's shape.
+- Owner only (`404 not_found` for anyone else):
+  - `POST /learning/lessons` with `{ course, courseTitle, module, moduleTitle, kind: "code" | "system", topic, existing: [{ slug, title }] }`
+    → the new draft. One AI run. `422` for what was asked; `409 lesson_unfit` when the answer failed the checks
+    twice; `409 too_many_drafts`; `429 ai_limit_reached`; `503 ai_unavailable`.
+  - `POST /learning/lessons/{id}/publish`, `POST /learning/lessons/{id}/unpublish` → the lesson.
+  - `DELETE /learning/lessons/{id}` → `204`.

@@ -304,3 +304,18 @@ How far one account has got in one Learning Studio lesson.
 | `Step` | int | The furthest step reached, from 1. Only goes up. |
 | `Done` | bit | The last step was reached. |
 | `UpdatedAt` | datetime2 | UTC. |
+
+## GeneratedLessons (ADR 0030)
+A lesson written by AI. Not personal data: it belongs to the application, not to an account.
+
+| Column | Type | Notes |
+|---|---|---|
+| `Id` | uniqueidentifier | Key. |
+| `Slug` | nvarchar(80) | Unique. The lesson's address name. |
+| `CourseKey`, `ModuleKey` | nvarchar(40) | Where it belongs; courses and modules are defined in the web application. |
+| `Title` | nvarchar(120) | |
+| `LessonJson` | nvarchar(max) | The lesson in the web application's shape, checked before it is stored. |
+| `Status` | nvarchar(20) | `draft` (owner only) or `published`. |
+| `Model` | nvarchar(80) | Which model wrote it. |
+| `CreatedByUserId` | uniqueidentifier | The owner's account. |
+| `CreatedAt`, `PublishedAt` | datetime2 | UTC. |

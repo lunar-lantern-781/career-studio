@@ -9,6 +9,8 @@ import { doneCount } from "@/lib/learn/progress";
 import { AppShell } from "../AppShell";
 import { BackLink } from "../BackLink";
 import { ConfirmDialog } from "../Dialog";
+import { useSession } from "../Session";
+import { useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
 
 /** The Learn page: the courses. One that has lessons opens to its list of them; the others say what they will cover. */
@@ -17,8 +19,10 @@ export function LearnCatalog() {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const open = COURSES.filter((c) => lessonsIn(c.key).length > 0);
-  const coming = COURSES.filter((c) => lessonsIn(c.key).length === 0);
+  const { all } = useLessons();
+  const session = useSession();
+  const open = COURSES.filter((c) => lessonsIn(c.key, all).length > 0);
+  const coming = COURSES.filter((c) => lessonsIn(c.key, all).length === 0);
   const begun = Object.keys(progress).length > 0;
 
   return (
@@ -29,11 +33,19 @@ export function LearnCatalog() {
           <h1>Learn</h1>
           <p className="muted">Choose a course. Each one is made of small lessons, about ten minutes each, told step by step with a picture that changes as you go.</p>
         </div>
-        {begun && (
-          <button type="button" className="btn" onClick={() => setAsking(true)}>
-            Start again
-          </button>
-        )}
+        <span className="learn-progress-actions">
+          {/* Only the owner writes lessons; the server refuses anyone else whatever this page shows. */}
+          {session?.owner && (
+            <Link href="/learn/studio" className="btn">
+              Lesson studio
+            </Link>
+          )}
+          {begun && (
+            <button type="button" className="btn" onClick={() => setAsking(true)}>
+              Start again
+            </button>
+          )}
+        </span>
       </div>
       {problem && (
         <div className="notice error" role="alert">
@@ -47,7 +59,7 @@ export function LearnCatalog() {
         </h2>
         <ul className="learn-courses" aria-label="Courses">
           {open.map((c) => {
-            const lessons = lessonsIn(c.key);
+            const lessons = lessonsIn(c.key, all);
             const done = doneCount(progress, lessons.map((l) => l.slug));
             // Within this course: the lesson already begun comes first; otherwise the first one not yet finished.
             const started = lessons.some((l) => progress[l.slug]);

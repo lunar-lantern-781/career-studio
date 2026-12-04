@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { closures } from "../src/lib/learn/js/closures";
 import { expectNoA11yViolations } from "./helpers";
 
 const SHOTS = process.env.LEARN_SHOTS;
@@ -330,6 +331,101 @@ test.describe("Learning Studio", () => {
     const printed = exercise.getByRole("region", { name: "What your code printed" }).getByRole("listitem");
     await expect(printed.first()).toHaveText("undefined undefined null");
     await expect(exercise.getByRole("region", { name: "What your code printed" })).not.toContainText("signed in: true");
+  });
+
+  test("the lesson studio is the owner's alone", async ({ page }) => {
+    // The test account is not the owner: no link, no page, and the server refuses whatever is sent.
+    await page.goto("/learn");
+    await expect(page.getByRole("heading", { level: 1, name: "Learn" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Lesson studio" })).toHaveCount(0);
+    await page.goto("/learn/studio");
+    await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+    const refused = await page.request.post("/api/v1/learning/lessons", {
+      headers: { "X-CareerStudio-Client": "web" },
+      data: { course: "javascript", courseTitle: "JavaScript", module: "js-values", moduleTitle: "Values", kind: "code", topic: "Something to teach, at some length." },
+    });
+    expect(refused.status()).toBe(404);
+  });
+
+  test("the owner has a lesson written, checks it by running its code, reads the draft, and publishes it", async ({ page }) => {
+    // Stand in for the owner's session and for the AI: the lesson that "comes back" is a real one under a new name.
+    const lesson = { ...closures, slug: "javascript-functions-that-remember", title: "Functions that remember" };
+    const item = { id: "0198a000-0000-7000-8000-000000000001", slug: lesson.slug, course: "javascript", module: "js-functions", title: lesson.title, status: "draft", model: "test-model", createdAt: new Date().toISOString(), lesson };
+    let items: (typeof item)[] = [];
+    const asked: { topic: string; kind: string; existing: { slug: string }[] }[] = [];
+    await page.route("**/api/v1/auth/session", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), owner: true } });
+    });
+    await page.route("**/api/v1/learning/lessons", async (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { items } });
+      asked.push(route.request().postDataJSON());
+      items = [item];
+      return route.fulfill({ json: item });
+    });
+    await page.route("**/api/v1/learning/lessons/*/publish", (route) => {
+      items = [{ ...item, status: "published" }];
+      return route.fulfill({ json: items[0] });
+    });
+    await page.route(`**/api/v1/learning/lessons/${item.id}`, (route) => {
+      items = [];
+      return route.fulfill({ status: 204 });
+    });
+
+    await page.goto("/learn");
+    await page.getByRole("link", { name: "Lesson studio" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lesson studio" })).toBeVisible();
+    await expect(page.getByText("None yet. Lessons you have written appear here as drafts.")).toBeVisible();
+
+    // Too little said is caught here, before anything is sent.
+    const form = page.getByRole("form", { name: "Write a lesson" });
+    await form.getByRole("button", { name: "Write the lesson" }).click();
+    await expect(form.getByText("Say what the lesson should teach, in a sentence or two.")).toBeVisible();
+    await expect(form.getByLabel("What should the lesson teach?")).toBeFocused();
+    expect(asked).toHaveLength(0);
+
+    await form.getByLabel("Course").selectOption("javascript");
+    await form.getByLabel("Module").selectOption("js-functions");
+    await form.getByLabel("What should the lesson teach?").fill("Closures: how a function remembers variables, with a counter example.");
+    await form.getByRole("button", { name: "Write the lesson" }).click();
+    await expect(form.getByRole("status")).toContainText("“Functions that remember” is written and waiting below as a draft.");
+    // The AI is told what kind of lesson, and which lessons the course already has.
+    expect(asked[0]!.kind).toBe("code");
+    expect(asked[0]!.existing.map((l) => l.slug)).toEqual(["js-values-and-references", "js-closures", "js-event-loop"]);
+
+    const draft = page.getByRole("list", { name: "Written lessons" }).getByRole("listitem").filter({ hasText: "Functions that remember" });
+    await expect(draft).toContainText("Draft");
+    await expect(draft).toContainText("JavaScript · Functions and scope");
+    await expectNoA11yViolations(page);
+
+    // Running its code: what matches is said, and what could not be confirmed is pointed out rather than hidden.
+    await draft.getByRole("button", { name: /Run its code to check it/ }).click();
+    const checks = draft.getByRole("list", { name: "Checks for Functions that remember" }).getByRole("listitem");
+    await expect(checks.filter({ hasText: "prints what the lesson says: 1, 2" })).toHaveCount(1, { timeout: 30_000 });
+    await expect(checks.filter({ hasText: "prints what the lesson says: 3, 3, 3" })).toHaveCount(1);
+    await expect(checks.filter({ hasText: "the exercise’s solution passes its checks" })).toHaveCount(1);
+    await expect(checks.filter({ hasText: "the starting code does not pass yet" })).toHaveCount(1);
+    await expect(checks.filter({ hasText: "Look at this:" }).filter({ hasText: "makeCounter is not defined" })).toHaveCount(1); // a snippet that leans on an earlier one
+    await expect(checks.filter({ hasText: "Not checked by running" })).toHaveCount(1);
+
+    // The draft reads in the real lesson page, marked as a draft, and is listed in its course for the owner.
+    await draft.getByRole("link", { name: /Read it/ }).click();
+    await expect(page).toHaveURL(/\/learn\/javascript\/javascript-functions-that-remember$/);
+    await expect(page.getByText("This is a draft written by AI. Only you can see it.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Functions that remember" })).toBeVisible();
+    await page.getByRole("link", { name: "Back to JavaScript" }).click();
+    await expect(page.getByRole("list", { name: "Functions and scope lessons" })).toContainText("Draft: only you see this");
+
+    await page.goto("/learn/studio");
+    const again = page.getByRole("list", { name: "Written lessons" }).getByRole("listitem").filter({ hasText: "Functions that remember" });
+    await again.getByRole("button", { name: /^Publish/ }).click();
+    await expect(again).toContainText("Published");
+    await expect(again.getByRole("button", { name: /Take back to draft/ })).toBeVisible();
+
+    // Removing asks first.
+    await again.getByRole("button", { name: /^Remove/ }).click();
+    await page.getByRole("dialog", { name: "Remove this lesson?" }).getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByText("None yet. Lessons you have written appear here as drafts.")).toBeVisible();
   });
 
   test("an address with no lesson, no course, or a course that is not written yet says so", async ({ page }) => {

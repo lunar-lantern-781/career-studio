@@ -89,7 +89,8 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [x] L9a (2026-12-03): coding lessons: program with running line, variables, objects, call stack, queues and console; predictions; exercises run in a sandboxed frame and worker with a time limit
 - [x] L9a: JavaScript course, three lessons (copies that are not copies, closures, the event loop)
 - [ ] L9b: more JavaScript lessons; TypeScript (compiler in the browser); C# and Angular as step-through lessons
-- [ ] L9c: AI: lessons written into the lesson shape and checked (output verified by running the code); hints on a failed exercise
+- [x] L9c (2026-12-03): AI lesson writer: owner's lesson studio, drafts and publishing, server and web checks, one correction round, code verified by running it; tried once for real
+- [ ] L9d: AI hint on a failed exercise; editing a written lesson by hand before publishing
 - [ ] L2b: more small lessons, in the order the modules list them as coming
 - [ ] L3: simulations for caching, database replication, message queues and retries
 - [ ] L4: lessons in the database, written by AI into the lesson shape and validated; token use recorded
