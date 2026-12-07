@@ -368,7 +368,7 @@ test.describe("Learning Studio", () => {
     await expect(exercise.getByRole("region", { name: "What your code printed" })).toHaveCount(0);
 
     // With the types added, it compiles, runs, and passes its check.
-    const code = exercise.getByLabel("Your code", { exact: true });
+    const code = exercise.getByLabel("Your code (TypeScript)");
     await code.fill((await code.inputValue()).replace("function total(price, quantity)", "function total(price: number, quantity: number)"));
     await exercise.getByRole("button", { name: "Check and run" }).click();
     await expect(exercise.getByRole("status")).toContainText("It works. It compiles, and every check passed.");
@@ -385,8 +385,9 @@ test.describe("Learning Studio", () => {
   test("a C# lesson steps through a program: memory, output, a compiler warning, and guesses along the way", async ({ page }) => {
     await page.goto("/learn/csharp");
     await expect(page.getByRole("heading", { level: 1, name: "C# and .NET" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Types and memory lessons" }).getByRole("link")).toHaveText(["Value types and reference types", "null, and how the compiler helps", "Records: data that compares by value"]);
-    await expect(page.getByRole("region", { name: "Your progress" })).toContainText("0 of 8 lessons finished.");
+    await expect(page.getByRole("list", { name: "Types and memory lessons" }).getByRole("link")).toHaveText(["Value types and reference types", "null, and how the compiler helps", "Records: data that compares by value", "Pattern matching and switch expressions"]);
+    await expect(page.getByRole("list", { name: "Building applications lessons" }).getByRole("link")).toHaveText(["Dependency injection lifetimes"]);
+    await expect(page.getByRole("region", { name: "Your progress" })).toContainText("0 of 12 lessons finished.");
     await page.getByRole("link", { name: "Value types and reference types", exact: true }).click();
     await expect(page).toHaveURL(/\/learn\/csharp\/cs-value-and-reference-types$/);
 
@@ -430,6 +431,69 @@ test.describe("Learning Studio", () => {
     await expect(refused).toContainText("Line 2");
     await expect(refused).toContainText("Init-only property or indexer 'Money.Amount' can only be assigned");
     await expectNoA11yViolations(page);
+
+    // A program that needs a package says what goes at the top of the file, without cluttering the lesson's code.
+    await page.goto("/learn/csharp/cs-di-lifetimes?step=5");
+    const scoped = page.getByRole("region", { name: "Picture for this step" });
+    await expect(scoped.getByText("Needs at the top of the file: using Microsoft.Extensions.DependencyInjection;")).toBeVisible();
+    await expect(scoped.getByRole("list", { name: "Program, line by line" }).getByRole("listitem").first()).toContainText("var services = new ServiceCollection();");
+    await expect(scoped.getByRole("region", { name: "Console" }).getByRole("listitem")).toHaveText(["1 0"]);
+    await expectNoA11yViolations(page);
+  });
+
+  test("a C# exercise is compiled and run by the code-running service, and says so before anything is sent", async ({ page }) => {
+    // Stand in for the service: the first run does not compile, the second passes every check.
+    const sent: string[] = [];
+    await page.route("**/api/v1/learning/run", async (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ json: { configured: true, languages: ["csharp", "python"], runsLeftToday: 20 } });
+      const { language, code } = route.request().postDataJSON() as { language: string; code: string };
+      expect(language).toBe("csharp");
+      sent.push(code);
+      const before = code.split("\n").indexOf("// ---- your code ----") + 1;
+      if (sent.length === 1)
+        return route.fulfill({ json: { outcome: "compile_error", stdout: "", stderr: "", compileOutput: `/box/Main.cs(${before + 3},5): error CS0103: The name 'oops' does not exist in the current context [/box/Main.csproj]`, timeMs: null, runsLeftToday: 19 } });
+      const marker = /##check-[a-z0-9]+/.exec(code)![0];
+      const names = ["Over 50 gives CHAIR then DESK", "Over 1000 gives nothing", "Exactly the limit is not over it", "The list given is not changed"];
+      return route.fulfill({ json: { outcome: "ok", stdout: ["debug line", ...names.map((n) => `${marker}|${n}|True|ok`)].join("\n"), stderr: "", compileOutput: "", timeMs: 120, runsLeftToday: 18 } });
+    });
+
+    await page.goto("/learn/csharp/cs-linq?step=9");
+    await expect(page.getByRole("region", { name: "Your turn: a query of your own" })).toBeVisible();
+    const exercise = page.getByRole("group", { name: "Exercise: write and run code" });
+    // Before anything is sent: where the code goes, what to keep out of it, and how many runs are left.
+    await expect(exercise.getByText(/sent to a code-running service outside Career Studio/)).toBeVisible();
+    await expect(exercise.getByText(/Keep names, passwords and anything private out of it\. 20 runs left today\./)).toBeVisible();
+    await expect(exercise.getByLabel("Your code (C#)")).toHaveValue(/throw new NotImplementedException\(\);/);
+    await expectNoA11yViolations(page);
+
+    // The compiler's error is shown on the learner's own line, not the line of the whole program.
+    await exercise.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(exercise.getByRole("status")).toContainText("The compiler found 1 problem, so the code was not run.");
+    const found = exercise.getByRole("list", { name: "What the compiler found" }).getByRole("listitem");
+    await expect(found).toHaveText(["Line 3The name 'oops' does not exist in the current context"]);
+    await expect(exercise.getByText("19 runs left today.")).toBeVisible();
+    // What was sent is the exercise's checks followed by the learner's code.
+    expect(sent[0]).toContain('Check("Over 50 gives CHAIR then DESK"');
+    expect(sent[0]!.trimEnd().endsWith("record Product(string Name, decimal Price);")).toBe(true);
+
+    await exercise.getByRole("button", { name: "Run", exact: true }).click();
+    await expect(exercise.getByRole("status")).toContainText("It works. It compiles, and every check passed.");
+    await expect(exercise.getByRole("list", { name: "Checks" }).getByRole("listitem")).toHaveCount(4);
+    await expect(exercise.getByRole("region", { name: "What your code printed" }).getByRole("listitem")).toHaveText(["debug line"]);
+    await expectNoA11yViolations(page);
+  });
+
+  test("where running C# is not set up, the exercise says so and still offers the solution", async ({ page }) => {
+    // The test copy has no key for the code-running service.
+    await page.goto("/learn/csharp/cs-dictionaries?step=9");
+    const exercise = page.getByRole("group", { name: "Exercise: write and run code" });
+    await expect(exercise.getByText("Running C# is not set up on this copy of Career Studio.")).toBeVisible();
+    await expect(exercise.getByRole("button", { name: "Run", exact: true })).toHaveCount(0);
+    await exercise.getByRole("button", { name: "Show a solution" }).click();
+    await expect(exercise.getByRole("figure")).toContainText("counts.GetValueOrDefault(name) + 1");
+    // The server refuses a run too, whatever the page does.
+    const refused = await page.request.post("/api/v1/learning/run", { headers: { "X-CareerStudio-Client": "web" }, data: { language: "csharp", code: "Console.WriteLine(1);" } });
+    expect(refused.status()).toBe(503);
   });
 
   test("the lesson studio is the owner's alone", async ({ page }) => {

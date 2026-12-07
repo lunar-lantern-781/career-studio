@@ -165,6 +165,11 @@ when it runs), and the program's language is named above it.
   nothing else. It found one false claim while these were written: which exception `await Task.WhenAll`
   rethrows when several tasks fail is the one that failed first in time, not the first listed, and with equal
   delays it varies from run to run. The lesson was corrected and its example made deterministic.
+- **Four more** (pattern matching, joins, cancellation and timeouts, dependency injection lifetimes), twelve
+  in all, in four modules. Their programs were run before the lessons were written, so the lessons were
+  written from real output. A program that needs lines the lesson is not about (a package reference and a
+  `using`, for dependency injection) keeps them in a `setup` field: the page says what goes at the top of the
+  file, and the check puts the lines back and adjusts line numbers. All 102 claims pass.
 
 ## Not built yet (the specification's later phases)
 1. Assessment (quiz) results saved per account. Step progress is saved (see the revision above).

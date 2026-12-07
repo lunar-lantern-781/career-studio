@@ -22,6 +22,7 @@ const LESSON_SKILLS: Record<string, string[]> = {
   "ts-generics": ["generics", "generic programming"],
   "cs-linq": ["linq", "language integrated query"],
   "cs-async-await": ["task parallel library", "tpl", "asynchronous c#"],
+  "cs-di-lifetimes": ["dependency injection", "di", "inversion of control", "ioc"],
   "ts-unions-and-narrowing": ["union types", "type narrowing", "discriminated unions"],
 };
 

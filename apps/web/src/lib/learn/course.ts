@@ -71,6 +71,11 @@ export interface CodeScene {
   warnings?: { line: number; message: string }[];
   /** The language the program is written in, shown above it. JavaScript when not said. */
   language?: "JavaScript" | "TypeScript" | "C#";
+  /**
+   * Lines the program needs in front of it to compile that are not part of what is being taught (a package
+   * reference, a using). Not shown as part of the program; the lesson's checks put them back.
+   */
+  setup?: string;
 }
 
 /** A question to answer before the lesson shows what happens: guessing first makes the answer stick. */
@@ -83,8 +88,14 @@ export interface Prediction {
 
 /** Code for the person to write and run, with checks that say whether it does what was asked. */
 export interface Exercise {
-  /** "ts" when the code is TypeScript: it is type-checked first, and only runs when the compiler accepts it. */
-  language?: "ts";
+  /**
+   * "ts": TypeScript, type-checked in the browser first and run there only when the compiler accepts it.
+   * "csharp": C#, compiled and run by the code-running service, with its checks written in `harness`.
+   * JavaScript, run in the browser, when not said.
+   */
+  language?: "ts" | "csharp";
+  /** For "csharp": the checks, as C# statements calling Check("name", () => what to try, expected). Names must differ and hold no "|". */
+  harness?: string;
   /** What to do, in a sentence or two. */
   task: string[];
   starter: string;
@@ -151,9 +162,10 @@ export const MODULES = [
   { key: "ts-basics", title: "Types and inference", about: "What a type is, and how mistakes are caught before the code runs.", coming: ["Interfaces and type aliases", "Optional and readonly", "Functions and their types"] },
   { key: "ts-unions", title: "Unions and narrowing", about: "Values that can be one of several things, and how to tell which.", coming: ["Type guards", "The never type", "Modelling data with unions"] },
   { key: "ts-generics", title: "Generics", about: "Code that works for any type and still knows which one it has.", coming: ["Generic types", "keyof and indexed types", "Utility types"] },
-  { key: "cs-types", title: "Types and memory", about: "What a variable holds, and what copying it does.", coming: ["Boxing and unboxing", "Enums", "Pattern matching"] },
-  { key: "cs-linq", title: "Collections and LINQ", about: "Asking questions of data without writing the loops.", coming: ["Joins", "IEnumerable and IQueryable", "Sets and queues"] },
-  { key: "cs-async", title: "async and await", about: "Waiting without blocking a thread.", coming: ["Cancellation and timeouts", "Dependency injection lifetimes", "Parallel work"] },
+  { key: "cs-types", title: "Types and memory", about: "What a variable holds, and what copying it does.", coming: ["Boxing and unboxing", "Enums", "Generics"] },
+  { key: "cs-linq", title: "Collections and LINQ", about: "Asking questions of data without writing the loops.", coming: ["IEnumerable and IQueryable", "Sets and queues", "Sorting and paging"] },
+  { key: "cs-async", title: "async and await", about: "Waiting without blocking a thread.", coming: ["Parallel work", "Channels", "ValueTask"] },
+  { key: "cs-app", title: "Building applications", about: "The pieces every .NET application is assembled from.", coming: ["Configuration and options", "Logging", "Middleware"] },
 ] as const;
 export type ModuleKey = (typeof MODULES)[number]["key"];
 
@@ -187,7 +199,7 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     key: "csharp",
     title: "C# and .NET",
     about: "The parts of C# that come up in real work and in interviews: step through a program, see what is in memory and what is printed, and guess before you are shown.",
-    modules: ["cs-types", "cs-linq", "cs-async"],
+    modules: ["cs-types", "cs-linq", "cs-async", "cs-app"],
     topics: [],
   },
   { key: "angular", title: "Angular", about: "How an Angular application updates what is on the screen.", modules: [], topics: ["Components and data flow", "Change detection", "Signals", "RxJS in practice"] },
@@ -225,7 +237,10 @@ export function stepLessonProblems(lesson: StepLesson): string[] {
       const x = step.exercise;
       need(x.task.length >= 1 && x.starter.trim().length > 0 && x.solution.trim().length > 0, `${at}: an exercise has a task, starting code and a solution`);
       // For TypeScript, compiling is itself a check, so there may be nothing further to test.
-      need(x.language === "ts" || x.tests.length + (x.expectedOutput?.length ?? 0) > 0, `${at}: an exercise has something to check`);
+      const checks = [...(x.harness ?? "").matchAll(/\bCheck\(\s*"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!);
+      need(x.language === "ts" || x.language === "csharp" || x.tests.length + (x.expectedOutput?.length ?? 0) > 0, `${at}: an exercise has something to check`);
+      need(x.language !== "csharp" || (checks.length >= 1 && new Set(checks).size === checks.length && checks.every((c) => !c.includes("|")) && x.tests.length === 0), `${at}: a C# exercise has its checks in a harness, each with a name of its own`);
+      need((x.language === "csharp") === (x.harness !== undefined), `${at}: a harness is for a C# exercise, and a C# exercise has one`);
     }
     if (step.code) {
       const lines = step.code.code.split("\n");

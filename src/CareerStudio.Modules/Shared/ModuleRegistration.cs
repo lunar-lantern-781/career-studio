@@ -70,6 +70,9 @@ public static class ModuleRegistration
         services.AddScoped<JobSearchManager>();
         services.AddScoped<Learning.Managers.LearningManager>();
         services.AddScoped<Learning.Managers.LessonWriterManager>();
+        services.Configure<Learning.ExternalServices.CodeRunnerOptions>(configuration.GetSection("CodeRunner"));
+        services.AddHttpClient<Learning.ExternalServices.ICodeRunner, Learning.ExternalServices.Judge0Runner>();
+        services.AddScoped<Learning.Managers.CodeRunManager>();
         return services;
     }
 }

@@ -9,6 +9,7 @@ import { healthyCount, initialBalancer, reset, send, setAlgorithm, toggleHealth,
 import { ahead, doneCount, merge, ownerKey, reach, readProgress, writeProgress } from "./progress";
 import { HEIGHT, MAX_ZOOM, NODE, WIDTH, fit, layout } from "./sceneLayout";
 import { readLesson, type GeneratedLesson } from "./generated";
+import { assemble, checkNames, compilerMessages, newMarker, readRun } from "./remoteRun";
 import { judge, runnerDocument } from "./runCode";
 import { learnLinkFor, normalizeSkill, skillLinkTargets } from "./skillLinks";
 import { lessonProblems } from "./types";
@@ -186,7 +187,10 @@ describe("lessons", () => {
     expect(lessonsIn("typescript").map((l) => l.slug)).toEqual(["ts-types-catch-mistakes", "ts-unions-and-narrowing", "ts-generics"]);
     // Module by module: types and memory, then collections, then async.
     expect(lessonsIn("csharp").map((l) => l.slug)).toEqual([
-      "cs-value-and-reference-types", "cs-nullable-reference-types", "cs-records", "cs-linq", "cs-dictionaries", "cs-groupby", "cs-async-await", "cs-async-exceptions",
+      "cs-value-and-reference-types", "cs-nullable-reference-types", "cs-records", "cs-pattern-matching",
+      "cs-linq", "cs-dictionaries", "cs-groupby", "cs-joins",
+      "cs-async-await", "cs-async-exceptions", "cs-cancellation",
+      "cs-di-lifetimes",
     ]);
     expect([...lessonsIn("system-design"), ...lessonsIn("javascript"), ...lessonsIn("typescript"), ...lessonsIn("csharp")]).toEqual(LESSONS);
     for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript", "csharp"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
@@ -238,10 +242,16 @@ describe("coding lessons", () => {
     expect(coding.length).toBeGreaterThanOrEqual(3);
     for (const lesson of coding) {
       expect(lesson.steps.filter((s) => s.predict).length).toBeGreaterThanOrEqual(1);
-      // C# cannot be run in a browser, so those lessons have no exercise; every other coding lesson has exactly one.
+      // Every JavaScript and TypeScript lesson has exactly one exercise. A C# lesson has one or none: its code is run
+      // by a service, and exercises are being added lesson by lesson.
       const csharp = lesson.steps.some((s) => s.code?.language === "C#");
-      expect(lesson.steps.filter((s) => s.exercise).length).toBe(csharp ? 0 : 1);
-      if (csharp) continue;
+      const exercises = lesson.steps.filter((s) => s.exercise);
+      expect(exercises.length).toBeLessThanOrEqual(1);
+      if (csharp) {
+        for (const s of exercises) expect([s.exercise!.language, s.exercise!.harness !== undefined]).toEqual(["csharp", true]);
+        continue;
+      }
+      expect(exercises.length).toBe(1);
       // The exercise's own solution is real code, and the starting code is not already the answer.
       const x = lesson.steps.find((s) => s.exercise)!.exercise!;
       expect(x.solution).not.toBe(x.starter);
@@ -352,6 +362,62 @@ describe("lessons written by AI", () => {
     expect(why(stored({}, playground))).toContain("cannot use a playground");
     // Steps that are not objects at all must not break the page.
     expect(readLesson(stored({}, { ...closures, slug: "javascript-written", steps: [1, 2, 3, 4, 5] }), none).lesson).toBeNull();
+  });
+});
+
+describe("exercises run by the code-running service", () => {
+  const harness = 'Check("Twice 2 is 4", () => Twice(2), 4);\nCheck("Twice 0 is 0", () => Twice(0), 0);';
+  const names = checkNames(harness);
+
+  it("the checks come first, then the helper, then the learner's code, and the count of lines before it is known", () => {
+    const { program, linesBefore } = assemble({ harness }, "int Twice(int n) => n * 2;", "##check-abc");
+    const lines = program.split("\n");
+    expect(lines.slice(0, 3)).toEqual(["#nullable enable", "using System;", "using System.Collections.Generic;"]);
+    expect(lines.indexOf('Check("Twice 2 is 4", () => Twice(2), 4);')).toBe(5);
+    expect(lines[linesBefore]).toBe("int Twice(int n) => n * 2;"); // the learner's first line
+    expect(lines[linesBefore - 1]).toBe("// ---- your code ----");
+    expect(program).toContain('Console.WriteLine($"##check-abc|{name}|');
+    expect(names).toEqual(["Twice 2 is 4", "Twice 0 is 0"]);
+  });
+
+  it("each run has a marker of its own", () => {
+    const [a, b] = [newMarker(), newMarker()];
+    expect(a).toMatch(/^##check-[a-z0-9]+$/);
+    expect(a).not.toBe(b);
+  });
+
+  it("marked lines are the checks' verdicts; everything else is what the learner printed", () => {
+    const stdout = "hello\n##check-abc|Twice 2 is 4|True|4\n##check-abc|Twice 0 is 0|False|1\n";
+    const r = readRun({ tests: [] }, { outcome: "ok", stdout, stderr: "", compileOutput: "" }, "##check-abc", names);
+    expect(r.output).toEqual(["hello"]);
+    expect(r.tests).toEqual([{ name: "Twice 2 is 4", passed: true, got: "4" }, { name: "Twice 0 is 0", passed: false, got: "1" }]);
+    expect(r.passed).toBe(false);
+    // All true: passed. A line with another run's marker, or one the learner printed to look like a pass, is not counted.
+    const all = readRun({ tests: [] }, { outcome: "ok", stdout: "##check-abc|Twice 2 is 4|True|4\n##check-abc|Twice 0 is 0|True|0", stderr: "", compileOutput: "" }, "##check-abc", names);
+    expect(all.passed).toBe(true);
+    const forged = readRun({ tests: [] }, { outcome: "ok", stdout: "##check-zzz|Twice 2 is 4|True|4\n##check-zzz|Twice 0 is 0|True|0", stderr: "", compileOutput: "" }, "##check-abc", names);
+    expect([forged.passed, forged.tests.map((t) => t.got)]).toEqual([false, ["did not run", "did not run"]]);
+  });
+
+  it("a crash or a timeout is said, and never counts as a pass", () => {
+    const crashed = readRun({ tests: [] }, { outcome: "runtime_error", stdout: "##check-abc|Twice 2 is 4|True|4", stderr: "Unhandled exception. System.DivideByZeroException: Attempted to divide by zero.\n   at Program", compileOutput: "" }, "##check-abc", names);
+    expect([crashed.passed, crashed.error]).toEqual([false, "System.DivideByZeroException: Attempted to divide by zero."]);
+    const slow = readRun({ tests: [] }, { outcome: "timed_out", stdout: "", stderr: "", compileOutput: "" }, "##check-abc", names);
+    expect(slow.error).toContain("ran for too long");
+  });
+
+  it("the compiler's errors are counted in the learner's own lines, once each, and warnings are left out", () => {
+    const text = [
+      "/box/Main.cs(22,5): warning CS0168: The variable 'x' is declared but never used [/box/Main.csproj]",
+      "/box/Main.cs(23,31): error CS1002: ; expected [/box/Main.csproj]",
+      "/box/Main.cs(23,31): error CS1002: ; expected [/box/Main.csproj]",
+      "/box/Main.cs(1,18): error CS0103: The name 'Twice' does not exist in the current context [/box/Main.csproj]",
+    ].join("\n");
+    expect(compilerMessages(text, 21)).toEqual([
+      { line: 2, message: "; expected" },
+      { line: null, message: "The name 'Twice' does not exist in the current context" },
+    ]);
+    expect(compilerMessages("something unexpected", 21)).toEqual([]);
   });
 });
 

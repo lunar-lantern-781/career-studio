@@ -1,6 +1,5 @@
-import type { CodeScene, StepLesson } from "../course";
-
-const cs = (code: string, rest: Omit<CodeScene, "code" | "language"> = {}): CodeScene => ({ code, language: "C#", ...rest });
+import type { StepLesson } from "../course";
+import { cs } from "./helper";
 
 const LOOP = `var prices = new List<int> { 5, 12, 8, 20 };
 var result = new List<int>();
@@ -148,6 +147,43 @@ export const linq: StepLesson = {
       ],
       callout: { kind: "watch", text: "First throws when nothing matches. Use FirstOrDefault when that can happen, and check the result." },
       code: cs(TOUR, { line: [2, 3, 4, 5], variables: [{ name: "prices", value: "5, 12, 8, 20" }], output: ["True", "12", "45", "20"] }),
+    },
+    {
+      short: "Try it",
+      kind: "try",
+      title: "Your turn: a query of your own",
+      body: [
+        "Write `Expensive`. Given some products and a price limit, it returns the names of the products that cost more than the limit, in capitals, cheapest first.",
+        "Three LINQ calls and a `ToList()` will do it. Do not change the list you are given.",
+      ],
+      exercise: {
+        language: "csharp",
+        task: ["Finish Expensive so that it returns the names of the products priced above the limit, in capitals, ordered from cheapest to dearest."],
+        starter: `List<string> Expensive(List<Product> products, decimal limit)
+{
+    // Where, OrderBy, Select, ToList
+    throw new NotImplementedException();
+}
+
+record Product(string Name, decimal Price);`,
+        harness: `var items = new List<Product> { new("pen", 2), new("lamp", 30), new("desk", 120), new("chair", 60) };
+Check("Over 50 gives CHAIR then DESK", () => Expensive(items, 50), new List<string> { "CHAIR", "DESK" });
+Check("Over 1000 gives nothing", () => Expensive(items, 1000), new List<string>());
+Check("Exactly the limit is not over it", () => Expensive(items, 60), new List<string> { "DESK" });
+Check("The list given is not changed", () => { Expensive(items, 50); return items.Count; }, 4);`,
+        tests: [],
+        solution: `List<string> Expensive(List<Product> products, decimal limit)
+{
+    return products
+        .Where(p => p.Price > limit)
+        .OrderBy(p => p.Price)
+        .Select(p => p.Name.ToUpper())
+        .ToList();
+}
+
+record Product(string Name, decimal Price);`,
+      },
+      code: cs(CHAIN),
     },
     {
       short: "Recap",

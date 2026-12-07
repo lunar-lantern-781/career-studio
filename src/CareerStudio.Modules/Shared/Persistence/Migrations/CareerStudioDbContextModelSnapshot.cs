@@ -519,6 +519,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("PositionTailorings");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.CodeRunUse", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Day")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.HasKey("Scope", "Day");
+
+                    b.ToTable("CodeRunUses", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.GeneratedLesson", b =>
                 {
                     b.Property<Guid>("Id")

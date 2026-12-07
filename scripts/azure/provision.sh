@@ -87,6 +87,14 @@ put_secret zeptomail-api-key "${ZEPTO:-not-configured}"
 JOBS="$(secret_from_user_secrets 'JobSearch:ApiKey')"
 put_secret jobsearch-api-key "${JOBS:-not-configured}"
 [[ -n "$JOBS" ]] || echo "    No JobSearch:ApiKey in user-secrets: the hosted app will have no job search."
+RUNNER="$(secret_from_user_secrets 'CodeRunner:ApiKey')"
+put_secret coderunner-api-key "${RUNNER:-not-configured}"
+# Where the code-running service is. The hosted app must be able to reach it: an address on a home network will not do.
+RUNNER_URL="$(secret_from_user_secrets 'CodeRunner:MainUrl')"
+RUNNER_EXTRA="$(secret_from_user_secrets 'CodeRunner:ExtraUrl')"
+put_secret coderunner-main-url "${RUNNER_URL:-not-configured}"
+put_secret coderunner-extra-url "${RUNNER_EXTRA:-not-configured}"
+[[ -n "$RUNNER" ]] || echo "    No CodeRunner:ApiKey in user-secrets: the hosted app will not run learners' code."
 unset SQL_PASSWORD OPENAI ZEPTO JOBS
 
 step "Building the images here (linux/amd64) and pushing them to the registry"

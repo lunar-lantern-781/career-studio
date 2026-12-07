@@ -170,6 +170,39 @@ export const records: StepLesson = {
       code: cs(STILL, { line: [3, 4], variables: [{ name: "a", value: "→ #1" }, { name: "b", value: "→ #1" }], objects: [{ id: "#1", value: "Money 5 USD" }], output: ["True", "True"] }),
     },
     {
+      short: "Try it",
+      kind: "try",
+      title: "Your turn: add two amounts",
+      body: [
+        "Write `Add`. It takes two `Money` records and returns a new one with the amounts added. Neither of the two it was given may change.",
+        "Adding dollars to euros makes no sense, so when the currencies differ it must throw an `InvalidOperationException`.",
+      ],
+      exercise: {
+        language: "csharp",
+        task: ["Finish Add so that it returns a new Money with the two amounts added, and throws InvalidOperationException when the currencies are different."],
+        starter: `Money Add(Money a, Money b)
+{
+    throw new NotImplementedException();
+}
+
+record Money(decimal Amount, string Currency);`,
+        harness: `var five = new Money(5, "USD");
+Check("5 USD + 3 USD is 8 USD", () => Add(five, new Money(3, "USD")), new Money(8, "USD"));
+Check("The first amount is not changed", () => { Add(five, new Money(3, "USD")); return five.Amount; }, 5m);
+Check("USD + EUR throws", () => Add(five, new Money(1, "EUR")), "threw InvalidOperationException");`,
+        tests: [],
+        solution: `Money Add(Money a, Money b)
+{
+    if (a.Currency != b.Currency)
+        throw new InvalidOperationException("Different currencies");
+    return a with { Amount = a.Amount + b.Amount };
+}
+
+record Money(decimal Amount, string Currency);`,
+      },
+      code: cs(WITH),
+    },
+    {
       short: "Recap",
       kind: "recap",
       title: "Recap",

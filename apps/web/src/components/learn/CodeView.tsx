@@ -54,6 +54,7 @@ export function CodeView({ code }: { code: CodeScene }) {
             </li>
           ))}
         </ol>
+        {code.setup && <p className="hint code-setup">Needs at the top of the file: {code.setup.split("\n").filter((l) => l.startsWith("using ")).join(" ") || "a package reference"}</p>}
       </div>
 
       <div className="code-state">

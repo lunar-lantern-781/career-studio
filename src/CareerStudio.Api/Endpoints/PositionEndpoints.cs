@@ -41,6 +41,11 @@ public static class PositionEndpoints
             return Results.NoContent();
         });
 
+        // Running a learner's program on the code-running service (ADR 0031). Shares the tighter limit of the costlier operations.
+        api.MapGet("/learning/run", async (CareerStudio.Modules.Learning.Managers.CodeRunManager svc, CancellationToken ct) => Results.Ok(await svc.StatusAsync(ct)));
+        api.MapPost("/learning/run", async (CareerStudio.Modules.Learning.DataObjects.RunCodeRequest? body, CareerStudio.Modules.Learning.Managers.CodeRunManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.RunAsync(body, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         // Lessons written by AI: read by every account once published; written, published and removed by the owner only.
         var lessons = api.MapGroup("/learning/lessons");
         lessons.MapGet("/", async (CareerStudio.Modules.Learning.Managers.LessonWriterManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.ListAsync(ct) }));

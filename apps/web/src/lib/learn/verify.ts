@@ -18,6 +18,8 @@ export interface Finding {
  */
 /** Runs an exercise's code as a learner's would be: TypeScript is checked first and only runs when it compiles. */
 async function attempt(code: string, exercise: Exercise): Promise<RunResult> {
+  // The lesson writer does not write C# exercises; one that turned up here is said to be unchecked rather than guessed at.
+  if (exercise.language === "csharp") return { output: [], error: "C# exercises are not checked here", tests: [], passed: false };
   if (exercise.language !== "ts") return runCode(code, exercise);
   try {
     const checked = await checkTypeScript(code);

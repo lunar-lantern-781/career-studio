@@ -1,6 +1,10 @@
 import { COURSES, MODULES, type ModuleKey, type StepLesson } from "./course";
 import { asyncAwait } from "./cs/asyncAwait";
 import { asyncExceptions } from "./cs/asyncExceptions";
+import { cancellation } from "./cs/cancellation";
+import { diLifetimes } from "./cs/diLifetimes";
+import { joins } from "./cs/joins";
+import { patternMatching } from "./cs/patternMatching";
 import { dictionaries } from "./cs/dictionaries";
 import { groupBy } from "./cs/groupBy";
 import { nullableReferences } from "./cs/nullableReferences";
@@ -21,7 +25,7 @@ import { scaleUpOrOut } from "./steps/scaleUpOrOut";
 import { survivingFailure } from "./steps/survivingFailure";
 
 /** Every lesson that can be opened, in the order they are best taken. */
-export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, linq, dictionaries, groupBy, asyncAwait, asyncExceptions];
+export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes];
 
 export const findCourse = (key: string) => COURSES.find((c) => c.key === key);
 

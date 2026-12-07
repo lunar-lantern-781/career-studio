@@ -289,6 +289,14 @@ export const api = {
   resetLearningProgress() {
     return request<void>("DELETE", "/learning/progress");
   },
+  /** Whether this copy can run code on the code-running service, in which languages, and how many runs are left today. */
+  getCodeRunner(signal?: AbortSignal) {
+    return request<{ configured: boolean; languages: string[]; runsLeftToday: number }>("GET", "/learning/run", { signal });
+  },
+  /** Compiles and runs a program on the code-running service. One of the day's runs. */
+  runOnService(body: { language: string; code: string }) {
+    return request<{ outcome: "ok" | "compile_error" | "runtime_error" | "timed_out"; stdout: string; stderr: string; compileOutput: string; timeMs: number | null; runsLeftToday: number }>("POST", "/learning/run", { body });
+  },
   /** Lessons written by AI: the published ones, and for the owner their drafts too. */
   getGeneratedLessons(signal?: AbortSignal) {
     return request<{ items: GeneratedLesson[] }>("GET", "/learning/lessons", { signal });

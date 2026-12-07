@@ -156,6 +156,42 @@ export const dictionaries: StepLesson = {
       code: cs(LOOPING, { line: [5, 7], variables: [{ name: "stock", value: "pen: 4, ink: 0" }], output: ["pen: 4", "ink: 0", "False"] }),
     },
     {
+      short: "Try it",
+      kind: "try",
+      title: "Your turn: count the votes",
+      body: [
+        "Write `CountVotes`. Given a list of names, one per vote, it returns a dictionary from each name to the number of votes it got.",
+        "This is the counting pattern from two steps back. Capitals should not matter: \"Ada\" and \"ada\" are the same person.",
+      ],
+      exercise: {
+        language: "csharp",
+        task: ["Finish CountVotes so that it returns how many times each name appears. Treat names that differ only in capitals as the same, and use the lower-case name as the key."],
+        starter: `Dictionary<string, int> CountVotes(string[] votes)
+{
+    var counts = new Dictionary<string, int>();
+    // add one for each vote
+    return counts;
+}`,
+        harness: `var votes = new[] { "Ada", "bob", "ada", "Cy", "ADA" };
+Check("ada has 3 votes", () => CountVotes(votes)["ada"], 3);
+Check("bob has 1 vote", () => CountVotes(votes)["bob"], 1);
+Check("There are 3 different names", () => CountVotes(votes).Count, 3);
+Check("No votes gives an empty dictionary", () => CountVotes(new string[0]).Count, 0);`,
+        tests: [],
+        solution: `Dictionary<string, int> CountVotes(string[] votes)
+{
+    var counts = new Dictionary<string, int>();
+    foreach (var vote in votes)
+    {
+        var name = vote.ToLower();
+        counts[name] = counts.GetValueOrDefault(name) + 1;
+    }
+    return counts;
+}`,
+      },
+      code: cs(COUNTING),
+    },
+    {
       short: "Recap",
       kind: "recap",
       title: "Recap",

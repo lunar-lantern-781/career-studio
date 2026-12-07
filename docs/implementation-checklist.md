@@ -91,6 +91,7 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [x] L9e (2026-12-06): TypeScript course, three lessons; compiler errors and inferred types shown per step; exercises judged by the real compiler (TypeScript 6) in the browser; every claim in the lessons tested against that compiler
 - [x] L9f (2026-12-07): C# course, three lessons (value and reference types, LINQ, async and await); compiler warnings shown; every program checked against the .NET SDK by an opt-in test
 - [x] L9g (2026-12-07): five more C# lessons (nullable reference types, records, dictionaries, GroupBy, exceptions in async code): eight in the course; all 70 claims pass the .NET check
+- [x] L9h (2026-12-07): four more C# lessons (pattern matching, joins, cancellation, dependency injection lifetimes): twelve in the course; 102 claims pass the .NET check
 - [ ] L9b: more lessons in each course; Angular as step-through lessons; AI writing of TypeScript and C# lessons; runnable C# exercises
 - [x] L9c (2026-12-03): AI lesson writer: owner's lesson studio, drafts and publishing, server and web checks, one correction round, code verified by running it; tried once for real
 - [ ] L9d: AI hint on a failed exercise; editing a written lesson by hand before publishing
@@ -109,3 +110,4 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
   email confirmation with password reset (ADR 0025). Before any non-local deployment: https hosting with
   persisted data-protection keys; then Google and Apple sign-in.
 - Inline bold/italic deferred.
+- [x] Code runner (ADR 0031): Judge0 behind `ICodeRunner` (own server or RapidAPI), daily limits, C# exercises in four lessons. Not yet connected to a real server of the owner's.

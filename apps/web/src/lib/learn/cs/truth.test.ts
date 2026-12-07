@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lessonsIn } from "../catalog";
+import { assemble, checkNames, compilerMessages, readRun } from "../remoteRun";
 
 /**
  * The C# lessons say what programs print and what the compiler warns about. C# cannot run in the learner's
@@ -17,10 +18,12 @@ import { lessonsIn } from "../catalog";
 const dotnet = join(process.cwd(), "..", "..", "scripts", "dotnet");
 const wanted = process.env.CS_TRUTH === "1";
 
-function run(code: string): { output: string[]; warnings: { line: number; message: string }[]; errors: number[]; errorMessages: string[] } {
+function run(code: string, setup = ""): { output: string[]; warnings: { line: number; message: string }[]; errors: number[]; errorMessages: string[] } {
   const dir = mkdtempSync(join(tmpdir(), "cs-lesson-"));
   const file = join(dir, "lesson.cs");
-  writeFileSync(file, code);
+  // Lines the lesson does not show (a package, a using) go in front; line numbers below are counted without them.
+  const hidden = setup ? setup.split("\n").length : 0;
+  writeFileSync(file, setup ? `${setup}\n${code}` : code);
   let text = "";
   try {
     text = execFileSync(dotnet, ["run", file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 }) as string;
@@ -38,8 +41,8 @@ function run(code: string): { output: string[]; warnings: { line: number; messag
     const line = raw.trimEnd();
     const diagnostic = /lesson\.cs\((\d+),\d+\): (warning|error) CS\d+: (.*)$/.exec(line);
     if (diagnostic) {
-      if (diagnostic[2] === "error") (errors.push(Number(diagnostic[1])), errorMessages.push(diagnostic[3]!));
-      else warnings.push({ line: Number(diagnostic[1]), message: diagnostic[3]! });
+      if (diagnostic[2] === "error") (errors.push(Number(diagnostic[1]) - hidden), errorMessages.push(diagnostic[3]!));
+      else warnings.push({ line: Number(diagnostic[1]) - hidden, message: diagnostic[3]! });
     } else if (line.startsWith("Unhandled exception. ")) output.push(line.slice("Unhandled exception. ".length));
     else if (line.length > 0 && !line.startsWith("   at ") && !/^(warning|error|Build|The build)/i.test(line)) output.push(line);
   }
@@ -49,7 +52,7 @@ function run(code: string): { output: string[]; warnings: { line: number; messag
 const lessons = lessonsIn("csharp");
 // Each distinct program is run once; every step that shows it is checked against that one run.
 const programs = new Map<string, ReturnType<typeof run>>();
-const resultOf = (code: string) => programs.get(code) ?? programs.set(code, run(code)).get(code)!;
+const resultOf = (code: string, setup?: string) => programs.get(code) ?? programs.set(code, run(code, setup)).get(code)!;
 
 describe.runIf(wanted)("the C# lessons say what the programs really do", () => {
   for (const lesson of lessons)
@@ -57,7 +60,7 @@ describe.runIf(wanted)("the C# lessons say what the programs really do", () => {
       const code = step.code;
       if (!code || code.language !== "C#") continue;
       it(`${lesson.slug} step ${index + 1}`, { timeout: 180_000 }, () => {
-        const real = resultOf(code.code);
+        const real = resultOf(code.code, code.setup);
         // A step may be about a program the compiler refuses: then the lines it marks must be the lines refused.
         expect({ step: index + 1, compileErrors: [...new Set(real.errors)].sort() }).toEqual({ step: index + 1, compileErrors: [...new Set((code.errors ?? []).map((e) => e.line))].sort() });
         for (const shown of code.errors ?? []) expect({ step: index + 1, quoted: real.errorMessages.some((m) => m.startsWith(shown.message.slice(0, 40))) }).toEqual({ step: index + 1, quoted: true });
@@ -75,9 +78,49 @@ describe.runIf(wanted)("the C# lessons say what the programs really do", () => {
     for (const lesson of lessons)
       for (const code of new Set(lesson.steps.map((s) => s.code?.code).filter((c): c is string => !!c))) {
         const shown = lesson.steps.filter((s) => s.code?.code === code && s.code.output).map((s) => s.code!.output!);
-        if (shown.length === 0 || resultOf(code).errors.length > 0) continue; // only asked about, or one that does not compile
-        expect({ lesson: lesson.slug, longest: shown.sort((a, b) => b.length - a.length)[0] }).toEqual({ lesson: lesson.slug, longest: resultOf(code).output });
+        const setup = lesson.steps.find((s) => s.code?.code === code)?.code?.setup;
+        if (shown.length === 0 || resultOf(code, setup).errors.length > 0) continue; // only asked about, or one that does not compile
+        expect({ lesson: lesson.slug, longest: shown.sort((a, b) => b.length - a.length)[0] }).toEqual({ lesson: lesson.slug, longest: resultOf(code, setup).output });
       }
+  });
+});
+
+describe.runIf(wanted)("the C# exercises can be done, and are not done already", () => {
+  for (const lesson of lessons)
+    for (const [index, step] of lesson.steps.entries()) {
+      const exercise = step.exercise;
+      if (!exercise) continue;
+      // The same program the learner's browser sends to the service, compiled and run here instead.
+      const attempt = (code: string) => {
+        const marker = "##check-test";
+        const { program, linesBefore } = assemble(exercise, code, marker);
+        const real = run(program);
+        const stdout = [...real.output].join("\n");
+        return { real, linesBefore, result: readRun(exercise, { outcome: "ok", stdout, stderr: "", compileOutput: "" }, marker, checkNames(exercise.harness ?? "")) };
+      };
+      it(`${lesson.slug} step ${index + 1}: the solution passes every check`, { timeout: 180_000 }, () => {
+        const { real, result } = attempt(exercise.solution);
+        expect({ compileErrors: real.errorMessages, checks: result.tests }).toEqual({ compileErrors: [], checks: checkNames(exercise.harness!).map((name) => ({ name, passed: true, got: expect.any(String) })) });
+        expect(result.tests.length).toBeGreaterThanOrEqual(2);
+      });
+      it(`${lesson.slug} step ${index + 1}: the starting code compiles and does not pass`, { timeout: 180_000 }, () => {
+        const { real, result } = attempt(exercise.starter);
+        expect(real.errorMessages).toEqual([]);
+        expect(result.passed).toBe(false);
+      });
+    }
+
+  it("a compiler error is reported on the learner's own line, and one in the checks is said to be there", { timeout: 180_000 }, () => {
+    // The compiler's own lines, rebuilt, are fed to the same reader the page uses.
+    const found = (harness: string, code: string) => {
+      const { program, linesBefore } = assemble({ harness }, code, "m");
+      const real = run(program);
+      return compilerMessages(real.errorMessages.map((m, i) => `lesson.cs(${real.errors[i]},1): error CS0000: ${m}`).join("\n"), linesBefore);
+    };
+    // A missing semicolon on the learner's first line.
+    expect(found('Check("a", () => Twice(2), 4);', "int Twice(int n) => n * 2")).toEqual([expect.objectContaining({ line: 1, message: expect.stringContaining("; expected") })]);
+    // The learner renamed the method the checks call: the error is in the checks, and names what is missing.
+    expect(found('Check("a", () => Twice(2), 4);', "int Double(int n) => n * 2;")).toEqual([expect.objectContaining({ line: null, message: expect.stringContaining("Twice") })]);
   });
 });
 
