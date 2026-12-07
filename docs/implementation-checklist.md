@@ -89,7 +89,9 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [x] L9a (2026-12-03): coding lessons: program with running line, variables, objects, call stack, queues and console; predictions; exercises run in a sandboxed frame and worker with a time limit
 - [x] L9a: JavaScript course, three lessons (copies that are not copies, closures, the event loop)
 - [x] L9e (2026-12-06): TypeScript course, three lessons; compiler errors and inferred types shown per step; exercises judged by the real compiler (TypeScript 6) in the browser; every claim in the lessons tested against that compiler
-- [ ] L9b: more JavaScript and TypeScript lessons; C# and Angular as step-through lessons; AI writing of TypeScript lessons
+- [x] L9f (2026-12-07): C# course, three lessons (value and reference types, LINQ, async and await); compiler warnings shown; every program checked against the .NET SDK by an opt-in test
+- [x] L9g (2026-12-07): five more C# lessons (nullable reference types, records, dictionaries, GroupBy, exceptions in async code): eight in the course; all 70 claims pass the .NET check
+- [ ] L9b: more lessons in each course; Angular as step-through lessons; AI writing of TypeScript and C# lessons; runnable C# exercises
 - [x] L9c (2026-12-03): AI lesson writer: owner's lesson studio, drafts and publishing, server and web checks, one correction round, code verified by running it; tried once for real
 - [ ] L9d: AI hint on a failed exercise; editing a written lesson by hand before publishing
 - [ ] L2b: more small lessons, in the order the modules list them as coming

@@ -65,8 +65,12 @@ export interface CodeScene {
   queues?: { microtasks: string[]; tasks: string[] };
   /** For TypeScript: what the compiler knows each name to be at this point. */
   types?: { name: string; type: string; changed?: boolean }[];
-  /** For TypeScript: what the compiler reports, before anything runs. An empty list means it compiles. */
+  /** What the compiler reports, before anything runs. An empty list means it compiles. */
   errors?: { line: number; message: string }[];
+  /** What the compiler warns about but still accepts: the program compiles and may go wrong when it runs. */
+  warnings?: { line: number; message: string }[];
+  /** The language the program is written in, shown above it. JavaScript when not said. */
+  language?: "JavaScript" | "TypeScript" | "C#";
 }
 
 /** A question to answer before the lesson shows what happens: guessing first makes the answer stick. */
@@ -147,6 +151,9 @@ export const MODULES = [
   { key: "ts-basics", title: "Types and inference", about: "What a type is, and how mistakes are caught before the code runs.", coming: ["Interfaces and type aliases", "Optional and readonly", "Functions and their types"] },
   { key: "ts-unions", title: "Unions and narrowing", about: "Values that can be one of several things, and how to tell which.", coming: ["Type guards", "The never type", "Modelling data with unions"] },
   { key: "ts-generics", title: "Generics", about: "Code that works for any type and still knows which one it has.", coming: ["Generic types", "keyof and indexed types", "Utility types"] },
+  { key: "cs-types", title: "Types and memory", about: "What a variable holds, and what copying it does.", coming: ["Boxing and unboxing", "Enums", "Pattern matching"] },
+  { key: "cs-linq", title: "Collections and LINQ", about: "Asking questions of data without writing the loops.", coming: ["Joins", "IEnumerable and IQueryable", "Sets and queues"] },
+  { key: "cs-async", title: "async and await", about: "Waiting without blocking a thread.", coming: ["Cancellation and timeouts", "Dependency injection lifetimes", "Parallel work"] },
 ] as const;
 export type ModuleKey = (typeof MODULES)[number]["key"];
 
@@ -176,7 +183,13 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     modules: ["ts-basics", "ts-unions", "ts-generics"],
     topics: [],
   },
-  { key: "csharp", title: "C# and .NET", about: "The parts of C# that come up in real work and in interviews.", modules: [], topics: ["Value and reference types", "LINQ", "async and await", "Dependency injection lifetimes"] },
+  {
+    key: "csharp",
+    title: "C# and .NET",
+    about: "The parts of C# that come up in real work and in interviews: step through a program, see what is in memory and what is printed, and guess before you are shown.",
+    modules: ["cs-types", "cs-linq", "cs-async"],
+    topics: [],
+  },
   { key: "angular", title: "Angular", about: "How an Angular application updates what is on the screen.", modules: [], topics: ["Components and data flow", "Change detection", "Signals", "RxJS in practice"] },
 ];
 
@@ -219,7 +232,7 @@ export function stepLessonProblems(lesson: StepLesson): string[] {
       const current = step.code.line === undefined ? [] : [step.code.line].flat();
       need(lines.length <= STEP_LIMITS.codeLines && lines.every((l) => l.length <= STEP_LIMITS.codeWidth), `${at}: a program of at most ${STEP_LIMITS.codeLines} lines of ${STEP_LIMITS.codeWidth} characters`);
       need(current.every((n) => Number.isInteger(n) && n >= 1 && n <= lines.length), `${at}: the running line must be a line of the program`);
-      need((step.code.errors ?? []).every((e) => Number.isInteger(e.line) && e.line >= 1 && e.line <= lines.length && e.message.trim().length > 0), `${at}: a compiler error must be on a line of the program and say something`);
+      need([...(step.code.errors ?? []), ...(step.code.warnings ?? [])].every((e) => Number.isInteger(e.line) && e.line >= 1 && e.line <= lines.length && e.message.trim().length > 0), `${at}: a compiler error must be on a line of the program and say something`);
     }
     const scene = step.scene;
     if (!scene) return;

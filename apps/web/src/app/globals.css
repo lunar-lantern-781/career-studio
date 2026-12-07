@@ -4827,3 +4827,23 @@ html {
 .exercise-diagnostics li + li {
   margin-top: 0;
 }
+
+/* ---- Learning Studio: compiler warnings ---- */
+.code-lines li.has-warning {
+  border-left-color: var(--warning);
+  background: var(--warning-soft);
+}
+.code-lines li.has-warning .code-gutter {
+  color: var(--warning);
+  font-weight: 700;
+}
+.code-panel.is-compiler.has-warnings {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+.code-panel.is-compiler .code-warnings .code-ref {
+  background: var(--warning);
+}
+.code-panel.is-compiler .code-warnings {
+  margin-top: 6px;
+}

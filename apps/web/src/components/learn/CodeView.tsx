@@ -13,6 +13,7 @@ export function describeCode(code: CodeScene): string {
     code.stack?.length ? `Call stack, running last: ${code.stack.join(", ")}.` : "",
     code.types?.length ? `TypeScript knows: ${code.types.map((t) => `${t.name} is ${t.type}`).join("; ")}.` : "",
     code.errors ? (code.errors.length > 0 ? `The compiler reports: ${code.errors.map((e) => `line ${e.line}, ${e.message}`).join("; ")}.` : "The compiler reports no errors.") : "",
+    code.warnings?.length ? `The compiler warns: ${code.warnings.map((e) => `line ${e.line}, ${e.message}`).join("; ")}.` : "",
     code.queues ? `Microtasks waiting: ${code.queues.microtasks.join(", ") || "none"}. Tasks waiting: ${code.queues.tasks.join(", ") || "none"}.` : "",
     code.output ? `Printed so far: ${code.output.join(", ") || "nothing"}.` : "",
   ];
@@ -28,38 +29,57 @@ export function CodeView({ code }: { code: CodeScene }) {
   const lines = code.code.split("\n");
   const current = new Set(code.line === undefined ? [] : [code.line].flat());
   const wrong = new Set((code.errors ?? []).map((e) => e.line));
+  const warned = new Set((code.warnings ?? []).map((e) => e.line));
+  const reports = code.errors !== undefined || code.warnings !== undefined;
+  const failing = (code.errors ?? []).length > 0;
   return (
     <div className="code-view">
       <p className="sr-only">{describeCode(code)}</p>
       <div className="code-pane">
-        <h3>Program</h3>
+        <h3>Program{code.language ? ` (${code.language})` : ""}</h3>
         {/* Focusable so that a wide line can be scrolled to from the keyboard. */}
         <ol className="code-lines" tabIndex={0} aria-label="Program, line by line">
           {lines.map((text, i) => (
-            <li key={i} className={[current.has(i + 1) ? "is-running" : "", wrong.has(i + 1) ? "has-error" : ""].filter(Boolean).join(" ") || undefined} aria-current={current.has(i + 1) ? "step" : undefined}>
+            <li
+              key={i}
+              className={[current.has(i + 1) ? "is-running" : "", wrong.has(i + 1) ? "has-error" : warned.has(i + 1) ? "has-warning" : ""].filter(Boolean).join(" ") || undefined}
+              aria-current={current.has(i + 1) ? "step" : undefined}
+            >
               <span className="code-gutter" aria-hidden="true">
-                {wrong.has(i + 1) ? "✕" : current.has(i + 1) ? "▶" : i + 1}
+                {wrong.has(i + 1) ? "✕" : warned.has(i + 1) ? "!" : current.has(i + 1) ? "▶" : i + 1}
               </span>
               <code>{text || " "}</code>
               {wrong.has(i + 1) && <span className="sr-only"> (the compiler reports an error on this line)</span>}
+              {!wrong.has(i + 1) && warned.has(i + 1) && <span className="sr-only"> (the compiler warns about this line)</span>}
             </li>
           ))}
         </ol>
       </div>
 
       <div className="code-state">
-        {code.errors && (
-          <section className={`code-panel is-compiler${code.errors.length > 0 ? " has-errors" : ""}`} aria-label="Compiler">
+        {reports && (
+          <section className={`code-panel is-compiler${failing ? " has-errors" : (code.warnings ?? []).length > 0 ? " has-warnings" : ""}`} aria-label="Compiler">
             <h3>Compiler, before anything runs</h3>
-            {code.errors.length === 0 ? (
+            {!failing && (
               <p className="code-compiles">
-                <span aria-hidden="true">✓</span> No errors: it compiles.
+                <span aria-hidden="true">✓</span> No errors: it compiles{(code.warnings ?? []).length > 0 ? ", with a warning." : "."}
               </p>
-            ) : (
+            )}
+            {failing && (
               <ul>
-                {code.errors.map((e, i) => (
+                {code.errors!.map((e, i) => (
                   <li key={i}>
                     <span className="code-ref">Line {e.line}</span>
+                    <span>{e.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(code.warnings ?? []).length > 0 && (
+              <ul className="code-warnings">
+                {code.warnings!.map((e, i) => (
+                  <li key={i}>
+                    <span className="code-ref">Warning, line {e.line}</span>
                     <span>{e.message}</span>
                   </li>
                 ))}

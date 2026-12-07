@@ -20,6 +20,8 @@ const LESSON_SKILLS: Record<string, string[]> = {
   "js-closures": ["closures", "closure", "scope"],
   "js-event-loop": ["event loop", "asynchronous programming", "async programming", "async/await", "promises", "asynchronous javascript"],
   "ts-generics": ["generics", "generic programming"],
+  "cs-linq": ["linq", "language integrated query"],
+  "cs-async-await": ["task parallel library", "tpl", "asynchronous c#"],
   "ts-unions-and-narrowing": ["union types", "type narrowing", "discriminated unions"],
 };
 
@@ -27,6 +29,7 @@ const COURSE_SKILLS: Record<string, string[]> = {
   "system-design": ["system design", "systems design", "software architecture", "architecture", "distributed systems", "microservices", "cloud architecture", "solution architecture"],
   javascript: ["javascript", "js", "ecmascript", "es6", "es2015", "vanilla javascript", "node.js", "nodejs", "node", "jquery"],
   typescript: ["typescript", "ts"],
+  csharp: ["c#", "c sharp", "csharp", ".net", "dotnet", ".net core", ".net framework", "microsoft .net framework"],
 };
 
 /** A name as it is compared: lower case, punctuation and spacing evened out, a version on the end dropped ("ES6" stays, "Angular 17" → "angular"). */

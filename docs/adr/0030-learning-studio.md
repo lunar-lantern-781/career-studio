@@ -146,6 +146,26 @@ mistake.
   (`npm run typecheck`).
 - The AI lesson writer does not write TypeScript lessons yet: its lesson shape has no compiler panel.
 
+## Addition (2026-12-07): the C# course
+Three lessons (value types and reference types, LINQ, async and await), stepped through like the others:
+the program with the running line, variables, objects in memory, the call stack and the console, and a guess
+to make before the answer is shown. A step can also show a compiler warning (it compiles, and may go wrong
+when it runs), and the program's language is named above it.
+- **C# does not run in the browser, so these lessons have no code box.** Running a learner's C# would need
+  either the .NET compiler loaded into the browser or a locked-down container on the server; neither is
+  built. The questions at the end of each lesson are the check.
+- **What the lessons say is checked against the real compiler instead.** `apps/web/src/lib/learn/cs/truth.test.ts`
+  compiles and runs every program in the C# lessons with the .NET SDK (`dotnet run file.cs`) and compares
+  what is printed, and what is warned about, with what the lesson shows. It takes a minute or two, so it
+  runs only when asked for (`CS_TRUTH=1`); run it whenever a C# lesson changes. All 29 claims held on
+  2026-12-07 with SDK 10.0.404.
+- **Five more lessons the same day** (null and nullable reference types, records, dictionaries, GroupBy,
+  exceptions in async code), eight in all. The check now also covers programs the compiler refuses (the lines
+  it marks and the message quoted) and, where a step says what the compiler warns about, that it warns about
+  nothing else. It found one false claim while these were written: which exception `await Task.WhenAll`
+  rethrows when several tasks fail is the one that failed first in time, not the first listed, and with equal
+  delays it varies from run to run. The lesson was corrected and its example made deterministic.
+
 ## Not built yet (the specification's later phases)
 1. Assessment (quiz) results saved per account. Step progress is saved (see the revision above).
 2. More simulations: distributed caching, database replication and consistency, message queues and retries

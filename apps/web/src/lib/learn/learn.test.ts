@@ -180,12 +180,16 @@ describe("lessons", () => {
     expect(neighbours(lessonsIn("javascript")[0]!).previous).toBeUndefined();
   });
 
-  it("the Learn page has courses: three with lessons to open, the others listed as coming with what they will cover", () => {
+  it("the Learn page has courses: four with lessons to open, the others listed as coming with what they will cover", () => {
     expect(COURSES.map((c) => c.key)).toEqual(["system-design", "javascript", "typescript", "csharp", "angular"]);
     expect([lessonsIn("system-design").length, lessonsIn("javascript").map((l) => l.slug)]).toEqual([6, ["js-values-and-references", "js-closures", "js-event-loop"]]);
     expect(lessonsIn("typescript").map((l) => l.slug)).toEqual(["ts-types-catch-mistakes", "ts-unions-and-narrowing", "ts-generics"]);
-    expect([...lessonsIn("system-design"), ...lessonsIn("javascript"), ...lessonsIn("typescript")]).toEqual(LESSONS);
-    for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
+    // Module by module: types and memory, then collections, then async.
+    expect(lessonsIn("csharp").map((l) => l.slug)).toEqual([
+      "cs-value-and-reference-types", "cs-nullable-reference-types", "cs-records", "cs-linq", "cs-dictionaries", "cs-groupby", "cs-async-await", "cs-async-exceptions",
+    ]);
+    expect([...lessonsIn("system-design"), ...lessonsIn("javascript"), ...lessonsIn("typescript"), ...lessonsIn("csharp")]).toEqual(LESSONS);
+    for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript", "csharp"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
     // Every lesson belongs to exactly one course, and its address says which.
     for (const lesson of LESSONS) expect(COURSES.filter((c) => c.modules.includes(lesson.module))).toHaveLength(1);
     expect(lessonPath(findLesson("caching")!)).toBe("/learn/system-design/caching");
@@ -234,7 +238,10 @@ describe("coding lessons", () => {
     expect(coding.length).toBeGreaterThanOrEqual(3);
     for (const lesson of coding) {
       expect(lesson.steps.filter((s) => s.predict).length).toBeGreaterThanOrEqual(1);
-      expect(lesson.steps.filter((s) => s.exercise).length).toBe(1);
+      // C# cannot be run in a browser, so those lessons have no exercise; every other coding lesson has exactly one.
+      const csharp = lesson.steps.some((s) => s.code?.language === "C#");
+      expect(lesson.steps.filter((s) => s.exercise).length).toBe(csharp ? 0 : 1);
+      if (csharp) continue;
       // The exercise's own solution is real code, and the starting code is not already the answer.
       const x = lesson.steps.find((s) => s.exercise)!.exercise!;
       expect(x.solution).not.toBe(x.starter);
@@ -290,7 +297,10 @@ describe("from a skill to where it is taught", () => {
   });
 
   it("a skill nothing is written for yet has no link, including courses that are only planned", () => {
-    for (const skill of ["C#", "Angular", "Microsoft SQL Server", "Critical Thinking", "", "Java"]) expect(learnLinkFor(skill)).toBeNull();
+    for (const skill of ["Angular", "Microsoft SQL Server", "Asp.net core", "Critical Thinking", "", "Java"]) expect(learnLinkFor(skill)).toBeNull();
+    expect(learnLinkFor("C#")?.href).toBe("/learn/csharp");
+    expect(learnLinkFor("Microsoft .NET Framework")?.href).toBe("/learn/csharp");
+    expect(learnLinkFor("LINQ")?.href).toBe("/learn/csharp/cs-linq");
     expect(learnLinkFor("TypeScript")?.href).toBe("/learn/typescript");
     expect(learnLinkFor("Generics")?.href).toBe("/learn/typescript/ts-generics");
     // "Java" is not "JavaScript": names are matched whole, never by a part.

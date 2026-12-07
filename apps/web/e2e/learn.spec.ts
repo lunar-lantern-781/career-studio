@@ -16,15 +16,15 @@ test.describe("Learning Studio", () => {
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Learn" })).toBeVisible();
 
-    // Three courses can be taken; the others say what they will cover and are not links.
+    // Four courses can be taken; the other says what it will cover and is not a link.
     const courses = page.getByRole("list", { name: "Courses", exact: true }).getByRole("listitem");
-    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript"]);
+    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET"]);
     await expect(courses.first()).toContainText("6 lessons");
     await expect(courses.first()).toContainText("0 of 6 finished");
     await expect(courses.nth(1)).toContainText("0 of 3 finished");
     await expect(courses.nth(1).getByRole("link", { name: "Start: Copies that are not copies" })).toBeVisible();
     const coming = page.getByRole("list", { name: "Coming courses" }).getByRole("listitem");
-    await expect(coming.getByRole("heading")).toHaveText(["C# and .NET", "Angular"]);
+    await expect(coming.getByRole("heading")).toHaveText(["Angular"]);
     await expect(coming.getByRole("link")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0); // nothing to forget yet
     await expectNoA11yViolations(page);
@@ -382,6 +382,56 @@ test.describe("Learning Studio", () => {
     await expect(exercise.getByRole("status")).toContainText("Not yet. 0 of 1 checks passed.");
   });
 
+  test("a C# lesson steps through a program: memory, output, a compiler warning, and guesses along the way", async ({ page }) => {
+    await page.goto("/learn/csharp");
+    await expect(page.getByRole("heading", { level: 1, name: "C# and .NET" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Types and memory lessons" }).getByRole("link")).toHaveText(["Value types and reference types", "null, and how the compiler helps", "Records: data that compares by value"]);
+    await expect(page.getByRole("region", { name: "Your progress" })).toContainText("0 of 8 lessons finished.");
+    await page.getByRole("link", { name: "Value types and reference types", exact: true }).click();
+    await expect(page).toHaveURL(/\/learn\/csharp\/cs-value-and-reference-types$/);
+
+    // The program is labelled with its language, and the lesson opens with a guess.
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    await expect(picture.getByRole("heading", { name: "Program (C#)" })).toBeVisible();
+    const guess = page.getByRole("group", { name: "What does line 4 print?" });
+    await guess.getByLabel("9").check();
+    await expect(guess.getByRole("status")).toContainText("Not this one.");
+    await guess.getByLabel("1", { exact: true }).check();
+    await expect(guess.getByRole("status")).toContainText("Right. A struct is a value type");
+
+    // A class: two variables, one object in memory.
+    const steps = page.getByRole("navigation", { name: "Steps in this lesson" });
+    await steps.getByRole("button", { name: /^4 class$/ }).click();
+    await expect(picture.getByRole("region", { name: "Variables" })).toContainText("→ #1");
+    await expect(picture.getByRole("region", { name: "Objects in memory" })).toContainText("Point { X = 9 }");
+    await expect(picture.getByRole("region", { name: "Console" }).getByRole("listitem")).toHaveText(["9"]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-cs.png` });
+
+    // null: it compiles, with a warning on the line, and then stops when it runs.
+    await steps.getByRole("button", { name: /^8 null$/ }).click();
+    const compiler = picture.getByRole("region", { name: "Compiler" });
+    await expect(compiler).toContainText("No errors: it compiles, with a warning.");
+    await expect(compiler).toContainText("Warning, line 2");
+    await expect(compiler).toContainText("Dereference of a possibly null reference.");
+    await expect(picture.getByRole("list", { name: "Program, line by line" }).getByRole("listitem").nth(1)).toContainText("the compiler warns about this line");
+    await expect(picture.getByRole("region", { name: "Console" })).toContainText("System.NullReferenceException");
+    await expectNoA11yViolations(page);
+
+    // C# does not run in the browser, so there is no code box here: the questions at the end are the check.
+    await expect(steps.getByRole("button", { name: /Try it/ })).toHaveCount(0);
+    await steps.getByRole("button", { name: /Recap/ }).click();
+    await expect(page.getByRole("region", { name: "Check what you learned" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Exercise: write and run code" })).toHaveCount(0);
+
+    // A step can also be about code the C# compiler refuses: the line is marked and the compiler's words are shown.
+    await page.goto("/learn/csharp/cs-records?step=5");
+    await expect(page.getByRole("region", { name: "Once made, it does not change" })).toBeVisible();
+    const refused = page.getByRole("region", { name: "Picture for this step" }).getByRole("region", { name: "Compiler" });
+    await expect(refused).toContainText("Line 2");
+    await expect(refused).toContainText("Init-only property or indexer 'Money.Amount' can only be assigned");
+    await expectNoA11yViolations(page);
+  });
+
   test("the lesson studio is the owner's alone", async ({ page }) => {
     // The test account is not the owner: no link, no page, and the server refuses whatever is sent.
     await page.goto("/learn");
@@ -487,8 +537,8 @@ test.describe("Learning Studio", () => {
 
     await page.goto("/learn/no-such-course");
     await expect(page.getByRole("heading", { level: 1, name: "Course not found" })).toBeVisible();
-    await page.goto("/learn/csharp");
-    await expect(page.getByRole("heading", { level: 1, name: "C# and .NET is not ready yet" })).toBeVisible();
+    await page.goto("/learn/angular");
+    await expect(page.getByRole("heading", { level: 1, name: "Angular is not ready yet" })).toBeVisible();
     await page.getByRole("link", { name: "See all courses" }).click();
     await expect(page).toHaveURL(/\/learn$/);
   });
