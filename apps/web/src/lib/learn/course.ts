@@ -174,7 +174,7 @@ export const MODULES = [
   { key: "cs-app", title: "Building applications", about: "The pieces every .NET application is assembled from.", coming: ["Configuration and options", "Logging", "Middleware"] },
   { key: "dsa-search", title: "Searching and pointers", about: "Finding things in a list without looking at all of it.", coming: ["Big O in ten minutes", "Sliding window", "Hash maps for lookups"] },
   { key: "dsa-sorting", title: "Sorting", about: "Putting things in order, and what it costs.", coming: ["Insertion sort", "Merge sort", "Quick sort"] },
-  { key: "dsa-stacks", title: "Stacks, queues and linked lists", about: "Structures that decide what comes out next, and one that is built from arrows.", coming: ["Reversing a linked list", "Recursion and the call stack", "Hash tables from the inside"] },
+  { key: "dsa-stacks", title: "Stacks, queues and linked lists", about: "Structures that decide what comes out next, and one that is built from arrows.", coming: ["Recursion and the call stack", "Hash tables from the inside", "Fast and slow pointers"] },
   { key: "dsa-trees", title: "Trees", about: "Data that branches, so that most of it can be skipped.", coming: ["Walking a tree in order", "Balanced trees", "Heaps and priority queues"] },
 ] as const;
 export type ModuleKey = (typeof MODULES)[number]["key"];

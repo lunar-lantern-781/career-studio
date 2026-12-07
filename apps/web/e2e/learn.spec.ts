@@ -665,6 +665,29 @@ test.describe("Learning Studio", () => {
     await expectNoA11yViolations(page);
   });
 
+  test("reversing a linked list turns each arrow round, with three pointers under the nodes", async ({ page }) => {
+    await page.goto("/learn/dsa/dsa-reverse-linked-list?step=4");
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    // The moment the chain is cut: 1 points at nothing, and only next still reaches the rest.
+    await expect(picture.getByText("Linked list: head points at 1. 1 points at nothing (being looked at); 2 points at 3; 3 points at 4; 4 points at nothing. Pointers: cur on 1, next on 2.", { exact: false })).toBeAttached();
+    await expect(picture.locator(".algo-list .algo-pointer")).toHaveText(["▲cur", "▲next"]);
+    await expectNoA11yViolations(page);
+
+    await page.goto("/learn/dsa/dsa-reverse-linked-list?step=9");
+    const player = page.getByRole("group", { name: "Linked list: reversing it: watch it run" });
+    await expect(player.locator(".algo-head")).toHaveCSS("left", "0px");
+    await player.getByRole("slider", { name: "Position in the animation" }).press("End");
+    await expect(player.getByText(/it is returned as the new head\..*Returns 4 → 3 → 2 → 1\./)).toBeVisible();
+    await expect(player.getByText("Linked list: head points at 4. 1 points at nothing (finished); 2 points at 1 (finished); 3 points at 2 (finished); 4 points at 3 (finished). Pointers: prev on 4.")).toBeAttached();
+    await expect(player.locator(".algo-head")).not.toHaveCSS("left", "0px");
+    await page.waitForTimeout(600);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-reverse.png`, fullPage: true });
+    await player.getByRole("slider", { name: "Position in the animation" }).fill("7");
+    await page.waitForTimeout(600);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-reverse-mid.png` });
+    await expectNoA11yViolations(page);
+  });
+
   test("the lesson studio is the owner's alone", async ({ page }) => {
     // The test account is not the owner: no link, no page, and the server refuses whatever is sent.
     await page.goto("/learn");

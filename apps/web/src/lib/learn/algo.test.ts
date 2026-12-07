@@ -43,7 +43,7 @@ describe("algorithms to watch", () => {
   it("the JavaScript shown is the algorithm that is traced: it gives the same answers", () => {
     const fn = (key: AlgoKey, name: string) => new Function(`${(ALGORITHMS[key] as Algorithm).code.JavaScript.text}; return ${name};`)() as (...args: unknown[]) => unknown;
     const [search, pairSum, bubbleSort, balanced] = [fn("binary-search", "search"), fn("pair-sum", "pairSum"), fn("bubble-sort", "bubbleSort"), fn("brackets", "balanced")];
-    const [levels, remove] = [fn("level-order", "levels"), fn("linked-list", "remove")];
+    const [levels, remove, reverse] = [fn("level-order", "levels"), fn("linked-list", "remove"), fn("reverse-list", "reverse")];
     const tree = fn("bst", "{ insert, contains }") as unknown as { insert: (node: unknown, value: number) => unknown; contains: (node: unknown, target: number) => boolean };
     const next = random(7);
     const pick = (n: number) => next.next().value! % n;
@@ -81,6 +81,10 @@ describe("algorithms to watch", () => {
       const left: number[] = [];
       for (let node = remove(chain, target) as { value: number; next: unknown } | null; node; node = node.next as typeof node) left.push(node.value);
       expect([values, target, result("linked-list", values.join(","), String(target))]).toEqual([values, target, left.join(" → ") || "empty"]);
+      const turned: number[] = [];
+      for (let node = reverse(values.reduceRight<unknown>((next, value) => ({ value, next }), null)) as { value: number; next: unknown } | null; node; node = node.next as typeof node) turned.push(node.value);
+      expect([values, result("reverse-list", values.join(","))]).toEqual([values, turned.join(" → ")]);
+      expect(turned).toEqual([...values].reverse());
       const text = Array.from({ length: 1 + pick(9) }, () => "()[]{}a"[pick(7)]).join("");
       expect([text, result("brackets", text)]).toEqual([text, String(balanced(text))]);
     }
@@ -140,6 +144,9 @@ describe("algorithms to watch", () => {
     expect(describeFrame(frame)).toBe("Cells: 3, 8, 12, 17 (being looked at), 21, 30, 42. Pointers: lo at position 0, hi at position 6, mid at position 3.");
     expect(describeFrame(exampleFrames("brackets")[2]!)).toContain("Stack, bottom first: {, [.");
     expect(describeFrame(exampleFrames("linked-list").at(-1)!)).toBe("Linked list: head points at 8. 8 points at 3; 3 points at 6; 10 points at 6 (ruled out); 6 points at nothing. Pointers: prev on 3.");
+    // Half way through a reversal: 1 points at nothing, 2 points back at 1, and the rest still point forwards.
+    const half = exampleFrames("reverse-list").filter((f) => f.point === "flip")[1]!;
+    expect(describeFrame(half)).toBe("Linked list: head points at 1. 1 points at nothing (finished); 2 points at 1 (being looked at); 3 points at 4; 4 points at nothing. Pointers: prev on 1, cur on 2, next on 3.");
     expect(describeFrame(exampleFrames("level-order")[4]!)).toContain("Queue, front first: 3, 10.");
     expect(describeFrame(exampleFrames("bst").at(-1)!)).toContain("Tree: 8 at the root (ruled out); 3 left of 8 (ruled out); 10 right of 8; 1 left of 3; 6 right of 3 (the answer); 14 right of 10.");
   });
@@ -149,7 +156,7 @@ describe("the DSA course", () => {
   const lessons = lessonsIn("dsa");
 
   it("each lesson shows the real algorithm, has a player to watch and an exercise to write", () => {
-    expect(lessons).toHaveLength(7);
+    expect(lessons).toHaveLength(8);
     for (const lesson of lessons) {
       expect(lesson.steps.filter((s) => s.simulation?.startsWith("algo_")).length).toBe(1);
       expect(lesson.steps.filter((s) => s.exercise).length).toBe(1);

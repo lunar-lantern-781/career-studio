@@ -35,13 +35,15 @@ describe.runIf(wanted)("the C# in the algorithm player", () => {
     lines.push(...trees.slice(0, 3).map(([l]) => `{ Node? root = null; foreach (var v in new[] { ${l} }) root = Insert(root, v); Console.WriteLine("[" + string.Join(", ", Levels(root!)) + "]"); }`));
     const removals = [["8,3,10,6", "10"], ["8,3,10,6", "8"], ["8,3,10,6", "6"], ["8,3,10,6", "99"], ["5,5", "5"]] as const;
     lines.push(...removals.map(([l, t]) => `Console.WriteLine(Chain(Remove(Make(${l}), ${t})));`));
+    const reversals = ["1,2,3,4", "7,9", "5,5,2"];
+    lines.push(...reversals.map((l) => `Console.WriteLine(Chain(Reverse(Make(${l}))));`));
     lines.push("Link Make(params int[] values) { Link? head = null; for (int i = values.Length - 1; i >= 0; i--) head = new Link(values[i]) { Next = head }; return head!; }");
     lines.push('string Chain(Link? head) { var parts = new List<int>(); for (var n = head; n is not null; n = n.Next) parts.Add(n.Value); return parts.Count == 0 ? "empty" : string.Join(" \u2192 ", parts); }');
     lines.push('string Pair((int, int)? p) => p is null ? "null" : $"[{p.Value.Item1}, {p.Value.Item2}]";');
     // C# wants every function before any class, so each listing's classes are moved to the end of the file.
     const listings = (Object.keys(ALGORITHMS) as AlgoKey[]).map((k) => (ALGORITHMS[k] as Algorithm).code["C#"].text.split(/\n(?=class )/));
     const program = [...lines, ...listings.map((l) => l[0]), ...listings.flatMap((l) => l.slice(1))].join("\n");
-    const expected = [...searches.map(([l, t]) => result("binary-search", l, t)), ...sums.map(([l, t]) => result("pair-sum", l, t)), ...sorts.map((l) => result("bubble-sort", l)), ...texts.map((t) => result("brackets", t)), ...trees.map(([l, t]) => result("bst", l, t)), ...trees.slice(0, 3).map(([l]) => result("level-order", l)), ...removals.map(([l, t]) => result("linked-list", l, t))];
+    const expected = [...searches.map(([l, t]) => result("binary-search", l, t)), ...sums.map(([l, t]) => result("pair-sum", l, t)), ...sorts.map((l) => result("bubble-sort", l)), ...texts.map((t) => result("brackets", t)), ...trees.map(([l, t]) => result("bst", l, t)), ...trees.slice(0, 3).map(([l]) => result("level-order", l)), ...removals.map(([l, t]) => result("linked-list", l, t)), ...reversals.map((l) => result("reverse-list", l))];
 
     const dir = mkdtempSync(join(tmpdir(), "cs-algo-"));
     try {

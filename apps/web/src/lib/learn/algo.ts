@@ -762,8 +762,88 @@ class Link(int value)
   },
 };
 
-export const ALGORITHMS = { "binary-search": binarySearch, "pair-sum": pairSum, "bubble-sort": bubbleSort, brackets, bst: searchTree, "level-order": levelOrder, "linked-list": linkedList } as const;
-export type AlgoKey = "binary-search" | "pair-sum" | "bubble-sort" | "brackets" | "bst" | "level-order" | "linked-list";
+const reverseList: Algorithm = {
+  key: "reverse-list",
+  title: "Linked list: reversing it",
+  cellsLabel: "",
+  code: {
+    JavaScript: {
+      text: `function reverse(head) {
+  let prev = null;
+  let cur = head;
+  while (cur !== null) {
+    const next = cur.next;
+    cur.next = prev;
+    prev = cur;
+    cur = next;
+  }
+  return prev;
+}`,
+      points: { init: 3, save: 5, flip: 6, movePrev: 7, moveCur: 8, done: 10 },
+    },
+    "C#": {
+      text: `Link? Reverse(Link? head)
+{
+    Link? prev = null;
+    Link? cur = head;
+    while (cur is not null)
+    {
+        Link? next = cur.Next;
+        cur.Next = prev;
+        prev = cur;
+        cur = next;
+    }
+    return prev;
+}`,
+      points: { init: 4, save: 7, flip: 8, movePrev: 9, moveCur: 10, done: 12 },
+    },
+  },
+  fields: [{ key: "list", label: "Values in the list, in order", hint: "Up to 6. The first is the head." }],
+  example: { list: "1, 2, 3, 4", target: "" },
+  run(input) {
+    const parsed = parseNumbers(input.list, 6);
+    if (typeof parsed === "string") return { error: parsed };
+    const n = parsed.length;
+    const links: (number | null)[] = parsed.map((_, i) => (i + 1 < n ? i + 1 : null));
+    const frames: AlgoFrame[] = [];
+    let head = 0;
+    let prev: number | null = null;
+    let cur: number | null = 0;
+    let next: number | null | undefined;
+    const name = (at: number | null | undefined) => (at === null || at === undefined ? "null" : `node ${parsed[at]}`);
+    const snap = (point: string, note: string, changed: string, result?: string): AlgoFrame => ({
+      point,
+      items: [],
+      marks: {},
+      // An arrow that points at nothing is not drawn; the variables say it is null.
+      pointers: [{ name: "prev", at: prev ?? -1 }, { name: "cur", at: cur ?? -1 }, ...(next === undefined ? [] : [{ name: "next", at: next ?? -1 }])],
+      variables: [{ name: "prev", value: name(prev), changed: changed === "prev" }, { name: "cur", value: name(cur), changed: changed === "cur" }, ...(next === undefined ? [] : [{ name: "next", value: name(next), changed: changed === "next" }])],
+      list: { nodes: parsed.map((value, id) => ({ id, value: String(value), next: links[id]!, mark: id === cur ? "active" : prev !== null && id <= prev ? "done" : undefined })), head },
+      note,
+      result,
+    });
+    frames.push(snap("init", "prev is nothing yet, and cur is on the head. One node at a time, each arrow will be turned to point backwards.", "cur"));
+    while (cur !== null) {
+      next = links[cur]!;
+      frames.push(snap("save", `Before touching ${parsed[cur]}'s arrow, remember where it leads: next is ${next === null ? "nothing, because this is the last node" : parsed[next]}.`, "next"));
+      links[cur] = prev;
+      frames.push(snap("flip", `Turn ${parsed[cur]}'s arrow round to point at prev: ${prev === null ? "nothing (null), because it will be the new end" : parsed[prev]}.${next === null ? "" : ` The chain is cut here; only next still knows where ${parsed[next]} is.`}`, ""));
+      prev = cur;
+      frames.push(snap("movePrev", `prev steps up to ${parsed[prev]}: the front of the part that is already reversed.`, "prev"));
+      cur = next;
+      frames.push(snap("moveCur", cur === null ? "cur steps on to nothing: there are no more nodes to turn." : `cur steps on to ${parsed[cur]}, found through the arrow that was saved.`, "cur"));
+    }
+    next = undefined;
+    head = prev!;
+    const chain: number[] = [];
+    for (let at: number | null = head; at !== null; at = links[at]!) chain.push(parsed[at]!);
+    frames.push(snap("done", `Every arrow now points backwards. prev is on ${parsed[head]}, which was last and is now first: it is returned as the new head.`, "", chain.join(" → ")));
+    return { frames };
+  },
+};
+
+export const ALGORITHMS = { "binary-search": binarySearch, "pair-sum": pairSum, "bubble-sort": bubbleSort, brackets, bst: searchTree, "level-order": levelOrder, "linked-list": linkedList, "reverse-list": reverseList } as const;
+export type AlgoKey = "binary-search" | "pair-sum" | "bubble-sort" | "brackets" | "bst" | "level-order" | "linked-list" | "reverse-list";
 
 /** The frames for an algorithm's own example. Its example is always valid; the tests hold that true. */
 export function exampleFrames(key: AlgoKey, input?: Partial<AlgoInput>): AlgoFrame[] {
@@ -777,12 +857,14 @@ export function exampleFrames(key: AlgoKey, input?: Partial<AlgoInput>): AlgoFra
 export function describeFrame(frame: Pick<AlgoFrame, "items" | "marks" | "pointers" | "stack" | "tree" | "queue" | "list">): string {
   const list = frame.list;
   const named = (id: number) => list!.nodes.find((n) => n.id === id)!.value;
+  // An arrow that points at nothing (null) is on no node, and is left out.
+  const pointers = list ? frame.pointers.filter((p) => p.at >= 0 && p.at < list.nodes.length) : frame.pointers;
   const tree = frame.tree;
   const box = (id: number) => tree!.find((n) => n.id === id)!;
   const parts = [
     list ? `Linked list: head points at ${list.head === null ? "nothing" : named(list.head)}. ${list.nodes.map((n) => `${n.value} points at ${n.next === null ? "nothing" : named(n.next)}${n.mark ? ` (${MARK_WORDS[n.mark]})` : ""}`).join("; ")}.` : "",
     list || (frame.queue && frame.items.length === 0) ? "" : `Cells: ${frame.items.map((item, i) => `${item.value}${frame.marks[i] ? ` (${MARK_WORDS[frame.marks[i]!]})` : ""}`).join(", ")}.`,
-    frame.pointers.length > 0 ? `Pointers: ${frame.pointers.map((p) => (list ? `${p.name} on ${named(p.at)}` : `${p.name} at position ${p.at}`)).join(", ")}.` : "",
+    pointers.length > 0 ? `Pointers: ${pointers.map((p) => (list ? `${p.name} on ${named(p.at)}` : `${p.name} at position ${p.at}`)).join(", ")}.` : "",
     frame.queue ? `Queue, front first: ${frame.queue.join(", ") || "empty"}.` : "",
     frame.stack ? `Stack, bottom first: ${frame.stack.join(", ") || "empty"}.` : "",
     tree ? (tree.length === 0 ? "Tree: empty." : `Tree: ${tree.map((n) => `${n.value}${n.parent === undefined ? " at the root" : ` ${n.slot % 2 === 0 ? "left" : "right"} of ${box(n.parent).value}`}${n.mark ? ` (${MARK_WORDS[n.mark]})` : ""}`).join("; ")}.`) : "",

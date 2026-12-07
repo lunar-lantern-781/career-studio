@@ -43,6 +43,9 @@ export function AlgoCells({
     .sort((a, b) => a.item.id - b.item.id);
   const tree = picture.tree;
   const list = picture.list;
+  // Arrows under a linked list: only those that point at a node, and one under another where they share one.
+  const onList = list ? picture.pointers.filter((p) => p.at >= 0 && p.at < list.nodes.length) : [];
+  const listRows = Math.max(1, ...onList.map((p) => onList.filter((o) => o.at === p.at).length));
   // Where a box of the tree is, as parts of the width and of the height.
   const x = (node: { depth: number; slot: number }) =>
     ((node.slot + 0.5) / 2 ** node.depth) * 100;
@@ -60,12 +63,12 @@ export function AlgoCells({
             className="algo-list"
             style={{
               width: list.nodes.length * LINK.step,
-              height: LINK.top + LINK.height + 38,
+              height: LINK.top + LINK.height + 8 + listRows * 30,
             }}
           >
             <svg
               width={list.nodes.length * LINK.step}
-              height={LINK.top + LINK.height + 38}
+              height={LINK.top + LINK.height + 8 + listRows * 30}
             >
               <defs>
                 <marker
@@ -88,7 +91,10 @@ export function AlgoCells({
                 const d =
                   to === i + 1
                     ? `M ${i * LINK.step + LINK.width - 9} ${middle} L ${to * LINK.step - 4} ${middle}`
-                    : `M ${i * LINK.step + LINK.width - 9} ${LINK.top + 8} Q ${((i + to) / 2) * LINK.step + LINK.width / 2} ${LINK.top - 62} ${to * LINK.step + 14} ${LINK.top - 4}`;
+                    : to === i - 1
+                      ? // Turned round: back to the node before, along the same gap.
+                        `M ${i * LINK.step - 2} ${middle} L ${to * LINK.step + LINK.width + 5} ${middle}`
+                      : `M ${i * LINK.step + LINK.width - 9} ${LINK.top + 8} Q ${((i + to) / 2) * LINK.step + LINK.width / 2} ${LINK.top - 62} ${to * LINK.step + 14} ${LINK.top - 4}`;
                 return (
                   <path
                     key={`${node.id}-${node.next}`}
@@ -114,7 +120,8 @@ export function AlgoCells({
                 <span className="algo-link-next">
                   {node.next === null ? "∅" : "•"}
                 </span>
-                {node.next === null && node.mark !== "out" && (
+                {/* Written out only at the end of the row, where there is room; elsewhere the ∅ in the box says it. */}
+                {node.next === null && node.mark !== "out" && i === list.nodes.length - 1 && (
                   <span className="algo-null">null</span>
                 )}
               </span>
@@ -132,14 +139,14 @@ export function AlgoCells({
                 head ▼
               </span>
             )}
-            {picture.pointers.map((p) => (
+            {onList.map((p, i) => (
               <span
                 key={p.name}
-                className="algo-pointer is-mid"
+                className={`algo-pointer is-${p.name}`}
                 style={{
                   left: p.at * LINK.step,
                   width: LINK.width,
-                  top: LINK.top + LINK.height + 4,
+                  top: LINK.top + LINK.height + 4 + onList.slice(0, i).filter((o) => o.at === p.at).length * 30,
                 }}
               >
                 <span className="algo-arrow">▲</span>

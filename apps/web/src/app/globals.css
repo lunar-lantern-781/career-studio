@@ -5839,3 +5839,20 @@ html {
     filter: brightness(1.12);
   }
 }
+.algo-pointer.is-prev {
+  color: #f9a8d4;
+  text-shadow: 0 0 10px rgba(249, 168, 212, 0.6);
+}
+.algo-pointer.is-cur {
+  color: #fcd34d;
+  text-shadow: 0 0 10px rgba(252, 211, 77, 0.6);
+}
+.algo-link.is-done {
+  --face-a: #6ff0d6;
+  --face-b: #0a9d73;
+  --side: #047857;
+  --side-deep: #064e3b;
+  border: 1px solid #c9fff1;
+  color: #02261c;
+  text-shadow: none;
+}
