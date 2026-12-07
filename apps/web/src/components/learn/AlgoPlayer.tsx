@@ -10,7 +10,7 @@ const SPEEDS = [
   { label: "Fast", ms: 400 },
 ] as const;
 
-const LEGEND: CellMark[] = ["active", "swap", "out", "done", "match"];
+const LEGEND: CellMark[] = ["active", "swap", "queued", "out", "done", "match"];
 
 /**
  * An algorithm to watch, like a short video: a screen where the structure is drawn as boxes that move, a
@@ -55,7 +55,7 @@ export function AlgoPlayer({ algo }: { algo: AlgoKey }) {
 
   const code = algorithm.code[language];
   const running = code.points[frame.point];
-  const marksShown = LEGEND.filter((m) => frames.some((f) => Object.values(f.marks).includes(m) || (f.tree ?? []).some((n) => n.mark === m)));
+  const marksShown = LEGEND.filter((m) => frames.some((f) => Object.values(f.marks).includes(m) || (f.tree ?? []).some((n) => n.mark === m) || (f.list?.nodes ?? []).some((n) => n.mark === m)));
 
   return (
     <div className="algo-player" role="group" aria-label={`${algorithm.title}: watch it run`}>

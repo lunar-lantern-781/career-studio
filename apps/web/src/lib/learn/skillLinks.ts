@@ -26,6 +26,8 @@ const LESSON_SKILLS: Record<string, string[]> = {
   "dsa-binary-search": ["binary search", "searching algorithms"],
   "dsa-bubble-sort": ["sorting", "sorting algorithms", "bubble sort"],
   "dsa-stacks": ["stacks", "stack"],
+  "dsa-queues": ["queues", "queue", "breadth-first search", "bfs"],
+  "dsa-linked-lists": ["linked lists", "linked list"],
   "dsa-binary-search-tree": ["trees", "binary trees", "binary search tree", "binary search trees", "bst"],
   "ts-unions-and-narrowing": ["union types", "type narrowing", "discriminated unions"],
 };

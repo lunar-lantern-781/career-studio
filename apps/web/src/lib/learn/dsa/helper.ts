@@ -14,11 +14,11 @@ export function pictures(key: AlgoKey, input?: Partial<AlgoInput>) {
     code: code.text,
     line: code.points[frame.point],
     variables: frame.variables,
-    cells: { items: frame.items, marks: frame.marks, pointers: frame.pointers, stack: frame.stack, tree: frame.tree, bars: algorithm.bars, label: algorithm.cellsLabel },
+    cells: { items: frame.items, marks: frame.marks, pointers: frame.pointers, stack: frame.stack, tree: frame.tree, queue: frame.queue, list: frame.list, bars: algorithm.bars, label: algorithm.cellsLabel },
   });
   return {
     /** The program with the cells as they start, before any line runs. */
-    whole: { code: code.text, cells: { items: frames[0]!.items, marks: {}, pointers: [], stack: frames[0]!.stack, tree: frames[0]!.tree, bars: algorithm.bars, label: algorithm.cellsLabel } } satisfies CodeScene,
+    whole: { code: code.text, cells: { items: frames[0]!.items, marks: {}, pointers: [], stack: frames[0]!.stack, tree: frames[0]!.tree?.map((n) => ({ ...n, mark: undefined })), queue: frames[0]!.queue && [], list: frames[0]!.list && { ...frames[0]!.list, nodes: frames[0]!.list.nodes.map((n) => ({ ...n, mark: undefined })) }, bars: algorithm.bars, label: algorithm.cellsLabel } } satisfies CodeScene,
     /** The nth time (0 first) the program is at this point. */
     at(point: string, nth = 0): CodeScene {
       const frame = frames.filter((f) => f.point === point)[nth];

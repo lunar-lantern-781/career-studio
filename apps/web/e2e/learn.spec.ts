@@ -625,6 +625,46 @@ test.describe("Learning Studio", () => {
     await expectNoA11yViolations(page);
   });
 
+  test("a queue is drawn with its front and back, and a linked list as boxes joined by arrows", async ({ page }) => {
+    await page.goto("/learn/dsa/dsa-queues?step=4");
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    // The step's picture: 8 and 3 visited, and 10 waiting in front of 3's children.
+    await expect(picture.locator(".algo-queue li")).toHaveText(["10", "1", "6"]);
+    await expect(picture.locator(".algo-node.is-queued")).toHaveText(["10", "1", "6"]);
+    await expect(picture.getByText("Queue, front first: 10, 1, 6.", { exact: false })).toBeAttached();
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Watch it/ }).click();
+    const walk = page.getByRole("group", { name: "A queue: a tree, level by level: watch it run" });
+    await expect(walk.locator(".algo-queue li")).toHaveText(["8"]);
+    await walk.getByRole("slider", { name: "Position in the animation" }).press("End");
+    await expect(walk.getByText(/every box has been visited.*Returns \[8, 3, 10, 1, 6, 14\]\./)).toBeVisible();
+    await expect(walk.locator(".algo-queue li")).toHaveText(["empty"]);
+    await expect(walk.locator(".algo-cell")).toHaveText(["8", "3", "10", "1", "6", "14"]);
+    await walk.getByRole("slider", { name: "Position in the animation" }).press("Home");
+    for (let i = 0; i < 4; i++) await walk.getByRole("button", { name: "Step", exact: true }).click();
+    await page.waitForTimeout(600);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-queue.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    await page.goto("/learn/dsa/dsa-linked-lists?step=9");
+    const list = page.getByRole("group", { name: "Linked list: removing a node: watch it run" });
+    await expect(list.locator(".algo-link")).toHaveText(["8•", "3•", "10•", "6∅null"]);
+    await expect(list.locator(".algo-head")).toHaveText("head ▼");
+    await list.getByRole("slider", { name: "Position in the animation" }).press("End");
+    await expect(list.getByText(/Point 3's arrow past it, at 6\..*Returns 8 → 3 → 6\./)).toBeVisible();
+    await expect(list.locator(".algo-link.is-out")).toHaveText("10•");
+    await expect(list.getByText("Linked list: head points at 8. 8 points at 3; 3 points at 6; 10 points at 6 (ruled out); 6 points at nothing. Pointers: prev on 3.")).toBeAttached();
+    await page.waitForTimeout(600);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-list.png`, fullPage: true });
+    // Removing the first node moves the head.
+    await list.getByLabel("Value to remove").fill("8");
+    await list.getByRole("button", { name: "Use my values" }).click();
+    await list.getByRole("slider", { name: "Position in the animation" }).press("End");
+    await expect(list.getByText(/head simply moves on to 3\..*Returns 3 → 10 → 6\./)).toBeVisible();
+    await expectNoA11yViolations(page);
+  });
+
   test("the lesson studio is the owner's alone", async ({ page }) => {
     // The test account is not the owner: no link, no page, and the server refuses whatever is sent.
     await page.goto("/learn");

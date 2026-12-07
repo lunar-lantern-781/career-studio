@@ -6,8 +6,8 @@
  *
  * No part of this touches the page or the network; it is plain data in, plain data out, and is tested as such.
  */
-export type CellMark = "active" | "match" | "out" | "done" | "swap";
-export const MARK_WORDS: Record<CellMark, string> = { active: "being looked at", match: "the answer", out: "ruled out", done: "finished", swap: "just swapped" };
+export type CellMark = "active" | "match" | "out" | "done" | "swap" | "queued";
+export const MARK_WORDS: Record<CellMark, string> = { active: "being looked at", match: "the answer", out: "ruled out", done: "finished", swap: "just swapped", queued: "waiting in the queue" };
 
 /** One box of a tree: where it hangs (how deep, and which place across that level, 0 first) and what it hangs from. */
 export interface TreeNode {
@@ -18,6 +18,14 @@ export interface TreeNode {
   parent?: number;
   mark?: CellMark;
 }
+/** One node of a linked list: its value, and which node its arrow points at (none for the end of the chain). */
+export interface ListNode {
+  id: number;
+  value: string;
+  next: number | null;
+  mark?: CellMark;
+}
+
 /** A tree is drawn at most this many levels deep, so that every box can be read. */
 export const TREE_LEVELS = 4;
 
@@ -35,6 +43,10 @@ export interface AlgoFrame {
   stack?: string[];
   /** For algorithms on a tree: its boxes, in the order they were added. */
   tree?: TreeNode[];
+  /** For algorithms that use a queue: who is waiting, the front first. */
+  queue?: string[];
+  /** For algorithms on a linked list: its nodes where they were made, and which one the head points at. Arrows named in `pointers` point at these. */
+  list?: { nodes: ListNode[]; head: number | null };
   /** One sentence saying what just happened and why. */
   note: string;
   /** On the last frame: what the function returns. */
@@ -549,8 +561,209 @@ class Node(int value)
   },
 };
 
-export const ALGORITHMS = { "binary-search": binarySearch, "pair-sum": pairSum, "bubble-sort": bubbleSort, brackets, bst: searchTree } as const;
-export type AlgoKey = "binary-search" | "pair-sum" | "bubble-sort" | "brackets" | "bst";
+/** Builds a binary search tree from numbers, or says why it cannot be drawn. */
+function grow(numbers: number[]): Branch[] | string {
+  if (new Set(numbers).size !== numbers.length) return "Use each number once, so that every box in the tree is different.";
+  const all: Branch[] = [];
+  for (const [id, value] of numbers.entries()) {
+    let parent: Branch | undefined;
+    let side: "left" | "right" = "left";
+    for (let node: Branch | undefined = all[0]; node; node = node[side]) {
+      side = value < node.value ? "left" : "right";
+      parent = node;
+    }
+    const depth = parent ? parent.depth + 1 : 0;
+    if (depth >= TREE_LEVELS) return `Adding ${value} would make the tree more than ${TREE_LEVELS} levels deep, too tall to draw. Mix the order up: numbers given in sorted order make one long line.`;
+    const made: Branch = { id, value, depth, slot: parent ? parent.slot * 2 + (side === "left" ? 0 : 1) : 0, parent: parent?.id };
+    if (parent) parent[side] = made;
+    all.push(made);
+  }
+  return all;
+}
+
+const levelOrder: Algorithm = {
+  key: "level-order",
+  title: "A queue: a tree, level by level",
+  cellsLabel: "Visited, in order",
+  code: {
+    JavaScript: {
+      text: `function levels(root) {
+  const seen = [];
+  const queue = [root];
+  while (queue.length > 0) {
+    const node = queue.shift();
+    seen.push(node.value);
+    if (node.left) queue.push(node.left);
+    if (node.right) queue.push(node.right);
+  }
+  return seen;
+}`,
+      points: { init: 3, take: 5, visit: 6, left: 7, right: 8, done: 10 },
+    },
+    "C#": {
+      text: `List<int> Levels(Node root)
+{
+    var seen = new List<int>();
+    var queue = new Queue<Node>();
+    queue.Enqueue(root);
+    while (queue.Count > 0)
+    {
+        Node node = queue.Dequeue();
+        seen.Add(node.Value);
+        if (node.Left is not null) queue.Enqueue(node.Left);
+        if (node.Right is not null) queue.Enqueue(node.Right);
+    }
+    return seen;
+}`,
+      points: { init: 5, take: 8, visit: 9, left: 10, right: 11, done: 13 },
+    },
+  },
+  fields: [{ key: "list", label: "Numbers to build the tree from", hint: "The first is the root; each other one finds its place, smaller left and bigger right." }],
+  example: { list: "8, 3, 10, 1, 6, 14", target: "" },
+  run(input) {
+    const parsed = parseNumbers(input.list);
+    if (typeof parsed === "string") return { error: parsed };
+    const all = grow(parsed);
+    if (typeof all === "string") return { error: all };
+    const frames: AlgoFrame[] = [];
+    const state: Partial<Record<number, CellMark>> = {};
+    const seen: number[] = [];
+    const queue: Branch[] = [all[0]!];
+    state[all[0]!.id] = "queued";
+    const snap = (point: string, note: string, node?: Branch, result?: string): AlgoFrame => ({
+      point,
+      items: cells(seen),
+      marks: range({}, 0, seen.length - 1, "done"),
+      pointers: [],
+      variables: [...(node ? [{ name: "node", value: String(node.value), changed: point === "take" }] : []), { name: "queue", value: `[${queue.map((b) => b.value).join(", ")}]`, changed: point !== "visit" }],
+      tree: all.map((b) => ({ id: b.id, value: String(b.value), depth: b.depth, slot: b.slot, parent: b.parent, mark: state[b.id] })),
+      queue: queue.map((b) => String(b.value)),
+      note,
+      result,
+    });
+    frames.push(snap("init", `The root, ${all[0]!.value}, is put in the queue. Everything else will be found from it.`));
+    while (queue.length > 0) {
+      const node = queue.shift()!;
+      state[node.id] = "active";
+      frames.push(snap("take", `Take from the front of the queue: ${node.value}. It has waited longest.`, node));
+      seen.push(node.value);
+      frames.push(snap("visit", `Visit ${node.value}: it is number ${seen.length} in the order.`, node));
+      for (const side of ["left", "right"] as const) {
+        const child = node[side];
+        if (!child) continue;
+        queue.push(child);
+        state[child.id] = "queued";
+        frames.push(snap(side, `${node.value} has a ${side} child, ${child.value}. It joins the back of the queue, behind everyone already waiting.`, node));
+      }
+      state[node.id] = "done";
+    }
+    frames.push(snap("done", "The queue is empty: every box has been visited, top level first, each level left to right.", undefined, `[${seen.join(", ")}]`));
+    return { frames };
+  },
+};
+
+const linkedList: Algorithm = {
+  key: "linked-list",
+  title: "Linked list: removing a node",
+  cellsLabel: "",
+  code: {
+    JavaScript: {
+      text: `function remove(head, target) {
+  if (head.value === target) return head.next;
+  let prev = head;
+  while (prev.next !== null) {
+    if (prev.next.value === target) {
+      prev.next = prev.next.next;
+      return head;
+    }
+    prev = prev.next;
+  }
+  return head;
+}`,
+      points: { start: 2, first: 2, init: 3, look: 5, unlink: 6, walk: 9, missing: 11 },
+    },
+    "C#": {
+      text: `Link? Remove(Link head, int target)
+{
+    if (head.Value == target) return head.Next;
+    Link prev = head;
+    while (prev.Next is not null)
+    {
+        if (prev.Next.Value == target)
+        {
+            prev.Next = prev.Next.Next;
+            return head;
+        }
+        prev = prev.Next;
+    }
+    return head;
+}
+
+class Link(int value)
+{
+    public int Value = value;
+    public Link? Next;
+}`,
+      points: { start: 3, first: 3, init: 4, look: 7, unlink: 9, walk: 12, missing: 14 },
+    },
+  },
+  fields: [
+    { key: "list", label: "Values in the list, in order", hint: "Up to 6. The first is the head." },
+    { key: "target", label: "Value to remove", hint: "Try the first one, the last one, and one that is not there." },
+  ],
+  example: { list: "8, 3, 10, 6", target: "10" },
+  run(input) {
+    const parsed = parseNumbers(input.list, 6);
+    if (typeof parsed === "string") return { error: parsed };
+    const target = parseTarget(input.target);
+    if (typeof target === "string") return { error: target };
+    const next: (number | null)[] = parsed.map((_, i) => (i + 1 < parsed.length ? i + 1 : null));
+    const marks: Partial<Record<number, CellMark>> = {};
+    let head: number | null = 0;
+    const frames: AlgoFrame[] = [];
+    const chain = () => {
+      const values: number[] = [];
+      for (let at = head; at !== null; at = next[at]!) values.push(parsed[at]!);
+      return values.length > 0 ? values.join(" → ") : "empty";
+    };
+    const snap = (point: string, note: string, prev?: number, extra: Partial<Record<number, CellMark>> = {}, done = false): AlgoFrame => ({
+      point,
+      items: [],
+      marks: {},
+      pointers: prev === undefined ? [] : [{ name: "prev", at: prev }],
+      variables: [{ name: "target", value: String(target) }, { name: "head", value: head === null ? "null" : `node ${parsed[head]}`, changed: point === "first" }, ...(prev === undefined ? [] : [{ name: "prev", value: `node ${parsed[prev]}`, changed: point === "init" || point === "walk" }])],
+      list: { nodes: parsed.map((value, id) => ({ id, value: String(value), next: next[id]!, mark: extra[id] ?? marks[id] })), head },
+      note,
+      result: done ? chain() : undefined,
+    });
+    frames.push(snap("start", `head points at the first node, ${parsed[0]}. Is that the one to remove?`, undefined, { 0: "active" }));
+    if (parsed[0] === target) {
+      marks[0] = "out";
+      head = next[0]!;
+      frames.push(snap("first", `It is. Nothing points at the first node except head, so head simply moves on to ${parsed[head!]}. ${target} is out of the list.`, undefined, {}, true));
+      return { frames };
+    }
+    let prev = 0;
+    frames.push(snap("init", "It is not. prev starts on the head and will walk forward, always looking one node ahead.", prev));
+    while (next[prev] !== null) {
+      const ahead: number = next[prev]!;
+      frames.push(snap("look", `prev is on ${parsed[prev]}. The node after it holds ${parsed[ahead]}: is that the target?`, prev, { [ahead]: "active" }));
+      if (parsed[ahead] === target) {
+        next[prev] = next[ahead]!;
+        marks[ahead] = "out";
+        frames.push(snap("unlink", `Yes. Point ${parsed[prev]}'s arrow past it, at ${next[prev] === null ? "nothing (null)" : parsed[next[prev]!]}. Nothing points at ${target} any more, so it is out of the list.`, prev, {}, true));
+        return { frames };
+      }
+      prev = ahead;
+      frames.push(snap("walk", "No. Move prev forward one node.", prev));
+    }
+    frames.push(snap("missing", `prev is on the last node and there is nothing after it. ${target} is not in the list, which is left as it was.`, prev, {}, true));
+    return { frames };
+  },
+};
+
+export const ALGORITHMS = { "binary-search": binarySearch, "pair-sum": pairSum, "bubble-sort": bubbleSort, brackets, bst: searchTree, "level-order": levelOrder, "linked-list": linkedList } as const;
+export type AlgoKey = "binary-search" | "pair-sum" | "bubble-sort" | "brackets" | "bst" | "level-order" | "linked-list";
 
 /** The frames for an algorithm's own example. Its example is always valid; the tests hold that true. */
 export function exampleFrames(key: AlgoKey, input?: Partial<AlgoInput>): AlgoFrame[] {
@@ -561,12 +774,16 @@ export function exampleFrames(key: AlgoKey, input?: Partial<AlgoInput>): AlgoFra
 }
 
 /** A frame in words, for people who cannot see the cells. */
-export function describeFrame(frame: Pick<AlgoFrame, "items" | "marks" | "pointers" | "stack" | "tree">): string {
+export function describeFrame(frame: Pick<AlgoFrame, "items" | "marks" | "pointers" | "stack" | "tree" | "queue" | "list">): string {
+  const list = frame.list;
+  const named = (id: number) => list!.nodes.find((n) => n.id === id)!.value;
   const tree = frame.tree;
   const box = (id: number) => tree!.find((n) => n.id === id)!;
   const parts = [
-    `Cells: ${frame.items.map((item, i) => `${item.value}${frame.marks[i] ? ` (${MARK_WORDS[frame.marks[i]!]})` : ""}`).join(", ")}.`,
-    frame.pointers.length > 0 ? `Pointers: ${frame.pointers.map((p) => `${p.name} at position ${p.at}`).join(", ")}.` : "",
+    list ? `Linked list: head points at ${list.head === null ? "nothing" : named(list.head)}. ${list.nodes.map((n) => `${n.value} points at ${n.next === null ? "nothing" : named(n.next)}${n.mark ? ` (${MARK_WORDS[n.mark]})` : ""}`).join("; ")}.` : "",
+    list || (frame.queue && frame.items.length === 0) ? "" : `Cells: ${frame.items.map((item, i) => `${item.value}${frame.marks[i] ? ` (${MARK_WORDS[frame.marks[i]!]})` : ""}`).join(", ")}.`,
+    frame.pointers.length > 0 ? `Pointers: ${frame.pointers.map((p) => (list ? `${p.name} on ${named(p.at)}` : `${p.name} at position ${p.at}`)).join(", ")}.` : "",
+    frame.queue ? `Queue, front first: ${frame.queue.join(", ") || "empty"}.` : "",
     frame.stack ? `Stack, bottom first: ${frame.stack.join(", ") || "empty"}.` : "",
     tree ? (tree.length === 0 ? "Tree: empty." : `Tree: ${tree.map((n) => `${n.value}${n.parent === undefined ? " at the root" : ` ${n.slot % 2 === 0 ? "left" : "right"} of ${box(n.parent).value}`}${n.mark ? ` (${MARK_WORDS[n.mark]})` : ""}`).join("; ")}.`) : "",
   ];

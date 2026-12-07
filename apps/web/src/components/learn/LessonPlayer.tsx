@@ -28,6 +28,8 @@ const SIMULATIONS: Record<SimulationType, () => ReactNode> = {
   algo_bubble_sort: () => <AlgoPlayer algo="bubble-sort" />,
   algo_brackets: () => <AlgoPlayer algo="brackets" />,
   algo_bst: () => <AlgoPlayer algo="bst" />,
+  algo_level_order: () => <AlgoPlayer algo="level-order" />,
+  algo_linked_list: () => <AlgoPlayer algo="linked-list" />,
 };
 
 /** Text with `code` between backticks. Nothing else in a lesson's text is treated as markup. */

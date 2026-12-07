@@ -74,7 +74,7 @@ export interface CodeScene {
    * For lessons on algorithms: the array being worked on at this moment, with its pointers (and a stack). Taken
    * from a frame of the real algorithm (lib/learn/algo), never drawn by hand.
    */
-  cells?: Pick<AlgoFrame, "items" | "marks" | "pointers" | "stack" | "tree"> & { bars?: boolean; label?: string };
+  cells?: Pick<AlgoFrame, "items" | "marks" | "pointers" | "stack" | "tree" | "queue" | "list"> & { bars?: boolean; label?: string };
   /** The language the program is written in, shown above it. JavaScript when not said. */
   language?: "JavaScript" | "TypeScript" | "C#";
   /**
@@ -174,8 +174,8 @@ export const MODULES = [
   { key: "cs-app", title: "Building applications", about: "The pieces every .NET application is assembled from.", coming: ["Configuration and options", "Logging", "Middleware"] },
   { key: "dsa-search", title: "Searching and pointers", about: "Finding things in a list without looking at all of it.", coming: ["Big O in ten minutes", "Sliding window", "Hash maps for lookups"] },
   { key: "dsa-sorting", title: "Sorting", about: "Putting things in order, and what it costs.", coming: ["Insertion sort", "Merge sort", "Quick sort"] },
-  { key: "dsa-stacks", title: "Stacks and queues", about: "Structures that decide what comes out next.", coming: ["Queues and breadth-first search", "Linked lists", "Recursion and the call stack"] },
-  { key: "dsa-trees", title: "Trees", about: "Data that branches, so that most of it can be skipped.", coming: ["Walking a tree: in order, by level", "Balanced trees", "Heaps and priority queues"] },
+  { key: "dsa-stacks", title: "Stacks, queues and linked lists", about: "Structures that decide what comes out next, and one that is built from arrows.", coming: ["Reversing a linked list", "Recursion and the call stack", "Hash tables from the inside"] },
+  { key: "dsa-trees", title: "Trees", about: "Data that branches, so that most of it can be skipped.", coming: ["Walking a tree in order", "Balanced trees", "Heaps and priority queues"] },
 ] as const;
 export type ModuleKey = (typeof MODULES)[number]["key"];
 

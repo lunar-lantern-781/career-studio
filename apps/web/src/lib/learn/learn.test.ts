@@ -183,7 +183,7 @@ describe("lessons", () => {
 
   it("the Learn page has courses: five with lessons to open, the others listed as coming with what they will cover", () => {
     expect(COURSES.map((c) => c.key)).toEqual(["system-design", "javascript", "typescript", "csharp", "dsa", "angular"]);
-    expect(lessonsIn("dsa").map((l) => l.slug)).toEqual(["dsa-binary-search", "dsa-two-pointers", "dsa-bubble-sort", "dsa-stacks", "dsa-binary-search-tree"]);
+    expect(lessonsIn("dsa").map((l) => l.slug)).toEqual(["dsa-binary-search", "dsa-two-pointers", "dsa-bubble-sort", "dsa-stacks", "dsa-queues", "dsa-linked-lists", "dsa-binary-search-tree"]);
     expect([lessonsIn("system-design").length, lessonsIn("javascript").map((l) => l.slug)]).toEqual([6, ["js-values-and-references", "js-closures", "js-event-loop"]]);
     expect(lessonsIn("typescript").map((l) => l.slug)).toEqual(["ts-types-catch-mistakes", "ts-unions-and-narrowing", "ts-generics"]);
     // Module by module: types and memory, then collections, then async.

@@ -1,7 +1,7 @@
 # ADR 0032: DSA lessons: pictures and animation come from running the real algorithm
 
 ## Status
-Accepted (2026-12-07). First slice: five lessons.
+Accepted (2026-12-07). Seven lessons so far.
 
 ## Context
 The owner asked for data structures and algorithms taught "in an animated way, in a practical view". The
@@ -22,8 +22,17 @@ is both too much to write by hand (a small bubble sort has 25 moments) and too e
   boxes (an array with its arrows, a stack growing from its bottom with its top marked, a tree hanging from
   its root), a caption under it, and a bar to play, pause, step and drag to any moment. It is not a recorded
   video: it is drawn live, so it can run on the learner's own input and be read by a screen reader.
+- **A queue** is drawn as a lane with its front (out) and back (in) named, and is taught by walking a tree
+  level by level, so the boxes waiting can be seen in the tree as well. **A linked list** is drawn as boxes
+  with an arrow each: a straight arrow to the node next door, an arc over any it skips, so removing a node is
+  seen as one arrow jumping. Nodes stay where they were made; only arrows change, as in memory.
 - **A tree is drawn at most four levels deep**, each box at a fixed place for its position in the tree, so
   boxes never jump as others arrive. Input that would grow taller is refused, and says why.
+- **The stage has depth**, at the owner's request ("3D, with a premium background"): a dark backdrop with
+  coloured light and a grid floor that recedes, boxes drawn as solid blocks with a lit face, a darker side and
+  a shadow, tree nodes as spheres, rows tipped back in perspective. All CSS (gradients, layered shadows,
+  `perspective`), not a 3D engine: nothing to download, text stays text, and the same markup is read by
+  screen readers. The stage is dark in both themes, like a screen.
 - **The animation is CSS**: each item keeps its own element and is placed by where it now stands, so a swap is
   seen as two cells sliding past each other. With reduced motion asked for, they change places at once. No
   animation library.
@@ -39,6 +48,6 @@ is both too much to write by hand (a small bubble sort has 25 moments) and too e
 - Each exercise's solution passes its checks and its starting code does not.
 
 ## Not done
-- Only five lessons: binary search, two pointers, bubble sort, stacks, binary search trees. The course page lists what is to come.
+- Seven lessons: binary search, two pointers, bubble sort, stacks, queues, linked lists, binary search trees. The course page lists what is to come.
 - The AI lesson writer does not write DSA lessons: it cannot produce a trace, and a new algorithm is code.
 - No way yet for the owner to see learners' progress through the course.

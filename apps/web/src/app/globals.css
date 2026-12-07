@@ -5369,3 +5369,473 @@ html {
     opacity: 0;
   }
 }
+
+/* A queue (in at the back, out at the front) and a linked list (boxes joined by arrows). */
+.algo-picture.has-queue .algo-cells-part {
+  order: 3;
+}
+.algo-picture.has-queue .algo-pointers {
+  display: none;
+}
+.algo-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.algo-queue-end {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6d28d9;
+  white-space: nowrap;
+}
+.algo-queue ol {
+  display: flex;
+  gap: 5px;
+  min-width: 190px;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px 8px;
+  list-style: none;
+  border: 3px solid #64748b;
+  border-left: 0;
+  border-right: 0;
+  align-items: center;
+}
+.algo-queue li {
+  min-width: 40px;
+  padding: 5px 8px;
+  border: 2px dashed #7c3aed;
+  border-radius: 8px;
+  background: color-mix(in srgb, #8b5cf6 22%, var(--surface));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+}
+.algo-queue li + li {
+  margin-top: 0;
+}
+.algo-queue li.is-front {
+  border-style: solid;
+  border-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 30%, var(--surface));
+}
+.algo-queue li.is-empty {
+  border: 0;
+  background: none;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.algo-cell.is-queued,
+.algo-node.is-queued,
+.algo-legend .is-queued {
+  border-color: #7c3aed;
+  border-style: dashed;
+  background: color-mix(in srgb, #8b5cf6 22%, var(--surface));
+}
+.algo-list {
+  position: relative;
+  flex: none;
+}
+.algo-list svg {
+  position: absolute;
+  inset: 0;
+}
+.algo-list path {
+  fill: none;
+  stroke: #475569;
+  stroke-width: 2.5;
+}
+.algo-list marker path {
+  fill: #475569;
+  stroke: none;
+}
+.algo-list path.is-out {
+  stroke: #94a3b8;
+  stroke-dasharray: 4 4;
+}
+.algo-link {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 1fr 20px;
+  border: 2px solid #64748b;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+}
+.algo-link-value {
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.algo-link-next {
+  display: grid;
+  place-items: center;
+  border-left: 2px solid #64748b;
+  font-size: 14px;
+  color: #475569;
+}
+.algo-link.is-active {
+  border-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 30%, var(--surface));
+  box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 35%, transparent);
+}
+.algo-link.is-out {
+  border-style: dotted;
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--text-muted) 10%, var(--surface));
+  color: var(--text-muted);
+  top: 62px !important;
+}
+.algo-link.is-out .algo-link-value {
+  text-decoration: line-through;
+}
+.algo-null {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.algo-head {
+  position: absolute;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d4ed8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .algo-link,
+  .algo-head {
+    transition:
+      left 420ms cubic-bezier(0.3, 0.7, 0.2, 1),
+      top 320ms ease,
+      background-color 250ms ease,
+      border-color 250ms ease,
+      box-shadow 250ms ease;
+  }
+  .algo-list path {
+    animation: algo-draw 420ms ease-out;
+  }
+  .algo-queue li {
+    animation: algo-join 320ms ease-out;
+  }
+}
+@keyframes algo-join {
+  from {
+    translate: 26px 0;
+    opacity: 0;
+  }
+}
+
+/* ---- The stage in depth (ADR 0032): a dark backdrop with a floor that recedes, and boxes that are solid. ----
+   Everything here restyles what is above; no markup depends on it. Colours are fixed, not themed: the stage
+   is dark in both the light and the dark theme, like a screen. */
+.code-cells .algo-picture,
+.algo-screen {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgba(165, 180, 252, 0.4);
+  border-radius: 18px;
+  background:
+    radial-gradient(60% 55% at 16% 0%, rgba(99, 102, 241, 0.5), transparent 70%),
+    radial-gradient(48% 50% at 90% 8%, rgba(34, 211, 238, 0.3), transparent 70%),
+    radial-gradient(70% 60% at 50% 112%, rgba(217, 70, 239, 0.32), transparent 70%),
+    linear-gradient(180deg, #0b1030, #141b47 55%, #090c22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 22px 44px -20px rgba(15, 23, 42, 0.7);
+  color: #eef2ff;
+}
+.algo-screen {
+  overflow: hidden;
+}
+.code-cells .algo-picture {
+  padding: 26px 14px 18px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+/* The floor: a grid laid flat and seen from above, fading into the distance. */
+.code-cells .algo-picture::before,
+.algo-screen::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -30%;
+  right: -30%;
+  bottom: -6%;
+  height: 72%;
+  background-image:
+    linear-gradient(rgba(165, 180, 252, 0.36) 1px, transparent 1px), linear-gradient(90deg, rgba(165, 180, 252, 0.36) 1px, transparent 1px);
+  background-size: 46px 46px;
+  transform: perspective(520px) rotateX(63deg);
+  transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(to top, #000 8%, transparent 86%);
+  mask-image: linear-gradient(to top, #000 8%, transparent 86%);
+  pointer-events: none;
+}
+.algo-screen .algo-picture {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.algo-screen-title {
+  color: #c7d2fe;
+}
+.algo-label {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+  color: #dbe3ff;
+}
+.algo-index,
+.algo-base,
+.algo-null,
+.algo-root,
+.algo-tree-empty {
+  color: #b4c0f0;
+}
+
+/* A solid box: a lit face on top of a darker side, with a shadow on the floor. Each state changes the colours. */
+.algo-cell,
+.algo-node,
+.algo-link,
+.algo-stack li,
+.algo-queue li {
+  --face-a: #7282e6;
+  --face-b: #333f93;
+  --side: #232b66;
+  --side-deep: #151a45;
+  --glow: transparent;
+  border: 1px solid rgba(214, 222, 255, 0.6);
+  background: linear-gradient(180deg, var(--face-a), var(--face-b));
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 2px 0 var(--side),
+    0 4px 0 var(--side),
+    0 6px 0 var(--side-deep),
+    0 8px 0 var(--side-deep),
+    0 18px 22px rgba(0, 0, 0, 0.55),
+    0 0 26px var(--glow);
+}
+.algo-cell.is-active,
+.algo-node.is-active,
+.algo-link.is-active,
+.algo-stack li.is-top,
+.algo-queue li.is-front {
+  --face-a: #ffe08a;
+  --face-b: #f59e0b;
+  --side: #b45309;
+  --side-deep: #7c2d12;
+  --glow: rgba(251, 191, 36, 0.8);
+  border: 1px solid #fff3c4;
+  color: #2a1500;
+  text-shadow: none;
+}
+.algo-cell.is-active,
+.algo-link.is-active {
+  translate: 0 -7px;
+}
+.algo-cell.is-swap,
+.algo-cell.is-queued,
+.algo-node.is-queued,
+.algo-queue li {
+  --face-a: #a688f5;
+  --face-b: #5b21b6;
+  --side: #4c1d95;
+  --side-deep: #2e1065;
+  border: 1px dashed #efe6ff;
+  color: #fff;
+}
+.algo-cell.is-swap {
+  --glow: rgba(167, 139, 250, 0.8);
+}
+.algo-cell.is-done,
+.algo-node.is-done {
+  --face-a: #6ff0d6;
+  --face-b: #0a9d73;
+  --side: #047857;
+  --side-deep: #064e3b;
+  border: 1px solid #c9fff1;
+  color: #02261c;
+  text-shadow: none;
+}
+.algo-cell.is-match,
+.algo-node.is-match {
+  --face-a: #b6ffcb;
+  --face-b: #22c55e;
+  --side: #15803d;
+  --side-deep: #14532d;
+  --glow: rgba(74, 222, 128, 0.95);
+  border: 2px solid #f0fff4;
+  color: #052e16;
+  text-shadow: none;
+}
+/* Ruled out: no longer solid. It lies flat and faded on the floor. */
+.algo-cell.is-out,
+.algo-node.is-out,
+.algo-link.is-out {
+  border: 1px dotted rgba(180, 192, 240, 0.6);
+  background: rgba(148, 163, 184, 0.14);
+  color: #aab4d6;
+  text-shadow: none;
+  box-shadow: none;
+}
+.algo-stack li.is-empty,
+.algo-queue li.is-empty {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: #b4c0f0;
+  text-shadow: none;
+}
+
+/* The row of cells and the chain of a linked list are tipped back a little, so they stand on the floor. */
+.algo-cells,
+.algo-list {
+  transform: perspective(900px) rotateX(17deg);
+  transform-origin: 50% 70%;
+}
+.algo-row {
+  height: calc(var(--tall) + 32px);
+}
+.algo-cell {
+  bottom: 30px;
+  border-radius: 10px;
+}
+.algo-pointer {
+  color: #7dd3fc;
+  text-shadow: 0 0 10px rgba(125, 211, 252, 0.6);
+}
+.algo-pointer.is-hi,
+.algo-pointer.is-right,
+.algo-pointer.is-end {
+  color: #f9a8d4;
+  text-shadow: 0 0 10px rgba(249, 168, 212, 0.6);
+}
+.algo-pointer.is-mid,
+.algo-pointer.is-ch {
+  color: #fcd34d;
+  text-shadow: 0 0 10px rgba(252, 211, 77, 0.6);
+}
+.algo-head {
+  color: #7dd3fc;
+  text-shadow: 0 0 10px rgba(125, 211, 252, 0.6);
+}
+
+/* A tree of spheres, joined by lit lines. */
+.algo-node {
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.5), transparent 30%), radial-gradient(circle at 50% 40%, var(--face-a), var(--face-b) 78%);
+  box-shadow:
+    inset -5px -7px 12px rgba(0, 0, 0, 0.38),
+    0 12px 16px rgba(0, 0, 0, 0.55),
+    0 0 26px var(--glow);
+}
+.algo-node.is-out {
+  /* Solid, so the lines behind it do not cross its number. */
+  background: #262d5c;
+  color: #c3cbea;
+  box-shadow: none;
+}
+.algo-tree line {
+  stroke: #a5b4fc;
+  filter: drop-shadow(0 0 4px rgba(165, 180, 252, 0.8));
+}
+
+/* A stack stands in a glass holder; a queue runs through a glass lane. */
+.algo-stack ol {
+  border-color: rgba(214, 222, 255, 0.7);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.1));
+  box-shadow: 0 16px 22px rgba(0, 0, 0, 0.4);
+  gap: 12px;
+  padding-bottom: 14px;
+}
+.algo-stack li {
+  border-radius: 9px;
+}
+.algo-top {
+  color: #fcd34d;
+  text-shadow: 0 0 10px rgba(252, 211, 77, 0.6);
+}
+.algo-queue ol {
+  border-color: rgba(214, 222, 255, 0.7);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+  gap: 9px;
+  padding: 8px 10px 16px;
+}
+.algo-queue-end {
+  color: #d5c6ff;
+}
+
+/* A linked list: solid nodes, lit arrows. */
+.algo-link-next {
+  border-left: 1px solid rgba(255, 255, 255, 0.45);
+  color: inherit;
+}
+.algo-list path {
+  stroke: #dbe3ff;
+  filter: drop-shadow(0 0 4px rgba(165, 180, 252, 0.8));
+}
+.algo-list marker path {
+  fill: #dbe3ff;
+  filter: none;
+}
+.algo-list path.is-out {
+  stroke: rgba(180, 192, 240, 0.55);
+  filter: none;
+}
+
+/* The caption: a pane of glass at the foot of the screen. */
+.algo-screen .algo-note {
+  border: 1px solid rgba(165, 180, 252, 0.4);
+  background: #1a2150;
+  color: #f1f5f9;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.algo-screen .algo-note.is-result {
+  border-color: #34d399;
+  background: #0e3b33;
+}
+.algo-screen .algo-note code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.algo-bigplay {
+  background: linear-gradient(180deg, #818cf8, #4f46e5);
+  box-shadow:
+    0 0 0 6px rgba(129, 140, 248, 0.25),
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    0 0 36px rgba(129, 140, 248, 0.8);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .algo-cell,
+  .algo-link {
+    transition:
+      left 420ms cubic-bezier(0.3, 0.7, 0.2, 1),
+      top 320ms ease,
+      height 300ms ease,
+      translate 260ms ease,
+      box-shadow 260ms ease,
+      border-color 260ms ease;
+  }
+  .algo-cell.is-match,
+  .algo-node.is-match {
+    animation: algo-found 1400ms ease-in-out infinite alternate;
+  }
+}
+@keyframes algo-found {
+  to {
+    --glow: rgba(74, 222, 128, 0.35);
+    filter: brightness(1.12);
+  }
+}
