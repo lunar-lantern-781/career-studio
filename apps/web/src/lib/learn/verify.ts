@@ -1,5 +1,7 @@
 import type { StepLesson } from "./course";
-import { runCode } from "./runCode";
+import { runCode, type RunResult } from "./runCode";
+import type { Exercise } from "./course";
+import { checkTypeScript } from "./typecheck";
 
 export interface Finding {
   ok: boolean;
@@ -14,11 +16,24 @@ export interface Finding {
  * What cannot be checked this way is said so: the values shown for variables at each step, and any program
  * that needs a web page or is meant to stop with an error. Those need a person to read them.
  */
+/** Runs an exercise's code as a learner's would be: TypeScript is checked first and only runs when it compiles. */
+async function attempt(code: string, exercise: Exercise): Promise<RunResult> {
+  if (exercise.language !== "ts") return runCode(code, exercise);
+  try {
+    const checked = await checkTypeScript(code);
+    if (checked.diagnostics.length > 0) return { output: [], error: `the compiler reports: ${checked.diagnostics[0]!.message}`, tests: [], passed: false };
+    return await runCode(checked.js, exercise);
+  } catch (e) {
+    return { output: [], error: e instanceof Error ? e.message : "could not be checked", tests: [], passed: false };
+  }
+}
+
 export async function verifyLesson(lesson: StepLesson): Promise<Finding[]> {
   const findings: Finding[] = [];
   const programs = new Map<string, { output: string[]; step: number }>();
   lesson.steps.forEach((s, i) => {
-    if (s.code?.output && !s.exercise) programs.set(s.code.code, { output: s.code.output, step: i + 1 });
+    // A TypeScript program is not run here: its claims are about the compiler, which a person reads in the preview.
+    if (s.code?.output && !s.exercise && !s.code.errors && !s.code.types) programs.set(s.code.code, { output: s.code.output, step: i + 1 });
   });
   for (const [code, said] of programs) {
     const run = await runCode(code, { tests: [], settleMs: 600 });
@@ -31,9 +46,9 @@ export async function verifyLesson(lesson: StepLesson): Promise<Finding[]> {
   }
   for (const [i, step] of lesson.steps.entries()) {
     if (!step.exercise) continue;
-    const solved = await runCode(step.exercise.solution, step.exercise);
+    const solved = await attempt(step.exercise.solution, step.exercise);
     findings.push(solved.passed ? { ok: true, text: `Step ${i + 1}: the exercise’s solution passes its checks.` } : { ok: false, text: `Step ${i + 1}: the exercise’s own solution does not pass its checks${solved.error ? ` (${solved.error})` : ""}.` });
-    const start = await runCode(step.exercise.starter, step.exercise);
+    const start = await attempt(step.exercise.starter, step.exercise);
     findings.push(!start.passed ? { ok: true, text: `Step ${i + 1}: the starting code does not pass yet, as it should not.` } : { ok: false, text: `Step ${i + 1}: the starting code already passes, so there is nothing to do.` });
   }
   if (lesson.steps.some((s) => s.code)) findings.push({ ok: true, text: "Not checked by running: the values shown for variables and the call stack at each step. Step through the preview and read them." });

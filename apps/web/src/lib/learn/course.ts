@@ -63,6 +63,10 @@ export interface CodeScene {
   output?: string[];
   /** For lessons on the event loop: what is waiting to run. */
   queues?: { microtasks: string[]; tasks: string[] };
+  /** For TypeScript: what the compiler knows each name to be at this point. */
+  types?: { name: string; type: string; changed?: boolean }[];
+  /** For TypeScript: what the compiler reports, before anything runs. An empty list means it compiles. */
+  errors?: { line: number; message: string }[];
 }
 
 /** A question to answer before the lesson shows what happens: guessing first makes the answer stick. */
@@ -75,6 +79,8 @@ export interface Prediction {
 
 /** Code for the person to write and run, with checks that say whether it does what was asked. */
 export interface Exercise {
+  /** "ts" when the code is TypeScript: it is type-checked first, and only runs when the compiler accepts it. */
+  language?: "ts";
   /** What to do, in a sentence or two. */
   task: string[];
   starter: string;
@@ -138,6 +144,9 @@ export const MODULES = [
   { key: "js-values", title: "Values and variables", about: "What a variable really holds, and what copying one does.", coming: ["Types and typeof", "Equality: == and ===", "Arrays in depth"] },
   { key: "js-functions", title: "Functions and scope", about: "Where a name can be seen, and what a function remembers.", coming: ["this", "Higher-order functions", "Modules"] },
   { key: "js-async", title: "Asynchronous JavaScript", about: "How one thread does many things without waiting.", coming: ["Promises", "async and await", "Fetching data and handling errors"] },
+  { key: "ts-basics", title: "Types and inference", about: "What a type is, and how mistakes are caught before the code runs.", coming: ["Interfaces and type aliases", "Optional and readonly", "Functions and their types"] },
+  { key: "ts-unions", title: "Unions and narrowing", about: "Values that can be one of several things, and how to tell which.", coming: ["Type guards", "The never type", "Modelling data with unions"] },
+  { key: "ts-generics", title: "Generics", about: "Code that works for any type and still knows which one it has.", coming: ["Generic types", "keyof and indexed types", "Utility types"] },
 ] as const;
 export type ModuleKey = (typeof MODULES)[number]["key"];
 
@@ -160,7 +169,13 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     modules: ["js-values", "js-functions", "js-async"],
     topics: [],
   },
-  { key: "typescript", title: "TypeScript", about: "Types that catch mistakes before the code runs.", modules: [], topics: ["Types and inference", "Narrowing", "Generics", "Modelling data with unions"] },
+  {
+    key: "typescript",
+    title: "TypeScript",
+    about: "Types that catch mistakes before the code runs: see what the compiler knows at each line, guess whether it will compile, then write code a real type checker judges.",
+    modules: ["ts-basics", "ts-unions", "ts-generics"],
+    topics: [],
+  },
   { key: "csharp", title: "C# and .NET", about: "The parts of C# that come up in real work and in interviews.", modules: [], topics: ["Value and reference types", "LINQ", "async and await", "Dependency injection lifetimes"] },
   { key: "angular", title: "Angular", about: "How an Angular application updates what is on the screen.", modules: [], topics: ["Components and data flow", "Change detection", "Signals", "RxJS in practice"] },
 ];
@@ -196,13 +211,15 @@ export function stepLessonProblems(lesson: StepLesson): string[] {
     if (step.exercise) {
       const x = step.exercise;
       need(x.task.length >= 1 && x.starter.trim().length > 0 && x.solution.trim().length > 0, `${at}: an exercise has a task, starting code and a solution`);
-      need(x.tests.length + (x.expectedOutput?.length ?? 0) > 0, `${at}: an exercise has something to check`);
+      // For TypeScript, compiling is itself a check, so there may be nothing further to test.
+      need(x.language === "ts" || x.tests.length + (x.expectedOutput?.length ?? 0) > 0, `${at}: an exercise has something to check`);
     }
     if (step.code) {
       const lines = step.code.code.split("\n");
       const current = step.code.line === undefined ? [] : [step.code.line].flat();
       need(lines.length <= STEP_LIMITS.codeLines && lines.every((l) => l.length <= STEP_LIMITS.codeWidth), `${at}: a program of at most ${STEP_LIMITS.codeLines} lines of ${STEP_LIMITS.codeWidth} characters`);
       need(current.every((n) => Number.isInteger(n) && n >= 1 && n <= lines.length), `${at}: the running line must be a line of the program`);
+      need((step.code.errors ?? []).every((e) => Number.isInteger(e.line) && e.line >= 1 && e.line <= lines.length && e.message.trim().length > 0), `${at}: a compiler error must be on a line of the program and say something`);
     }
     const scene = step.scene;
     if (!scene) return;

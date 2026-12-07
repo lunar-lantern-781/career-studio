@@ -11,6 +11,8 @@ export function describeCode(code: CodeScene): string {
     code.variables?.length ? `Variables: ${code.variables.map((v) => `${v.name} is ${v.value}`).join("; ")}.` : "",
     code.objects?.length ? `Objects: ${code.objects.map((o) => `${o.id} is ${o.value}`).join("; ")}.` : "",
     code.stack?.length ? `Call stack, running last: ${code.stack.join(", ")}.` : "",
+    code.types?.length ? `TypeScript knows: ${code.types.map((t) => `${t.name} is ${t.type}`).join("; ")}.` : "",
+    code.errors ? (code.errors.length > 0 ? `The compiler reports: ${code.errors.map((e) => `line ${e.line}, ${e.message}`).join("; ")}.` : "The compiler reports no errors.") : "",
     code.queues ? `Microtasks waiting: ${code.queues.microtasks.join(", ") || "none"}. Tasks waiting: ${code.queues.tasks.join(", ") || "none"}.` : "",
     code.output ? `Printed so far: ${code.output.join(", ") || "nothing"}.` : "",
   ];
@@ -25,6 +27,7 @@ export function describeCode(code: CodeScene): string {
 export function CodeView({ code }: { code: CodeScene }) {
   const lines = code.code.split("\n");
   const current = new Set(code.line === undefined ? [] : [code.line].flat());
+  const wrong = new Set((code.errors ?? []).map((e) => e.line));
   return (
     <div className="code-view">
       <p className="sr-only">{describeCode(code)}</p>
@@ -33,17 +36,55 @@ export function CodeView({ code }: { code: CodeScene }) {
         {/* Focusable so that a wide line can be scrolled to from the keyboard. */}
         <ol className="code-lines" tabIndex={0} aria-label="Program, line by line">
           {lines.map((text, i) => (
-            <li key={i} className={current.has(i + 1) ? "is-running" : undefined} aria-current={current.has(i + 1) ? "step" : undefined}>
+            <li key={i} className={[current.has(i + 1) ? "is-running" : "", wrong.has(i + 1) ? "has-error" : ""].filter(Boolean).join(" ") || undefined} aria-current={current.has(i + 1) ? "step" : undefined}>
               <span className="code-gutter" aria-hidden="true">
-                {current.has(i + 1) ? "▶" : i + 1}
+                {wrong.has(i + 1) ? "✕" : current.has(i + 1) ? "▶" : i + 1}
               </span>
               <code>{text || " "}</code>
+              {wrong.has(i + 1) && <span className="sr-only"> (the compiler reports an error on this line)</span>}
             </li>
           ))}
         </ol>
       </div>
 
       <div className="code-state">
+        {code.errors && (
+          <section className={`code-panel is-compiler${code.errors.length > 0 ? " has-errors" : ""}`} aria-label="Compiler">
+            <h3>Compiler, before anything runs</h3>
+            {code.errors.length === 0 ? (
+              <p className="code-compiles">
+                <span aria-hidden="true">✓</span> No errors: it compiles.
+              </p>
+            ) : (
+              <ul>
+                {code.errors.map((e, i) => (
+                  <li key={i}>
+                    <span className="code-ref">Line {e.line}</span>
+                    <span>{e.message}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        {code.types && code.types.length > 0 && (
+          <section className="code-panel is-types" aria-label="What TypeScript knows">
+            <h3>What TypeScript knows</h3>
+            <table>
+              <tbody>
+                {code.types.map((t, i) => (
+                  <tr key={`${t.name}-${i}`} className={t.changed ? "is-changed" : undefined}>
+                    <th scope="row">{t.name}</th>
+                    <td>
+                      <code>{t.type}</code>
+                      {t.changed && <span className="sr-only"> (worked out in this step)</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
         {code.variables && (
           <section className="code-panel is-variables" aria-label="Variables">
             <h3>Variables</h3>

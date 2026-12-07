@@ -16,15 +16,15 @@ test.describe("Learning Studio", () => {
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Learn" })).toBeVisible();
 
-    // Two courses can be taken; the others say what they will cover and are not links.
+    // Three courses can be taken; the others say what they will cover and are not links.
     const courses = page.getByRole("list", { name: "Courses", exact: true }).getByRole("listitem");
-    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript"]);
+    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript"]);
     await expect(courses.first()).toContainText("6 lessons");
     await expect(courses.first()).toContainText("0 of 6 finished");
     await expect(courses.nth(1)).toContainText("0 of 3 finished");
     await expect(courses.nth(1).getByRole("link", { name: "Start: Copies that are not copies" })).toBeVisible();
     const coming = page.getByRole("list", { name: "Coming courses" }).getByRole("listitem");
-    await expect(coming.getByRole("heading")).toHaveText(["TypeScript", "C# and .NET", "Angular"]);
+    await expect(coming.getByRole("heading")).toHaveText(["C# and .NET", "Angular"]);
     await expect(coming.getByRole("link")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0); // nothing to forget yet
     await expectNoA11yViolations(page);
@@ -333,6 +333,55 @@ test.describe("Learning Studio", () => {
     await expect(exercise.getByRole("region", { name: "What your code printed" })).not.toContainText("signed in: true");
   });
 
+  test("a TypeScript lesson shows what the compiler knows and reports, and its exercise is judged by the real compiler", async ({ page }) => {
+    test.slow(); // the first check downloads the compiler
+    await page.goto("/learn/typescript");
+    await expect(page.getByRole("heading", { level: 1, name: "TypeScript" })).toBeVisible();
+    await page.getByRole("link", { name: "Types catch mistakes early", exact: true }).click();
+    await expect(page).toHaveURL(/\/learn\/typescript\/ts-types-catch-mistakes$/);
+
+    // Step 2: the error is there before anything runs, on the line it belongs to, with what the compiler knows beside it.
+    await page.getByRole("button", { name: "Next: Say the type" }).click();
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    const compiler = picture.getByRole("region", { name: "Compiler" });
+    await expect(compiler).toContainText("Line 5");
+    await expect(compiler).toContainText("Argument of type 'number' is not assignable to parameter of type 'string'.");
+    await expect(picture.getByRole("list", { name: "Program, line by line" }).getByRole("listitem").nth(4)).toContainText("the compiler reports an error on this line");
+    await expect(picture.getByRole("region", { name: "What TypeScript knows" })).toContainText("string");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-ts.png` });
+    await expectNoA11yViolations(page);
+
+    // Step 3: fixed, it compiles, and only then is there output.
+    await page.getByRole("button", { name: "Next: It compiles" }).click();
+    await expect(compiler).toContainText("No errors: it compiles.");
+    await expect(picture.getByRole("region", { name: "Console" }).getByRole("listitem")).toHaveText(["ADA!"]);
+
+    // The exercise: as given, the real compiler refuses it and the code is not run.
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Try it/ }).click();
+    const exercise = page.getByRole("group", { name: "Exercise: write and run code" });
+    await exercise.getByRole("button", { name: "Check and run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("The compiler found 3 problems, so the code was not run.", { timeout: 60_000 });
+    const found = exercise.getByRole("list", { name: "What the compiler found" }).getByRole("listitem");
+    await expect(found.first()).toContainText("Line 1");
+    await expect(found.first()).toContainText("implicitly has an 'any' type");
+    await expect(found.last()).toContainText("Unused '@ts-expect-error' directive");
+    await expect(exercise.getByRole("region", { name: "What your code printed" })).toHaveCount(0);
+
+    // With the types added, it compiles, runs, and passes its check.
+    const code = exercise.getByLabel("Your code", { exact: true });
+    await code.fill((await code.inputValue()).replace("function total(price, quantity)", "function total(price: number, quantity: number)"));
+    await exercise.getByRole("button", { name: "Check and run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("It works. It compiles, and every check passed.");
+    await expect(exercise.getByRole("region", { name: "What your code printed" }).getByRole("listitem")).toHaveText(["15"]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-ts-exercise.png` });
+    await expectNoA11yViolations(page);
+
+    // Types that are right but code that is wrong: it compiles, runs, and the check fails.
+    await code.fill((await code.inputValue()).replace("return price * quantity;", "return price + quantity;"));
+    await exercise.getByRole("button", { name: "Check and run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("Not yet. 0 of 1 checks passed.");
+  });
+
   test("the lesson studio is the owner's alone", async ({ page }) => {
     // The test account is not the owner: no link, no page, and the server refuses whatever is sent.
     await page.goto("/learn");
@@ -384,6 +433,8 @@ test.describe("Learning Studio", () => {
     await expect(form.getByLabel("What should the lesson teach?")).toBeFocused();
     expect(asked).toHaveLength(0);
 
+    // The writer knows systems and JavaScript programs; TypeScript lessons are written by hand for now.
+    await expect(form.getByLabel("Course").getByRole("option")).toHaveText(["System design", "JavaScript"]);
     await form.getByLabel("Course").selectOption("javascript");
     await form.getByLabel("Module").selectOption("js-functions");
     await form.getByLabel("What should the lesson teach?").fill("Closures: how a function remembers variables, with a counter example.");
@@ -436,8 +487,8 @@ test.describe("Learning Studio", () => {
 
     await page.goto("/learn/no-such-course");
     await expect(page.getByRole("heading", { level: 1, name: "Course not found" })).toBeVisible();
-    await page.goto("/learn/typescript");
-    await expect(page.getByRole("heading", { level: 1, name: "TypeScript is not ready yet" })).toBeVisible();
+    await page.goto("/learn/csharp");
+    await expect(page.getByRole("heading", { level: 1, name: "C# and .NET is not ready yet" })).toBeVisible();
     await page.getByRole("link", { name: "See all courses" }).click();
     await expect(page).toHaveURL(/\/learn$/);
   });

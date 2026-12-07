@@ -6,11 +6,14 @@ import { apiGatewaySteps } from "./steps/apiGatewaySteps";
 import { cachingSteps } from "./steps/cachingSteps";
 import { loadBalancingSteps } from "./steps/loadBalancingSteps";
 import { requestPath } from "./steps/requestPath";
+import { generics } from "./ts/generics";
+import { typesCatchMistakes } from "./ts/typesCatchMistakes";
+import { unionsAndNarrowing } from "./ts/unionsAndNarrowing";
 import { scaleUpOrOut } from "./steps/scaleUpOrOut";
 import { survivingFailure } from "./steps/survivingFailure";
 
 /** Every lesson that can be opened, in the order they are best taken. */
-export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop];
+export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics];
 
 export const findCourse = (key: string) => COURSES.find((c) => c.key === key);
 

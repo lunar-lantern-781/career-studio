@@ -123,6 +123,29 @@ The owner can have a lesson written by AI (`/learn/studio`, `LessonWriterManager
   correction round for two names that were too long, then passed both checks, and every program printed
   what the lesson said. One lesson is not a measure of quality in general.
 
+## Addition (2026-12-06): the TypeScript course, and a type checker in the browser
+Three lessons (types catch mistakes early, unions and narrowing, generics). A TypeScript step shows, beside
+the program, what the compiler reports before anything runs (with the line marked) and what it knows each
+name to be. Exercises are TypeScript: the code is type-checked first and runs only when the compiler accepts
+it, as in a real project. Several use `// @ts-expect-error` so that the task is to make the compiler reject a
+mistake.
+- **The checker is the real compiler.** The project is built with TypeScript 7, a native program that cannot
+  run in a browser. TypeScript 6.0.3, the last written in JavaScript, is installed beside it under the name
+  `typescript-6` for this alone, and copied into the site (`public/ts`, generated, about 9 MB plus library
+  declarations) before `dev` and `build`. This is the one library added for the Learning Studio so far; the
+  need is that a TypeScript exercise without a type checker teaches nothing.
+- **Checking runs in a worker of the application's own** (`public/ts-check-worker.js`). It only reads the
+  code as text; nothing the learner wrote is run by it. The JavaScript it produces is run in the same sandbox
+  as every other exercise. The compiler is fetched the first time an exercise is checked.
+- **Settings:** strict, ES2020, no browser types; `console` and timers are declared by the checker.
+- **The lessons are held to the compiler.** A test compiles every program in the TypeScript lessons with the
+  same compiler and settings: the lines the lesson marks as errors must be the lines that are, what it quotes
+  must be what the compiler says, what it says is printed must be what is printed, and each exercise's
+  solution must compile and pass while its starting code must not compile.
+- Two packages now offer a `tsc` command; the project's own check names version 7 explicitly
+  (`npm run typecheck`).
+- The AI lesson writer does not write TypeScript lessons yet: its lesson shape has no compiler panel.
+
 ## Not built yet (the specification's later phases)
 1. Assessment (quiz) results saved per account. Step progress is saved (see the revision above).
 2. More simulations: distributed caching, database replication and consistency, message queues and retries

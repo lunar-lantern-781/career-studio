@@ -4771,3 +4771,59 @@ html {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- Learning Studio: TypeScript ---- */
+.code-lines li.has-error {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+.code-lines li.has-error code {
+  text-decoration: underline wavy var(--danger);
+  text-underline-offset: 4px;
+}
+.code-lines li.has-error .code-gutter {
+  color: var(--danger);
+  font-weight: 700;
+}
+.code-panel.is-compiler {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+.code-panel.is-compiler.has-errors {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.code-panel.is-compiler li,
+.exercise-diagnostics li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.code-panel.is-compiler .code-ref,
+.exercise-diagnostics .code-ref {
+  background: var(--danger);
+  white-space: nowrap;
+}
+.code-compiles {
+  font-weight: 600;
+}
+.code-compiles span {
+  color: var(--success);
+}
+.code-panel.is-types {
+  border-color: color-mix(in srgb, #0891b2 45%, var(--border));
+  background: color-mix(in srgb, #0891b2 7%, var(--surface));
+}
+.exercise-diagnostics {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  background: var(--danger-soft);
+  list-style: none;
+}
+.exercise-diagnostics li + li {
+  margin-top: 0;
+}

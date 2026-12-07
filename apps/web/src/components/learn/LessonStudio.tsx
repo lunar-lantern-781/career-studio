@@ -16,6 +16,7 @@ import { useLessons } from "./useLessons";
 const TOPIC = { min: 10, max: 600 };
 /** Courses whose lessons step through a program; the others are drawn as systems. */
 const CODE_COURSES = ["javascript"];
+const WRITABLE = ["system-design", "javascript"];
 
 /**
  * Where the owner has lessons written by AI and decides which are shown. A lesson comes back as a draft. The
@@ -26,7 +27,8 @@ const CODE_COURSES = ["javascript"];
 export function LessonStudio() {
   const session = useSession();
   const { all, written, loaded, reload } = useLessons();
-  const writable = COURSES.filter((c) => c.modules.length > 0);
+  // The lesson writer knows two kinds of lesson: a system drawn as boxes, and a JavaScript program. Other courses are written by hand for now.
+  const writable = COURSES.filter((c) => c.modules.length > 0 && WRITABLE.includes(c.key));
   const [course, setCourse] = useState(writable[0]!.key);
   const modules = MODULES.filter((m) => COURSES.find((c) => c.key === course)!.modules.includes(m.key));
   const [moduleKey, setModuleKey] = useState<string>(modules[0]!.key);
