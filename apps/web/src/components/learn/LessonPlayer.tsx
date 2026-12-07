@@ -8,6 +8,7 @@ import { CALLOUT_LABELS, MODULES, STEP_KIND_LABELS, type Prediction, type StepLe
 import type { SimulationType } from "@/lib/learn/types";
 import { AppShell } from "../AppShell";
 import { BackLink } from "../BackLink";
+import { AlgoPlayer } from "./AlgoPlayer";
 import { ApiGatewaySim } from "./ApiGatewaySim";
 import { CodeView } from "./CodeView";
 import { ExerciseBox } from "./ExerciseBox";
@@ -22,6 +23,11 @@ const SIMULATIONS: Record<SimulationType, () => ReactNode> = {
   load_balancer: () => <LoadBalancerSim />,
   api_gateway: () => <ApiGatewaySim />,
   ha_architecture: () => <HaArchitectureSim />,
+  algo_binary_search: () => <AlgoPlayer algo="binary-search" />,
+  algo_pair_sum: () => <AlgoPlayer algo="pair-sum" />,
+  algo_bubble_sort: () => <AlgoPlayer algo="bubble-sort" />,
+  algo_brackets: () => <AlgoPlayer algo="brackets" />,
+  algo_bst: () => <AlgoPlayer algo="bst" />,
 };
 
 /** Text with `code` between backticks. Nothing else in a lesson's text is treated as markup. */

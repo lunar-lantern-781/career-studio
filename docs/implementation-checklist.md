@@ -111,3 +111,4 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
   persisted data-protection keys; then Google and Apple sign-in.
 - Inline bold/italic deferred.
 - [x] Code runner (ADR 0031): Judge0 behind `ICodeRunner` (own server or RapidAPI), daily limits, C# exercises in four lessons. Not yet connected to a real server of the owner's.
+- [x] DSA course (ADR 0032): algorithms traced for real, animated player with own input, JavaScript and C# listings, four lessons with exercises.

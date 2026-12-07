@@ -11,6 +11,11 @@ import { nullableReferences } from "./cs/nullableReferences";
 import { records } from "./cs/records";
 import { linq } from "./cs/linq";
 import { valueAndReferenceTypes } from "./cs/valueAndReferenceTypes";
+import { binarySearch } from "./dsa/binarySearch";
+import { bubbleSort } from "./dsa/bubbleSort";
+import { searchTree } from "./dsa/searchTree";
+import { stacks } from "./dsa/stacks";
+import { twoPointers } from "./dsa/twoPointers";
 import { closures } from "./js/closures";
 import { eventLoop } from "./js/eventLoop";
 import { valuesAndReferences } from "./js/valuesAndReferences";
@@ -25,7 +30,7 @@ import { scaleUpOrOut } from "./steps/scaleUpOrOut";
 import { survivingFailure } from "./steps/survivingFailure";
 
 /** Every lesson that can be opened, in the order they are best taken. */
-export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes];
+export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes, binarySearch, twoPointers, bubbleSort, stacks, searchTree];
 
 export const findCourse = (key: string) => COURSES.find((c) => c.key === key);
 

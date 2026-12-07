@@ -23,6 +23,10 @@ const LESSON_SKILLS: Record<string, string[]> = {
   "cs-linq": ["linq", "language integrated query"],
   "cs-async-await": ["task parallel library", "tpl", "asynchronous c#"],
   "cs-di-lifetimes": ["dependency injection", "di", "inversion of control", "ioc"],
+  "dsa-binary-search": ["binary search", "searching algorithms"],
+  "dsa-bubble-sort": ["sorting", "sorting algorithms", "bubble sort"],
+  "dsa-stacks": ["stacks", "stack"],
+  "dsa-binary-search-tree": ["trees", "binary trees", "binary search tree", "binary search trees", "bst"],
   "ts-unions-and-narrowing": ["union types", "type narrowing", "discriminated unions"],
 };
 
@@ -30,6 +34,7 @@ const COURSE_SKILLS: Record<string, string[]> = {
   "system-design": ["system design", "systems design", "software architecture", "architecture", "distributed systems", "microservices", "cloud architecture", "solution architecture"],
   javascript: ["javascript", "js", "ecmascript", "es6", "es2015", "vanilla javascript", "node.js", "nodejs", "node", "jquery"],
   typescript: ["typescript", "ts"],
+  dsa: ["data structures", "algorithms", "data structures and algorithms", "dsa", "data structures & algorithms", "problem solving"],
   csharp: ["c#", "c sharp", "csharp", ".net", "dotnet", ".net core", ".net framework", "microsoft .net framework"],
 };
 

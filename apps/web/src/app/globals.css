@@ -4847,3 +4847,525 @@ html {
 .code-panel.is-compiler .code-warnings {
   margin-top: 6px;
 }
+
+/* Algorithms to watch (ADR 0032): cells that move, arrows under them, a stack beside them. */
+.code-view.has-cells {
+  grid-template-areas: "cells cells" "code state";
+}
+.code-cells {
+  grid-area: cells;
+  min-width: 0;
+}
+.algo-picture {
+  display: flex;
+  gap: 18px;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14px 12px 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, #0ea5e9 5%, var(--surface));
+  overflow-x: auto;
+}
+.algo-cells {
+  --cell: clamp(34px, calc((100cqw - 140px) / var(--n)), 58px);
+  --gap: 6px;
+  --tall: 56px;
+  flex: none;
+  width: calc(var(--n) * (var(--cell) + var(--gap)));
+}
+.algo-cells.is-bars {
+  --tall: 120px;
+}
+.algo-player,
+.code-cells {
+  container-type: inline-size;
+}
+.algo-row {
+  position: relative;
+  height: calc(var(--tall) + 20px);
+}
+.algo-cell,
+.algo-index,
+.algo-pointer {
+  position: absolute;
+  left: calc(var(--at) * (var(--cell) + var(--gap)));
+  width: var(--cell);
+  text-align: center;
+}
+.algo-cell {
+  bottom: 20px;
+  height: calc(var(--tall) * var(--h));
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6px;
+  border: 2px solid #64748b;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 600;
+}
+.algo-cells:not(.is-bars) .algo-cell {
+  align-items: center;
+  padding-bottom: 0;
+}
+.algo-index {
+  bottom: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.algo-cell.is-active {
+  border-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 30%, var(--surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 35%, transparent);
+}
+.algo-cell.is-swap {
+  border-color: #7c3aed;
+  border-style: dashed;
+  background: color-mix(in srgb, #8b5cf6 26%, var(--surface));
+}
+.algo-cell.is-out {
+  border-color: var(--border);
+  border-style: dotted;
+  background: color-mix(in srgb, var(--text-muted) 10%, var(--surface));
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.algo-cell.is-done {
+  border-color: #047857;
+  background: color-mix(in srgb, #10b981 24%, var(--surface));
+}
+.algo-cell.is-match {
+  border-color: #047857;
+  border-width: 3px;
+  background: color-mix(in srgb, #10b981 40%, var(--surface));
+  box-shadow: 0 0 0 4px color-mix(in srgb, #10b981 35%, transparent);
+}
+.algo-pointers {
+  position: relative;
+  height: calc(var(--rows) * 34px);
+}
+.algo-pointer {
+  top: calc(var(--row) * 34px);
+  display: grid;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #1d4ed8;
+}
+.algo-arrow {
+  font-size: 11px;
+}
+.algo-pointer.is-hi,
+.algo-pointer.is-right,
+.algo-pointer.is-end {
+  color: #be185d;
+}
+.algo-pointer.is-mid,
+.algo-pointer.is-ch {
+  color: #b45309;
+}
+.algo-stack {
+  flex: none;
+  min-width: 64px;
+  text-align: center;
+}
+.algo-stack-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.algo-stack ol {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+  min-height: 96px;
+  margin: 4px 0 0;
+  padding: 6px;
+  list-style: none;
+  border: 2px solid #64748b;
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+}
+.algo-stack li {
+  padding: 2px 10px;
+  border-radius: 5px;
+  background: color-mix(in srgb, #0ea5e9 22%, var(--surface));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+}
+.algo-stack li + li {
+  margin-top: 0;
+}
+.algo-stack li.is-top {
+  background: color-mix(in srgb, #f59e0b 34%, var(--surface));
+}
+.algo-stack li.is-empty {
+  background: none;
+  font-family: var(--font);
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.algo-player {
+  display: grid;
+  gap: 12px;
+}
+.algo-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-start;
+}
+.algo-inputs .field {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.algo-inputs .field.is-short {
+  flex: 0 1 150px;
+}
+.algo-inputs-actions {
+  display: flex;
+  gap: 8px;
+  padding-top: 24px;
+}
+.algo-inputs .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+.algo-note {
+  min-height: 3.2em;
+  margin: 0;
+  padding: 8px 12px;
+  border-left: 4px solid #d97706;
+  border-radius: 6px;
+  background: color-mix(in srgb, #f59e0b 12%, var(--surface));
+}
+.algo-note.is-result {
+  border-left-color: #047857;
+  background: color-mix(in srgb, #10b981 14%, var(--surface));
+}
+.algo-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.algo-count {
+  margin-left: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.algo-select {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+.algo-select select {
+  width: auto;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.algo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.algo-legend li {
+  padding: 2px 8px;
+  border: 2px solid #64748b;
+  border-radius: 6px;
+}
+.algo-legend li + li {
+  margin-top: 0;
+}
+.algo-legend .is-active {
+  border-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 30%, var(--surface));
+}
+.algo-legend .is-swap {
+  border-color: #7c3aed;
+  border-style: dashed;
+  background: color-mix(in srgb, #8b5cf6 26%, var(--surface));
+}
+.algo-legend .is-out {
+  border-color: var(--border);
+  border-style: dotted;
+  text-decoration: line-through;
+}
+.algo-legend .is-done,
+.algo-legend .is-match {
+  border-color: #047857;
+  background: color-mix(in srgb, #10b981 24%, var(--surface));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .algo-cell,
+  .algo-pointer {
+    transition:
+      left 420ms cubic-bezier(0.3, 0.7, 0.2, 1),
+      top 300ms ease,
+      height 300ms ease,
+      background-color 250ms ease,
+      border-color 250ms ease,
+      box-shadow 250ms ease;
+  }
+  .algo-cell.is-swap {
+    animation: algo-hop 420ms ease;
+  }
+  .algo-stack li.is-top {
+    animation: algo-drop 260ms ease-out;
+  }
+}
+@keyframes algo-hop {
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes algo-drop {
+  from {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+
+/* The player as a screen (video-like), and the structures as labelled boxes. */
+.algo-screen {
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 34px 14px 14px;
+  border: 2px solid color-mix(in srgb, #0ea5e9 45%, var(--border));
+  border-radius: 16px;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, #0ea5e9 12%, transparent), transparent 70%),
+    color-mix(in srgb, #6366f1 4%, var(--surface));
+  box-shadow: 0 6px 22px color-mix(in srgb, #0f172a 10%, transparent);
+}
+.algo-screen-title {
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.algo-screen .algo-picture {
+  border: 0;
+  background: none;
+  min-height: 190px;
+  align-items: center;
+}
+.algo-screen .algo-note {
+  font-size: 16px;
+  text-align: center;
+  border-left: 0;
+  border-radius: 10px;
+}
+.algo-bigplay {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  translate: -50% 40px;
+  width: 68px;
+  height: 68px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 88%, transparent);
+  color: #fff;
+  font-size: 26px;
+  padding-left: 6px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px color-mix(in srgb, #0f172a 30%, transparent);
+}
+.algo-bigplay:hover {
+  scale: 1.08;
+}
+.algo-play {
+  min-width: 104px;
+}
+.algo-seek {
+  flex: 1 1 160px;
+  min-width: 120px;
+  height: 6px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.algo-picture {
+  gap: 28px;
+}
+.algo-picture.has-tree {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.algo-part {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  flex: none;
+}
+.algo-label {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 14%, var(--surface));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.algo-stack ol {
+  min-width: 96px;
+  min-height: 150px;
+  gap: 4px;
+  margin: 0;
+  padding: 8px;
+  border-width: 3px;
+  border-radius: 0 0 12px 12px;
+}
+.algo-stack li {
+  position: relative;
+  padding: 6px 10px;
+  border: 2px solid #0369a1;
+  border-radius: 8px;
+  font-size: 18px;
+  text-align: center;
+}
+.algo-stack li.is-top {
+  border-color: #d97706;
+}
+.algo-stack li.is-empty {
+  border: 0;
+}
+.algo-top {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  color: #b45309;
+}
+.algo-stack {
+  padding-right: 44px;
+}
+.algo-base {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.algo-tree {
+  position: relative;
+  width: clamp(280px, 72cqw, 560px);
+  height: calc(var(--levels) * 62px);
+}
+.algo-tree svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.algo-tree line {
+  stroke: #64748b;
+  stroke-width: 2.5;
+}
+.algo-tree-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.algo-node {
+  position: absolute;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  min-width: 46px;
+  height: 46px;
+  padding: 0 6px;
+  border: 2px solid #64748b;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 700;
+}
+.algo-node.is-active {
+  border-color: #d97706;
+  background: color-mix(in srgb, #f59e0b 30%, var(--surface));
+  box-shadow: 0 0 0 4px color-mix(in srgb, #f59e0b 35%, transparent);
+}
+.algo-node.is-done {
+  border-color: #047857;
+  background: color-mix(in srgb, #10b981 24%, var(--surface));
+}
+.algo-node.is-match {
+  border-color: #047857;
+  border-width: 3px;
+  background: color-mix(in srgb, #10b981 40%, var(--surface));
+  box-shadow: 0 0 0 5px color-mix(in srgb, #10b981 35%, transparent);
+}
+.algo-node.is-out {
+  border-style: dotted;
+  border-color: var(--border);
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 10%, var(--surface));
+}
+.algo-root {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  translate: -50% 0;
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .algo-node {
+    transition:
+      background-color 250ms ease,
+      border-color 250ms ease,
+      box-shadow 250ms ease;
+    animation: algo-pop 380ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .algo-tree line {
+    animation: algo-draw 380ms ease-out;
+  }
+  .algo-bigplay {
+    transition: scale 150ms ease;
+  }
+}
+@keyframes algo-pop {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+}
+@keyframes algo-draw {
+  from {
+    opacity: 0;
+  }
+}

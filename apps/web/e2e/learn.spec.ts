@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { binarySearch } from "../src/lib/learn/dsa/binarySearch";
 import { closures } from "../src/lib/learn/js/closures";
 import { expectNoA11yViolations } from "./helpers";
 
@@ -18,7 +19,7 @@ test.describe("Learning Studio", () => {
 
     // Four courses can be taken; the other says what it will cover and is not a link.
     const courses = page.getByRole("list", { name: "Courses", exact: true }).getByRole("listitem");
-    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET"]);
+    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET", "Data structures and algorithms"]);
     await expect(courses.first()).toContainText("6 lessons");
     await expect(courses.first()).toContainText("0 of 6 finished");
     await expect(courses.nth(1)).toContainText("0 of 3 finished");
@@ -494,6 +495,134 @@ test.describe("Learning Studio", () => {
     // The server refuses a run too, whatever the page does.
     const refused = await page.request.post("/api/v1/learning/run", { headers: { "X-CareerStudio-Client": "web" }, data: { language: "csharp", code: "Console.WriteLine(1);" } });
     expect(refused.status()).toBe(503);
+  });
+
+  test("a DSA lesson shows the algorithm on real cells, plays it on the learner's own numbers, and has code to write", async ({ page }) => {
+    await page.goto("/learn/dsa");
+    await expect(page.getByRole("heading", { level: 1, name: "Data structures and algorithms" })).toBeVisible();
+    await page.getByRole("link", { name: /Binary search: halve it every time/ }).first().click();
+    await expect(page).toHaveURL(/\/learn\/dsa\/dsa-binary-search$/);
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    const steps = page.getByRole("navigation", { name: "Steps in this lesson" });
+
+    // A step's picture is a moment of the real run: the cells, what is ruled out, and where the pointers are.
+    await steps.getByRole("button", { name: /Throw half/ }).click();
+    await expect(picture.getByText("Cells: 3 (ruled out), 8 (ruled out), 12 (ruled out), 17 (ruled out), 21, 30, 42. Pointers: lo at position 4, hi at position 6.", { exact: false })).toBeAttached();
+    await expect(picture.getByRole("region", { name: "Variables" })).toContainText("lo4");
+    await expect(picture.locator(".code-lines li[aria-current=step]")).toContainText("if (list[mid] < target) lo = mid + 1;");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-step.png` });
+    await expectNoA11yViolations(page);
+
+    // The player: stepping moves through the run, and the note says what happened.
+    await steps.getByRole("button", { name: /Watch it/ }).click();
+    const player = page.getByRole("group", { name: "Binary search: watch it run" });
+    await expect(player.getByText("Moment 1 of 5")).toBeVisible();
+    await player.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(player.getByText("Look at the middle of what is left: position 3, which holds 17.")).toBeVisible();
+    await expect(player.locator(".algo-cell.is-active")).toHaveText("17");
+    // The same moment in C#: the running line follows the language.
+    await player.getByLabel("Language").selectOption("C#");
+    await expect(player.locator(".code-lines li[aria-current=step]")).toContainText("int mid = lo + (hi - lo) / 2;");
+    await player.getByLabel("Language").selectOption("JavaScript");
+
+    // Playing runs to the end by itself and can be paused; it never starts unasked.
+    await player.getByLabel("Speed").selectOption("Fast");
+    await player.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(player.getByRole("button", { name: "Pause" })).toBeVisible();
+    await expect(player.getByText("Moment 5 of 5")).toBeVisible();
+    await expect(player.getByText("30 is the target. Found at position 5. Returns 5.")).toBeVisible();
+    await expect(player.locator(".algo-cell.is-match")).toHaveText("30");
+    await expect(player.getByRole("button", { name: "Play again" })).toBeVisible();
+
+    // Input that cannot be shown is refused with a reason, and what was playing stays.
+    await player.getByLabel("Numbers").fill("9, x, 3");
+    await player.getByRole("button", { name: "Use my values" }).click();
+    await expect(player.getByRole("alert")).toHaveText("Use whole numbers from -99 to 999.");
+    await expect(player.getByText("Moment 5 of 5")).toBeVisible();
+    // The learner's own numbers, given out of order, are sorted and searched; this one is not there.
+    await player.getByLabel("Numbers").fill("40, 10, 30, 20");
+    await player.getByLabel("Number to find").fill("25");
+    await player.getByRole("button", { name: "Use my values" }).click();
+    await expect(player.getByRole("alert")).toHaveCount(0);
+    await expect(player.locator(".algo-cell")).toHaveText(["10", "20", "30", "40"]);
+    for (let i = 0; i < 12 && (await player.getByRole("button", { name: "Step", exact: true }).isEnabled()); i++) await player.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(player.getByText(/25 is not in the list\. Returns -1\./)).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-player.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    // Then they write it: the lesson's own solution passes every check, in the browser.
+    await steps.getByRole("button", { name: /Your turn/ }).click();
+    const exercise = page.getByRole("group", { name: "Exercise: write and run code" });
+    await exercise.getByRole("button", { name: "Run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("Not yet.");
+    await exercise.getByLabel("Your code", { exact: true }).fill(binarySearch.steps.find((s) => s.exercise)!.exercise!.solution);
+    await exercise.getByRole("button", { name: "Run" }).click();
+    await expect(exercise.getByRole("status")).toContainText("It works. Every check passed.");
+  });
+
+  test("sorting is drawn as bars that swap, and a stack is drawn beside the brackets", async ({ page }) => {
+    await page.goto("/learn/dsa/dsa-bubble-sort?step=9");
+    const sort = page.getByRole("group", { name: "Bubble sort: watch it run" });
+    await expect(sort.locator(".algo-cells.is-bars .algo-cell")).toHaveText(["5", "2", "8", "1", "4"]);
+    await sort.getByRole("button", { name: "Step", exact: true }).click();
+    await sort.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(sort.getByText("Swap them. 5 moves one place to the right.")).toBeVisible();
+    // The same two elements have changed places: 2 now stands at position 0 and 5 at position 1.
+    await expect(sort.locator(".algo-cell.is-swap")).toHaveText(["5", "2"]);
+    expect(await sort.locator(".algo-cell").evaluateAll((cells) => cells.map((c) => `${c.textContent}@${(c as HTMLElement).style.getPropertyValue("--at")}`).slice(0, 2))).toEqual(["5@1", "2@0"]);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-sort.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    await page.goto("/learn/dsa/dsa-stacks?step=9");
+    const stack = page.getByRole("group", { name: "A stack: matching brackets: watch it run" });
+    await stack.getByLabel("Text with brackets").fill("([)]");
+    await stack.getByRole("button", { name: "Use my values" }).click();
+    for (let i = 0; i < 3; i++) await stack.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(stack.getByText(/the last one opened was \[\. They do not match\. Not balanced\. Returns false\./)).toBeVisible();
+    await expect(stack.locator(".algo-stack li")).toHaveText(["(◀ top"]);
+    await page.waitForTimeout(600); // let the boxes settle before the picture is taken
+    await expect(stack.getByRole("button", { name: "Step", exact: true })).toBeDisabled();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-stack.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+  });
+
+  test("a tree is drawn as boxes hanging from a root, and the player has a bar to drag like a video", async ({ page }) => {
+    await page.goto("/learn/dsa/dsa-binary-search-tree?step=3");
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    // The step's picture is the tree at that moment, labelled, with the same content in words.
+    await expect(picture.locator(".algo-label")).toHaveText(["Numbers to add, in this order", "Tree"]);
+    await expect(picture.locator(".algo-node")).toHaveText(["8root", "3", "10"]);
+    await expect(picture.getByText("Tree: 8 at the root; 3 left of 8; 10 right of 8 (finished).", { exact: false })).toBeAttached();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-tree-step.png` });
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Watch it/ }).click();
+    const player = page.getByRole("group", { name: "Binary search tree: watch it run" });
+    const seek = player.getByRole("slider", { name: "Position in the animation" });
+    await expect(seek).toHaveAttribute("aria-valuetext", "Moment 1 of 19");
+    await expect(player.locator(".algo-node")).toHaveCount(0);
+    // Dragging the bar (here: End on the keyboard) goes straight to any moment, as in a video.
+    await seek.press("End");
+    await expect(player.getByText("Moment 19 of 19")).toBeVisible();
+    await expect(player.locator(".algo-node")).toHaveCount(6);
+    await expect(player.locator(".algo-node.is-match")).toHaveText("6");
+    await expect(player.getByText("6 is the target. Found after looking at 3 of 6 boxes. Returns true.")).toBeVisible();
+    await seek.press("Home");
+    await expect(player.locator(".algo-node")).toHaveCount(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-tree-start.png`, fullPage: true });
+
+    // Numbers in sorted order make one long line; one more and it is too tall to draw, which is said.
+    await player.getByLabel("Numbers to add, in order").fill("1, 2, 3, 4, 5");
+    await player.getByRole("button", { name: "Use my values" }).click();
+    await expect(player.getByRole("alert")).toContainText("more than 4 levels deep");
+    await player.getByLabel("Numbers to add, in order").fill("5, 2, 8, 1, 3, 9");
+    await player.getByLabel("Number to look for").fill("3");
+    await player.getByRole("button", { name: "Use my values" }).click();
+    await seek.press("End");
+    await expect(player.locator(".algo-node.is-match")).toHaveText("3");
+    await page.waitForTimeout(600); // let the boxes finish arriving before the picture is taken
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-tree.png`, fullPage: true });
+    await expectNoA11yViolations(page);
   });
 
   test("the lesson studio is the owner's alone", async ({ page }) => {

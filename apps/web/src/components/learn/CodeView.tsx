@@ -1,6 +1,8 @@
 "use client";
 
+import { describeFrame } from "@/lib/learn/algo";
 import type { CodeScene } from "@/lib/learn/course";
+import { AlgoCells } from "./AlgoCells";
 
 /** The program and what the machine holds at this step, in words, for people who cannot see the panels. */
 export function describeCode(code: CodeScene): string {
@@ -8,6 +10,7 @@ export function describeCode(code: CodeScene): string {
   const current = code.line === undefined ? [] : [code.line].flat();
   const parts = [
     current.length > 0 ? `Running line ${current.join(" and ")}: ${current.map((n) => lines[n - 1]?.trim()).join(" ")}` : "The whole program is shown.",
+    code.cells ? describeFrame(code.cells) : "",
     code.variables?.length ? `Variables: ${code.variables.map((v) => `${v.name} is ${v.value}`).join("; ")}.` : "",
     code.objects?.length ? `Objects: ${code.objects.map((o) => `${o.id} is ${o.value}`).join("; ")}.` : "",
     code.stack?.length ? `Call stack, running last: ${code.stack.join(", ")}.` : "",
@@ -33,8 +36,14 @@ export function CodeView({ code }: { code: CodeScene }) {
   const reports = code.errors !== undefined || code.warnings !== undefined;
   const failing = (code.errors ?? []).length > 0;
   return (
-    <div className="code-view">
+    <div className={`code-view${code.cells ? " has-cells" : ""}`}>
       <p className="sr-only">{describeCode(code)}</p>
+      {code.cells && (
+        <div className="code-cells">
+          {/* describeCode above already says it in words. */}
+          <AlgoCells picture={code.cells} bars={code.cells.bars} label={code.cells.label} quiet />
+        </div>
+      )}
       <div className="code-pane">
         <h3>Program{code.language ? ` (${code.language})` : ""}</h3>
         {/* Focusable so that a wide line can be scrolled to from the keyboard. */}
