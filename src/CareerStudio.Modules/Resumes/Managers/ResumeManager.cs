@@ -70,6 +70,16 @@ public sealed class ResumeManager(
         return new(ToDto(resume, resume.CurrentRevision!), ETag.From(resume.RowVersion));
     }
 
+    /// <summary>One version of a resume the person owns, as it was saved. Versions are never changed.</summary>
+    public async Task<RevisionContentDto> GetRevisionAsync(Guid id, Guid revisionId, CancellationToken ct)
+    {
+        if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("Resume");
+        var revision = await db.ResumeRevisions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == revisionId && v.ResumeId == id, ct)
+            ?? throw new NotFoundException("Revision");
+        return new RevisionContentDto(revision.Id, revision.RevisionNo, DateTime.SpecifyKind(revision.CreatedAt, DateTimeKind.Utc),
+            ContentJson.DeserializeContent(revision.ContentJson), ContentJson.DeserializeDesign(revision.DesignJson));
+    }
+
     public async Task<IReadOnlyList<RevisionDto>> ListRevisionsAsync(Guid id, CancellationToken ct)
     {
         if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("Resume");
@@ -211,10 +221,14 @@ public sealed class ResumeManager(
     /// Permanent deletion (requirements-analysis §3 #16): only an archived resume can be deleted;
     /// revisions, export jobs and artifact files go with it.
     /// </summary>
-    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    /// <param name="evenIfActive">
+    /// Deleting from the library asks for the resume to be archived first. A resume deleted together with the job it was
+    /// made for skips that step: the person has already confirmed that the job and its resumes are to go.
+    /// </param>
+    public async Task DeleteAsync(Guid id, CancellationToken ct, bool evenIfActive = false)
     {
         var resume = await Owned.FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("Resume");
-        if (resume.Status != ResumeStatus.Archived)
+        if (resume.Status != ResumeStatus.Archived && !evenIfActive)
             throw new StateConflictException("not_archived", "Archive this resume before deleting it permanently.");
 
         var storageKeys = await db.Artifacts.Where(a => a.ExportJob!.ResumeId == id).Select(a => a.StorageKey).ToListAsync(ct);

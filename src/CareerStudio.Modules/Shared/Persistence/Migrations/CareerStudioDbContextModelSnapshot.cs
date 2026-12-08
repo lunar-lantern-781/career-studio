@@ -22,6 +22,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("CareerStudio.Modules.Ai.DataObjects.AiDailyUse", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "Day");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("AiDailyUse", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Exports.DataObjects.Artifact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -147,6 +165,97 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("ExportJobs");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.AccountToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Purpose");
+
+                    b.ToTable("AccountToken");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.GuestVisit", b =>
+                {
+                    b.Property<string>("AddressKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("AddressKey", "Day");
+
+                    b.ToTable("GuestVisit");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.Signup", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("ResumeFile")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ResumeFileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("Signup");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -165,6 +274,29 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
 
+                    b.Property<DateTime?>("EmailVerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FailedSignIns")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastSignInAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LockedUntil")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .HasDefaultValue("");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AuthProviderId")
@@ -176,10 +308,61 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchResult", b =>
+                {
+                    b.Property<string>("QueryKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("FetchedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ResultsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("QueryKey");
+
+                    b.HasIndex("FetchedAt");
+
+                    b.ToTable("JobSearchResult");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchUse", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Period")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.HasKey("Scope", "Period");
+
+                    b.ToTable("JobSearchUse");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.Position", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BaseResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ClientBriefAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ClientBriefJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ClientBriefModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<string>("ClientName")
                         .HasMaxLength(200)
@@ -190,6 +373,31 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<string>("Description")
                         .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ExperienceChangedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExtraExperienceJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("KeywordsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("PageTarget")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PrepJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RecruiterEmail")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReplyJson")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<byte[]>("RowVersion")
@@ -224,6 +432,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<int>("MatchScore")
                         .HasColumnType("int");
 
@@ -250,9 +462,175 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("PositionAnalyses");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.PositionTailoring", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BaseResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BaseRevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ChangesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DroppedCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("KeywordMatchJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool?>("OriginalFormat")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("PageTarget")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ResultResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PositionId", "CreatedAt");
+
+                    b.ToTable("PositionTailorings");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.CodeRunUse", b =>
+                {
+                    b.Property<string>("Scope")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("Day")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<int>("Count")
+                        .HasColumnType("int");
+
+                    b.HasKey("Scope", "Day");
+
+                    b.ToTable("CodeRunUses", (string)null);
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.GeneratedLesson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CourseKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LessonJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("ModuleKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CourseKey");
+
+                    b.ToTable("GeneratedLessons", (string)null);
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.LessonProgress", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LessonSlug")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("Done")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Step")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId", "LessonSlug");
+
+                    b.ToTable("LessonProgress", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Profiles.DataObjects.Profile", b =>
                 {
                     b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Availability")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("BaseResumeId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -267,6 +645,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("FullName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("LocationPreference")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
@@ -293,6 +675,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("WorkAuthorization")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.HasKey("Id");
 
@@ -442,6 +828,53 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("ResumeRevisions");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Resumes.DataObjects.ResumeSourceFile", b =>
+                {
+                    b.Property<Guid>("ResumeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ResumeId");
+
+                    b.ToTable("ResumeSourceFiles");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Shared.Persistence.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Templates.DataObjects.Template", b =>
                 {
                     b.Property<Guid>("Id")
@@ -473,6 +906,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Templates");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Ai.DataObjects.AiDailyUse", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CareerStudio.Modules.Exports.DataObjects.Artifact", b =>
@@ -509,6 +951,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Navigation("Revision");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.AccountToken", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Identity.DataObjects.Signup", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithOne()
+                        .HasForeignKey("CareerStudio.Modules.Identity.DataObjects.Signup", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.Position", b =>
                 {
                     b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
@@ -523,6 +983,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Jobs.DataObjects.Position", null)
                         .WithMany()
                         .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.PositionTailoring", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Jobs.DataObjects.Position", null)
+                        .WithMany()
+                        .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Learning.DataObjects.LessonProgress", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -566,6 +1044,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Resumes.DataObjects.Resume", null)
                         .WithMany()
                         .HasForeignKey("ResumeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Resumes.DataObjects.ResumeSourceFile", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Resumes.DataObjects.Resume", null)
+                        .WithOne()
+                        .HasForeignKey("CareerStudio.Modules.Resumes.DataObjects.ResumeSourceFile", "ResumeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -1,7 +1,9 @@
 using CareerStudio.Modules.Shared.Persistence;
 using CareerStudio.Modules.Exports.ExternalServices;
+using CareerStudio.Modules.Exports.Managers;
 using CareerStudio.Modules.Ai.ExternalServices;
 using CareerStudio.Modules.Jobs.BusinessObjects;
+using CareerStudio.Modules.Jobs.ExternalServices;
 using CareerStudio.Modules.Jobs.Managers;
 using CareerStudio.Modules.Profiles.BusinessObjects;
 using CareerStudio.Modules.Profiles.ExternalServices;
@@ -36,16 +38,42 @@ public static class ModuleRegistration
 
         services.AddScoped<TemplateManager>();
         services.AddScoped<ResumeManager>();
+        services.AddScoped<SourceFileManager>();
+        services.AddScoped<DownloadManager>();
+        services.AddScoped<IPageTargets, TailoringPageTargets>();
         services.AddSingleton(_ => RoleCatalog.Default);
         services.AddSingleton(_ => RelatedSkills.Default);
         services.AddScoped<ProfileManager>();
         services.AddSingleton(sp => new RuleBasedResumeExtractor(sp.GetRequiredService<RoleCatalog>(), sp.GetRequiredService<RelatedSkills>()));
         services.Configure<OpenAiOptions>(configuration.GetSection("OpenAI"));
         services.AddHttpClient<IResumeAiExtractor, OpenAiResumeExtractor>();
+        services.AddSingleton<Ai.BusinessObjects.AiUsageLog>();
+        services.Configure<Identity.Managers.AccountOptions>(configuration.GetSection("Auth"));
+        services.Configure<Identity.Managers.GuestOptions>(configuration.GetSection("Guests"));
+        services.Configure<Identity.ExternalServices.EmailOptions>(configuration.GetSection("Email"));
+        services.Configure<Identity.ExternalServices.ZeptoMailOptions>(configuration.GetSection("ZeptoMail"));
+        services.AddHttpClient<Identity.ExternalServices.IEmailSender, Identity.ExternalServices.ZeptoMailSender>();
+        services.AddScoped<Identity.Managers.AccountManager>();
+        services.Configure<Ai.Managers.AiBudgetOptions>(configuration.GetSection("Ai"));
+        services.AddScoped<Ai.Managers.AiBudget>();
         services.AddScoped<ResumeImportManager>();
         services.AddHttpClient<IAgentModel, OpenAiResponsesModel>();
+        services.AddHttpClient<IClientResearcher, OpenAiClientResearcher>();
         services.AddSingleton(sp => new BasicJobAnalyzer(sp.GetRequiredService<RuleBasedResumeExtractor>()));
         services.AddScoped<PositionManager>();
+        services.AddScoped<JobResumeManager>();
+        services.AddSingleton(sp => new BasicTailor(sp.GetRequiredService<RuleBasedResumeExtractor>()));
+        services.AddScoped<TailoringManager>();
+        services.AddScoped<ReplyManager>();
+        services.AddScoped<InterviewPrepManager>();
+        services.Configure<JobSearchOptions>(configuration.GetSection("JobSearch"));
+        services.AddHttpClient<IJobSearchProvider, JSearchProvider>();
+        services.AddScoped<JobSearchManager>();
+        services.AddScoped<Learning.Managers.LearningManager>();
+        services.AddScoped<Learning.Managers.LessonWriterManager>();
+        services.Configure<Learning.ExternalServices.CodeRunnerOptions>(configuration.GetSection("CodeRunner"));
+        services.AddHttpClient<Learning.ExternalServices.ICodeRunner, Learning.ExternalServices.Judge0Runner>();
+        services.AddScoped<Learning.Managers.CodeRunManager>();
         return services;
     }
 }

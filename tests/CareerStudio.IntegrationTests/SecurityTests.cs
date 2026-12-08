@@ -26,6 +26,7 @@ public class SecurityTests(ApiFactory factory)
             await intruder.PostAsync($"{url}/archive", null),
             await intruder.PostAsync($"{url}/restore", null),
             await intruder.GetAsync($"{url}/revisions"),
+            await intruder.GetAsync($"{url}/revisions/{resume["revisionId"]}"),
             await intruder.DeleteAsync(url),
         };
 

@@ -7,11 +7,18 @@ namespace CareerStudio.Modules.Identity.Managers;
 public interface ICurrentUser
 {
     Guid UserId { get; }
+
+    /// <summary>A visitor trying the app without an account: one job, a small AI allowance, nothing kept for long.</summary>
+    bool IsGuest => false;
 }
 
 /// <summary>Resolves the caller from the authenticated principal. Fails closed.</summary>
 public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUser
 {
+    public const string GuestClaim = "cs:guest";
+
+    public bool IsGuest => accessor.HttpContext?.User.HasClaim(GuestClaim, "1") == true;
+
     public Guid UserId
     {
         get

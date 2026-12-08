@@ -17,7 +17,7 @@ test.describe("Resume library", () => {
     const nameInput = dialog.getByLabel("Resume name");
     await expect(nameInput).toHaveValue("Untitled resume");
     await expect(nameInput).toBeFocused();
-    await expect(dialog.getByRole("radio", { name: /Existing resume/ })).toBeDisabled();
+    await expect(dialog.getByRole("link", { name: "profile" })).toHaveAttribute("href", "/profile"); // where an existing resume is uploaded
     await expect(dialog.getByRole("radio", { name: /Compact ATS/ })).toBeChecked();
 
     // Empty name is rejected in place, with the error tied to the field.
@@ -78,7 +78,8 @@ test.describe("Resume library", () => {
     await expect(row(page, zeta)).toHaveCount(0);
 
     // Duplicate: a new row appears, the source stays.
-    await row(page, alpha).first().getByRole("button", { name: /^Duplicate/ }).click();
+    await row(page, alpha).first().getByRole("button", { name: /More actions/ }).click();
+    await page.getByRole("menuitem", { name: "Duplicate" }).click();
     await expect(row(page, `${alpha} (copy)`)).toBeVisible();
     await expect(page.getByRole("listitem").filter({ hasText: alpha })).toHaveCount(2);
 
@@ -93,11 +94,7 @@ test.describe("Resume library", () => {
     await page.getByRole("button", { name: "Active" }).click();
     await expect(row(page, renamed)).toBeVisible();
 
-    // Permanent delete is only offered for archived resumes and needs confirmation.
-    await row(page, renamed).getByRole("button", { name: /More actions/ }).click();
-    await expect(page.getByRole("menuitem", { name: /Delete permanently/ })).toHaveCount(0);
-    await page.getByRole("menuitem", { name: "Archive" }).click();
-    await page.getByRole("button", { name: "Archived" }).click();
+    // Permanent delete needs confirmation, from the active list as well as from the archive.
     await row(page, renamed).getByRole("button", { name: /More actions/ }).click();
     await page.getByRole("menuitem", { name: /Delete permanently/ }).click();
     const confirm = page.getByRole("dialog", { name: "Delete permanently?" });
@@ -108,6 +105,16 @@ test.describe("Resume library", () => {
     await page.getByRole("menuitem", { name: /Delete permanently/ }).click();
     await confirm.getByRole("button", { name: "Delete permanently" }).click();
     await expect(row(page, renamed)).toHaveCount(0);
+
+    // The same from the archive.
+    const copy = `${alpha} (copy)`;
+    await row(page, copy).getByRole("button", { name: /More actions/ }).click();
+    await page.getByRole("menuitem", { name: "Archive" }).click();
+    await page.getByRole("button", { name: "Archived" }).click();
+    await row(page, copy).getByRole("button", { name: /More actions/ }).click();
+    await page.getByRole("menuitem", { name: /Delete permanently/ }).click();
+    await confirm.getByRole("button", { name: "Delete permanently" }).click();
+    await expect(row(page, copy)).toHaveCount(0);
   });
 
   test("shows empty, filtered-empty, error and retry states", async ({ page }) => {
@@ -151,5 +158,72 @@ test.describe("Resume library", () => {
 
     await page.goto("/settings");
     await expectNoA11yViolations(page);
+  });
+
+  test("the library pins the base resume and lists tailored resumes under their job, newest first", async ({ page }) => {
+    const id = (n: number) => `00000000-0000-7000-8000-0000000000${n.toString().padStart(2, "0")}`;
+    const resume = (n: number, name: string) => ({ id: id(n), name, targetRole: "Lead Engineer", status: "draft", revisionNo: 1, updatedAt: "2026-11-30T10:00:00Z", etag: "e", latestExport: null });
+    const items = [resume(1, "Lead Engineer – Contoso"), resume(2, "My base"), resume(3, "Lead Engineer – Contoso"), resume(4, "Side project CV"), resume(5, "Sent by recruiter"), resume(6, "Architect – Fabrikam")];
+    await page.route("**/api/v1/resumes?*", (route) => {
+      const url = new URL(route.request().url());
+      const search = url.searchParams.get("search");
+      const found = search ? items.filter((r) => r.name.includes(search)) : items;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: found, page: 1, pageSize: Number(url.searchParams.get("pageSize")), total: found.length }) });
+    });
+    const link = (n: number, job: number, title: string, clientName: string | null, kind: string, at: string) => ({ resumeId: id(n), positionId: id(90 + job), title, clientName, kind, at });
+    await page.route("**/api/v1/resume-links", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          baseResumeId: id(2),
+          links: [
+            link(1, 1, "Lead Engineer", "Contoso", "tailored", "2026-11-28T09:15:00"),
+            link(3, 1, "Lead Engineer", "Contoso", "tailored", "2026-11-29T16:40:00"),
+            link(5, 1, "Lead Engineer", "Contoso", "source", "2026-11-27T08:00:00"),
+            link(6, 2, "Architect", null, "tailored", "2026-11-30T11:05:00"),
+          ],
+        }),
+      }),
+    );
+
+    await page.goto("/resumes");
+    const base = page.getByRole("list", { name: "Base resume" }).getByRole("listitem");
+    await expect(base).toHaveCount(1);
+    await expect(base).toContainText("My base");
+    await expect(base).toContainText("Base");
+
+    // Jobs newest first; within a job the newest resume first, numbered because there are two, then the uploaded one.
+    await expect(page.getByRole("heading", { level: 3 })).toHaveText([/^Architect1 resume$/, /^Lead Engineer · Contoso3 resumes$/]);
+    const contoso = page.getByRole("list", { name: "Resumes for Lead Engineer · Contoso" }).getByRole("listitem");
+    await expect(contoso).toHaveText([/v2.*Created Nov 29, 4:40 PM/, /v1.*Created Nov 28, 9:15 AM/, /Sent by recruiter.*Uploaded for this job.*Uploaded Nov 27, 8:00 AM/]);
+    await expect(page.getByRole("heading", { level: 3 }).getByRole("link", { name: "Lead Engineer" })).toHaveAttribute("href", `/jobs/${id(91)}`);
+    await expect(page.getByRole("list", { name: "Other resumes" }).getByRole("listitem")).toHaveText([/Side project CV/]);
+
+    // Open and Download are in view on each row; the rest is under More.
+    const first = contoso.first();
+    await expect(first.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", `/resumes/${id(3)}/edit`);
+    await expect(first.getByRole("link", { name: /^Download/ })).toHaveAttribute("href", `/api/v1/resumes/${id(3)}/download?format=docx`);
+    await first.getByRole("button", { name: /More actions/ }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Duplicate", "Archive", "Download PDF", "Delete permanently…"]);
+    await page.keyboard.press("Escape");
+    // The base resume cannot be deleted from here.
+    await base.getByRole("button", { name: /More actions/ }).click();
+    await expect(page.getByRole("menuitem", { name: /Delete permanently/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expectNoA11yViolations(page);
+
+    // A search is a flat list, with each resume labelled by what it is for.
+    await page.getByLabel("Search resumes").fill("Lead Engineer");
+    const flat = page.getByRole("region", { name: "Resumes" }).getByRole("listitem");
+    await expect(flat).toHaveCount(2);
+    await expect(flat.first()).toContainText("Tailored for Lead Engineer · Contoso");
+    await expect(page.getByRole("heading", { name: "Tailored for jobs" })).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.getByLabel("Search resumes").fill("");
+    await expect(page.getByRole("heading", { name: "Tailored for jobs" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   });
 });

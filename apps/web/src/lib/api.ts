@@ -1,3 +1,4 @@
+import type { GeneratedLesson } from "./learn/generated";
 import type {
   ExportJob,
   Issue,
@@ -7,12 +8,35 @@ import type {
   ResumeDesign,
   ResumeSummary,
   SaveResult,
-  Template,
-} from "./types";
-import type { JobAnalysis, Position, PositionSummary, toCreateBody } from "./jobs";
+  Template, RevisionContent, RevisionSummary } from "./types";
+import type { ResumeLinks } from "./library";
+import type { InterviewPrep } from "./prep";
+import type { PositionReply, Reply, ReplyDetails } from "./reply";
+import type { SourceFile } from "./download";
+import { signInUrl, type Session } from "./account";
+import type { JobSearch, JobSearchDefaults } from "./jobSearch";
+import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
+/** What a visitor is shown of interview preparation: the start of what an account gets. */
+export interface PrepPreview {
+  roleFocus: string;
+  expectations: { area: string; why: string; evidence: string }[];
+  topics: { topic: string; priority: "high" | "medium" | "low"; whatToKnow: string[] }[];
+  questions: { question: string; kind: string; goodAnswer: string[] }[];
+  fromDescription: boolean;
+  method: "ai" | "basic";
+}
+
+/** What a visitor is shown of a job search: a few listings and how many there were. */
+export interface JobPreview {
+  configured: boolean;
+  items: { title: string; company: string | null; location: string | null; remote: boolean; postedAt: string | null; source: string | null; applyUrl: string | null; employmentType: string | null; salary: string | null }[];
+  total: number;
+  fromKept: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -90,6 +114,10 @@ export async function request<T>(method: string, path: string, options: RequestO
     // A gateway error without a problem body means the API itself is unreachable behind the proxy.
     if (!isJson && response.status >= 500) throw new NetworkError("The server is unavailable.");
     const body: unknown = isJson ? await response.json().catch(() => null) : null;
+    // The session ended (signed out elsewhere, password changed, or it expired): go and sign in, then come back.
+    if (response.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
+      window.location.assign(signInUrl(window.location.pathname + window.location.search + window.location.hash));
+    }
     throw parseProblem(response.status, body);
   }
 
@@ -105,7 +133,108 @@ export interface ListParams {
   pageSize?: number;
 }
 
+export interface AiCall {
+  at: string;
+  task: string;
+  model: string;
+  seconds: number;
+  inputTokens: number;
+  cachedTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  tier: string | null;
+  /** Estimated US dollars from list prices; null when the model's price is not known. */
+  cost: number | null;
+}
+
+export interface AiUsage {
+  calls: AiCall[];
+  totals: { task: string; model: string; calls: number; averageSeconds: number; inputTokens: number; outputTokens: number; cost: number | null }[];
+}
+
+export interface AiBudget {
+  /** Runs allowed today; null when there is no limit. */
+  limit: number | null;
+  used: number;
+  remaining: number | null;
+  resetsAt: string;
+}
+
 export const api = {
+  getJobSearchDefaults(signal?: AbortSignal) {
+    return request<JobSearchDefaults>("GET", "/job-search/defaults", { signal });
+  },
+  /** `query` is built by searchQuery. An identical search within a few hours is answered from what was kept. */
+  searchJobs(query: string, signal?: AbortSignal) {
+    return request<JobSearch>("GET", `/job-search?${query}`, { signal });
+  },
+  getAiBudget(signal?: AbortSignal) {
+    return request<AiBudget>("GET", "/ai-budget", { signal });
+  },
+  getSession(signal?: AbortSignal) {
+    return request<Session>("GET", "/auth/session", { signal });
+  },
+  /** Starts a free try: a temporary session that may make one tailored resume. */
+  startGuest() {
+    return request<void>("POST", "/auth/guest");
+  },
+  register(email: string, password: string) {
+    return request<Session>("POST", "/auth/register", { body: { email, password } });
+  },
+  signIn(email: string, password: string) {
+    return request<Session>("POST", "/auth/sign-in", { body: { email, password } });
+  },
+  signOut() {
+    return request<void>("POST", "/auth/sign-out");
+  },
+  /** Starts an account: the details and the optional resume are kept until the emailed link is opened. */
+  signUp(details: { firstName: string; lastName: string; email: string; location: string; resume: File | null }) {
+    const form = new FormData();
+    form.append("firstName", details.firstName);
+    form.append("lastName", details.lastName);
+    form.append("email", details.email);
+    if (details.location) form.append("location", details.location);
+    if (details.resume) form.append("resume", details.resume, details.resume.name);
+    return request<void>("POST", "/auth/sign-up", { form });
+  },
+  resendSignup(email: string) {
+    return request<void>("POST", "/auth/sign-up/resend", { body: { email } });
+  },
+  checkSignup(token: string, signal?: AbortSignal) {
+    return request<{ firstName: string; email: string }>("POST", "/auth/sign-up/check", { body: { token }, signal });
+  },
+  completeSignup(token: string, password: string) {
+    return request<Session>("POST", "/auth/sign-up/complete", { body: { token, password } });
+  },
+  /** The resume uploaded when the account was started, as a file the profile page can read. */
+  async getSignupResume(name: string): Promise<File> {
+    let response: Response;
+    try {
+      response = await fetch(`${BASE}/auth/sign-up/resume`, { cache: "no-store" });
+    } catch {
+      throw new NetworkError();
+    }
+    if (!response.ok) throw parseProblem(response.status, await response.json().catch(() => null));
+    return new File([await response.blob()], name);
+  },
+  discardSignupResume() {
+    return request<void>("DELETE", "/auth/sign-up/resume");
+  },
+  verifyEmail(token: string) {
+    return request<void>("POST", "/auth/verify-email", { body: { token } });
+  },
+  resendVerification() {
+    return request<void>("POST", "/auth/verify-email/resend");
+  },
+  forgotPassword(email: string) {
+    return request<void>("POST", "/auth/forgot-password", { body: { email } });
+  },
+  resetPassword(token: string, password: string) {
+    return request<void>("POST", "/auth/reset-password", { body: { token, password } });
+  },
+  changePassword(currentPassword: string, newPassword: string) {
+    return request<void>("POST", "/auth/password", { body: { currentPassword, newPassword } });
+  },
   listResumes(params: ListParams, signal?: AbortSignal) {
     const q = new URLSearchParams();
     if (params.search) q.set("search", params.search);
@@ -125,6 +254,12 @@ export const api = {
   getResume(id: string, signal?: AbortSignal) {
     return request<Resume>("GET", `/resumes/${id}`, { signal });
   },
+  listRevisions(id: string, signal?: AbortSignal) {
+    return request<{ items: RevisionSummary[] }>("GET", `/resumes/${id}/revisions`, { signal });
+  },
+  getRevision(id: string, revisionId: string, signal?: AbortSignal) {
+    return request<RevisionContent>("GET", `/resumes/${id}/revisions/${revisionId}`, { signal });
+  },
   saveResume(id: string, body: { name: string; content: ResumeContent; design: ResumeDesign }, etag: string, signal?: AbortSignal) {
     return request<SaveResult>("PUT", `/resumes/${id}`, { body, ifMatch: etag, signal });
   },
@@ -140,8 +275,9 @@ export const api = {
   restoreResume(id: string) {
     return request<ResumeSummary>("POST", `/resumes/${id}/restore`);
   },
-  deleteResume(id: string) {
-    return request<void>("DELETE", `/resumes/${id}`);
+  /** Deletes a resume for good. One that is not archived is only deleted with `evenIfActive`, after the person has confirmed. */
+  deleteResume(id: string, evenIfActive = false) {
+    return request<void>("DELETE", `/resumes/${id}${evenIfActive ? "?active=true" : ""}`);
   },
   listTemplates(signal?: AbortSignal) {
     return request<{ items: Template[] }>("GET", "/templates", { signal });
@@ -160,6 +296,86 @@ export const api = {
   },
   acceptOverflow(id: string) {
     return request<ExportJob>("POST", `/exports/${id}/accept-overflow`);
+  },
+  /** How far the signed-in person has got in each lesson. */
+  getLearningProgress(signal?: AbortSignal) {
+    return request<{ items: { lesson: string; step: number; done: boolean }[] }>("GET", "/learning/progress", { signal });
+  },
+  saveLessonProgress(lesson: string, body: { step: number; done: boolean }) {
+    return request<{ lesson: string; step: number; done: boolean }>("PUT", `/learning/progress/${encodeURIComponent(lesson)}`, { body });
+  },
+  /** Forgets all lesson progress for the signed-in person. */
+  resetLearningProgress() {
+    return request<void>("DELETE", "/learning/progress");
+  },
+  /** Whether this copy can run code on the code-running service, in which languages, and how many runs are left today. */
+  getCodeRunner(signal?: AbortSignal) {
+    return request<{ configured: boolean; languages: string[]; runsLeftToday: number }>("GET", "/learning/run", { signal });
+  },
+  /** Compiles and runs a program on the code-running service. One of the day's runs. */
+  runOnService(body: { language: string; code: string }) {
+    return request<{ outcome: "ok" | "compile_error" | "runtime_error" | "timed_out"; stdout: string; stderr: string; compileOutput: string; timeMs: number | null; runsLeftToday: number }>("POST", "/learning/run", { body });
+  },
+  /** Lessons written by AI: the published ones, and for the owner their drafts too. */
+  getGeneratedLessons(signal?: AbortSignal) {
+    return request<{ items: GeneratedLesson[] }>("GET", "/learning/lessons", { signal });
+  },
+  /** Owner only. One AI run; the lesson comes back as a draft. */
+  writeLesson(body: { course: string; courseTitle: string; module: string; moduleTitle: string; kind: "code" | "system"; topic: string; existing: { slug: string; title: string }[] }) {
+    return request<GeneratedLesson>("POST", "/learning/lessons", { body });
+  },
+  publishLesson(id: string, publish: boolean) {
+    return request<GeneratedLesson>("POST", `/learning/lessons/${id}/${publish ? "publish" : "unpublish"}`);
+  },
+  deleteGeneratedLesson(id: string) {
+    return request<void>("DELETE", `/learning/lessons/${id}`);
+  },
+  getReplyDetails(signal?: AbortSignal) {
+    return request<ReplyDetails>("GET", "/reply-details", { signal });
+  },
+  saveReplyDetails(body: ReplyDetails) {
+    return request<ReplyDetails>("PUT", "/reply-details", { body });
+  },
+  /** The recruiter's email and the latest reply kept for a job. */
+  getReply(positionId: string, signal?: AbortSignal) {
+    return request<PositionReply>("GET", `/positions/${positionId}/reply`, { signal });
+  },
+  /** Writes a reply for the job. Nothing is sent to the recruiter: the text comes back for the person to send. */
+  writeReply(positionId: string, recruiterEmail: string) {
+    return request<Reply>("POST", `/positions/${positionId}/reply`, { body: { recruiterEmail } });
+  },
+  /** The interview preparation kept for a job, if one has been made. */
+  getInterviewPrep(positionId: string, signal?: AbortSignal) {
+    return request<{ prep: InterviewPrep | null }>("GET", `/positions/${positionId}/prep`, { signal });
+  },
+  /** Makes the interview preparation for a job from the profile as it is now. One use of the AI allowance. */
+  prepareInterview(positionId: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep`, {});
+  },
+  /** Explains one topic of the preparation in depth, and keeps it. One use of the AI allowance. Returns the whole preparation. */
+  explainPrepTopic(positionId: string, topic: string, more = false) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/explain`, { body: { topic, more } });
+  },
+  /** Adds further questions (of one kind, if given) or further topics to the preparation. One use of the AI allowance. */
+  morePrep(positionId: string, what: "questions" | "topics", kind?: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/more`, { body: { what, kind: kind || null } });
+  },
+  /** Writes a full answer to one question of the preparation, and keeps it. One use of the AI allowance. Returns the whole preparation. */
+  answerPrepQuestion(positionId: string, question: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/answer`, { body: { question } });
+  },
+  /** A few listings for a visitor trying the application without an account. Needs a free try session; tightly limited. */
+  previewJobs(keywords: string, location: string) {
+    const query = new URLSearchParams({ keywords, ...(location ? { location } : {}) });
+    return request<JobPreview>("GET", `/job-search/preview?${query.toString()}`);
+  },
+  /** A short preview of interview preparation for a visitor: from a job description, or from a role, skill or topic. */
+  previewInterviewPrep(body: { description: string; topic: string }) {
+    return request<PrepPreview>("POST", "/interview-prep/preview", { body });
+  },
+  /** Which resume is the base one, and which job each tailored or uploaded resume belongs to. */
+  resumeLinks(signal?: AbortSignal) {
+    return request<ResumeLinks>("GET", "/resume-links", { signal });
   },
   getProfile(signal?: AbortSignal) {
     return request<ProfileDto>("GET", "/profile", { signal });
@@ -182,22 +398,82 @@ export const api = {
     form.append("file", file, file.name);
     return request<ResumeImport>("POST", "/profile/import/resume", { form, signal });
   },
+  /** Saves the content as a new resume and makes it the base resume. Returns the profile and its new ETag. */
+  setBaseResume(content: ResumeContent) {
+    return request<ProfileDto>("POST", "/profile/base-resume", { body: { content } });
+  },
+  getSourceFile(resumeId: string, signal?: AbortSignal) {
+    return request<{ sourceFile: SourceFile | null }>("GET", `/resumes/${resumeId}/source-file`, { signal });
+  },
+  /** Keeps the person's own Word file with a resume, so tailored copies keep its formatting. */
+  attachSourceFile(resumeId: string, file: File) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return request<{ sourceFile: SourceFile }>("POST", `/resumes/${resumeId}/source-file`, { form });
+  },
+  removeSourceFile(resumeId: string) {
+    return request<void>("DELETE", `/resumes/${resumeId}/source-file`);
+  },
   relatedSkills(names: string[], signal?: AbortSignal) {
     return request<{ items: RelatedSkill[] }>("POST", "/skills/related", { body: { names }, signal });
   },
   listPositions(signal?: AbortSignal) {
     return request<{ items: PositionSummary[]; aiEnabled: boolean }>("GET", "/positions", { signal });
   },
-  createPosition(body: ReturnType<typeof toCreateBody>) {
+  createPosition(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null }) {
     return request<Position>("POST", "/positions", { body });
   },
   getPosition(id: string, signal?: AbortSignal) {
     return request<Position>("GET", `/positions/${id}`, { signal });
   },
-  deletePosition(id: string) {
-    return request<void>("DELETE", `/positions/${id}`);
+  /** Reads an uploaded resume and makes it the one this job is tailored from. Slow: the AI reader is used. */
+  uploadJobResume(positionId: string, file: File) {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    return request<Position>("POST", `/positions/${positionId}/base-resume`, { form });
+  },
+  /** Sets how many pages the tailored resume should be; null for the same as the resume it is tailored from. */
+  setPageTarget(positionId: string, pages: number | null) {
+    return request<Position>("PUT", `/positions/${positionId}/page-target`, { body: { pages } });
+  },
+  /** Temporary: time and tokens for recent AI calls, to compare models. */
+  getAiUsage(signal?: AbortSignal) {
+    return request<AiUsage>("GET", "/ai-usage", { signal });
+  },
+  /** Replaces the positions added for this job. They appear only in the resume tailored for it. */
+  setExperiences(positionId: string, experiences: JobExperience[]) {
+    return request<Position>("PUT", `/positions/${positionId}/experiences`, { body: { experiences } });
+  },
+  /** Goes back to tailoring this job from the profile's base resume. */
+  clearJobResume(positionId: string) {
+    return request<Position>("DELETE", `/positions/${positionId}/base-resume`);
+  },
+  /** Deletes the job. With `withResumes`, the resumes made for it (tailored for it, or uploaded for it) are deleted too. */
+  deletePosition(id: string, withResumes = false) {
+    return request<void>("DELETE", `/positions/${id}${withResumes ? "?resumes=true" : ""}`);
   },
   /** Compares the position with the profile. With an AI key configured this runs the agent and can take a while. */
+  /** Looks the position's client up on the web. Sends only the client name and job title. */
+  /** `fresh` searches the web again; otherwise a brief found in the last 30 days for this client is used again. */
+  researchClient(id: string, fresh = false) {
+    return request<ClientBrief>("POST", `/positions/${id}/client-research${fresh ? "?fresh=true" : ""}`);
+  },
+  getTailoring(positionId: string, signal?: AbortSignal) {
+    return request<{ tailoring: Tailoring | null; aiEnabled: boolean }>("GET", `/positions/${positionId}/tailoring`, { signal });
+  },
+  /** Proposes changes to the base resume for this position. Nothing is changed until some are applied. */
+  /** `fresh` asks the AI agent again; otherwise wording it already proposed for this resume and job is used again. */
+  proposeTailoring(positionId: string, fresh = false) {
+    return request<Tailoring>("POST", `/positions/${positionId}/tailoring${fresh ? "?fresh=true" : ""}`);
+  },
+  /** Creates a new resume from the base resume with the accepted changes. The base resume is not changed. */
+  applyTailoring(positionId: string, tailoringId: string, accepted: string[]) {
+    return request<Tailoring>("POST", `/positions/${positionId}/tailoring/${tailoringId}/apply`, { body: { accepted } });
+  },
+  /** Saves the ticked gaps to the profile as skills and returns the analysis scored again. */
+  confirmExperience(id: string, have: string[]) {
+    return request<JobAnalysis>("POST", `/positions/${id}/analysis/confirm`, { body: { have } });
+  },
   analyzePosition(id: string, signal?: AbortSignal) {
     return request<JobAnalysis>("POST", `/positions/${id}/analysis`, { signal });
   },

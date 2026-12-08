@@ -10,12 +10,21 @@ const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// Hosted, the site is only ever served over https: tell browsers to never try plain http for it.
+if (process.env.CAREERSTUDIO_HOSTED === "1") {
+  securityHeaders.push({ key: "Strict-Transport-Security", value: "max-age=31536000" });
+}
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // Standalone output is only for the container image; `next start` (used by E2E) needs the default.
   output: process.env.CAREERSTUDIO_STANDALONE === "1" ? "standalone" : undefined,
   distDir: process.env.CAREERSTUDIO_DIST_DIR ?? ".next",
+  // AI steps (reading a resume, analysis, tailoring) can take a minute or two. The proxy's default wait is
+  // 30 seconds, after which it drops the connection and the browser sees "server unavailable". The API has its
+  // own, shorter limit on each AI call, so this is only ever reached if the API itself hangs.
+  experimental: { proxyTimeout: 330_000 },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
   },

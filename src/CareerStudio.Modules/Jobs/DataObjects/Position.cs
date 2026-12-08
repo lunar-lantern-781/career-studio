@@ -12,6 +12,31 @@ public sealed class Position
     public string Title { get; set; } = "";
     public string? ClientName { get; set; }
     public string Description { get; set; } = "";
+    /// <summary>Words the person wants the tailored resume to cover (a JSON array of strings), if they gave any.</summary>
+    public string? KeywordsJson { get; set; }
+    /// <summary>The person's own notes on what to emphasise for this position.</summary>
+    public string? Notes { get; set; }
+    /// <summary>
+    /// A resume uploaded for this position, tailored from instead of the profile's base resume. Null means the
+    /// profile's base resume is used. Not a foreign key: if that resume is deleted, the profile's is used again.
+    /// </summary>
+    public Guid? BaseResumeId { get; set; }
+    /// <summary>How many pages the tailored resume should be (1 to 3). Null: as many as the resume it is tailored from.</summary>
+    public int? PageTarget { get; set; }
+    /// <summary>Positions the person added for this job only (a list of <c>JobExperience</c> as JSON), if any.</summary>
+    public string? ExtraExperienceJson { get; set; }
+    /// <summary>When that list last changed: wording the agent proposed before then does not cover it and is not used again.</summary>
+    public DateTime? ExperienceChangedAt { get; set; }
+    /// <summary>Checked web research about the client (a <c>ClientBrief</c> as JSON), if it has been run.</summary>
+    public string? ClientBriefJson { get; set; }
+    public string? ClientBriefModel { get; set; }
+    public DateTime? ClientBriefAt { get; set; }
+    /// <summary>The email the recruiter sent about this position, as the person pasted it, if they did.</summary>
+    public string? RecruiterEmail { get; set; }
+    /// <summary>The latest reply written for it (a <c>StoredReply</c> as JSON), if one has been.</summary>
+    public string? ReplyJson { get; set; }
+    /// <summary>The latest interview preparation made for it (checked, as JSON), if one has been.</summary>
+    public string? PrepJson { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
@@ -28,6 +53,11 @@ public sealed class PositionAnalysis
     public string? Model { get; set; }
     public int MatchScore { get; set; }
     public string ResultJson { get; set; } = "";
+    /// <summary>
+    /// A hash of everything the analysis was made from (the job, the profile's skills, the resume in use, the
+    /// client brief, the model). An analysis asked for again with the same hash is not run again. Null when not recorded.
+    /// </summary>
+    public string? Fingerprint { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
@@ -39,6 +69,8 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         e.Property(x => x.Title).HasMaxLength(200).IsRequired();
         e.Property(x => x.ClientName).HasMaxLength(200);
         e.Property(x => x.Description).IsRequired();
+        e.Property(x => x.Notes).HasMaxLength(1000);
+        e.Property(x => x.ClientBriefModel).HasMaxLength(100);
         e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         e.HasIndex(x => new { x.UserId, x.CreatedAt });
@@ -53,6 +85,7 @@ internal sealed class PositionAnalysisConfiguration : IEntityTypeConfiguration<P
         e.Property(x => x.Method).HasMaxLength(20).IsRequired();
         e.Property(x => x.Model).HasMaxLength(100);
         e.Property(x => x.ResultJson).IsRequired();
+        e.Property(x => x.Fingerprint).HasMaxLength(64);
         e.HasOne<Position>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
         e.HasIndex(x => new { x.PositionId, x.CreatedAt });
     }

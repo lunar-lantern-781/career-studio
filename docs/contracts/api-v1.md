@@ -24,6 +24,7 @@ Conventions
 | `POST /resumes/{id}/archive` | Archive (idempotent) | `200` ResumeSummary |
 | ➕ `POST /resumes/{id}/restore` | Un-archive (idempotent) | `200` ResumeSummary |
 | `GET /resumes/{id}/revisions` | Immutable versions, newest first | `200 { items: [{ id, revisionNo, createdAt, createdBy }] }` |
+| `GET /resumes/{id}/revisions/{revisionId}` | One version in full, to look at or bring back (bringing back is an ordinary save of its content) | `200 { id, revisionNo, createdAt, content, design }`; `404` if not this resume's or not the caller's |
 | `DELETE /resumes/{id}` | Permanent delete; resume must be archived (`409 not_archived` otherwise) | `204` |
 | `GET /templates` | Active template versions and defaults | `200 { items: [Template] }` |
 | `POST /resumes/{id}/exports` | Freeze and render a revision | `202` + `Location`, body = ExportJob |
@@ -179,3 +180,232 @@ Errors: 422 `validation_failed` (no file, empty file), 413 `payload_too_large` (
   "createdAt": "…", "warnings": [] }
 ```
 Positions are owner-scoped: another user's id is a 404.
+
+## Base resume and client research (ADR 0013)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/profile/base-resume` | `{ "content": ResumeContent }` → saves it as a new resume and returns the profile with a **new ETag**. 422 for missing or invalid content. |
+| POST | `/positions/{id}/client-research` | Web research on the position's client. Returns a `ClientBrief`. 409 `client_missing`; 503 `ai_unavailable` when no provider is configured or it fails. Own rate limit. |
+
+- Profile bodies carry `baseResume: { id, name, updatedAt } | null` (read-only; set only through the call above).
+- `POST /profile/import/resume` responses carry `resume: ResumeContent | null` (non-null only when the AI reader found work history).
+- Position bodies carry `clientBrief: { summary, sources: [{ title, url }], model, createdAt } | null`.
+  `summary` is plain text; every `url` is http(s).
+
+## Tailoring (ADR 0014)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/positions/{id}/tailoring` | `{ "tailoring": Tailoring | null, "aiEnabled": bool }`: the latest proposal that was not replaced. |
+| POST | `/positions/{id}/client-research` (addition) | Without `?fresh=true`, a brief found for this client in the last 30 days (for this or another of the caller's positions) is returned and the web is not searched. |
+| POST | `/positions/{id}/analysis` (addition) | Asked for again with nothing it depends on changed, the stored AI analysis is returned with a warning saying so. |
+| POST | `/positions/{id}/tailoring` | Proposes changes to the base resume. Without `?fresh=true`, wording the AI agent already proposed for this position and this exact resume is used again (no AI call; a warning says so); `?fresh=true` asks the agent again. 409 `base_resume_missing`. Own rate limit. Replaces a proposal still waiting. |
+| POST | `/positions/{id}/tailoring/{tailoringId}/apply` | `{ "accepted": ["chg_1", …] }` → creates a new resume. 422 if none or unknown ids; 409 `invalid_state` if already used or replaced; 409 `proposal_stale` if the base resume changed. |
+
+```jsonc
+// Tailoring
+{ "id": "…", "status": "proposed",          // proposed | applied
+  "method": "ai", "model": "gpt-6.2-astra", "createdAt": "…",
+  "changes": [{ "id": "chg_1",
+                "type": "rewrite_bullet",    // rewrite_bullet | rewrite_summary | reorder_skills | add_skill | suggest_skill | add_bullet | remove_bullet
+                "where": "Lead Engineer · Northwind",
+                "before": "…", "after": "…", "reason": "…",
+                "decision": null }],         // accepted | rejected once applied
+  "droppedCount": 1,                         // proposals refused by the truthfulness checks
+  "tailoredResume": null,                    // { id, name } once applied
+  "warnings": [] }
+```
+
+## Confirming gaps (ADR 0015, addition)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/positions/{id}/analysis/confirm` | `{ "have": ["ASP.NET Core", …] }`: gaps from the latest analysis the person says they have. Each is saved to the profile as a skill (version lists dropped) and a new analysis is stored with them counted. Returns the JobAnalysis. 409 `not_analysed`; 422 if empty or not one of the gaps; 409 `limit_reached` at the profile's skill limit. No AI is used. |
+
+## A resume for one job (ADR 0018)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/positions/{id}/base-resume` | Multipart `file` (.docx or .pdf, ≤ 5 MB). Reads it with the AI reader, saves it as a new resume, keeps the file with it and makes it the resume this position is tailored from. Returns the Position. 503 `ai_unavailable` without the AI reader; 409 `resume_unreadable` if no work history could be read; 413/415 as for other uploads. Own rate limit. Discards a proposal still waiting. |
+| PUT | `/positions/{id}/page-target` | `{ "pages": 1 | 2 | 3 | null }`: how many pages the tailored resume should be; null means as many as the resume it is tailored from. Returns the Position. 422 for another number. Discards a proposal still waiting. |
+| PUT | `/positions/{id}/experiences` | `{ "experiences": [{ title, employer, client?, location?, start: "2022-03", end?: "2024-06", current: bool, notes? }] }` (at most 3; replaces the list): positions the person adds for this job only. Returns the Position, which carries `experiences`. 422 with field errors. Discards a proposal still waiting. |
+| DELETE | `/positions/{id}/base-resume` | Back to the profile's base resume. Returns the Position. The uploaded resume stays in the library. |
+
+`POST /positions` also accepts `pageTarget` (1 to 3). Position bodies carry `pageTarget` and
+`baseResume.pages` (the length of that resume). A change of type `remove_bullet` takes one bullet point out
+to keep to the page count (`before` is the point, `after` is empty).
+
+Position bodies carry `baseResume: { id, name, forThisJob, pages } | null`: the resume tailoring starts from
+(`forThisJob` false means the profile's base resume; null means there is none yet).
+
+## Download, job details and keyword match (ADR 0015)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/resumes/{id}/download` | The resume as a file. `?format=docx` (default) or `pdf`. `Content-Disposition: attachment` with a safe file name from the resume name; `Cache-Control: no-store`. 422 for another format; 404 if not the caller's. |
+
+- `POST /positions` also accepts `keywords: string[]` (≤ 25, each ≤ 60 characters; trimmed, repeats dropped)
+  and `notes: string` (≤ 1,000 characters). Position bodies return `keywords: string[]` and `notes: string | null`.
+- A change of type `suggest_skill` adds a skill the job asks for that is in neither the resume nor the profile
+  (`before` empty, `after` the skill). The web app leaves it unticked; it is applied only if its id is accepted.
+- A change of type `remove_bullet` may carry `forNewPoints: true`: it is only needed to make room for the
+  suggested new points. The web app ticks it to begin with and keeps it in step with them: unticked as they are unticked.
+- A change of type `add_bullet` is a new bullet point suggested for one position (`before` is empty, `after` is
+  the point, `where` names the position). See ADR 0017.
+- Tailoring bodies carry `keywordMatch` and may contain changes of type `add_skill` (`before` is empty,
+  `after` is the skill):
+
+```jsonc
+"keywordMatch": { "before": 58, "after": 75,          // percent of terms covered; null on proposals made before this existed
+  "terms": [{ "term": "Azure",
+              "status": "added",                       // covered | added | missing
+              "inProfile": true }] }
+```
+While `proposed`, `after` assumes every change is accepted; once `applied` it reflects the accepted ones.
+
+## Keeping the uploaded format (ADR 0016)
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/resumes/{id}/source-file` | `{ "sourceFile": { fileName, current, createdAt } | null }`. `current` is false once the resume has changed since the file was attached. |
+| POST | `/resumes/{id}/source-file` | Multipart `file` (.docx or .pdf, ≤ 5 MB; `sourceFile.kind` is `docx` or `pdf`). Keeps it, replacing any earlier one; the response also carries `found` and `total` (parts of the resume recognised in the file). 415 `unsupported_file` for any other type; 422 `file_unreadable`; 422 `validation_failed` (`errors.file`) when nothing of the resume is found in it. Own rate limit. |
+| DELETE | `/resumes/{id}/source-file` | 204. |
+| GET | `/resumes/{id}/source-file/content` | The kept file itself, `Content-Disposition: inline`, `Cache-Control: no-store`. 404 when none is kept or the resume is not the caller's. |
+
+- `GET /resumes/{id}/download` returns the kept file when it is `current` and of the format asked for; otherwise the standard layout.
+- Tailoring bodies carry `originalFormat: true | false | null` once applied (kept / could not be kept / nothing uploaded).
+
+## Resume links
+
+`GET /resume-links` → `{ baseResumeId: string | null, links: [{ resumeId, positionId, title, clientName, kind, at }] }`.
+Read-only, for arranging the resume library. `kind` is `tailored` (created by tailoring for that position) or
+`source` (uploaded to be tailored from, for that position only). `at` is a UTC time ending in `Z`. Only the
+current user's positions are looked at; a link goes when its position is deleted.
+
+
+## Deleting a position with its resumes
+
+`DELETE /positions/{id}?resumes=true` deletes the position and the resumes that belong to it alone: the ones
+tailored for it and one uploaded for it. They are deleted whether or not they were archived, with their saved
+versions, kept Word file and exported files. The profile's base resume is never deleted this way. Without the
+flag only the position (with its analyses and proposals) is deleted, as before.
+
+Position summaries (`GET /positions`) also carry `tailoredCount`, `lastTailoredAt` and `resumeCount`;
+`createdAt` and `lastTailoredAt` are UTC times ending in `Z`.
+
+`DELETE /resumes/{id}?active=true` deletes a resume that is not archived; without the flag a resume must be
+archived first (409 `not_archived`). The web app sends the flag only after the person confirms the deletion.
+
+
+## Replies to recruiters
+
+- `GET /job-search/preview?keywords=&location=` (ADR 0036): for a free try session. Returns
+  `{ configured, items: [{ title, company, location, remote, postedAt, source, applyUrl, employmentType, salary }],
+  total, fromKept }`: the newest few listings of the past week, without descriptions or matching. 422 for a
+  query under two characters; 429 `search_limit_reached` past a visitor's daily or all visitors' monthly number.
+- `POST /interview-prep/preview` with `{ description?, topic? }` (ADR 0036): for a free try session. One of the
+  two is needed: a job description (50 to 20,000 characters) or a role, skill or topic (2 to 120). Returns
+  `{ roleFocus, expectations[≤3], topics[≤4: { topic, priority, whatToKnow[] }], questions[≤3: { question, kind,
+  goodAnswer[] }], fromDescription, method }`. Nothing is kept. 429 `preview_limit_reached` after two for a
+  visitor, 429 `ai_limit_reached`, 503 for a topic when AI is unavailable.
+- `GET /reply-details`, `PUT /reply-details` → `{ workAuthorization, availability, location }`, each a string of
+  at most 200 characters or null. The person's standing answers, kept with their profile.
+- `GET /positions/{id}/prep` → `{ prep: InterviewPrep | null }`; `POST /positions/{id}/prep` (no body) makes one
+  from the profile as it is now, keeps it in place of any earlier one and returns it (ADR 0033). `InterviewPrep` is
+  `{ roleFocus, expectations: [{ area, why, evidence }], topics: [{ topic, priority: high|medium|low,
+  status: learn|refresh|strong, profileSkill, whatToKnow[], evidence }], questions: [{ question, kind, topic,
+  goodAnswer[] }], stories: [{ about, fromWork, prompt }], method: ai|basic, model, createdAt, warnings[] }`.
+  409 `profile_empty` when the profile has no skills. One use of the AI allowance when AI is used.
+- `POST /positions/{id}/prep/explain` with `{ topic }` (the name of one of the preparation's topics) writes a
+  detailed explanation of it, keeps it, and returns the whole `InterviewPrep`, in which that topic now has
+  `detail: { overview, points: [{ point, explanation, example, sayIt }], mistakes[], model, createdAt }`.
+  409 `no_preparation`, 422 for a topic that is not there, 429 `ai_limit_reached`, 503 `ai_unavailable`.
+- `POST /positions/{id}/prep/more` with `{ what: "questions" | "topics", kind?: string }` adds further questions
+  (all of `kind`, when given) or topics to the preparation and returns the whole `InterviewPrep`. `POST
+  .../prep/explain` with `more: true` adds further points to a topic already explained. At most 30 topics, 40
+  questions and 14 explained points for a topic (422 beyond that). Same refusals as above.
+- `POST /positions/{id}/prep/answer` with `{ question }` (the text of one of the preparation's questions) writes
+  a full answer, keeps it, and returns the whole `InterviewPrep`, in which that question now has
+  `answer: { answer, example, followUps[], fromResume, toFill[], model, createdAt }`. Same refusals as above.
+- `GET /positions/{id}/reply` → `{ recruiterEmail: string | null, reply: Reply | null }`.
+- `POST /positions/{id}/reply` with `{ recruiterEmail?: string }` (at most 8,000 characters) writes a reply and
+  keeps it in place of any earlier one. Returns `Reply`:
+  `{ subject, body, to, toFill: string[], warnings: string[], method: "ai" | "basic", model, createdAt, resumeId, resumeName }`.
+  `to` is the recruiter's address found in their email; `toFill` lists gaps left in square brackets; `resumeId`
+  is the resume to attach. Nothing is sent to anyone. Rate-limited with the other AI operations.
+
+## Job search (ADR 0029)
+Accounts only (`403 account_required` for a free try).
+- `GET /job-search/defaults` → `{ configured, keywords, skillWords, location, searchesLeftToday, skills }` from the profile:
+  `keywords` is the job title: the target role (or current title). `skillWords` is the three leading skills (top strengths first), comma-separated; `skills` is how many skills the profile has.
+- `GET /job-search?keywords=&skills=&location=&remote=&posted=&page=` → `{ configured, items, fromKept, fetchedAt,
+  searchesLeftToday, page, hasMore, skillsCompared }`. Items are ordered by how many of the caller's profile skills each
+  names (`matchedSkills` on each item, with `matchedTopStrengths`; a top strength counts twice); ties keep the service's order. One page here is up to 30 listings
+  (`JobSearch:PagesPerSearch` × 10). `posted` is `all` \| `today` \| `3days` \| `week` \| `month`; `page` 1–5, and a
+  page after the first can only follow the one before it (the service pages by cursor). Each
+  item: `id, title, company, location, remote, postedAt, source, applyUrl, description, employmentType, salary, sources, categories`
+  (`categories`: any of `linkedin`, `indeed`, `dice`, `monster`, and at most one of `vendor`, `government`, `direct`)
+  (plain text; `applyUrl` is http(s) or null). `keywords` (job title) and `skills` are sent to the service as one search and either alone will do. `422` with `errors.keywords` / `skills` / `location` / `posted` / `page`;
+  `429 search_limit_reached`; `503 ai_unavailable` when the service cannot be reached and nothing was kept.
+
+## AI allowance (ADR 0024)
+`GET /ai-budget` → `{ limit, used, remaining, resetsAt }` for the caller today (UTC); `limit` and `remaining`
+are null when no limit is set. Over the limit, analysis, tailoring, replies and resume reading answer as
+usual with `method: "basic"` and a warning; client research answers `429 ai_limit_reached`.
+
+## Accounts and sign-in (ADR 0023)
+With `Auth:Mode=Accounts` every route except these and `/health/*` needs a session and answers
+`401 unauthenticated` without one. The session is the `cs_session` cookie (HttpOnly, SameSite=Lax, Secure
+outside development). Unsafe methods need the `X-CareerStudio-Client` header as everywhere else.
+
+| Method | Path | Body | Answer |
+|--------|------|------|--------|
+| GET | `/auth/session` | – | `200 { mode: "accounts" \| "local", signedIn, email, registrationOpen }`. Never an error for a signed-out visitor. |
+| POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`. |
+| POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password); `429 account_locked` after five wrong passwords, for 15 minutes. |
+| POST | `/auth/sign-out` | – | `204`; the cookie is cleared. |
+| POST | `/auth/password` | `{ currentPassword, newPassword }` | `204`; every other session of the account ends. `422` with `errors.currentPassword` / `errors.newPassword`. |
+
+| POST | `/auth/verify-email` | `{ token }` | `204`; `400 invalid_token` when expired, used or unknown. Signed in or not. |
+| POST | `/auth/verify-email/resend` | – | `204` (signed in). `429 email_recently_sent` within a minute of the last; `503 email_unavailable`. |
+| POST | `/auth/forgot-password` | `{ email }` | `204` whether or not the address has an account. `422` for a malformed address; `503 email_unavailable` when no email service is set up. |
+| POST | `/auth/reset-password` | `{ token, password }` | `204`; every session of the account ends. `400 invalid_token`; `422` with `errors.password`. |
+
+| POST | `/auth/sign-up` | form: `firstName`, `lastName`, `email`, `location`?, `resume`? (file) | `204`; a link is emailed (ADR 0027). `422` with `errors.firstName` / `lastName` / `email` / `location` / `resume`; `409 email_taken`; `413`; `503 email_unavailable`. |
+| POST | `/auth/sign-up/resend` | `{ email }` | `204` whether or not an account was started. |
+| POST | `/auth/sign-up/check` | `{ token }` | `200 { firstName, email }`; `400 invalid_token`. |
+| POST | `/auth/sign-up/complete` | `{ token, password }` | `200` session, and the cookie. `400 invalid_token`; `422` with `errors.password`. |
+| GET, DELETE | `/auth/sign-up/resume` | – | The resume uploaded at sign-up, for its owner: the file (or `404`); `204` on delete. |
+
+| POST | `/auth/guest` | – | `204` and the cookie: a free try (ADR 0028). `403 account_required` when one has been used from this network today or free tries are off. A free try's second job, and deleting its job, answer `403 account_required`. |
+
+The session also carries `guest`, `guestUsed` (its one job is made) and `guestsAllowed`.
+
+The session also carries `signupByEmail` (accounts are started this way) and `signupResume` (the waiting
+file's name, or null).
+
+The session also carries `confirmEmail`: true while the account has yet to open its confirmation link
+(ADR 0025). Until then AI work answers with `method: "basic"` and a warning.
+
+All of these except session and sign-out share the `auth` rate limit (`RateLimit:AuthPerMinute`, default 10 a
+minute per address): `429 rate_limited`. In `LocalSingleUser` mode the session reports `mode: "local"` and
+the other routes answer `409 accounts_off`.
+
+## Learning progress (ADR 0030)
+Accounts only (`403 account_required` for a free try).
+- `GET /learning/progress` → `{ items: [{ lesson, step, done, updatedAt }] }`, the caller's own.
+- `PUT /learning/progress/{lesson}` with `{ step, done }` → the stored `{ lesson, step, done, updatedAt }`. Progress
+  only moves forward: the stored step is the larger of the two, and `done` once true stays true. `lesson` is
+  lower-case words joined by hyphens (at most 80 characters); `step` 1–50. `422` with `errors.lesson` / `step`.
+- `DELETE /learning/progress` → `204`. Forgets all of the caller's progress.
+
+## Lessons written by AI (ADR 0030)
+- `GET /learning/lessons` → `{ items: [{ id, slug, course, module, title, status, model, createdAt, lesson }] }`. Every
+  account gets the published ones; the owner also gets drafts. `lesson` is the lesson in the web application's shape.
+- Owner only (`404 not_found` for anyone else):
+  - `POST /learning/lessons` with `{ course, courseTitle, module, moduleTitle, kind: "code" | "system", topic, existing: [{ slug, title }] }`
+    → the new draft. One AI run. `422` for what was asked; `409 lesson_unfit` when the answer failed the checks
+    twice; `409 too_many_drafts`; `429 ai_limit_reached`; `503 ai_unavailable`.
+  - `POST /learning/lessons/{id}/publish`, `POST /learning/lessons/{id}/unpublish` → the lesson.
+  - `DELETE /learning/lessons/{id}` → `204`.

@@ -9,6 +9,7 @@ namespace CareerStudio.Api.Auth;
 public sealed class AuthOptions
 {
     public const string ModeLocalSingleUser = "LocalSingleUser";
+    public const string ModeAccounts = "Accounts";
 
     public string Mode { get; set; } = "";
     public bool AllowLocalSingleUserOutsideDevelopment { get; set; }

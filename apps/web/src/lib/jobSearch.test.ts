@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { employmentLabel, leaveHandoff, postedAgo, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
+
+const job: JobListing = {
+  id: "1", title: "Senior Backend Engineer", company: "Contoso Mutual", location: "Chicago, IL, US", remote: true,
+  postedAt: "2026-12-01T15:00:00Z", source: "LinkedIn", applyUrl: "https://jobs.example/apply/1", description: "Build services.", employmentType: "FULLTIME", salary: null, matchedSkills: [], matchedTopStrengths: 0, sources: ["LinkedIn"], categories: ["linkedin", "direct"],
+};
+const form = { keywords: " backend engineer ", skills: "", location: " Chicago, IL ", remote: true, posted: "week" as const };
+
+describe("searchProblems", () => {
+  it("asks for a title or some skills, and either will do", () => {
+    expect(searchProblems({ ...form, keywords: " " }).keywords).toBe("Enter a job title or some skills.");
+    expect(searchProblems(form)).toEqual({});
+    expect(searchProblems({ ...form, keywords: "", skills: "C#, SQL" })).toEqual({});
+  });
+  it("limits how much is typed", () => {
+    expect(searchProblems({ ...form, keywords: "x".repeat(121) }).keywords).toMatch(/120/);
+    expect(searchProblems({ ...form, skills: "x".repeat(121) }).skills).toMatch(/120/);
+    expect(searchProblems({ ...form, location: "x".repeat(101) }).location).toMatch(/100/);
+  });
+});
+
+describe("searchQuery", () => {
+  it("sends what was chosen, trimmed, leaving out what is at its default", () => {
+    expect(searchQuery(form)).toBe("keywords=backend+engineer&location=Chicago%2C+IL&remote=true&posted=week");
+    expect(searchQuery({ keywords: "analyst", skills: "", location: "", remote: false, posted: "all" })).toBe("keywords=analyst");
+    expect(searchQuery({ keywords: "analyst", skills: "", location: "", remote: false, posted: "all" }, 2)).toBe("keywords=analyst&page=2");
+    // The title and the skills travel apart.
+    expect(searchQuery({ keywords: "analyst", skills: " SQL, Excel ", location: "", remote: false, posted: "all" })).toBe("keywords=analyst&skills=SQL%2C+Excel");
+    expect(searchQuery({ keywords: "", skills: "SQL", location: "", remote: false, posted: "all" })).toBe("skills=SQL");
+  });
+});
+
+describe("employmentLabel", () => {
+  it("reads the service's codes as words", () => {
+    expect(employmentLabel("FULLTIME")).toBe("Full time");
+    expect(employmentLabel("CONTRACTOR")).toBe("Contract");
+    expect(employmentLabel("Part-time")).toBe("Part time");
+    expect(employmentLabel("SEASONAL")).toBe("Seasonal");
+    expect(employmentLabel(null)).toBeNull();
+  });
+});
+
+describe("postedAgo", () => {
+  const now = new Date("2026-12-02T15:00:00Z");
+  it("says how long ago in the nearest sensible unit", () => {
+    expect(postedAgo("2026-12-02T14:59:30Z", now)).toBe("just now");
+    expect(postedAgo("2026-12-02T14:20:00Z", now)).toBe("40 minutes ago");
+    expect(postedAgo("2026-12-02T12:00:00Z", now)).toBe("3 hours ago");
+    expect(postedAgo("2026-12-01T15:00:00Z", now)).toBe("yesterday");
+    expect(postedAgo("2026-11-27T15:00:00Z", now)).toBe("5 days ago");
+  });
+  it("words a date that has no time by the day, not by hours since midnight", () => {
+    expect(postedAgo("2026-12-02T00:00:00.000Z", now)).toBe("today");
+    expect(postedAgo("2026-12-01T00:00:00Z", now)).toBe("yesterday");
+    expect(postedAgo("2026-11-29T00:00:00Z", now)).toBe("3 days ago");
+    expect(postedAgo("2026-10-01T00:00:00Z", now)).toBe("Oct 1, 2026");
+  });
+  it("gives nothing for a missing or unreadable date", () => {
+    expect(postedAgo(null, now)).toBeNull();
+    expect(postedAgo("not a date", now)).toBeNull();
+  });
+});
+
+describe("tabs", () => {
+  it("counts each listing in every tab it belongs to, and all of them under All", () => {
+    const vendor = { ...job, id: "v", categories: ["dice", "vendor"] };
+    const plain = { ...job, id: "p", categories: [] };
+    expect(tabCounts([job, vendor, plain])).toEqual({ all: 3, linkedin: 1, indeed: 0, dice: 1, monster: 0, vendor: 1, government: 0, direct: 1 });
+    expect(inTab(plain, "all")).toBe(true);
+    expect(inTab(plain, "vendor")).toBe(false);
+  });
+});
+
+describe("ordering listings", () => {
+  const a = { ...job, id: "old-3", postedAt: "2026-11-28T00:00:00Z", matchedSkills: ["C#", "SQL", "Azure"] };
+  const b = { ...job, id: "new-1", postedAt: "2026-12-02T00:00:00Z", matchedSkills: ["C#"] };
+  const c = { ...job, id: "undated-2", postedAt: null, matchedSkills: ["C#", "SQL"] };
+  const d = { ...job, id: "new-0", postedAt: "2026-12-02T00:00:00Z", matchedSkills: [] };
+
+  it("puts the most recent on top, an undated one last, and breaks ties by skills", () => {
+    expect(sortListings([a, d, c, b], "recent").map((j) => j.id)).toEqual(["new-1", "new-0", "old-3", "undated-2"]);
+  });
+
+  it("puts the best match for the skills on top, and breaks ties by date", () => {
+    expect(sortListings([d, b, c, a], "skills").map((j) => j.id)).toEqual(["old-3", "undated-2", "new-1", "new-0"]);
+  });
+
+  it("counts a top strength twice when ordering by skills", () => {
+    const two = { ...job, id: "two-plain", matchedSkills: ["Git", "Docker"] };
+    const strong = { ...job, id: "two-strong", matchedSkills: ["C#", "SQL"], matchedTopStrengths: 2 };
+    expect(sortListings([two, strong], "skills").map((j) => j.id)).toEqual(["two-strong", "two-plain"]);
+  });
+
+  it("leaves what it was given as it was", () => {
+    const given = [a, b];
+    sortListings(given, "recent");
+    expect(given.map((j) => j.id)).toEqual(["old-3", "new-1"]);
+  });
+});
+
+describe("handing a listing to the job form", () => {
+  const store = () => {
+    const kept = new Map<string, string>();
+    return { kept, setItem: (k: string, v: string) => void kept.set(k, v), getItem: (k: string) => kept.get(k) ?? null, removeItem: (k: string) => void kept.delete(k) };
+  };
+
+  it("carries the title, the company and the description, cut to what the form accepts", () => {
+    expect(toHandoff(job)).toEqual({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", description: "Build services." });
+    const long = toHandoff({ ...job, title: "t".repeat(300), company: null, description: "d".repeat(30_000) });
+    expect([long.title.length, long.clientName, long.description.length]).toEqual([200, "", 20_000]);
+  });
+
+  it("is taken once and then gone", () => {
+    const s = store();
+    leaveHandoff(job, s);
+    expect(takeHandoff(s)).toEqual({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", description: "Build services." });
+    expect(takeHandoff(s)).toBeNull();
+  });
+
+  it("ignores anything that is not a listing", () => {
+    for (const bad of ["not json", "null", "[]", '{"title":5}', '{"title":"x"}']) {
+      const s = store();
+      s.setItem("careerstudio.job-handoff", bad);
+      expect(takeHandoff(s)).toBeNull();
+      expect(s.kept.size).toBe(0);
+    }
+  });
+});

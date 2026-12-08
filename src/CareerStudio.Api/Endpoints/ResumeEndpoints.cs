@@ -1,3 +1,6 @@
+using CareerStudio.Modules.Exports.Managers;
+using CareerStudio.Modules.Profiles.BusinessObjects;
+using CareerStudio.Modules.Shared;
 using CareerStudio.Modules.Resumes.DataObjects;
 using CareerStudio.Modules.Resumes.Managers;
 using CareerStudio.Modules.Templates.Managers;
@@ -63,9 +66,55 @@ public static class ResumeEndpoints
         g.MapGet("/{id:guid}/revisions", async (Guid id, ResumeManager svc, CancellationToken ct) =>
             Results.Ok(new { items = await svc.ListRevisionsAsync(id, ct) }));
 
-        g.MapDelete("/{id:guid}", async (Guid id, ResumeManager svc, CancellationToken ct) =>
+        g.MapGet("/{id:guid}/revisions/{revisionId:guid}", async (Guid id, Guid revisionId, ResumeManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetRevisionAsync(id, revisionId, ct)));
+
+        // The resume as a file, made on request from the saved revision. Word unless ?format=pdf.
+        g.MapGet("/{id:guid}/download", async (Guid id, string? format, DownloadManager svc, HttpContext http, CancellationToken ct) =>
         {
-            await svc.DeleteAsync(id, ct);
+            var file = await svc.DownloadAsync(id, format, ct);
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.File(file.Bytes, file.ContentType, file.FileName);
+        });
+
+        // The person's own Word file, kept so tailored copies can keep its formatting.
+        g.MapGet("/{id:guid}/source-file", async (Guid id, SourceFileManager svc, CancellationToken ct) =>
+            Results.Ok(new { sourceFile = await svc.GetAsync(id, ct) }));
+
+        // The kept file itself, shown inline so its owner can look at it before downloading anything.
+        g.MapGet("/{id:guid}/source-file/content", async (Guid id, SourceFileManager svc, HttpContext http, CancellationToken ct) =>
+        {
+            var file = await svc.ContentAsync(id, ct);
+            http.Response.Headers.CacheControl = "no-store";
+            var disposition = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+            disposition.SetHttpFileName(file.FileName);
+            http.Response.Headers.ContentDisposition = disposition.ToString();
+            return Results.Bytes(file.Bytes, file.ContentType);
+        });
+
+        g.MapPost("/{id:guid}/source-file", async (Guid id, IFormFile? file, SourceFileManager svc, CancellationToken ct) =>
+            {
+                if (file is null) throw ValidationFailedException.For("file", "Choose a file to upload.");
+                if (file.Length > ResumeTextReader.MaxBytes) throw new FileTooLargeException(ResumeTextReader.MaxBytes);
+                using var buffer = new MemoryStream((int)file.Length);
+                await file.CopyToAsync(buffer, ct);
+                return Results.Ok(new { sourceFile = await svc.AttachAsync(id, buffer.ToArray(), file.FileName, ct) });
+            })
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(ResumeTextReader.MaxBytes + 64 * 1024))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
+        g.MapDelete("/{id:guid}/source-file", async (Guid id, SourceFileManager svc, CancellationToken ct) =>
+        {
+            await svc.RemoveAsync(id, ct);
+            return Results.NoContent();
+        });
+
+        // An archived resume can always be deleted. ?active=true deletes one that is not archived, for a caller that has
+        // already had the deletion confirmed by the person.
+        g.MapDelete("/{id:guid}", async (Guid id, bool? active, ResumeManager svc, CancellationToken ct) =>
+        {
+            await svc.DeleteAsync(id, ct, active == true);
             return Results.NoContent();
         });
 

@@ -9,6 +9,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Profiles/BusinessObjects/Data/role-catalog.json.gz" />
     <EmbeddedResource Include="Profiles/BusinessObjects/Data/related-skills.json" />
+    <EmbeddedResource Include="Exports/Fonts/*.ttf" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CareerStudio.UnitTests" />

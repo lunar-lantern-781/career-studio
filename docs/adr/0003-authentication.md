@@ -1,6 +1,6 @@
 # ADR 0003 — Local single-user authentication for V1
 
-Status: accepted · 2026-11-30
+Status: accepted · 2026-11-30 · sign-in added by ADR 0023 (2026-12-02); this mode remains for single-person copies
 
 ## Context
 The spec allows local single-user authentication for development and requires real

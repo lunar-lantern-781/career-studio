@@ -1,0 +1,207 @@
+import { POSITION_LIMITS } from "./jobs";
+
+/** One job from the listings service. Everything in it is other people's text: shown as plain text, never as markup. */
+export interface JobListing {
+  id: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  remote: boolean;
+  postedAt: string | null;
+  source: string | null;
+  applyUrl: string | null;
+  description: string;
+  employmentType: string | null;
+  salary: string | null;
+  /** The skills in the person's profile that the listing names. */
+  matchedSkills: string[];
+  /** How many of those are top strengths in the profile. */
+  matchedTopStrengths: number;
+  /** Every site the listing was found on, the main one first. */
+  sources: string[];
+  /** The groups it belongs to: boards it is on, and the kind of employer. */
+  categories: string[];
+}
+
+export interface JobSearch {
+  /** False when this copy has no listings service. */
+  configured: boolean;
+  items: JobListing[];
+  /** The listings were kept from an earlier, identical search. */
+  fromKept: boolean;
+  fetchedAt: string | null;
+  searchesLeftToday: number;
+  page: number;
+  /** The service has results after these. */
+  hasMore: boolean;
+  /** How many profile skills the listings were compared with. */
+  skillsCompared: number;
+}
+
+export interface JobSearchDefaults {
+  configured: boolean;
+  keywords: string | null;
+  /** The profile's leading skills, the top strengths first, with commas between them. */
+  skillWords: string | null;
+  location: string | null;
+  searchesLeftToday: number;
+  /** How many skills the profile has. */
+  skills: number;
+}
+
+export interface JobSearchForm {
+  /** The job title. */
+  keywords: string;
+  /** Skills or other words the job should mention, kept apart from the title. */
+  skills: string;
+  location: string;
+  remote: boolean;
+  posted: Posted;
+}
+
+export type Posted = "all" | "today" | "3days" | "week" | "month";
+export const POSTED: { value: Posted; label: string }[] = [
+  { value: "all", label: "Any time" },
+  { value: "today", label: "Past 24 hours" },
+  { value: "3days", label: "Past 3 days" },
+  { value: "week", label: "Past week" },
+  { value: "month", label: "Past month" },
+];
+
+export const SEARCH_LIMITS = { keywords: 120, skills: 120, location: 100, maxPage: 5 };
+
+export type SearchProblems = { keywords?: string; skills?: string; location?: string };
+
+export function searchProblems(form: JobSearchForm): SearchProblems {
+  const problems: SearchProblems = {};
+  const keywords = form.keywords.trim();
+  const skills = form.skills.trim();
+  // Either is a search on its own: a title, or the skills a job should mention.
+  if (keywords.length < 2 && skills.length < 2) problems.keywords = "Enter a job title or some skills.";
+  else if (keywords.length > SEARCH_LIMITS.keywords) problems.keywords = `Keep this to ${SEARCH_LIMITS.keywords} characters.`;
+  if (skills.length > SEARCH_LIMITS.skills) problems.skills = `Keep this to ${SEARCH_LIMITS.skills} characters.`;
+  if (form.location.trim().length > SEARCH_LIMITS.location) problems.location = `Keep this to ${SEARCH_LIMITS.location} characters.`;
+  return problems;
+}
+
+export function searchQuery(form: JobSearchForm, page = 1): string {
+  const q = new URLSearchParams();
+  if (form.keywords.trim()) q.set("keywords", form.keywords.trim());
+  if (form.skills.trim()) q.set("skills", form.skills.trim());
+  if (form.location.trim()) q.set("location", form.location.trim());
+  if (form.remote) q.set("remote", "true");
+  if (form.posted !== "all") q.set("posted", form.posted);
+  if (page > 1) q.set("page", String(page));
+  return q.toString();
+}
+
+/** "FULLTIME" → "Full time". */
+export function employmentLabel(type: string | null): string | null {
+  if (!type) return null;
+  const known: Record<string, string> = { FULLTIME: "Full time", PARTTIME: "Part time", CONTRACTOR: "Contract", CONTRACT: "Contract", INTERN: "Internship", TEMPORARY: "Temporary" };
+  const key = type.replace(/[\s_-]/g, "").toUpperCase();
+  return known[key] ?? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase();
+}
+
+/** "2 hours ago", "yesterday", "5 days ago", then a date. */
+export function postedAgo(iso: string | null, now: Date = new Date()): string | null {
+  if (!iso) return null;
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return null;
+  // Many listings carry a date and no time, sent as midnight UTC. Counting hours from midnight would invent a
+  // time of day ("18 hours ago" for a job posted today), so those are worded by the day.
+  if (then % 86_400_000 === 0) {
+    const days = Math.max(0, Math.floor(now.getTime() / 86_400_000) - then / 86_400_000);
+    if (days === 0) return "today";
+    if (days === 1) return "yesterday";
+    if (days < 30) return `${days} days ago`;
+    return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  }
+  const minutes = Math.max(0, Math.round((now.getTime() - then) / 60_000));
+  if (minutes < 60) return minutes <= 1 ? "just now" : `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+/** What a listing puts into the new-job form, cut to what that form accepts. */
+export interface JobHandoff {
+  title: string;
+  clientName: string;
+  description: string;
+}
+
+/** The tabs of the results, in the order shown. "all" is everything that came back. */
+export const JOB_TABS = [
+  { value: "all", label: "All" },
+  { value: "linkedin", label: "LinkedIn" },
+  { value: "indeed", label: "Indeed" },
+  { value: "dice", label: "Dice" },
+  { value: "monster", label: "Monster" },
+  { value: "vendor", label: "Prime vendors" },
+  { value: "government", label: "State and government" },
+  { value: "direct", label: "Direct, full time" },
+] as const;
+export type JobTab = (typeof JOB_TABS)[number]["value"];
+
+export const inTab = (job: JobListing, tab: JobTab) => tab === "all" || job.categories.includes(tab);
+
+/** How many of the listings each tab holds. */
+export const tabCounts = (items: JobListing[]) =>
+  Object.fromEntries(JOB_TABS.map((t) => [t.value, items.filter((job) => inTab(job, t.value)).length])) as Record<JobTab, number>;
+
+export type ListingOrder = "recent" | "skills";
+
+/**
+ * The listings in the order asked for. "recent": newest first, a listing with no date last. "skills": the ones
+ * naming most of the person's skills first, a top strength counting twice. Each falls back on the other, then on the order they came in.
+ */
+export function sortListings(items: JobListing[], order: ListingOrder): JobListing[] {
+  const time = (job: JobListing) => {
+    const at = job.postedAt ? Date.parse(job.postedAt) : NaN;
+    return Number.isNaN(at) ? -Infinity : at;
+  };
+  const byTime = (a: JobListing, b: JobListing) => (time(a) === time(b) ? 0 : time(b) > time(a) ? 1 : -1);
+  const fit = (job: JobListing) => job.matchedSkills.length + job.matchedTopStrengths;
+  const bySkills = (a: JobListing, b: JobListing) => fit(b) - fit(a);
+  return [...items].sort((a, b) => (order === "recent" ? byTime(a, b) || bySkills(a, b) : bySkills(a, b) || byTime(a, b)));
+}
+
+export const toHandoff = (job: JobListing): JobHandoff => ({
+  title: job.title.slice(0, POSITION_LIMITS.maxTitle),
+  clientName: (job.company ?? "").slice(0, POSITION_LIMITS.maxClient),
+  description: job.description.slice(0, POSITION_LIMITS.maxDescription),
+});
+
+const HANDOFF_KEY = "careerstudio.job-handoff";
+
+/** Leaves a listing for the Jobs page to pick up. It stays in this browser tab only, and only until it is taken. */
+export function leaveHandoff(job: JobListing, storage: Pick<Storage, "setItem"> = window.sessionStorage) {
+  storage.setItem(HANDOFF_KEY, JSON.stringify(toHandoff(job)));
+}
+
+/** Takes the listing left for the Jobs page, once. Anything that is not the expected shape is ignored. */
+export function takeHandoff(storage: Pick<Storage, "getItem" | "removeItem"> = window.sessionStorage): JobHandoff | null {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(HANDOFF_KEY);
+    storage.removeItem(HANDOFF_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<JobHandoff> | null;
+    if (!value || typeof value.title !== "string" || typeof value.description !== "string") return null;
+    return {
+      title: value.title.slice(0, POSITION_LIMITS.maxTitle),
+      clientName: typeof value.clientName === "string" ? value.clientName.slice(0, POSITION_LIMITS.maxClient) : "",
+      description: value.description.slice(0, POSITION_LIMITS.maxDescription),
+    };
+  } catch {
+    return null;
+  }
+}

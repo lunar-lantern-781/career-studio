@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, describeError } from "@/lib/api";
+import { useSession } from "./Session";
 import {
   KIND_LABELS,
   applyImport,
@@ -12,9 +13,13 @@ import {
   type ImportOptions,
   type ImportPlan,
   type PersonField,
+  type BaseResume,
   type ProfileDraft,
   type ResumeImport,
 } from "@/lib/profile";
+import { resumeStats, statsLabel } from "@/lib/resumeView";
+import { fileKindOf } from "@/lib/download";
+import { PreviewToggle } from "./DocumentPreview";
 
 const FALLBACK_OPTIONS: ImportOptions = { aiEnabled: false, maxBytes: 5 * 1024 * 1024, accepted: [".docx", ".pdf"] };
 
@@ -23,23 +28,28 @@ type State =
   | { kind: "reading" }
   | { kind: "error"; message: string }
   | { kind: "review"; result: ResumeImport; plan: ImportPlan; fileName: string }
-  | { kind: "applied"; fieldsSet: number; skillsAdded: number };
+  | { kind: "applied"; fieldsSet: number; skillsAdded: number; baseSaved: boolean };
 
 interface Props {
   draft: ProfileDraft;
   /** Receives the draft with the chosen values merged in. Nothing is saved until the profile is saved. */
   onApply: (next: ProfileDraft) => void;
   announce: (message: string) => void;
+  /** Called once the uploaded resume has been saved as the base resume, with the profile's new ETag. */
+  onBaseResume: (baseResume: BaseResume, etag: string | null) => void;
 }
 
 /** Upload a resume, see what was read from it, and choose what goes into the profile form. */
-export function ResumeImportCard({ draft, onApply, announce }: Props) {
+export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Props) {
   const id = useId();
   const [options, setOptions] = useState<ImportOptions | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [choice, setChoice] = useState<ImportChoice>({ fields: [], skills: [] });
+  const [saveBase, setSaveBase] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [applyError, setApplyError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -67,6 +77,55 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
 
   const limits = options ?? FALLBACK_OPTIONS;
 
+  // The resume uploaded when the account was started waits here until it is read or declined.
+  const waiting = useSession()?.signupResume ?? null;
+  const [waitingGone, setWaitingGone] = useState(false);
+  const fromWaiting = useRef(false);
+  const [waitingError, setWaitingError] = useState<string | null>(null);
+  const readWaiting = async () => {
+    if (!waiting || state.kind === "reading") return;
+    setWaitingError(null);
+    try {
+      const kept = await api.getSignupResume(waiting);
+      setFile(kept);
+      await readFile(kept);
+      fromWaiting.current = true;
+    } catch (e) {
+      setWaitingError(describeError(e));
+    }
+  };
+  const declineWaiting = async () => {
+    setWaitingError(null);
+    try {
+      await api.discardSignupResume();
+      setWaitingGone(true);
+      announce("The resume you uploaded when signing up was deleted.");
+    } catch (e) {
+      setWaitingError(describeError(e));
+    }
+  };
+
+  const readFile = async (chosen: File) => {
+    setState({ kind: "reading" });
+    announce("Reading your resume…");
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const r = await api.readResume(chosen, controller.signal);
+      const plan = planImport(draft, r.data);
+      setChoice(defaultChoice(plan));
+      setSaveBase(r.data.resume !== null);
+      setApplyError(null);
+      setState({ kind: "review", result: r.data, plan, fileName: chosen.name });
+      announce("Resume read. Choose what to add to your profile.");
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      const message = describeError(err);
+      setState({ kind: "error", message });
+      announce(`The resume could not be read. ${message}`);
+    }
+  };
+
   const read = async (e: FormEvent) => {
     e.preventDefault();
     if (state.kind === "reading") return;
@@ -83,22 +142,7 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
     }
 
     setFileError(null);
-    setState({ kind: "reading" });
-    announce("Reading your resume…");
-    const controller = new AbortController();
-    request.current = controller;
-    try {
-      const r = await api.readResume(file, controller.signal);
-      const plan = planImport(draft, r.data);
-      setChoice(defaultChoice(plan));
-      setState({ kind: "review", result: r.data, plan, fileName: file.name });
-      announce("Resume read. Choose what to add to your profile.");
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      const message = describeError(err);
-      setState({ kind: "error", message });
-      announce(`The resume could not be read. ${message}`);
-    }
+    await readFile(file);
   };
 
   const reset = (message?: string) => {
@@ -109,16 +153,55 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
     inputRef.current?.focus();
   };
 
-  const apply = () => {
-    if (state.kind !== "review") return;
+  const apply = async () => {
+    if (state.kind !== "review" || applying) return;
+    setApplyError(null);
+
+    // The base resume is saved first: if that fails, nothing has been changed and the review stays open.
+    let baseSaved = false;
+    let formatKept: boolean | null = null; // whether the uploaded file itself was kept with the base resume
+    if (saveBase && state.result.resume) {
+      setApplying(true);
+      try {
+        const r = await api.setBaseResume(state.result.resume);
+        if (r.data.baseResume) onBaseResume(r.data.baseResume, r.etag);
+        baseSaved = true;
+        // A Word upload is kept with the base resume so tailored copies keep its formatting. If that fails the
+        // base resume is still saved; the file can be attached again from the profile.
+        if (r.data.baseResume && file) {
+          try {
+            await api.attachSourceFile(r.data.baseResume.id, file);
+            formatKept = true;
+          } catch {
+            formatKept = false;
+          }
+        }
+      } catch (err) {
+        const message = describeError(err);
+        setApplyError(`The base resume could not be saved. ${message}`);
+        announce(`The base resume could not be saved. ${message}`);
+        setApplying(false);
+        return;
+      }
+      setApplying(false);
+    }
+
     // Plan against the form as it is now, in case it was edited while the review was open.
     const plan = planImport(draft, state.result);
     const result = applyImport(draft, plan, choice, () => crypto.randomUUID());
     onApply(result.draft);
-    setState({ kind: "applied", fieldsSet: result.fieldsSet, skillsAdded: result.skillsAdded });
+    setState({ kind: "applied", fieldsSet: result.fieldsSet, skillsAdded: result.skillsAdded, baseSaved });
     setFile(null);
     if (inputRef.current) inputRef.current.value = "";
-    announce(`Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. Not saved yet.`);
+    // The waiting copy has done its job once its contents are in the profile form.
+    if (fromWaiting.current) {
+      fromWaiting.current = false;
+      setWaitingGone(true);
+      api.discardSignupResume().catch(() => {});
+    }
+    announce(
+      `${baseSaved ? `Base resume saved${formatKept === true ? ", with your file kept" : formatKept === false ? ", but your file could not be kept; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
+    );
   };
 
   const toggleField = (field: PersonField, on: boolean) =>
@@ -127,16 +210,39 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
     setChoice((c) => ({ ...c, skills: on ? [...c.skills, name] : c.skills.filter((s) => s !== name) }));
 
   const review = state.kind === "review" ? state : null;
-  const nothingChosen = choice.fields.length === 0 && choice.skills.length === 0;
+  const baseStats = review?.result.resume ? resumeStats(review.result.resume) : null;
+  const nothingChosen = choice.fields.length === 0 && choice.skills.length === 0 && !(saveBase && baseStats);
   const overRoom = review ? choice.skills.length > review.plan.room : false;
 
   return (
     <section className="card" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>Start from your resume</h2>
       <p className="hint">
-        Upload your current resume and Career Studio will read your name, current position, client and skills from it. You
-        choose what to keep before anything is added.
+        Upload your current resume and Career Studio will read your name, current position, client, skills and work history
+        from it. You choose what to keep before anything is added.
       </p>
+
+      {waiting && !waitingGone && (
+        <div className="notice" role="region" aria-label="The resume you uploaded when signing up">
+          <div>
+            <strong>Your resume is waiting: {waiting}</strong>
+            <p>You uploaded it when you created your account. Read it now to fill in your profile, or delete it.</p>
+            {waitingError && (
+              <p className="field-msg error" role="alert">
+                <span className="tag">Error:</span> {waitingError}
+              </p>
+            )}
+          </div>
+          <div className="actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={readWaiting} disabled={state.kind === "reading"}>
+              Read my resume
+            </button>
+            <button type="button" className="btn btn-sm" onClick={declineWaiting} disabled={state.kind === "reading"}>
+              Delete it
+            </button>
+          </div>
+        </div>
+      )}
 
       <form className="upload" onSubmit={read} noValidate>
         <div className="field grow">
@@ -159,7 +265,7 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
           <span id={`${id}-file-hint`} className="hint">
             Word (.docx) or PDF, up to {Math.floor(limits.maxBytes / (1024 * 1024))} MB.{" "}
             {limits.aiEnabled
-              ? "The text of your resume is sent to OpenAI to be read. The file is not stored."
+              ? "The text of your resume is sent to OpenAI to be read. The file itself is kept only if you save it as your base resume."
               : "Your resume is read by Career Studio itself and is not sent anywhere or stored."}
           </span>
           {fileError && (
@@ -172,6 +278,13 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
           {state.kind === "reading" ? "Reading…" : "Read resume"}
         </button>
       </form>
+
+      {state.kind === "reading" && limits.aiEnabled && (
+        <p className="hint">
+          The AI reader copies out your whole work history, so this takes a while: about half a minute per page, and up to a few minutes
+          for a long resume. Keep this page open.
+        </p>
+      )}
 
       {state.kind === "error" && (
         <div className="notice error" role="alert">
@@ -189,7 +302,10 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
               Added {state.fieldsSet} {state.fieldsSet === 1 ? "detail" : "details"} and {state.skillsAdded}{" "}
               {state.skillsAdded === 1 ? "skill" : "skills"} to the form below.
             </strong>
-            <p>Check them, set levels and top strengths, then choose Save profile. Nothing is saved yet.</p>
+            <p>
+              {state.baseSaved && "Your base resume is saved. "}Check the details and skills, set levels and top strengths, then choose
+              Save profile. The form is not saved yet.
+            </p>
           </div>
         </div>
       )}
@@ -203,6 +319,12 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
             {review.result.method === "ai" ? "Read with AI." : "Read with basic reading, which can miss things."} Untick
             anything that is wrong. You can still edit everything afterwards.
           </p>
+          {file && fileKindOf(file.name) && (
+            <div className="preview-row">
+              <PreviewToggle load={async () => file} kind={fileKindOf(file.name)!} label={`Preview of ${review.fileName}`} buttonLabel="Preview this file" />
+              <span className="hint">Check it is the right resume. If it is not, discard this and upload another.</span>
+            </div>
+          )}
 
           {review.result.warnings.length > 0 && (
             <div className="notice warning">
@@ -213,6 +335,33 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
               </div>
             </div>
           )}
+
+          <fieldset className="plain">
+            <legend>Base resume</legend>
+            {baseStats ? (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={saveBase} onChange={(e) => setSaveBase(e.target.checked)} />
+                  <span>
+                    Save this resume as my base resume <span className="muted">({statsLabel(baseStats)})</span>
+                  </span>
+                </label>
+                <p className="hint">
+                  Your work history is copied word for word. Tailored resumes are made as copies of it; the base itself is never
+                  changed. This is saved straight away when you choose Add to profile.{" "}
+                  {file?.name.toLowerCase().endsWith(".docx")
+                    ? "Your Word file is kept too, so tailored copies keep its formatting."
+                    : "Your PDF is kept too, so you can look at it later, but a PDF cannot be edited: tailored copies will use the standard layout. Upload the Word version to keep your own formatting."}
+                </p>
+              </>
+            ) : (
+              <p className="muted">
+                {review.result.method === "basic"
+                  ? "Basic reading cannot read your work history, so there is no base resume to save. That needs the AI reader."
+                  : "No work history was found, so there is no base resume to save."}
+              </p>
+            )}
+          </fieldset>
 
           <fieldset className="plain">
             <legend>Details</legend>
@@ -295,12 +444,17 @@ export function ResumeImportCard({ draft, onApply, announce }: Props) {
             )}
           </fieldset>
 
+          {applyError && (
+            <div className="notice error" role="alert">
+              <div>{applyError}</div>
+            </div>
+          )}
           <div className="import-actions end">
-            <button type="button" className="btn" onClick={() => reset("Resume results discarded.")}>
+            <button type="button" className="btn" disabled={applying} onClick={() => reset("Resume results discarded.")}>
               Discard
             </button>
-            <button type="button" className="btn btn-primary" disabled={nothingChosen || overRoom} onClick={apply}>
-              Add to profile
+            <button type="button" className="btn btn-primary" disabled={nothingChosen || overRoom || applying} aria-busy={applying} onClick={apply}>
+              {applying ? "Saving…" : "Add to profile"}
             </button>
           </div>
         </div>

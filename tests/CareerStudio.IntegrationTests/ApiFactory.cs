@@ -30,6 +30,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     protected virtual Dictionary<string, string?> ExtraSettings => [];
 
+    /// <summary>False for the tests of real sign-in, which must not have the header shortcut available.</summary>
+    protected virtual bool HeaderSignIn => true;
+
     private string ConnectionString
     {
         get
@@ -47,8 +50,11 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:CareerStudio", ConnectionString);
         builder.UseSetting("Storage:RootPath", StorageRoot);
         builder.UseSetting("RateLimit:PermitsPerMinute", "100000");
+        // Tests share one day and one database per factory; only the tests of the limit itself set one.
+        builder.UseSetting("Ai:DailyRunsPerAccount", "0");
+        builder.UseSetting("Ai:DailyRunsTotal", "0");
         foreach (var (k, v) in ExtraSettings) builder.UseSetting(k, v);
-        builder.ConfigureTestServices(services =>
+        if (HeaderSignIn) builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(TestAuthHandler.SchemeName)
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, null);

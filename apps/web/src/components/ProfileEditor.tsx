@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
+import { learnLinkFor } from "@/lib/learn/skillLinks";
+import { RecruiterDetails } from "./RecruiterDetails";
 import {
   KIND_LABELS,
   LEVELS,
@@ -26,6 +28,7 @@ import {
   updateSkill,
   validate,
   type DraftErrors,
+  type BaseResume,
   type ProfileDraft,
   type RelatedSkill,
   type RoleMatch,
@@ -35,8 +38,10 @@ import {
   type SkillKind,
   type SkillLevel,
 } from "@/lib/profile";
+import Link from "next/link";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
+import { OriginalFormat } from "./OriginalFormat";
 import { ResumeImportCard } from "./ResumeImportCard";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
@@ -57,6 +62,7 @@ export function ProfileEditor() {
   const [mode, setMode] = useState<"view" | "edit">("edit");
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [related, setRelated] = useState<RelatedSkill[]>([]);
+  const [baseResume, setBaseResume] = useState<BaseResume | null>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusAfterMode = useRef(false);
@@ -93,6 +99,7 @@ export function ProfileEditor() {
         const next = fromDto(r.data);
         setDraft(next);
         setSaved(next);
+        setBaseResume(r.data.baseResume);
         setMode(isEmptyProfile(next) ? "edit" : "view");
         setSavedSnapshot(snapshot(next));
         setEtag(r.etag);
@@ -365,6 +372,7 @@ export function ProfileEditor() {
       const next = fromDto(r.data);
       setDraft(next);
       setSaved(next);
+      setBaseResume(r.data.baseResume);
       setSavedSnapshot(snapshot(next));
       setEtag(r.etag);
       setJustSaved(true);
@@ -464,6 +472,23 @@ export function ProfileEditor() {
             </dl>
           </section>
 
+          <RecruiterDetails />
+
+          <section className="card" aria-labelledby="view-base-heading">
+            <h2 id="view-base-heading">Base resume</h2>
+            {baseResume ? (
+              <p>
+                <Link href={`/resumes/${baseResume.id}/edit`}>{baseResume.name}</Link>{" "}
+                <span className="muted">· Tailored resumes are made as copies of this one; it is never changed.</span>
+              </p>
+            ) : (
+              <p className="muted">
+                None yet. Choose Edit profile and upload your resume to save your work history as the base for tailored resumes.
+              </p>
+            )}
+            {baseResume && <OriginalFormat resumeId={baseResume.id} announce={setAnnouncement} />}
+          </section>
+
           <section className="card" aria-labelledby="view-role-heading">
             <h2 id="view-role-heading">Target role</h2>
             <dl className="facts">
@@ -486,6 +511,9 @@ export function ProfileEditor() {
 
           <section className="card" aria-labelledby="view-skills-heading">
             <h2 id="view-skills-heading">Skills</h2>
+            {groups.some((g) => g.skills.some((s) => learnLinkFor(s.name))) && (
+              <p className="hint">A skill marked “Learn →” opens its lesson or course. More are linked as lessons are added.</p>
+            )}
             {groups.length === 0 ? (
               <p className="muted">No skills yet. Choose Edit profile to add some.</p>
             ) : (
@@ -495,12 +523,26 @@ export function ProfileEditor() {
                     {g.title} <span className="muted">({g.skills.length})</span>
                   </h3>
                   <ul className="skill-labels" aria-label={g.title}>
-                    {g.skills.map((s) => (
-                      <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}`}>
-                        <strong>{s.name}</strong>
-                        <span className="skill-meta">{skillMeta(s)}</span>
-                      </li>
-                    ))}
+                    {g.skills.map((s) => {
+                      // A skill that Learn has a lesson or course for leads there; the others are plain until one is written.
+                      const learn = learnLinkFor(s.name);
+                      return (
+                        <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}${learn ? " has-lesson" : ""}`}>
+                          {learn ? (
+                            <Link href={learn.href} className="skill-learn" title={learn.label}>
+                              <strong>{s.name}</strong>
+                              <span className="skill-learn-mark" aria-hidden="true">
+                                Learn →
+                              </span>
+                              <span className="sr-only"> ({learn.label})</span>
+                            </Link>
+                          ) : (
+                            <strong>{s.name}</strong>
+                          )}
+                          <span className="skill-meta">{skillMeta(s)}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ))
@@ -536,6 +578,11 @@ export function ProfileEditor() {
         <ResumeImportCard
           draft={draft}
           announce={setAnnouncement}
+          onBaseResume={(saved, newEtag) => {
+            // Saving the base resume changed the profile row, so later saves must carry its new ETag.
+            setBaseResume(saved);
+            if (newEtag) setEtag(newEtag);
+          }}
           onApply={(next) => {
             edit(() => next);
             setErrors(NO_ERRORS);

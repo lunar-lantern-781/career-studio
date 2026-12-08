@@ -11,8 +11,60 @@ V1.1+ entities (Profile, Employment, Evidence, Job, Match …) are intentionally
 |--------|------|-------|
 | Id | uniqueidentifier PK | |
 | Email | nvarchar(320) | unique |
-| AuthProviderId | nvarchar(200) | unique; `local:default` for the local single user |
+| AuthProviderId | nvarchar(200) | unique; `local:default` for the local single user, `password:{id}` for an account with a password |
 | CreatedAt | datetime2 | |
+| PasswordHash | nvarchar(300) null | salted PBKDF2 hash (ADR 0023); null when the account has no password |
+| SecurityStamp | nvarchar(64) | random; replaced when the password changes, which ends older sessions |
+| FailedSignIns | int | wrong passwords since the last success or lock |
+| LockedUntil | datetime2 null | sign-in refused until then |
+| LastSignInAt | datetime2 null | |
+| EmailVerifiedAt | datetime2 null | when the confirmation (or a reset) link was opened |
+
+### JobSearchResults, JobSearchUses (ADR 0029)
+| Table | Column | Type | Notes |
+|-------|--------|------|-------|
+| JobSearchResults | QueryKey | nvarchar(64) PK | SHA-256 of the normalised search; no record of who searched |
+| | ResultsJson | nvarchar(max) | the cleaned listings |
+| | FetchedAt | datetime2 | rows older than two days are deleted |
+| JobSearchUses | Scope | nvarchar(40) | an account id, or `all`; PK with Period |
+| | Period | nvarchar(10) | a day for an account, a month for `all` |
+| | Count | int | new searches made |
+
+### GuestVisits (ADR 0028)
+| Column | Type | Notes |
+|--------|------|-------|
+| AddressKey | nvarchar(64) | SHA-256 of the day and the visitor's network address; PK with Day. The address itself is never stored |
+| Day | date | UTC day |
+| Count | int | free tries started |
+
+A free try is a row in `Users` with `AuthProviderId` `guest:{id}` and a placeholder email address.
+
+### Signups (ADR 0027)
+| Column | Type | Notes |
+|--------|------|-------|
+| UserId | uniqueidentifier PK, FK → Users | cascade delete |
+| FirstName, LastName | nvarchar(100) | as entered |
+| Location | nvarchar(200) null | |
+| ResumeFile | varbinary(max) null | the uploaded file; cleared once read into the profile or declined |
+| ResumeFileName | nvarchar(200) null | shown back only; never used as a path |
+| CreatedAt | datetime2 | |
+
+### AccountTokens (ADR 0025)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| UserId | uniqueidentifier FK → Users | cascade delete |
+| Purpose | nvarchar(20) | `verify` \| `reset` \| `signup` |
+| TokenHash | nvarchar(64) | unique; SHA-256 of the link's secret, which is never stored |
+| CreatedAt, ExpiresAt | datetime2 | |
+| UsedAt | datetime2 null | set when the link is used |
+
+### AiDailyUse (ADR 0024)
+| Column | Type | Notes |
+|--------|------|-------|
+| UserId | uniqueidentifier FK → Users | cascade delete; PK with Day |
+| Day | date | UTC day |
+| Runs | int | AI runs counted that day; no content is kept |
 
 ### Resumes
 | Column | Type | Notes |
@@ -153,6 +205,7 @@ Older schema versions are upgraded **on read**; stored revisions are never rewri
 | Id | uniqueidentifier PK | |
 | UserId | uniqueidentifier FK → Users, cascade | unique |
 | FullName, CurrentTitle, CurrentClient | nvarchar(200) null | added by migration `AddProfileIdentity` |
+| BaseResumeId | uniqueidentifier null | the base resume; deliberately not a foreign key (migration `AddBaseResumeAndClientBrief`) |
 | TargetRole | nvarchar(200) null | free text |
 | RoleCode | nvarchar(10) null | role catalogue code (ADR 0009) |
 | Seniority | nvarchar(20) null | |
@@ -185,6 +238,7 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | Title | nvarchar(200) | |
 | ClientName | nvarchar(200) null | |
 | Description | nvarchar(max) | 50–20,000 characters |
+| ClientBriefJson, ClientBriefModel, ClientBriefAt | nvarchar(max) / nvarchar(100) / datetime2, null | checked web research about the client |
 | CreatedAt, UpdatedAt | datetime2 | |
 | RowVersion | rowversion | |
 
@@ -198,3 +252,71 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | MatchScore | int | |
 | ResultJson | nvarchar(max) | the checked analysis |
 | CreatedAt | datetime2 | |
+
+### PositionTailorings (migration `AddPositionTailorings`, ADR 0014)
+| Column | Type | Notes |
+|--------|------|-------|
+| Id | uniqueidentifier PK | |
+| PositionId | uniqueidentifier FK → Positions, cascade | indexed with CreatedAt |
+| BaseResumeId, BaseRevisionId | uniqueidentifier | what the proposal was made against (not foreign keys) |
+| Status | nvarchar(20) | proposed, applied, discarded |
+| Method / Model | nvarchar(20) / nvarchar(100) null | provenance |
+| ChangesJson | nvarchar(max) | the checked changes, with the decision on each once applied |
+| DroppedCount | int | proposals refused by the checks |
+| ResultResumeId | uniqueidentifier null | the resume created from it |
+| CreatedAt, DecidedAt | datetime2 | |
+
+### Migration `AddPositionFocus` (ADR 0015)
+| Table | Column | Type | Notes |
+|-------|--------|------|-------|
+| Positions | KeywordsJson | nvarchar(max) null | the person's keywords, a JSON array of strings |
+| Positions | Notes | nvarchar(1000) null | the person's notes on what to emphasise |
+| Positions | PageTarget | int null | pages wanted for the tailored resume (1 to 3); null = as many as the resume it is tailored from |
+| PositionTailorings | PageTarget | int null | the page count the changes were proposed for; the tailored resume's standard layout is fitted to it |
+| Positions | ExtraExperienceJson | nvarchar(max) null | positions the person added for this job only, a JSON array (ADR 0020) |
+| Positions | ExperienceChangedAt | datetime2 null | when that list last changed; earlier agent wording is not reused |
+| Positions | RecruiterEmail | nvarchar(max) null | the recruiter's email as the person pasted it (at most 8,000 characters) |
+| Positions | ReplyJson | nvarchar(max) null | the latest reply written for the position |
+| Positions | PrepJson | nvarchar(max) null | the latest interview preparation made for the position (ADR 0033) |
+| Profiles | WorkAuthorization, Availability, LocationPreference | nvarchar(200) null | standing answers used in replies to recruiters |
+| Positions | BaseResumeId | uniqueidentifier null | a resume uploaded for this position, tailored from instead of the profile's base resume; not a foreign key (ADR 0018) |
+| PositionTailorings | KeywordMatchJson | nvarchar(max) null | keyword coverage before and after, with each term's status |
+
+Downloads add no tables: files are made on request and not stored.
+
+### ResumeSourceFiles (migration `AddResumeSourceFiles`, ADR 0016)
+| Column | Type | Notes |
+|--------|------|-------|
+| ResumeId | uniqueidentifier PK, FK → Resumes, cascade | one file per resume |
+| RevisionId | uniqueidentifier | the revision whose wording the file contains; ignored when it is not the current one |
+| FileName | nvarchar(200) | cleaned name, always `.docx` |
+| Content | varbinary(max) | the Word file |
+| CreatedAt | datetime2 | |
+
+`PositionTailorings.OriginalFormat` (bit null): whether the tailored resume kept the uploaded file's formatting.
+
+## LessonProgress (ADR 0030)
+How far one account has got in one Learning Studio lesson.
+
+| Column | Type | Notes |
+|---|---|---|
+| `UserId` | uniqueidentifier | Part of the key. Foreign key to `Users`, deleted with the account. |
+| `LessonSlug` | nvarchar(80) | Part of the key. The lesson's address name; lessons themselves are in the web application. |
+| `Step` | int | The furthest step reached, from 1. Only goes up. |
+| `Done` | bit | The last step was reached. |
+| `UpdatedAt` | datetime2 | UTC. |
+
+## GeneratedLessons (ADR 0030)
+A lesson written by AI. Not personal data: it belongs to the application, not to an account.
+
+| Column | Type | Notes |
+|---|---|---|
+| `Id` | uniqueidentifier | Key. |
+| `Slug` | nvarchar(80) | Unique. The lesson's address name. |
+| `CourseKey`, `ModuleKey` | nvarchar(40) | Where it belongs; courses and modules are defined in the web application. |
+| `Title` | nvarchar(120) | |
+| `LessonJson` | nvarchar(max) | The lesson in the web application's shape, checked before it is stored. |
+| `Status` | nvarchar(20) | `draft` (owner only) or `published`. |
+| `Model` | nvarchar(80) | Which model wrote it. |
+| `CreatedByUserId` | uniqueidentifier | The owner's account. |
+| `CreatedAt`, `PublishedAt` | datetime2 | UTC. |

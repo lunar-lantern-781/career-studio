@@ -20,8 +20,10 @@ cd apps/web && npm install && npm run dev                     # Web on http://12
 ```
 Open http://127.0.0.1:4100/resumes.
 
-The API runs in **local single-user mode** (no sign-in) and refuses to start that way outside
-the `Development` environment. Do not expose it to a network (ADR 0003).
+The app asks you to **sign in** (ADR 0023). The first account created on a development copy takes over
+anything saved before sign-in existed. Email confirmation and password reset (ADR 0025) need a ZeptoMail
+token in user-secrets (`ZeptoMail:ApiKey`); without it no email is sent and nothing waits on email. Not yet
+ready for the internet: https hosting comes first.
 
 ## AI features (optional)
 Without a key, resumes are read and positions analysed by built-in rules, and nothing leaves the machine.
@@ -73,3 +75,9 @@ docs/                            analysis, contracts, ADRs, checklist
 
 ## Known gaps
 See "Open issues" in `docs/implementation-checklist.md`.
+
+## Hosting on Azure
+`scripts/azure/provision.sh` creates everything in the resource group `careerstudio-rg` (Central India) and
+deploys the current code; run it again to deploy a new version. It needs `az login` and Docker, and reads
+the OpenAI and ZeptoMail keys from this machine's user-secrets. See ADR 0026.
+

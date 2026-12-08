@@ -37,9 +37,14 @@ public sealed class ExportBlockedException(IReadOnlyList<ContentIssue> issues)
     public IReadOnlyList<ContentIssue> Issues { get; } = issues;
 }
 
+public sealed class AiUnavailableException(string message) : AppException(503, "ai_unavailable", message);
+
 public sealed class FileTooLargeException(int maxBytes)
     : AppException(413, "payload_too_large", $"The file is too large. The limit is {maxBytes / (1024 * 1024)} MB.");
 
 public sealed class UnsupportedFileException(string message) : AppException(415, "unsupported_file", message);
 
 public sealed class UnreadableFileException(string message) : AppException(422, "file_unreadable", message);
+
+/// <summary>A sign-in or account request that was refused: wrong credentials (401), locked (429), closed (403).</summary>
+public sealed class AccountException(int status, string code, string message) : AppException(status, code, message);

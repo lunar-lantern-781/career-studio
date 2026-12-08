@@ -7,6 +7,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="..\..\src\CareerStudio.Api\CareerStudio.Api.csproj" />
+    <!-- The sample lesson is shared with the unit tests, not written twice. -->
+    <Compile Include="..\CareerStudio.UnitTests\Learning\SampleLesson.cs" Link="Shared\SampleLesson.cs" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
   </ItemGroup>
   <ItemGroup>

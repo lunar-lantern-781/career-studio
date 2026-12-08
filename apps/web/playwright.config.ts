@@ -10,6 +10,8 @@ const sql =
   process.env.CAREERSTUDIO_TEST_SQL ??
   "Server=localhost,14350;User Id=sa;Password=CareerStudio_dev_1!;TrustServerCertificate=True;Encrypt=True";
 
+export const SIGNED_IN = path.join(__dirname, "e2e", ".auth", "user.json");
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -22,7 +24,16 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     trace: "retain-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 900 } } }],
+  // The API runs with real sign-in. One account is made (or signed in to) first, and every test starts
+  // already signed in to it; the tests of sign-in itself start signed out.
+  projects: [
+    { name: "setup", testMatch: /.*\.setup\.ts/ },
+    {
+      name: "chromium",
+      dependencies: ["setup"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 900 }, storageState: SIGNED_IN },
+    },
+  ],
   webServer: [
     {
       command: `"${repo}/scripts/dotnet" run --project "${repo}/src/CareerStudio.Api" --no-launch-profile`,
@@ -37,7 +48,15 @@ export default defineConfig({
         RateLimit__PermitsPerMinute: "100000",
         // Browser tests must never call the real AI provider, even when a developer key is in user secrets.
         OpenAI__ApiKey: "",
+        JobSearch__ApiKey: "",
+        CodeRunner__ApiKey: "",
+        // Nor send real email.
+        ZeptoMail__ApiKey: "",
         RateLimit__ImportsPerMinute: "100000",
+        RateLimit__AuthPerMinute: "100000",
+        Auth__Mode: "Accounts",
+        // Every test run starts free tries from this one machine.
+        Guests__PerAddressPerDay: "100000",
       },
     },
     {

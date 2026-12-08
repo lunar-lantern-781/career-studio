@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
@@ -130,25 +131,10 @@ export function CreateResumeDialog({ open, onClose }: { open: boolean; onClose: 
             />
           </div>
 
-          <fieldset className="plain">
-            <legend>Start from</legend>
-            <div className="radio-cards">
-              <label className="radio-card">
-                <input type="radio" name="start" defaultChecked />
-                <span>
-                  <strong>Blank resume</strong>
-                  <span className="hint">Standard sections, ready to fill in.</span>
-                </span>
-              </label>
-              <label className="radio-card">
-                <input type="radio" name="start" disabled />
-                <span>
-                  <strong>Existing resume</strong>
-                  <span className="hint">Import arrives in version 1.1.</span>
-                </span>
-              </label>
-            </div>
-          </fieldset>
+          <p className="hint">
+            It starts with the standard sections (Summary, Skills, Experience, Education), empty and ready to fill in. To start from a
+            resume you already have, upload it on your <Link href="/profile">profile</Link> instead.
+          </p>
 
           <fieldset className="plain">
             <legend>Template</legend>

@@ -15,6 +15,19 @@ public class JobAnalysisRulesTests
     private static RawRequirement R(string? skill, string? importance, string? profileSkill, string? evidence) => new(skill, importance, profileSkill, evidence);
 
     [Fact]
+    public void A_requirement_the_resume_for_the_job_states_is_met_even_when_the_profile_does_not_list_it()
+    {
+        var raw = Raw(R("C#", "must", "C#", ""), R("Kubernetes", "must", null, ""), R("Terraform", "must", null, ""));
+
+        var result = JobAnalysisRules.Enforce(raw, Profile, Description, RelatedSkills.Default, inResume: skill => skill == "Kubernetes");
+
+        Assert.Equal(
+            [("C#", "have", "C#"), ("Kubernetes", "have", null), ("Terraform", "missing", null)],
+            result.Requirements.Select(r => (r.Skill, r.Status, r.ProfileSkill)));
+        Assert.Equal(67, result.MatchScore);
+    }
+
+    [Fact]
     public void A_requirement_is_met_only_when_the_profile_really_has_the_skill()
     {
         var result = Enforce(Raw(

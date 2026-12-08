@@ -5,3 +5,7 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 .next-e2e/
+e2e/.auth/
+
+# The TypeScript compiler for the browser, copied from node_modules before dev and build.
+public/ts/

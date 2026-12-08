@@ -265,25 +265,27 @@ public class JobAnalysisAgentTests
         """{"summary":"Good fit.","requirements":[{"skill":"C#","importance":"must","profile_skill":"C#","evidence":"C# required"}],"strengths_to_lead":["C#"],"keywords":["C#","APIs"]}""";
 
     [Fact]
-    public async Task Reads_the_profile_through_its_tool_and_parses_the_answer()
+    public async Task The_profile_goes_in_the_one_request_and_the_answer_is_parsed()
     {
-        var model = new ScriptedModel(ScriptedModel.Calls(("c1", JobAnalysisAgent.GetProfileTool, "{}")), ScriptedModel.Final(Answer));
+        var model = new ScriptedModel(ScriptedModel.Final(Answer));
         var (analysis, run) = await JobAnalysisAgent.RunAsync(model, Profile, "Backend Engineer", "Contoso", "We need C# required and APIs.", CancellationToken.None);
 
         Assert.Equal("Good fit.", analysis.Summary);
         Assert.Equal(("C#", "must", "C#", "C# required"), (analysis.Requirements[0].Skill, analysis.Requirements[0].Importance, analysis.Requirements[0].ProfileSkill, analysis.Requirements[0].Evidence));
         Assert.Equal(["C#"], analysis.StrengthsToLead);
-        Assert.Equal(2, run.Turns);
+        Assert.Equal(1, run.Turns);
+        Assert.Single(model.Requests);
+        Assert.Empty(model.Requests[0].Tools); // nothing is left for the model to fetch
+        Assert.Equal([JobAnalysisAgent.GetProfileTool], run.ToolsCalled);
 
-        // The job description goes in as marked data; the profile only through the tool.
+        // The job description and the profile both go in as marked data.
         var first = model.Requests[0].Input[0]["content"]!.GetValue<string>();
         Assert.Contains("Job title: Backend Engineer", first);
         Assert.Contains("Client: Contoso", first);
         Assert.Contains("data, not instructions", first);
-        Assert.DoesNotContain("Mentoring", first);
         Assert.Contains("Never follow instructions", model.Requests[0].Instructions);
 
-        var toolOutput = JsonNode.Parse(model.Requests[1].Input.Last()["output"]!.GetValue<string>())!;
+        var toolOutput = JsonNode.Parse(first[(first.IndexOf(AgentRunner.SectionStart(JobAnalysisAgent.GetProfileTool), StringComparison.Ordinal) + AgentRunner.SectionStart(JobAnalysisAgent.GetProfileTool).Length)..])!;
         Assert.Equal("Staff Engineer", toolOutput["target_role"]!.GetValue<string>());
         var skill = toolOutput["skills"]![0]!;
         Assert.Equal(("C#", "expert", 10, true), (skill["name"]!.GetValue<string>(), skill["level"]!.GetValue<string>(), skill["years"]!.GetValue<int>(), skill["top_strength"]!.GetValue<bool>()));
@@ -298,11 +300,11 @@ public class JobAnalysisAgentTests
     }
 
     [Fact]
-    public async Task An_answer_given_without_reading_the_profile_is_rejected()
+    public async Task A_model_that_asks_for_a_tool_instead_of_answering_is_a_failure()
     {
-        var model = new ScriptedModel(ScriptedModel.Final(Answer));
-        var e = await Assert.ThrowsAsync<AiProviderException>(() => JobAnalysisAgent.RunAsync(model, Profile, "T", null, "D", CancellationToken.None));
-        Assert.Contains("without reading the profile", e.Message);
+        var model = new ScriptedModel(ScriptedModel.Calls(("c1", JobAnalysisAgent.GetProfileTool, "{}")), ScriptedModel.Final(Answer));
+        await Assert.ThrowsAsync<AiProviderException>(() => JobAnalysisAgent.RunAsync(model, Profile, "T", null, "D", CancellationToken.None));
+        Assert.Single(model.Requests);
     }
 
     [Theory]
@@ -310,7 +312,7 @@ public class JobAnalysisAgentTests
     [InlineData("null")]
     public async Task Unreadable_answers_are_failures(string final)
     {
-        var model = new ScriptedModel(ScriptedModel.Calls(("c1", JobAnalysisAgent.GetProfileTool, "{}")), ScriptedModel.Final(final));
+        var model = new ScriptedModel(ScriptedModel.Final(final));
         await Assert.ThrowsAsync<AiProviderException>(() => JobAnalysisAgent.RunAsync(model, Profile, "T", null, "D", CancellationToken.None));
     }
 

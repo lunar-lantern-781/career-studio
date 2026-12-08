@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ResumeDesign } from "../types";
 import * as d from "./document";
 import { type Doc } from "./document";
-import { clearDraft, readDraft, writeDraft } from "./draft";
+import { clearAllDrafts, clearDraft, readDraft, writeDraft } from "./draft";
 import { COALESCE_MS, HISTORY_LIMIT, canRedo, canUndo, createHistory, record, redo, undo } from "./history";
 import { formatMonthInput, parseMonthInput } from "./sections";
 
@@ -220,10 +220,24 @@ describe("drafts", () => {
       setItem: (k, v) => void map.set(k, v),
       removeItem: (k) => void map.delete(k),
       clear: () => map.clear(),
-      key: () => null,
-      length: 0,
+      key: (i) => [...map.keys()][i] ?? null,
+      get length() {
+        return map.size;
+      },
     };
   };
+
+  it("signing out leaves no one's unsaved edits behind, and touches nothing else", () => {
+    const storage = memory();
+    writeDraft(storage, "r1", { doc: base(), baseRevisionId: "rev1", savedAt: "2026-11-30T00:00:00Z" });
+    writeDraft(storage, "r2", { doc: base(), baseRevisionId: "rev2", savedAt: "2026-11-30T00:00:00Z" });
+    storage.setItem("careerstudio:theme", "dark");
+    clearAllDrafts(storage);
+    expect(readDraft(storage, "r1")).toBeNull();
+    expect(readDraft(storage, "r2")).toBeNull();
+    expect(storage.getItem("careerstudio:theme")).toBe("dark");
+    expect(() => clearAllDrafts(undefined)).not.toThrow();
+  });
 
   it("round-trips and clears", () => {
     const storage = memory();
@@ -245,5 +259,33 @@ describe("drafts", () => {
     expect(() => writeDraft(failing, "r1", { doc: base(), baseRevisionId: "x", savedAt: "" })).not.toThrow();
     expect(() => writeDraft(undefined, "r1", { doc: base(), baseRevisionId: "x", savedAt: "" })).not.toThrow();
     expect(readDraft(undefined, "r1")).toBeNull();
+  });
+});
+
+describe("cleaning a snapshot for saving", () => {
+  it("trims text, drops blank points and empty entries, and keeps everything else", () => {
+    const doc: Doc = {
+      name: "  My resume ",
+      design: {} as ResumeDesign,
+      content: {
+        schemaVersion: 1,
+        contact: { fullName: " Avery Example ", email: "", phone: "", location: "", linkedin: "", portfolio: "" },
+        sections: [
+          {
+            id: "s1", type: "experience", title: " Experience ", visible: true,
+            entries: [
+              { id: "e1", fields: { title: " Lead ", employer: "Northwind", client: "  " }, bullets: [{ id: "b1", text: " Built it. " }, { id: "b2", text: "   " }] },
+              { id: "e2", fields: { current: "true" }, bullets: [{ id: "b3", text: "" }] },
+            ],
+          },
+        ],
+      },
+    };
+    const clean = d.cleanForSave(doc);
+    expect(clean.name).toBe("My resume");
+    expect(clean.content.contact.fullName).toBe("Avery Example");
+    expect(clean.content.sections[0]!.title).toBe("Experience");
+    expect(clean.content.sections[0]!.entries).toEqual([{ id: "e1", fields: { title: "Lead", employer: "Northwind" }, bullets: [{ id: "b1", text: "Built it." }] }]);
+    expect(doc.content.sections[0]!.entries).toHaveLength(2); // the original is untouched
   });
 });

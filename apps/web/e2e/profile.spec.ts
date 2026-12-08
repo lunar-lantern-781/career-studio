@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { SAMPLE_RESUME, docx, expectNoA11yViolations } from "./helpers";
+import { SAMPLE_RESUME, docx, docxParagraphs, expectNoA11yViolations } from "./helpers";
 
 // The app has one local user, so these tests share one profile: run them one after another and start each from empty.
 test.describe.configure({ mode: "serial" });
@@ -48,13 +49,22 @@ test.describe("Profile", () => {
     await resetProfile(page);
   });
 
-  test("is reachable from the sidebar and starts empty", async ({ page }) => {
+  test("is reachable from the bar along the top and starts empty", async ({ page }) => {
     await page.goto("/resumes");
-    // Navigation is a bar across the top, not a column down the side.
+    // Navigation is a bar across the top on a wide window, with Profile and Settings as icons at its right-hand end.
     const nav = page.getByRole("navigation", { name: "Primary" });
     const box = (await nav.boundingBox())!;
-    expect(box.y).toBeLessThan(60);
-    expect(box.width).toBeGreaterThan(box.height * 3);
+    expect(box.y).toBeLessThan(20);
+    expect(box.width).toBeGreaterThan(box.height * 5);
+    const [profile, resumes, settings] = await Promise.all([
+      nav.getByRole("link", { name: "Profile" }).boundingBox(),
+      nav.getByRole("link", { name: "Resumes" }).boundingBox(),
+      page.getByRole("button", { name: "Settings" }).boundingBox(),
+    ]);
+    expect(profile!.x).toBeGreaterThan(resumes!.x + 300); // set apart, at the right
+    expect(profile!.width).toBeLessThan(50); // an icon, not a word
+    expect(settings!.width).toBeLessThan(50);
+    expect(settings!.x).toBeGreaterThan(profile!.x);
     await nav.getByRole("link", { name: "Profile" }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
@@ -388,6 +398,67 @@ test.describe("Profile", () => {
     await expect(page.getByText(/Not saved/)).toBeHidden();
   });
 
+  test("details for recruiters are kept on the profile and saved on their own", async ({ page }) => {
+    // Other tests may have left answers behind: start from none.
+    await page.request.put("/api/v1/reply-details", { headers, data: { workAuthorization: null, availability: null, location: null } });
+    await open(page);
+    await page.getByLabel("Add a skill").fill("Kept");
+    await page.getByLabel("Add a skill").press("Enter");
+    await save(page);
+    await expectSavedView(page);
+
+    const card = page.getByRole("region", { name: "Details for recruiters" });
+    await expect(card.getByText("Your work authorization is stated in every reply")).toBeVisible();
+    // Labels first, like the rest of a saved profile; the boxes come with Edit details.
+    await expect(card.getByRole("textbox")).toHaveCount(0);
+    await expect(card.getByText("Not set")).toHaveCount(3);
+    await card.getByRole("button", { name: "Edit details" }).click();
+    await expect(card.getByLabel(/Work authorization/)).toBeFocused();
+    const saveDetails = card.getByRole("button", { name: "Save details" });
+    await expect(saveDetails).toBeDisabled(); // nothing to save yet
+    await card.getByLabel(/Work authorization/).fill("US citizen");
+    await card.getByLabel(/Availability or notice/).fill("Two weeks' notice");
+    await saveDetails.click();
+    await expect(card.getByRole("status")).toHaveText("Details for recruiters saved.");
+    await expect(card.getByRole("button", { name: "Edit details" })).toBeFocused();
+    await expect(card).toContainText("US citizen");
+    await expectNoA11yViolations(page);
+
+    try {
+      await page.reload();
+      const again = page.getByRole("region", { name: "Details for recruiters" });
+      await expect(again).toContainText("US citizen");
+      await expect(again).toContainText("Two weeks' notice");
+      // The same answers the Reply tab of a job uses.
+      expect(await (await page.request.get("/api/v1/reply-details")).json()).toMatchObject({ workAuthorization: "US citizen" });
+    } finally {
+      await page.request.put("/api/v1/reply-details", { headers, data: { workAuthorization: null, availability: null, location: null } });
+    }
+  });
+
+  test("a skill that Learn teaches is a link to its lesson or course; the others are plain", async ({ page }) => {
+    await open(page);
+    for (const name of ["JavaScript", "Load Balancing", "Underwater Basket Weaving"]) {
+      await page.getByLabel("Add a skill").fill(name);
+      await page.getByLabel("Add a skill").press("Enter");
+    }
+    await save(page);
+    await expectSavedView(page);
+
+    const skillsCard = page.getByRole("region", { name: "Skills" });
+    await expect(skillsCard.getByText("A skill marked “Learn →” opens its lesson or course.")).toBeVisible();
+    // Nothing is written for this one yet, so it is not a link.
+    await expect(skillsCard.getByRole("link", { name: /Underwater Basket Weaving/ })).toHaveCount(0);
+    await expect(skillsCard.getByText("Underwater Basket Weaving")).toBeVisible();
+    await expect(skillsCard.getByRole("link", { name: "JavaScript (Course: JavaScript)" })).toHaveAttribute("href", "/learn/javascript");
+    await expectNoA11yViolations(page);
+
+    // A skill with its own lesson goes straight to that lesson.
+    await skillsCard.getByRole("link", { name: "Load Balancing (Lesson: Load balancing)" }).click();
+    await expect(page).toHaveURL(/\/learn\/system-design\/load-balancing$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Load balancing" })).toBeVisible();
+  });
+
   test("load failure offers a retry", async ({ page }) => {
     let fail = true;
     await page.route("**/api/v1/profile", (route) => (fail ? route.abort() : route.continue()));
@@ -441,6 +512,13 @@ test.describe("Profile", () => {
 
       await expect(review(page).getByRole("heading", { name: "Found in avery-resume.docx" })).toBeFocused();
       await expect(review(page).getByText("Read with basic reading", { exact: false })).toBeVisible();
+      // The chosen file can be looked at here, before anything is added or saved.
+      await review(page).getByRole("button", { name: "Preview this file" }).click();
+      const chosen = page.getByRole("dialog", { name: "Preview of avery-resume.docx" });
+      await expect(chosen.getByText("Technical Skills")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(chosen).toBeHidden();
+      await expect(review(page).getByRole("button", { name: "Preview this file" })).toBeFocused();
       await expect(review(page).getByRole("checkbox", { name: "Name: Avery Example" })).toBeChecked();
       await expect(review(page).getByRole("checkbox", { name: "Current position: Senior Software Engineer" })).toBeChecked();
       await expect(review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" })).toBeChecked();
@@ -476,6 +554,97 @@ test.describe("Profile", () => {
       await expect(about).toContainText("Senior Software Engineer");
       await expect(about).toContainText("Contoso Bank");
       await expectNoA11yViolations(page);
+    });
+
+    test("the work history can be saved as the base resume, which is then shown read-only", async ({ page }) => {
+      // The AI reader is what returns work history; tests have no key, so its answer is supplied here.
+      const entry = (id: string, fields: Record<string, string>, bullets: string[]) => ({
+        id,
+        fields,
+        bullets: bullets.map((text, i) => ({ id: `${id}_b${i}`, text })),
+      });
+      const resume = {
+        schemaVersion: 1,
+        contact: { fullName: "Avery Example", email: "avery@example.com", phone: "", location: "Springfield, IL", linkedin: "", portfolio: "" },
+        sections: [
+          { id: "sec_sum", type: "summary", title: "Summary", visible: true, entries: [entry("ent_sum", { text: "Backend engineer with ten years in financial services." }, [])] },
+          { id: "sec_sk", type: "skills", title: "Skills", visible: true, entries: [entry("ent_sk", { name: "Languages" }, ["C#", "TypeScript"])] },
+          {
+            id: "sec_exp",
+            type: "experience",
+            title: "Experience",
+            visible: true,
+            entries: [
+              entry("ent_1", { employer: "Northwind Consulting", client: "Contoso Bank", title: "Lead Backend Engineer", start: "2022-03", current: "true" }, [
+                "Rebuilt the payments ledger as event-driven services.",
+                "Mentored five engineers.",
+              ]),
+              entry("ent_2", { employer: "Fabrikam Inc", title: "Software Developer", start: "2016-06", end: "2022-02" }, ["Maintained order systems."]),
+            ],
+          },
+          { id: "sec_edu", type: "education", title: "Education", visible: true, entries: [entry("ent_e", { institution: "State University", degree: "BSc", field: "Computer Science" }, [])] },
+        ],
+      };
+      await page.route("**/api/v1/profile/import/resume", (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            fullName: "Avery Example",
+            currentTitle: "Lead Backend Engineer",
+            currentClient: "Contoso Bank",
+            skills: [{ name: "C#", kind: "technology" }],
+            method: "ai",
+            warnings: ["1 date did not include a month and was left blank. Months are never guessed."],
+            resume,
+          }),
+        }),
+      );
+      await open(page);
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+
+      await expect(review(page).getByText("Read with AI.", { exact: false })).toBeVisible();
+      await expect(review(page).getByText("1 date did not include a month", { exact: false })).toBeVisible();
+      const base = review(page).getByRole("checkbox", { name: /Save this resume as my base resume \(2 positions, 3 bullet points\)/ });
+      await expect(base).toBeChecked();
+      await expectNoA11yViolations(page);
+
+      const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/profile/base-resume") && r.status() === 200);
+      await review(page).getByRole("button", { name: "Add to profile" }).click();
+      await saved;
+      await expect(page.getByText("Your base resume is saved.", { exact: false })).toBeVisible();
+
+      // Saving the base resume changed the profile on the server; the form must still save cleanly afterwards.
+      await save(page);
+      await expectSavedView(page);
+      const baseCard = page.getByRole("region", { name: "Base resume" });
+      await baseCard.getByRole("link", { name: "Base resume" }).click();
+
+      await expect(page).toHaveURL(/\/resumes\/[0-9a-f-]{36}\/edit$/);
+      await expect(page.getByRole("heading", { name: "Base resume", level: 1 })).toBeVisible();
+      await expect(page.getByText("2 positions, 3 bullet points · Updated today")).toBeVisible();
+      await expect(page.getByRole("region", { name: "Download" }).getByRole("radio", { name: /Word/ })).toBeChecked();
+      const sheet = page.getByRole("article", { name: "Resume content" });
+      await expect(sheet.getByText("avery@example.com · Springfield, IL")).toBeVisible();
+      await expect(sheet.getByRole("heading", { name: "Lead Backend Engineer · Northwind Consulting" })).toBeVisible();
+      await expect(sheet.getByText("Client: Contoso Bank · Mar 2022 – Present")).toBeVisible();
+      await expect(sheet.getByText("Jun 2016 – Feb 2022")).toBeVisible();
+      await expect(sheet.getByRole("listitem")).toHaveText(["Rebuilt the payments ledger as event-driven services.", "Mentored five engineers.", "Maintained order systems."]);
+      await expect(sheet.getByText("C#, TypeScript")).toBeVisible();
+      await expect(sheet.getByRole("heading", { name: "BSc, Computer Science · State University" })).toBeVisible();
+      await expectNoA11yViolations(page);
+    });
+
+    test("without the AI reader there is no base resume to save, and the page says why", async ({ page }) => {
+      await open(page);
+      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByRole("button", { name: "Read resume" }).click();
+      await expect(review(page).getByText("Basic reading cannot read your work history, so there is no base resume to save.", { exact: false })).toBeVisible();
+      await expect(review(page).getByRole("checkbox", { name: /base resume/ })).toHaveCount(0);
+
+      await page.goto("/resumes/00000000-0000-7000-8000-0000000000ff/edit");
+      await expect(page.getByRole("heading", { name: "Resume not found" })).toBeVisible();
     });
 
     test("shows what would be replaced, what is already there, and can be discarded", async ({ page }) => {
@@ -582,11 +751,189 @@ test.describe("Profile", () => {
       await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^ASP\.NET CoreRequired/, /^TerraformNice to have/]);
       await expect(page.getByRole("list", { name: "Skills to lead with" }).getByRole("listitem").first()).toHaveText("Microsoft SQL Server");
 
-      // The result is kept: it is there after a reload and summarised in the list.
+      // The result is kept: it is there after a reload.
       await page.reload();
       await expect(page.getByLabel("63 percent match")).toBeVisible();
-      await page.getByRole("link", { name: "← All positions" }).click();
-      await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("63% match");
+
+      // The app asks about the gaps. Saying yes to one saves it to the profile and the match is worked out again.
+      await expect(page.getByText("Do you have any of these?")).toBeVisible();
+      const save = page.getByRole("button", { name: "Save to my profile" });
+      await expect(save).toBeDisabled();
+      await page.getByRole("checkbox", { name: "I have this: ASP.NET Core" }).check();
+      await expectNoA11yViolations(page);
+      await page.getByRole("button", { name: "I have these 1: save to my profile" }).click();
+      await expect(page.getByLabel("88 percent match")).toBeVisible();
+      await expect(page.getByText("1 answer saved to your profile.")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem")).toHaveCount(4);
+      await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^TerraformNice to have/]);
+
+      await page.getByRole("link", { name: "Back to Jobs" }).click();
+      await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("88% match");
+      await page.goto("/profile");
+      await expect(page.getByText("ASP.NET Core", { exact: true }).first()).toBeVisible();
+    } finally {
+      await page.request.delete(`/api/v1/positions/${id}`, { headers });
+    }
+  });
+
+  test("a resume is tailored end to end and the base resume stays as it was", async ({ page }) => {
+    const entry = (id: string, fields: Record<string, string>, bullets: string[]) => ({ id, fields, bullets: bullets.map((text, i) => ({ id: `${id}_b${i}`, text })) });
+    const content = {
+      schemaVersion: 1,
+      contact: { fullName: "Avery Example", email: "avery@example.com", phone: "", location: "", linkedin: "", portfolio: "" },
+      sections: [
+        { id: "sec_sk", type: "skills", title: "Skills", visible: true, entries: [entry("ent_sk", { name: "Technologies" }, ["Docker", "C#", "SQL Server", "Kubernetes"])] },
+        { id: "sec_exp", type: "experience", title: "Experience", visible: true, entries: [entry("ent_1", { employer: "Northwind", title: "Lead Engineer" }, ["Rebuilt the payments ledger."])] },
+      ],
+    };
+    const base = await page.request.post("/api/v1/profile/base-resume", { headers, data: { content } });
+    const baseId = ((await base.json()) as { baseResume: { id: string } }).baseResume.id;
+    const created = await page.request.post("/api/v1/positions", {
+      headers,
+      data: {
+        title: "Platform Engineer (tailoring)",
+        clientName: null,
+        description: "We are looking for an engineer.\nRequirements: C#, SQL Server and Kubernetes in production.\nPlease apply with your resume.",
+      },
+    });
+    const id = ((await created.json()) as { id: string }).id;
+    try {
+      await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+      await panel.getByRole("button", { name: "Propose changes" }).click();
+
+      const change = panel.getByRole("list", { name: "Wording changes for Skills · Technologies" }).getByRole("listitem");
+      await expect(change).toHaveCount(1);
+      await expect(change).toContainText("Reordered skills");
+      await change.locator("summary").click();
+      await expect(change).toContainText("NowDocker, C#, SQL Server, Kubernetes");
+      await expect(change).toContainText("ProposedC#, SQL Server, Kubernetes, Docker");
+      await expect(panel.getByText(/Basic tailoring \(skill order only\)/)).toBeVisible();
+
+      // Creating it also downloads it, as a real Word file unless PDF is chosen.
+      const word = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      const wordFile = await word;
+      expect(wordFile.suggestedFilename()).toBe("Platform Engineer tailoring.docx");
+      const wordBytes = readFileSync(await wordFile.path());
+      expect(wordBytes.subarray(0, 2).toString("latin1")).toBe("PK"); // a .docx is a zip archive
+      expect(wordBytes.length).toBeGreaterThan(2_000);
+      await expect(panel.getByRole("group", { name: "Keyword match" })).toContainText("Keyword match: 100% (3 of 3).");
+      await panel.getByRole("link", { name: "Platform Engineer (tailoring)" }).click();
+
+      // The same resume as a PDF, from its own page.
+      const downloads = page.getByRole("region", { name: "Download" });
+      await downloads.getByRole("radio", { name: /PDF/ }).check();
+      const pdf = page.waitForEvent("download");
+      await downloads.getByRole("button", { name: "Download PDF" }).click();
+      const pdfFile = await pdf;
+      expect(pdfFile.suggestedFilename()).toBe("Platform Engineer tailoring.pdf");
+      expect(readFileSync(await pdfFile.path()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+
+      // The new resume has the new order...
+      await expect(page.getByRole("heading", { name: "Platform Engineer (tailoring)", level: 1 })).toBeVisible();
+      await expect(page.getByRole("article", { name: "Resume content" }).getByText("C#, SQL Server, Kubernetes, Docker")).toBeVisible();
+      // ...and the base resume still has the old one.
+      await page.goto(`/resumes/${baseId}/edit`);
+      await expect(page.getByRole("article", { name: "Resume content" }).getByText("Docker, C#, SQL Server, Kubernetes")).toBeVisible();
+
+      // Back on the position, the outcome is remembered.
+      await page.goto(`/jobs/${id}`);
+      await expect(page.getByRole("region", { name: "Tailored resume" }).getByText("Tailored resume created", { exact: false })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Tailored resume" }).getByText("Used", { exact: true })).toBeVisible();
+    } finally {
+      await page.request.delete(`/api/v1/positions/${id}`, { headers });
+    }
+  });
+
+  test("the uploaded Word file is kept, and a tailored copy keeps its formatting", async ({ page }) => {
+    const own = ["AVERY EXAMPLE", "My skills: Docker, C#, SQL Server, Kubernetes", "Lead Engineer at Northwind", "• Rebuilt the payments ledger."];
+    const entry = (id: string, fields: Record<string, string>, bullets: string[]) => ({ id, fields, bullets: bullets.map((text, i) => ({ id: `${id}_b${i}`, text })) });
+    const content = {
+      schemaVersion: 1,
+      contact: { fullName: "Avery Example", email: "avery@example.com", phone: "", location: "", linkedin: "", portfolio: "" },
+      sections: [
+        { id: "sec_sk", type: "skills", title: "Skills", visible: true, entries: [entry("ent_sk", { name: "Technologies" }, ["Docker", "C#", "SQL Server", "Kubernetes"])] },
+        { id: "sec_exp", type: "experience", title: "Experience", visible: true, entries: [entry("ent_1", { employer: "Northwind", title: "Lead Engineer" }, ["Rebuilt the payments ledger."])] },
+      ],
+    };
+    const current = await page.request.get("/api/v1/profile");
+    await page.request.put("/api/v1/profile", { headers: { ...headers, "If-Match": current.headers()["etag"]! }, data: { skills: [{ name: "C#" }] } });
+    const base = await page.request.post("/api/v1/profile/base-resume", { headers, data: { content } });
+    const baseId = ((await base.json()) as { baseResume: { id: string } }).baseResume.id;
+    const created = await page.request.post("/api/v1/positions", {
+      headers,
+      data: { title: "Platform Engineer (own format)", clientName: null, description: "We are looking for an engineer.\nRequirements: C#, SQL Server and Kubernetes in production.\nPlease apply with your resume." },
+    });
+    const id = ((await created.json()) as { id: string }).id;
+    try {
+      // On the profile: nothing kept yet, so tailored copies would use the standard layout.
+      await page.goto("/profile");
+      const card = page.getByRole("group", { name: "Formatting of tailored resumes" });
+      await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
+      await expect(card.getByRole("button", { name: "Remove file" })).toHaveCount(0);
+      const input = card.getByLabel("File of your base resume");
+
+      // Another kind of file is refused before anything is sent; some other Word document is refused by the server.
+      await input.setInputFiles({ name: "resume.txt", mimeType: "text/plain", buffer: Buffer.from("plain text") });
+      await expect(card.getByRole("alert")).toContainText("Choose a Word (.docx) or PDF file.");
+      await input.setInputFiles({ name: "minutes.docx", mimeType: "application/octet-stream", buffer: docx(["Minutes of the allotment society meeting."]) });
+      await expect(card.getByRole("alert")).toContainText("None of this resume's bullet points were found in that file.");
+
+      await input.setInputFiles({ name: "Avery resume.docx", mimeType: "application/octet-stream", buffer: docx(own) });
+      await expect(card.getByText("Formatting: your own.")).toBeVisible();
+      await expect(card.getByText("Avery resume.docx is kept. Tailored copies will keep its formatting.")).toBeVisible();
+      await expect(card.getByRole("alert")).toHaveCount(0);
+      await expect(card.getByRole("button", { name: "Upload another file" })).toBeVisible();
+
+      // The kept file can be looked at on the page before anything is downloaded.
+      const toggle = card.getByRole("button", { name: "Preview file" });
+      await toggle.click();
+      const preview = page.getByRole("dialog", { name: "Preview of Avery resume.docx" });
+      await expect(preview.getByText("AVERY EXAMPLE")).toBeVisible();
+      await expect(preview.getByText("My skills: Docker, C#, SQL Server, Kubernetes")).toBeVisible();
+      await expectNoA11yViolations(page);
+      await preview.getByRole("button", { name: "Close" }).click();
+      await expect(preview).toBeHidden();
+
+      // Uploading another file replaces it, and the preview then shows the new one.
+      await input.setInputFiles({ name: "Avery resume v2.docx", mimeType: "application/octet-stream", buffer: docx([...own, "References on request"]) });
+      await expect(card.getByText("Avery resume v2.docx is kept.", { exact: false }).first()).toBeVisible();
+      await card.getByRole("button", { name: "Preview file" }).click();
+      const second = page.getByRole("dialog", { name: "Preview of Avery resume v2.docx" });
+      await expect(second.getByText("References on request")).toBeVisible();
+      await second.getByRole("button", { name: "Close" }).click();
+      await input.setInputFiles({ name: "Avery resume.docx", mimeType: "application/octet-stream", buffer: docx(own) });
+      await expect(card.getByText("Avery resume.docx is kept. Tailored copies will keep its formatting.")).toBeVisible();
+
+      // Tailor: the Word download is their own file with only the skills line changed.
+      await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+      await panel.getByRole("button", { name: "Propose changes" }).click();
+      await expect(panel.getByRole("list", { name: "Wording changes for Skills · Technologies" }).getByRole("listitem")).toHaveCount(1);
+      const word = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      expect(docxParagraphs(readFileSync(await (await word).path()))).toEqual([own[0], "My skills: C#, SQL Server, Kubernetes, Docker", own[2], own[3]]);
+      await expect(panel.getByText("The Word file keeps the formatting of the resume you uploaded.")).toBeVisible();
+      await expect(panel.getByText("Word keeps the formatting of your own file. PDF uses the standard layout.")).toBeVisible();
+      // The tailored copy can be previewed too: their layout, with the change in it.
+      await panel.getByRole("button", { name: "Preview the Word file" }).click();
+      const tailoredPreview = page.getByRole("dialog", { name: "Preview of the Word file" });
+      await expect(tailoredPreview.getByText("My skills: C#, SQL Server, Kubernetes, Docker")).toBeVisible();
+      await expect(tailoredPreview.getByText("AVERY EXAMPLE")).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      // The base resume's own download is the file exactly as uploaded.
+      const original = await page.request.get(`/api/v1/resumes/${baseId}/download`);
+      expect(docxParagraphs(await original.body())).toEqual(own);
+
+      // Removing the file goes back to the standard layout.
+      await page.goto("/profile");
+      await card.getByRole("button", { name: "Remove file" }).click();
+      await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
+      expect(docxParagraphs(await (await page.request.get(`/api/v1/resumes/${baseId}/download`)).body())[0]).toBe("Avery Example");
     } finally {
       await page.request.delete(`/api/v1/positions/${id}`, { headers });
     }

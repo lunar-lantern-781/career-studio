@@ -57,5 +57,8 @@ public sealed record SaveResultDto(
 
 public sealed record RevisionDto(Guid Id, int RevisionNo, DateTime CreatedAt, string CreatedBy);
 
+/// <summary>One earlier version in full, for looking at it and bringing it back.</summary>
+public sealed record RevisionContentDto(Guid Id, int RevisionNo, DateTime CreatedAt, ResumeContent Content, ResumeDesign Design);
+
 /// <summary>A result paired with the ETag to send in the response header.</summary>
 public sealed record WithETag<T>(T Value, string ETag, bool Replayed = false);

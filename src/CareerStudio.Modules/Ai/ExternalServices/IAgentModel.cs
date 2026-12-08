@@ -15,6 +15,9 @@ public interface IAgentModel
     /// <summary>The model name requests are sent to (recorded with results for provenance).</summary>
     string ModelName { get; }
 
+    /// <summary>The model a kind of work is sent to, when different kinds use different models.</summary>
+    string ModelFor(string? task) => ModelName;
+
     Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct);
 }
 
@@ -25,7 +28,23 @@ public sealed record AgentRequest(
     IReadOnlyList<JsonNode> Input,
     IReadOnlyList<AgentToolDefinition> Tools,
     string OutputName,
-    JsonNode OutputSchema);
+    JsonNode OutputSchema)
+{
+    /// <summary>The kind of work (see <c>AiTasks</c>), which may decide the model.</summary>
+    public string? Task { get; init; }
+}
+
+/// <summary>The kinds of AI work, each of which can be given its own model in configuration.</summary>
+public static class AiTasks
+{
+    public const string Extraction = "extraction";
+    public const string Analysis = "analysis";
+    public const string Research = "research";
+    public const string Tailoring = "tailoring";
+    public const string Reply = "reply";
+    public const string LessonWriting = "lesson_writing";
+    public const string InterviewPrep = "interview_prep";
+}
 
 public sealed record AgentToolDefinition(string Name, string Description, JsonNode Parameters);
 

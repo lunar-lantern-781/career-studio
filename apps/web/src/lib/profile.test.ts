@@ -57,6 +57,7 @@ const draft = (skills: SkillDraft[] = [], patch: Partial<ProfileDraft> = {}): Pr
 });
 
 const dto: ProfileDto = {
+  baseResume: null,
   fullName: "Avery Example",
   currentTitle: "Software Engineer",
   currentClient: "Contoso",
@@ -314,6 +315,7 @@ describe("resume import", () => {
     ],
     method: "basic",
     warnings: [],
+    resume: null,
   };
 
   it("plans details as new, replacing, same or missing", () => {

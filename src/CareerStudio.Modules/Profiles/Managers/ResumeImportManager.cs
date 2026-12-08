@@ -14,7 +14,8 @@ public sealed class ResumeImportManager(
     IResumeAiExtractor ai,
     RuleBasedResumeExtractor rules,
     RelatedSkills related,
-    ILogger<ResumeImportManager> logger)
+    ILogger<ResumeImportManager> logger,
+    Ai.Managers.AiBudget? aiBudget = null)
 {
     public const string MethodAi = "ai";
     public const string MethodBasic = "basic";
@@ -33,7 +34,7 @@ public sealed class ResumeImportManager(
         var method = MethodBasic;
         ResumeExtraction? extraction = null;
 
-        if (ai.IsConfigured)
+        if (ai.IsConfigured && (aiBudget is null || await aiBudget.AllowAsync(warnings, ct)))
         {
             try
             {
@@ -42,6 +43,7 @@ public sealed class ResumeImportManager(
             }
             catch (AiExtractionException e)
             {
+                if (aiBudget is not null) await aiBudget.RefundAsync(ct);
                 // The message is ours (no resume text, no key); the provider's own response is not logged.
                 logger.LogWarning("AI resume extraction failed, using basic extraction instead: {Reason}", e.Message);
                 warnings.Add("The AI reader was not available, so basic reading was used. Check the results carefully.");
@@ -54,6 +56,9 @@ public sealed class ResumeImportManager(
         if (method == MethodBasic && (extraction.FullName is null || extraction.CurrentTitle is null || extraction.CurrentClient is null))
             warnings.Add("Some details could not be found. Fill in the empty fields yourself.");
 
-        return new ResumeImportDto(extraction.FullName, extraction.CurrentTitle, extraction.CurrentClient, extraction.Skills, method, warnings);
+        var built = ImportedResumeBuilder.Build(extraction.FullName, extraction.Resume);
+        warnings.AddRange(built.Warnings);
+
+        return new ResumeImportDto(extraction.FullName, extraction.CurrentTitle, extraction.CurrentClient, extraction.Skills, method, warnings, built.Content);
     }
 }
