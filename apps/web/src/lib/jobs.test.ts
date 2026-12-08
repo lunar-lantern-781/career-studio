@@ -21,6 +21,8 @@ import {
   droppedLabel,
   importanceLabel,
   initialSelection,
+  initialAnswered,
+  unanswered,
   toggleSelection,
   type Tailoring,
   isWebLink,
@@ -53,11 +55,18 @@ describe("points that claim a skill their position does not state", () => {
   });
   const tailoring = (changes: TailoringChange[]) => ({ changes }) as Tailoring;
 
-  it("start unticked, while other new points start ticked", () => {
+  it("no new point starts ticked: each waits for a yes or a no", () => {
     const t = tailoring([change("a", "add_bullet"), change("b", "add_bullet", { unstated: ["Docker"] }), change("c", "rewrite_bullet"), change("d", "suggest_skill")]);
-    expect(initialSelection(t)).toEqual(["a", "c"]);
-    // Said beforehand that the skills were used in that position: those points start ticked too. A skill outside the profile never does.
-    expect(initialSelection(t, true)).toEqual(["a", "b", "c"]);
+    expect(initialSelection(t)).toEqual(["c"]);
+    expect(initialAnswered(t)).toEqual([]);
+    expect(unanswered(t, []).map((c) => c.id)).toEqual(["a", "b"]);
+    // Answering one, either way, leaves the other waiting; a skill outside the profile is opt-in and never waits.
+    expect(unanswered(t, ["a"]).map((c) => c.id)).toEqual(["b"]);
+    expect(unanswered(t, ["a", "b"])).toEqual([]);
+    // Said beforehand on the form that the job's skills were used in that position: that point is answered yes. The other still waits.
+    expect(initialSelection(t, true)).toEqual(["b", "c"]);
+    expect(initialAnswered(t, true)).toEqual(["b"]);
+    expect(unanswered(t, initialAnswered(t, true)).map((c) => c.id)).toEqual(["a"]);
     expect(claimsUnstatedSkill(t.changes[1]!)).toBe(true);
     expect(claimsUnstatedSkill(t.changes[0]!)).toBe(false);
     expect(claimsUnstatedSkill(change("e", "rewrite_bullet", { unstated: ["Docker"] }))).toBe(false);
@@ -71,8 +80,10 @@ describe("points that claim a skill their position does not state", () => {
       change("r2", "remove_bullet", { forNewPoints: true }),
       change("r0", "remove_bullet"),
     ]);
-    // One of two new points is ticked, so one of the two removals that only make room for them is.
-    expect(initialSelection(t)).toEqual(["a", "r1", "r0"]);
+    // No new point is ticked to begin with, so neither of the removals that only make room for them is.
+    expect(initialSelection(t)).toEqual(["r0"]);
+    // Say yes to one of the two, and one of the two room-making removals follows it.
+    expect(followNewPoints(t, [...initialSelection(t), "a"], new Set())).toEqual(["a", "r1", "r0"]);
   });
 
   it("names skills in a sentence", () => {
@@ -296,8 +307,10 @@ describe("reviewing proposed changes", () => {
     ],
   } as unknown as Tailoring;
 
-  it("starts with everything ticked except skills outside the profile", () => {
-    expect(initialSelection(tailoring)).toEqual(["w1", "w2", "w3", "w4", "p1", "p2", "p3", "p4", "k1", "r1", "r2", "r3"]);
+  it("starts with what only rewords or trims ticked; nothing that says something new about the person is", () => {
+    // New points wait for an answer, a skill outside the profile is opt-in, and the removals that only make room for new points wait with them.
+    expect(initialSelection(tailoring)).toEqual(["w1", "w2", "w3", "w4", "k1", "r1"]);
+    expect(unanswered(tailoring, []).map((c) => c.id)).toEqual(["p1", "p2", "p3", "p4"]);
     expect(needsConfirmation({ type: "add_bullet" })).toBe(true);
     expect(needsConfirmation({ type: "add_skill" })).toBe(false);
   });
@@ -312,8 +325,10 @@ describe("reviewing proposed changes", () => {
   });
 
   it("keeps the room-making removals in step with the new points", () => {
-    const all = initialSelection(tailoring);
+    // With yes said to every new point.
     const none = new Set<string>();
+    const all = followNewPoints(tailoring, [...initialSelection(tailoring), "p1", "p2", "p3", "p4"], none);
+    expect(all).toEqual(expect.arrayContaining(["r2", "r3"]));
     expect(followNewPoints(tailoring, all, none)).toEqual(all);
     const without = (...ids: string[]) => all.filter((id) => !ids.includes(id));
     // No new points: neither room-making removal is needed. The ordinary removal stays.

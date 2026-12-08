@@ -19,7 +19,7 @@ namespace CareerStudio.Modules.Jobs.Managers;
 /// </summary>
 public sealed class InterviewPrepManager(
     ICareerStudioDb db, ICurrentUser currentUser, IAgentModel model, Ai.Managers.AiBudget aiBudget, ReplyManager replies,
-    BasicJobAnalyzer basic, RelatedSkills related, TimeProvider clock, ILogger<InterviewPrepManager> logger)
+    BasicJobAnalyzer basic, RelatedSkills related, TimeProvider clock, ILogger<InterviewPrepManager> logger, CareerStudioDbContext counts)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private sealed record Stored(CheckedPrep Prep, string Method, string? Model, DateTime CreatedAt, IReadOnlyList<string> Warnings);
@@ -243,6 +243,92 @@ public sealed class InterviewPrepManager(
         position.PrepJson = JsonSerializer.Serialize(stored, Json);
         await db.SaveChangesAsync(ct);
         return ToDto(stored)!;
+    }
+
+    /// <summary>How much of a preparation a visitor is shown. An account gets the rest, matched to its profile.</summary>
+    public const int PreviewExpectations = 3;
+    public const int PreviewTopics = 4;
+    public const int PreviewQuestions = 3;
+    public const int MaxTopic = 120;
+    /// <summary>
+    /// Previews one free try may have. It is counted apart from the free try's AI runs, so that looking at
+    /// interview preparation cannot use up the runs its one tailored resume needs.
+    /// </summary>
+    public const int PreviewsPerVisitor = 2;
+
+    /// <summary>
+    /// A preview for someone without an account (a free try): from a job description if they have one, otherwise
+    /// from a role, skill or topic. It is the start of a preparation: a few expectations, topics and questions.
+    /// Nothing is matched to a profile, because they have none, and nothing is kept. One use of the free try's
+    /// small AI allowance; without AI, a job description still gives the skills it names.
+    /// </summary>
+    public async Task<PrepPreviewDto> PreviewAsync(PrepPreviewRequest? request, CancellationToken ct)
+    {
+        var description = TextSanitizer.MultiLine(request?.Description).Trim();
+        var topic = TextSanitizer.SingleLine(request?.Topic);
+        var errors = new Dictionary<string, string[]>();
+        if (description.Length == 0 && topic.Length < 2) errors["topic"] = ["Paste a job description, or say the role, skill or topic you are preparing for."];
+        if (description.Length is > 0 and < PositionLimits.MinDescription) errors["description"] = [$"That is too short to be a job description. Paste at least {PositionLimits.MinDescription} characters, or leave it empty."];
+        if (description.Length > PositionLimits.MaxDescription) errors["description"] = [$"Paste at most {PositionLimits.MaxDescription:N0} characters."];
+        if (topic.Length > MaxTopic) errors["topic"] = [$"Keep this to {MaxTopic} characters."];
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+
+        var fromDescription = description.Length > 0;
+        var nobody = new PrepFacts(null, null, null, [], []);
+        var title = topic.Length > 0 ? topic : "Not given";
+        // With no description, the topic stands in for one. It is the person's own words, and is data like any description.
+        var text = fromDescription ? description
+            : $"No job description was given. The person is preparing for interviews about: {topic}. Work from what interviews on this usually ask.";
+
+        const string account = "Create an account for more: it is free, and prepares you against your own profile.";
+        // A free try's previews are counted (in the small table of counters the job search uses, under a name of their own).
+        JobSearchUse? previews = null;
+        if (currentUser.IsGuest)
+        {
+            var scope = currentUser.UserId.ToString("N");
+            previews = await counts.Set<JobSearchUse>().FirstOrDefaultAsync(u => u.Scope == scope && u.Period == "prep", ct);
+            if (previews is null) counts.Set<JobSearchUse>().Add(previews = new JobSearchUse { Scope = scope, Period = "prep" });
+            if (previews.Count >= PreviewsPerVisitor)
+                throw new AccountException(429, "preview_limit_reached", $"That is all the interview preparation a free try has. {account}");
+        }
+
+        RawPrep? raw = null;
+        var method = PositionManager.MethodBasic;
+        if (model.IsConfigured)
+        {
+            if (await aiBudget.TryUseAsync(ct) is not null)
+                throw new AccountException(429, "ai_limit_reached", $"That is all the interview preparation a free try has. {account}");
+            try
+            {
+                raw = await InterviewPrepAgent.RunAsync(model, nobody, title, null,
+                    text + $"\n\n[This is a short preview: return at most {PreviewExpectations} expectations, {PreviewTopics + 1} topics and {PreviewQuestions} questions, and no stories.]", ct);
+                method = PositionManager.MethodAi;
+            }
+            catch (AiProviderException e)
+            {
+                await aiBudget.RefundAsync(ct);
+                logger.LogWarning("Interview preparation preview failed: {Reason}", e.Message);
+            }
+        }
+        if (raw is null)
+        {
+            // Without AI a description still names skills; a bare topic has nothing to read.
+            if (!fromDescription) throw new AiUnavailableException("Interview preparation from a topic is not available just now. Paste a job description, or try again in a moment.");
+            raw = InterviewPrepRules.Basic(JobAnalysisRules.Enforce(basic.Analyze(description, [], related), [], description, related).Requirements);
+        }
+
+        var prep = InterviewPrepRules.Enforce(raw, nobody, fromDescription ? description : "", related);
+        if (previews is not null)
+        {
+            previews.Count++;
+            await counts.SaveChangesAsync(ct);
+        }
+        return new PrepPreviewDto(prep.RoleFocus,
+            prep.Expectations.Take(PreviewExpectations).ToList(),
+            // In the order they came: most important first. With no profile, "to learn" says nothing, so it is left out.
+            prep.Topics.OrderBy(t => Array.IndexOf(InterviewPrepRules.Priorities, t.Priority)).Take(PreviewTopics).Select(t => new PrepPreviewTopicDto(t.Topic, t.Priority, t.WhatToKnow)).ToList(),
+            prep.Questions.Take(PreviewQuestions).Select(q => new PrepPreviewQuestionDto(q.Question, q.Kind, q.GoodAnswer)).ToList(),
+            fromDescription, method);
     }
 
     private static InterviewPrepDto? ToDto(Stored? s) => s is null ? null

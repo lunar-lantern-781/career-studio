@@ -809,3 +809,59 @@ public class NoGuestTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await (await client.PostAsync("/api/v1/auth/guest", null)).AssertProblemAsync(HttpStatusCode.Conflict, "accounts_off");
     }
 }
+
+/// <summary>On a copy of its own, so the free tries' shared daily allowance counted above is not disturbed.</summary>
+public class GuestPrepPreviewTests(GuestFactory factory) : IClassFixture<GuestFactory>
+{
+    [Fact]
+    public async Task A_visitor_gets_a_short_preview_of_interview_preparation_from_a_description_or_a_topic()
+    {
+        const string Url = "/api/v1/interview-prep/preview";
+        const string Auth = "/api/v1/auth";
+        factory.Model.Fail = false;
+        // Nobody at all is refused: there is no one to count it against.
+        await (await factory.Browser().PostAsJsonAsync(Url, new { topic = "Project manager" })).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+
+        var visitor = factory.Browser();
+        Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync($"{Auth}/guest", null)).StatusCode);
+        await (await visitor.PostAsJsonAsync(Url, new { topic = " ", description = "" })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        await (await visitor.PostAsJsonAsync(Url, new { description = "too short" })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+
+        // More comes back from the writer than a visitor is shown.
+        static JsonObject Topic(int n) => new() { ["topic"] = $"Topic {n}", ["priority"] = n == 6 ? "high" : "medium", ["profile_skill"] = null, ["what_to_know"] = new JsonArray($"Point {n}"), ["evidence"] = "" };
+        static JsonObject Question(int n) => new() { ["question"] = $"Question {n}?", ["kind"] = "technical", ["topic"] = "", ["good_answer"] = new JsonArray("A point") };
+        factory.Model.Answer = new JsonObject
+        {
+            ["role_focus"] = "You will run projects end to end.",
+            ["expectations"] = new JsonArray(Enumerable.Range(1, 5).Select(n => (JsonNode)new JsonObject { ["area"] = $"Area {n}", ["why"] = "Because.", ["evidence"] = "made up" }).ToArray()),
+            ["topics"] = new JsonArray(Enumerable.Range(1, 6).Select(n => (JsonNode)Topic(n)).ToArray()),
+            ["questions"] = new JsonArray(Enumerable.Range(1, 5).Select(n => (JsonNode)Question(n)).ToArray()),
+            ["stories"] = new JsonArray(new JsonObject { ["about"] = "x", ["from_work"] = "Somewhere", ["prompt"] = "Invented." }),
+        }.ToJsonString();
+
+        // From a topic alone.
+        var byTopic = await (await visitor.PostAsJsonAsync(Url, new { topic = "Project manager" })).ReadJsonAsync();
+        Assert.Equal(("ai", false, "You will run projects end to end."), (byTopic["method"]!.GetValue<string>(), byTopic["fromDescription"]!.GetValue<bool>(), byTopic["roleFocus"]!.GetValue<string>()));
+        Assert.Equal((3, 4, 3), (byTopic["expectations"]!.AsArray().Count, byTopic["topics"]!.AsArray().Count, byTopic["questions"]!.AsArray().Count));
+        Assert.Equal("Topic 6", byTopic["topics"]![0]!["topic"]!.GetValue<string>()); // the most important first
+        Assert.Null(byTopic["topics"]![0]!["status"]);   // nothing is claimed about someone with no profile
+        Assert.Null(byTopic["stories"]);
+        Assert.Contains("preparing for interviews about: Project manager", factory.Model.UserInputs.Last());
+        Assert.Contains("This is a short preview", factory.Model.UserInputs.Last());
+        // The writer is told there is no profile: no skills, no work.
+        Assert.Equal("[]", JsonNode.Parse(factory.Model.OutputsByTool["get_candidate"])!["skills"]!.ToJsonString());
+
+        // From a job description: its own words are what evidence is checked against.
+        const string Description = "Senior Project Manager for a banking client. You will plan releases, manage risk and report to stakeholders every week.";
+        factory.Model.Answer = """{"role_focus":"Planning and risk.","expectations":[{"area":"Risk","why":"You own it.","evidence":"manage risk"},{"area":"Other","why":"Why.","evidence":"not in it"}],"topics":[],"questions":[],"stories":[]}""";
+        var byDescription = await (await visitor.PostAsJsonAsync(Url, new { description = Description })).ReadJsonAsync();
+        Assert.True(byDescription["fromDescription"]!.GetValue<bool>());
+        Assert.Equal(["manage risk", ""], byDescription["expectations"]!.AsArray().Select(e => e!["evidence"]!.GetValue<string>()));
+        Assert.Contains("plan releases, manage risk", factory.Model.UserInputs.Last());
+
+        // Two previews for a free try; then an account is asked for. It did not use up the runs its tailored resume needs.
+        var refused = await visitor.PostAsJsonAsync(Url, new { topic = "Scrum master" });
+        await refused.AssertProblemAsync(HttpStatusCode.TooManyRequests, "preview_limit_reached");
+        Assert.Contains("Create an account", (await refused.ReadJsonAsync())["detail"]!.GetValue<string>());
+    }
+}

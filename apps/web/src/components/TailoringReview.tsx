@@ -5,6 +5,8 @@ import { arrangeChanges, changeTypeLabel, claimsUnstatedSkill, listOf, type Chan
 interface Props {
   tailoring: Tailoring;
   selected: string[];
+  /** The new points the person has answered, yes or no. Absent once the resume has been created. */
+  answered?: readonly string[];
   /** Ticks or unticks some changes. Absent once the resume has been created: the list is then a record of what was used. */
   onToggle?: (ids: string[], on: boolean) => void;
 }
@@ -15,7 +17,7 @@ interface Props {
  * 2. wording changes, grouped by where they apply, each one line that opens to the before and after;
  * 3. skills from their profile; 4. points taken out to keep to the pages.
  */
-export function TailoringReview({ tailoring, selected, onToggle }: Props) {
+export function TailoringReview({ tailoring, selected, answered = [], onToggle }: Props) {
   const groups = arrangeChanges(tailoring);
   const editable = onToggle !== undefined;
   const isOn = (c: TailoringChange) => (editable ? selected.includes(c.id) : c.decision === "accepted");
@@ -61,6 +63,25 @@ export function TailoringReview({ tailoring, selected, onToggle }: Props) {
     </ul>
   );
 
+  /** A new point: answered with one of two buttons, so that leaving it alone is not mistaken for agreeing to it. */
+  const Answer = ({ change, where }: { change: TailoringChange; where: string }) => {
+    const done = answered.includes(change.id);
+    const yes = done && isOn(change);
+    const no = done && !isOn(change);
+    return (
+      <span className="rv-answer" role="group" aria-label={`Is this true of your work at ${where}? ${change.after}`}>
+        <button type="button" className={`btn btn-sm${yes ? " is-yes" : ""}`} aria-pressed={yes} onClick={() => onToggle!([change.id], true)}>
+          Yes, add it
+        </button>
+        <button type="button" className={`btn btn-sm${no ? " is-no" : ""}`} aria-pressed={no} onClick={() => onToggle!([change.id], false)}>
+          No, leave it out
+        </button>
+      </span>
+    );
+  };
+  const newPoints = flat(groups.newPoints);
+  const waiting = editable ? newPoints.filter((c) => !answered.includes(c.id)).length : 0;
+
   const confirmCount = groups.suggestedSkills.length + flat(groups.newPoints).length;
   const wording = flat(groups.wording);
   const removals = flat(groups.removals);
@@ -70,11 +91,21 @@ export function TailoringReview({ tailoring, selected, onToggle }: Props) {
       {confirmCount > 0 && (
         <section className="rv-section confirm" aria-labelledby="rv-confirm">
           <div className="rv-head">
-            <h3 id="rv-confirm">Needs your confirmation</h3>
+            <h3 id="rv-confirm" tabIndex={-1}>
+              Needs your confirmation
+            </h3>
             <span className="rv-count">{count([...groups.suggestedSkills, ...flat(groups.newPoints)])}</span>
+            {editable && newPoints.length > 0 && (
+              <span className={`rv-waiting${waiting === 0 ? " is-clear" : ""}`} role="status">
+                {waiting === 0 ? "All answered" : `${waiting} still to answer`}
+              </span>
+            )}
           </div>
           <p className="rv-note">
-            These would say something about you that your resume does not say today. {editable ? "New points start ticked: untick any that are not true of your work. Skills outside your profile, and points that name a skill their position does not mention, start unticked." : ""}
+            These would say something about you that your resume does not say today.{" "}
+            {editable
+              ? "Each new point needs your answer, yes or no: only you know whether it is true of your work. The resume cannot be made until all are answered. Skills outside your profile are left out unless you tick them."
+              : ""}
           </p>
 
           {groups.suggestedSkills.length > 0 && (
@@ -93,21 +124,31 @@ export function TailoringReview({ tailoring, selected, onToggle }: Props) {
                 <h4>
                   New points for <span className="rv-where">{group.where}</span>
                 </h4>
-                <Bulk changes={group.changes} what={`new points for ${group.where}`} />
+                {editable && group.changes.length > 1 && (
+                  <span className="rv-bulk">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onToggle!(group.changes.map((c) => c.id), true)}>
+                      Yes to all<span className="sr-only"> new points for {group.where}</span>
+                    </button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => onToggle!(group.changes.map((c) => c.id), false)}>
+                      No to all<span className="sr-only"> new points for {group.where}</span>
+                    </button>
+                  </span>
+                )}
               </div>
               <ul className="rv-list" aria-label={`New points for ${group.where}`}>
                 {group.changes.map((c) => (
-                  <li key={c.id} className={`rv-row${isOn(c) ? " on" : ""}`}>
-                    <Mark change={c} label={`Add this point to ${group.where}: ${c.after}`} />
+                  <li key={c.id} className={`rv-row${isOn(c) ? " on" : ""}${editable && !answered.includes(c.id) ? " is-waiting" : ""}`}>
+                    {!editable && <Mark change={c} label={`Add this point to ${group.where}: ${c.after}`} />}
                     <div className="rv-body">
                       <p className="rv-text">{c.after}</p>
                       {claimsUnstatedSkill(c) && (
                         <p className="rv-claim">
                           <span className="rv-tag">confirm</span> This says you used {listOf(c.unstated ?? [])} in this position, which your resume does not
-                          say there. {editable ? "Tick it only if that is true." : ""}
+                          say there. {editable ? "Say yes only if that is true." : ""}
                         </p>
                       )}
                       {c.reason && <p className="rv-why">{c.reason}</p>}
+                      {editable && <Answer change={c} where={group.where} />}
                     </div>
                   </li>
                 ))}

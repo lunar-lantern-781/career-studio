@@ -13,6 +13,7 @@ import { useSession } from "../Session";
 export function useProgress(): { progress: Progress; reach: (slug: string, step: number, totalSteps: number) => void; startAgain: () => Promise<void> } {
   const session = useSession();
   const key = ownerKey(session?.email);
+  const account = session?.signedIn === true && session.guest !== true;
   const [progress, setProgress] = useState<Progress>({});
   const latest = useRef<Progress>({});
   const set = useCallback(
@@ -47,16 +48,17 @@ export function useProgress(): { progress: Progress; reach: (slug: string, step:
       const next = reachStep(latest.current, slug, step, totalSteps);
       if (next === latest.current) return;
       set(next);
-      void api.saveLessonProgress(slug, next[slug]!).catch(() => undefined);
+      // Without an account there is nowhere on the server to keep it: it stays in this browser.
+      if (account) void api.saveLessonProgress(slug, next[slug]!).catch(() => undefined);
     },
-    [set],
+    [set, account],
   );
 
   /** Forgets everything, on the account first: if that fails nothing is forgotten here either. */
   const startAgain = useCallback(async () => {
-    await api.resetLearningProgress();
+    if (account) await api.resetLearningProgress();
     set({});
-  }, [set]);
+  }, [set, account]);
 
   return { progress, reach, startAgain };
 }

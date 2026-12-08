@@ -7,6 +7,7 @@ import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
 import { HomePage } from "./HomePage";
 import { HomeScene } from "./HomeScene";
+import { LandingSearch } from "./LandingSearch";
 
 /** What an account gives, as the introduction lists it. */
 const FEATURES = [
@@ -129,6 +130,9 @@ function Landing() {
           </div>
           <HomeScene match={null} />
         </section>
+
+        {/* Something to use before signing up: lessons at once, and a look at real jobs. */}
+        <LandingSearch />
 
         {/* Everything an account gives, so nobody thinks this is only a resume tool. */}
         <section className="landing-features" aria-labelledby="landing-features-heading">

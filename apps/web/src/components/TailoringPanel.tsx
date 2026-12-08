@@ -5,7 +5,18 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { DEFAULT_FORMAT, downloadResume, formatName, originalFormatNote, type DownloadFormat } from "@/lib/download";
-import { droppedLabel, followNewPoints, initialSelection, keywordSummary, type KeywordMatch, type Tailoring, claimsUnstatedSkill, listOf } from "@/lib/jobs";
+import {
+  droppedLabel,
+  followNewPoints,
+  initialSelection,
+  keywordSummary,
+  type KeywordMatch,
+  type Tailoring,
+  claimsUnstatedSkill,
+  listOf,
+  initialAnswered,
+  unanswered,
+} from "@/lib/jobs";
 import { DownloadControl, FormatChoice } from "./DownloadControl";
 import { TailoringReview } from "./TailoringReview";
 
@@ -90,6 +101,8 @@ export function TailoringPanel({
   const [tailoring, setTailoring] = useState<Tailoring | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  // The new points the person has said yes or no to. The resume is not made until all of them are here.
+  const [answered, setAnswered] = useState<string[]>([]);
   const [busy, setBusy] = useState<"propose" | "apply" | null>(null);
   const [format, setFormat] = useState<DownloadFormat>(DEFAULT_FORMAT);
   const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
@@ -111,6 +124,7 @@ export function TailoringPanel({
         setTailoring(r.data.tailoring);
         setAiEnabled(r.data.aiEnabled);
         setSelected(r.data.tailoring ? initialSelection(r.data.tailoring, confirmRecent) : []);
+        setAnswered(r.data.tailoring ? initialAnswered(r.data.tailoring, confirmRecent) : []);
         setLoad({ kind: "ready" });
         onLoadedRef.current?.(r.data.tailoring !== null);
       })
@@ -146,7 +160,9 @@ export function TailoringPanel({
       setTailoring(r.data);
       byHand.current = new Set();
       setSelected(initialSelection(r.data, confirmRecent));
-      announce(`${r.data.changes.length} ${r.data.changes.length === 1 ? "change" : "changes"} proposed.`);
+      setAnswered(initialAnswered(r.data, confirmRecent));
+      const waiting = unanswered(r.data, initialAnswered(r.data, confirmRecent)).length;
+      announce(`${r.data.changes.length} ${r.data.changes.length === 1 ? "change" : "changes"} proposed.${waiting > 0 ? ` ${waiting} ${waiting === 1 ? "needs" : "need"} your answer.` : ""}`);
     } catch (e) {
       fail(e, "Changes could not be proposed.");
     } finally {
@@ -155,7 +171,7 @@ export function TailoringPanel({
   };
 
   const apply = async () => {
-    if (busy || !tailoring || selected.length === 0) return;
+    if (busy || !tailoring || selected.length === 0 || unanswered(tailoring, answered).length > 0) return;
     setBusy("apply");
     setProblem(null);
     setDownloadProblem(null);
@@ -194,6 +210,9 @@ export function TailoringPanel({
   const toggle = (ids: string[], on: boolean) => {
     if (!tailoring) return;
     for (const id of ids) if (tailoring.changes.some((c) => c.id === id && c.type === "remove_bullet" && c.forNewPoints)) byHand.current.add(id);
+    // Ticking or unticking a new point, either way, is its answer.
+    const points = ids.filter((id) => tailoring.changes.some((c) => c.id === id && c.type === "add_bullet"));
+    if (points.length > 0) setAnswered((current) => [...new Set([...current, ...points])]);
     setSelected((current) => {
       const next = on ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id));
       return followNewPoints(tailoring, next, byHand.current);
@@ -201,6 +220,7 @@ export function TailoringPanel({
   };
 
   const proposed = tailoring?.status === "proposed" ? tailoring : null;
+  const waiting = proposed ? unanswered(proposed, answered) : [];
   const applied = tailoring?.status === "applied" ? tailoring : null;
   // Points for the most recent position that name a skill it does not state, and were not used: say so, since
   // a resume made in one go leaves them out and they are how the job's skills reach that position.
@@ -297,7 +317,7 @@ export function TailoringPanel({
             <p className="hint">
               {tailoring.method === "ai" ? `Proposed by the AI agent${tailoring.model ? ` (${tailoring.model})` : ""}` : "Basic tailoring (skill order only)"} ·{" "}
               {relativeDay(tailoring.createdAt)}.{" "}
-              {proposed && tailoring.changes.length > 0 && "Tick what you want to use. Nothing changes until you create the tailored resume."}
+              {proposed && tailoring.changes.length > 0 && "Tick what you want to use, and answer each new point. Nothing changes until you create the tailored resume."}
             </p>
           )}
 
@@ -308,7 +328,7 @@ export function TailoringPanel({
             <p className="muted">No changes were proposed: nothing in your base resume needed changing for this position.</p>
           )}
 
-          {tailoring && tailoring.changes.length > 0 && <TailoringReview tailoring={tailoring} selected={selected} onToggle={proposed ? toggle : undefined} />}
+          {tailoring && tailoring.changes.length > 0 && <TailoringReview tailoring={tailoring} selected={selected} answered={answered} onToggle={proposed ? toggle : undefined} />}
 
           {problem && (
             <div className="notice error" role="alert">
@@ -333,6 +353,11 @@ export function TailoringPanel({
                 <span className="save-status" role="status">
                   {selected.length} of {proposed.changes.length} selected
                 </span>
+                {waiting.length > 0 && (
+                  <a className="apply-waiting" id="apply-waiting-why" href="#rv-confirm">
+                    {waiting.length} new {waiting.length === 1 ? "point needs" : "points need"} your answer before the resume can be made
+                  </a>
+                )}
                 <FormatChoice value={format} onChange={setFormat} disabled={busy !== null} legend="Download the tailored resume as" />
               </>
             )}
@@ -341,7 +366,7 @@ export function TailoringPanel({
                 {busy === "propose" ? "Working…" : tailoring ? "Propose again" : "Propose changes"}
               </button>
               {proposed && proposed.changes.length > 0 && (
-                <button type="button" className="btn btn-primary" onClick={apply} disabled={busy !== null || selected.length === 0} aria-busy={busy === "apply"}>
+                <button type="button" className="btn btn-primary" onClick={apply} disabled={busy !== null || selected.length === 0 || waiting.length > 0} aria-busy={busy === "apply"} aria-describedby={waiting.length > 0 ? "apply-waiting-why" : undefined}>
                   {busy === "apply" ? "Creating…" : `Create and download ${formatName(format)}`}
                 </button>
               )}

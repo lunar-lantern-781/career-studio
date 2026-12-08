@@ -867,7 +867,9 @@ test.describe("Jobs", () => {
       await page.getByLabel(/^Keywords the resume must cover/).fill("payments, Kafka,  payments");
       await page.getByLabel(/^Anything else to focus on/).fill("Lead with the ledger work.");
       await expectNoA11yViolations(page);
-      await page.getByRole("button", { name: "Review changes first" }).click();
+      // There is one way to tailor, and it ends at the review: no button makes the file without it.
+      await expect(page.getByRole("button", { name: /Tailor and download|Review changes first/ })).toHaveCount(0);
+      await page.getByRole("button", { name: "Tailor my resume" }).click();
 
       // Saved, analysed (basic, on this computer) and proposed without another click; the address is clean afterwards.
       await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
@@ -901,7 +903,7 @@ test.describe("Jobs", () => {
 
       // What would add a claim about the person comes first, set apart; a skill outside the profile starts unticked.
       const confirm = panel.getByRole("region", { name: "Needs your confirmation" });
-      await expect(confirm.getByText(/New points start ticked: untick any that are not true of your work/)).toBeVisible();
+      await expect(confirm.getByText(/Each new point needs your answer, yes or no/)).toBeVisible();
       const suggested = confirm.getByRole("list", { name: "Suggested skills" });
       await expect(suggested.getByRole("checkbox", { name: "Jasmine" })).not.toBeChecked();
       await expect(panel.locator(".apply-bar").getByText("3 of 4 selected")).toBeVisible();
@@ -924,7 +926,7 @@ test.describe("Jobs", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     });
 
-    test("tailor and download creates the file in one go, showing each step, and leaves out skills outside the profile", async ({ page }) => {
+    test("tailoring always ends at the review, and the file is not made until each new point has an answer", async ({ page }) => {
       const title = unique("Quick role");
       const quick = proposal({
         droppedCount: 0,
@@ -939,7 +941,8 @@ test.describe("Jobs", () => {
       const held = new Promise<void>((resolve) => (release = resolve));
       await page.route("**/api/v1/positions/*/tailoring", async (route) => {
         if (route.request().method() === "GET")
-          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: proposals > 0 ? { ...quick, status: "applied", tailoredResume: { id: "00000000-0000-7000-8000-00000000c003", name: "Quick role" } } : null, aiEnabled: false }) });
+          // Once proposed, the changes are waiting to be reviewed: nothing has been applied.
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tailoring: proposals > 0 ? quick : null, aiEnabled: true }) });
         proposals++;
         await held; // held back so the progress can be looked at
         return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(quick) });
@@ -962,12 +965,11 @@ test.describe("Jobs", () => {
       await page.goto("/jobs");
       await page.getByLabel("Job title").fill(title);
       await page.getByLabel("Job description").fill(DESCRIPTION);
-      const download = page.waitForEvent("download");
-      await page.getByRole("button", { name: "Tailor and download" }).click();
+      await page.getByRole("button", { name: "Tailor my resume" }).click();
 
-      // The form gives way to the steps of this run, and only the ones that apply to it.
+      // The form gives way to the steps of this run. Making the file is not one of them: that is the person's to do.
       const steps = page.getByRole("list", { name: "Steps" }).getByRole("listitem");
-      await expect(steps).toHaveText([/Save the job/, /Compare the job with your profile/, /Work out the changes to your resume/, /Create and download the resume/]);
+      await expect(steps).toHaveText([/Save the job/, /Compare the job with your profile/, /Work out the changes to your resume/]);
       await expect(steps.nth(2)).toHaveAttribute("aria-current", "step");
       await expect(steps.nth(0)).toContainText("(done)");
       await expect(page.getByRole("heading", { name: `Working on ${title}` })).toBeFocused();
@@ -976,15 +978,41 @@ test.describe("Jobs", () => {
       await expectNoA11yViolations(page);
       release();
 
-      expect((await download).suggestedFilename()).toBe("Quick role.docx");
-      await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?quick=done$/);
-      created.push(page.url().split("/").pop()!.split("?")[0]!);
-      expect(proposals).toBe(1);
-      expect(format).toBe("docx");
-      // What the review would start with ticked: the new point is in, the skill outside the profile is not.
-      expect(accepted).toEqual(["chg_1", "chg_2", "chg_3"]);
-      await expect(page.getByText("Your tailored resume was created and downloaded as a Word file.")).toBeVisible();
+      await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}$/);
+      created.push(page.url().split("/").pop()!);
+      expect(accepted).toEqual([]);
+      expect(format).toBe("");
+      const panel = page.getByRole("region", { name: "Tailored resume" });
+      const confirm = panel.getByRole("region", { name: "Needs your confirmation" });
+
+      // The new point waits for an answer, and until it has one the resume cannot be made.
+      const point = confirm.getByRole("list", { name: "New points for Lead Engineer · Northwind" }).getByRole("listitem");
+      await expect(point).toContainText("Reviewed designs with the payments team.");
+      await expect(confirm.getByText("1 still to answer")).toBeVisible();
+      const create = panel.getByRole("button", { name: "Create and download Word" });
+      await expect(create).toBeDisabled();
+      await expect(panel.getByRole("link", { name: "1 new point needs your answer before the resume can be made" })).toBeVisible();
+      await expect(point.getByRole("button", { name: "Yes, add it" })).toHaveAttribute("aria-pressed", "false");
+      await expect(point.getByRole("button", { name: "No, leave it out" })).toHaveAttribute("aria-pressed", "false");
       await expectNoA11yViolations(page);
+      if (process.env.LOOK_SHOTS) await panel.screenshot({ path: `${process.env.LOOK_SHOTS}/review-waiting.png` });
+
+      // No is an answer too: the resume can now be made, without that point.
+      await point.getByRole("button", { name: "No, leave it out" }).click();
+      await expect(confirm.getByText("All answered")).toBeVisible();
+      await expect(create).toBeEnabled();
+      await expect(panel.locator(".apply-bar").getByText("2 of 4 selected")).toBeVisible();
+      // Changing the answer to yes adds it.
+      await point.getByRole("button", { name: "Yes, add it" }).click();
+      await expect(point.getByRole("button", { name: "Yes, add it" })).toHaveAttribute("aria-pressed", "true");
+      await expect(panel.locator(".apply-bar").getByText("3 of 4 selected")).toBeVisible();
+
+      const download = page.waitForEvent("download");
+      await create.click();
+      expect((await download).suggestedFilename()).toBe("Quick role.docx");
+      expect(format).toBe("docx");
+      // What the person agreed to: the rewording, and the point they said yes to. The skill outside the profile was never ticked.
+      expect(accepted).toEqual(["chg_1", "chg_2", "chg_3"]);
     });
 
     test("a failed download after creating says the resume exists and offers the download again", async ({ page, request }) => {

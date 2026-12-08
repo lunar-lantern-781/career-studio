@@ -14,6 +14,12 @@ public static class PositionEndpoints
         api.MapGet("/ai-budget", async (CareerStudio.Modules.Ai.Managers.AiBudget budget, CancellationToken ct) => Results.Ok(await budget.GetAsync(ct)));
         // Job listings from the listings service (ADR 0029). Shares the tighter limit of the costlier operations.
         api.MapGet("/job-search/defaults", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DefaultsAsync(ct)));
+        // A preview of interview preparation for a visitor (a free try session): from a job description, or a role, skill or topic.
+        api.MapPost("/interview-prep/preview", async (PrepPreviewRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PreviewAsync(body, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        // A few listings for a visitor trying the application without an account (a free try session), within small limits.
+        api.MapGet("/job-search/preview", async (string? keywords, string? location, JobSearchManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.PreviewAsync(keywords, location, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
         api.MapGet("/job-search", async (string? keywords, string? skills, string? location, bool? remote, string? posted, int? page, JobSearchManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);

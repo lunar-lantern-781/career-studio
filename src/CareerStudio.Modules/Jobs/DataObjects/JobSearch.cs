@@ -61,6 +61,13 @@ public sealed record JobListingDto(
 /// <param name="SkillsCompared">How many profile skills the listings were compared with. They come ordered by how many each names; the page re-orders them by date by default.</param>
 public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared);
 
+/// <summary>A listing as a visitor is shown it: enough to see that the jobs are real, without the description.</summary>
+public sealed record JobPreviewDto(string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source, string? ApplyUrl, string? EmploymentType, string? Salary);
+
+/// <summary>A few listings for someone who has no account yet.</summary>
+/// <param name="Total">How many listings the search found; an account sees them all, matched to its skills.</param>
+public sealed record JobSearchPreviewDto(bool Configured, IReadOnlyList<JobPreviewDto> Items, int Total, bool FromKept);
+
 /// <param name="Keywords">The job title to search for: the role in the profile.</param>
 /// <param name="SkillWords">The profile's leading skills, the top strengths first, with commas between them.</param>
 /// <param name="Skills">How many skills the profile has: listings are ordered by them.</param>

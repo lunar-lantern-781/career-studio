@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { api, describeError } from "@/lib/api";
 import type { Exercise } from "@/lib/learn/course";
 import { assemble, checkNames, compilerMessages, newMarker, readRun } from "@/lib/learn/remoteRun";
 import { RUN_LIMITS, runCode, type RunResult } from "@/lib/learn/runCode";
 import { checkTypeScript } from "@/lib/learn/typecheck";
+import { useSession } from "../Session";
 
 /** What a compiler reported. `line` is in the learner's own code, or null when it is about the exercise's checks. */
 interface Problem {
@@ -37,8 +39,12 @@ export function ExerciseBox({ exercise }: { exercise: Exercise }) {
 
   // For a language run by the service: whether this copy has one, and how many runs are left today.
   const [service, setService] = useState<{ configured: boolean; left: number } | null>(null);
+  const session = useSession();
+  const account = session ? session.signedIn === true && session.guest !== true : null;
   useEffect(() => {
-    if (!remote) return;
+    if (!remote || account === null) return;
+    // Running code on the service is for accounts: a visitor is told so, and is not sent to sign in for looking.
+    if (!account) return setService({ configured: false, left: 0 });
     const controller = new AbortController();
     api
       .getCodeRunner(controller.signal)
@@ -47,7 +53,7 @@ export function ExerciseBox({ exercise }: { exercise: Exercise }) {
         if (!controller.signal.aborted) setService({ configured: false, left: 0 });
       });
     return () => controller.abort();
-  }, [remote]);
+  }, [remote, account]);
   const unavailable = remote && service !== null && !service.configured;
 
   const run = async () => {
@@ -101,8 +107,16 @@ export function ExerciseBox({ exercise }: { exercise: Exercise }) {
       {unavailable && (
         <div className="notice warning">
           <div>
-            <strong>Running C# is not set up on this copy of Career Studio.</strong>
-            <p>You can still write your answer and compare it with the solution below.</p>
+            <strong>{account === false ? "Create an account to run C#: it is free." : "Running C# is not set up on this copy of Career Studio."}</strong>
+            <p>
+              You can still write your answer and compare it with the solution below.
+              {account === false && (
+                <>
+                  {" "}
+                  <Link href="/signup">Create an account</Link>
+                </>
+              )}
+            </p>
           </div>
         </div>
       )}

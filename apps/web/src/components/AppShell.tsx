@@ -103,6 +103,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const session = useSession();
   // A free try has no profile, library or settings of its own: those pages say what an account adds.
   const gated = session?.guest === true && needsAccount(pathname);
+  // Profile is the signed-in person's own page: it is not offered to someone who is not signed in.
+  const places = session?.mode === "accounts" && !hasAccount(session) ? PLACES.filter((p) => p.href !== "/profile") : PLACES;
   const current = (prefix: string) =>
     pathname.startsWith(prefix) ? ("page" as const) : undefined;
 
@@ -115,11 +117,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="brand">CAREER STUDIO</div>
           <nav className="shell-nav" aria-label="Primary">
             <ul>
-              {PLACES.map((p) => (
-                <li key={p.href}>
-                  <Link href={p.href} aria-current={current(p.href)}>
+              {/* Profile sits apart from the places, at the right, as an icon: it is about you, not somewhere to work. */}
+              {places.map((p) => (
+                <li key={p.href} className={p.href === "/profile" ? "is-aside" : undefined}>
+                  <Link href={p.href} aria-current={current(p.href)} title={p.href === "/profile" ? p.label : undefined}>
                     {p.icon}
-                    <span>{p.label}</span>
+                    <span className={p.href === "/profile" ? "bar-label" : undefined}>{p.label}</span>
                   </Link>
                 </li>
               ))}

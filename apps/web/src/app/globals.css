@@ -7106,3 +7106,342 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 .landing-features .home-tile + .home-tile {
   margin-top: 0;
 }
+
+/* ==================================================================================================
+   The places along the top (ADR 0034, round five). On a wide screen the bar that was down the left side
+   lies across the top: the name, the places, and at the right the account and Settings. The page has
+   the full width. On a phone nothing changes: the places are along the bottom, as before.
+   ================================================================================================== */
+@media (min-width: 761px) {
+  :root {
+    --bar: 60px;
+  }
+  html {
+    scroll-padding-top: calc(var(--bar) + 12px);
+  }
+  .shell {
+    display: block;
+  }
+  .sidebar {
+    flex-direction: row;
+    align-items: center;
+    gap: 20px;
+    height: var(--bar);
+    padding: 0 24px;
+    border-right: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    box-shadow: 0 8px 24px -18px rgb(16 24 40 / 35%);
+  }
+  .brand {
+    padding: 0;
+    font-size: 14px;
+  }
+  .shell-nav {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .shell-nav ul {
+    flex-direction: row;
+    gap: 2px;
+  }
+  .shell-nav a {
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .shell-nav a[aria-current="page"] {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+    color: var(--accent);
+  }
+  /* The account, as one small pill: who, and the way out. */
+  .sidebar-account {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+    padding: 4px 6px 4px 4px;
+    border-radius: 999px;
+  }
+  .sidebar-who {
+    max-width: 180px;
+  }
+  .sidebar-signout {
+    width: auto;
+    min-height: 28px;
+    border-radius: 999px;
+  }
+  .sidebar .menu-wrap > .btn {
+    width: auto;
+    border-radius: 999px;
+  }
+  /* Settings opens downwards from the bar, at the right. */
+  .sidebar .menu {
+    top: calc(100% + 10px);
+    bottom: auto;
+    left: auto;
+    right: 0;
+    max-height: calc(100vh - var(--bar) - 30px);
+    max-height: calc(100dvh - var(--bar) - 30px);
+  }
+  .shell-main {
+    max-width: 1200px;
+  }
+  /* Things that stay in view while the page scrolls stay below the bar, not under it. */
+  .data-table thead th {
+    top: var(--bar);
+  }
+}
+/* Between a phone and a wide screen there is not room for everything: the email goes first, then the name. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .sidebar-who {
+    display: none;
+  }
+  .sidebar {
+    gap: 12px;
+    padding: 0 14px;
+  }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .brand {
+    display: none;
+  }
+  .shell-nav a {
+    padding: 8px 9px;
+  }
+}
+@media (min-width: 761px) {
+  .edit-preview {
+    top: calc(var(--bar) + 16px);
+    max-height: calc(100vh - var(--bar) - 32px);
+  }
+}
+
+/* Profile and Settings, as icons at the right-hand end of the bar (wide screens only). Their words are
+   still there for screen readers and as tooltips; on a phone, in the bar along the bottom, they are shown. */
+@media (min-width: 761px) {
+  .bar-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .shell-nav ul {
+    align-items: center;
+  }
+  .shell-nav li.is-aside {
+    margin-left: auto;
+  }
+  .shell-nav li.is-aside a,
+  .sidebar .menu-wrap > .btn {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .shell-nav li.is-aside a svg,
+  .sidebar .menu-wrap > .btn svg {
+    width: 19px;
+    height: 19px;
+    color: var(--text);
+  }
+  .shell-nav li.is-aside a:hover,
+  .sidebar .menu-wrap > .btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .shell-nav li.is-aside a[aria-current="page"],
+  .sidebar .menu-wrap > .btn[aria-expanded="true"] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: var(--ring);
+  }
+  .shell-nav li.is-aside a[aria-current="page"] svg,
+  .sidebar .menu-wrap > .btn[aria-expanded="true"] svg {
+    color: var(--accent);
+  }
+  .sidebar {
+    gap: 12px;
+  }
+}
+/* The theme panel for someone not signed in: three choices need little room. */
+.sidebar .menu.is-basic {
+  width: min(280px, calc(100vw - 24px));
+}
+.sidebar .menu.is-basic .radio-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---- A new point in a tailored resume is answered, yes or no, before the resume can be made ---- */
+.rv-row.is-waiting {
+  border-left: 4px solid var(--warning);
+  background: var(--warning-soft);
+}
+.rv-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.rv-answer .btn.is-yes {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--text);
+  font-weight: 650;
+}
+.rv-answer .btn.is-no {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 650;
+}
+.rv-waiting {
+  padding: 1px 9px;
+  border: 1px solid var(--warning);
+  border-radius: 999px;
+  background: var(--warning-soft);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rv-waiting.is-clear {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+.apply-waiting {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+#rv-confirm {
+  scroll-margin-top: calc(var(--bar, 0px) + 16px);
+}
+
+/* ---- The visitor's page: something to use before signing up ---- */
+.card.landing-try {
+  gap: 14px;
+  padding: 22px;
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.landing-try h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.landing-try-form {
+  display: grid;
+  gap: 10px;
+}
+.landing-try-form .input {
+  min-height: 46px;
+  font-size: 16px;
+}
+.landing-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.landing-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.landing-column {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.landing-column h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.landing-hits {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.landing-hits li + li {
+  margin-top: 0;
+}
+.landing-hit,
+.landing-job {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+.landing-hit:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-lift);
+  color: var(--text);
+  text-decoration: none;
+}
+.landing-hit strong {
+  color: var(--accent);
+}
+.landing-jobs-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.landing-jobs-form .field {
+  flex: 1 1 180px;
+  margin: 0;
+}
+
+/* ---- The visitor's preview of interview preparation, and where a lesson's preview ends ---- */
+.landing-prep {
+  display: grid;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border);
+}
+.landing-prep h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.landing-prep-result {
+  display: grid;
+  gap: 12px;
+}
+.landing-prep-result h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.card.learn-gate {
+  gap: 12px;
+  max-width: 720px;
+  padding: 26px;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: linear-gradient(140deg, var(--accent-soft), var(--surface) 70%);
+}
+.learn-gate h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.learn-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+/* Beyond a visitor's preview: marked by a dashed ring, not by fading, so the words stay readable. */
+.learn-timeline li.is-beyond .learn-timeline-number {
+  border-style: dashed;
+}

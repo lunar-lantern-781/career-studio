@@ -9,8 +9,11 @@ const MODE_LABEL: Record<Mode, { name: string; blurb: string }> = {
   dark: { name: "Dark", blurb: "Always dark" },
 };
 
-/** Theme controls shown in the top-right settings menu. Changes apply immediately and are remembered in this browser. */
-export function ThemeSettings() {
+/**
+ * Theme controls shown in the top-right menu. Changes apply immediately and are remembered in this browser.
+ * `basic` is for someone who is not signed in: light, dark or the system's, and nothing more.
+ */
+export function ThemeSettings({ basic = false }: { basic?: boolean }) {
   const [prefs, setPrefs] = useState<ThemePrefs>(DEFAULT_PREFS);
   const [status, setStatus] = useState("");
 
@@ -51,6 +54,8 @@ export function ThemeSettings() {
         </div>
       </fieldset>
 
+      {!basic && (
+        <>
       <fieldset className="plain">
         <legend>Colour theme</legend>
         <div className="radio-cards">
@@ -109,6 +114,8 @@ export function ThemeSettings() {
           Reset to default
         </button>
       </div>
+        </>
+      )}
       <p className="sr-only" role="status">
         {status}
       </p>

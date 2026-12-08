@@ -300,6 +300,15 @@ archived first (409 `not_archived`). The web app sends the flag only after the p
 
 ## Replies to recruiters
 
+- `GET /job-search/preview?keywords=&location=` (ADR 0036): for a free try session. Returns
+  `{ configured, items: [{ title, company, location, remote, postedAt, source, applyUrl, employmentType, salary }],
+  total, fromKept }`: the newest few listings of the past week, without descriptions or matching. 422 for a
+  query under two characters; 429 `search_limit_reached` past a visitor's daily or all visitors' monthly number.
+- `POST /interview-prep/preview` with `{ description?, topic? }` (ADR 0036): for a free try session. One of the
+  two is needed: a job description (50 to 20,000 characters) or a role, skill or topic (2 to 120). Returns
+  `{ roleFocus, expectations[≤3], topics[≤4: { topic, priority, whatToKnow[] }], questions[≤3: { question, kind,
+  goodAnswer[] }], fromDescription, method }`. Nothing is kept. 429 `preview_limit_reached` after two for a
+  visitor, 429 `ai_limit_reached`, 503 for a topic when AI is unavailable.
 - `GET /reply-details`, `PUT /reply-details` → `{ workAuthorization, availability, location }`, each a string of
   at most 200 characters or null. The person's standing answers, kept with their profile.
 - `GET /positions/{id}/prep` → `{ prep: InterviewPrep | null }`; `POST /positions/{id}/prep` (no body) makes one

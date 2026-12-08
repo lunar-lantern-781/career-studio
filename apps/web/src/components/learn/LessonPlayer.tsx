@@ -17,6 +17,9 @@ import { LoadBalancerSim } from "./LoadBalancerSim";
 import { Scene } from "./Scene";
 import { useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
+import { useSession } from "../Session";
+import { hasAccount } from "@/lib/account";
+import { VISITOR_STEPS, beyondPreview } from "@/lib/learn/access";
 
 /** The playgrounds a "try" step may name. A lesson is data; these are the only things that data can put on the page. */
 const SIMULATIONS: Record<SimulationType, () => ReactNode> = {
@@ -224,6 +227,9 @@ export function LessonPlayer() {
   const { all, drafts, loaded } = useLessons();
   const lesson = findLesson(courseKey, slug, all);
   const { progress, reach } = useProgress();
+  const session = useSession();
+  // Until the session is known nobody is treated as a visitor, so a signed-in person never sees the limit flash by.
+  const visitor = session !== null && session.mode === "accounts" && !hasAccount(session);
   const total = lesson?.steps.length ?? 1;
   const [step, setStep] = useState(1);
   const [paused, setPaused] = useState(false);
@@ -247,7 +253,7 @@ export function LessonPlayer() {
 
   // Reaching a step is recorded with the account (and in this browser, for when the server cannot be reached).
   useEffect(() => {
-    if (lesson) reach(lesson.slug, step, total);
+    if (lesson && !beyondPreview(visitor, step)) reach(lesson.slug, step, total);
   }, [lesson, step, total, reach]);
   const furthest = Math.max(step, lesson ? (progress[lesson.slug]?.step ?? 0) : 0);
 
@@ -291,6 +297,10 @@ export function LessonPlayer() {
   const inModule = lessonsIn(course.key, all).filter((l) => l.module === lesson.module);
   const { previous, next } = neighbours(lesson, all);
   const last = step === total;
+  const locked = beyondPreview(visitor, step);
+  // A step beyond the preview is not drawn until it is known who is asking: otherwise a visitor who opened
+  // its address directly would see it for a moment before the limit applied.
+  const waiting = session === null && step > VISITOR_STEPS;
 
   return (
     <AppShell>
@@ -321,147 +331,175 @@ export function LessonPlayer() {
         </ul>
       </div>
 
-      <div className="learn-player">
-        <div className="learn-stage">
-          <section className="card learn-picture" aria-label="Picture for this step">
-            {current.scene && current.scene.stats.length > 0 && (
-              <dl className="learn-stats">
-                {current.scene.stats.map((s) => (
-                  <div key={s.label} className={s.tone ? `is-${s.tone}` : undefined}>
-                    <dt>{s.label}</dt>
-                    <dd>{s.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {current.exercise ? (
-              // A new exercise for each step it appears in: what was typed for one is not carried into another.
-              <ExerciseBox key={`${lesson.slug}-${step}`} exercise={current.exercise} />
-            ) : current.simulation ? (
-              SIMULATIONS[current.simulation]()
-            ) : current.code ? (
-              <CodeView code={current.code} />
-            ) : current.scene ? (
-              <>
-                <Scene scene={current.scene} paused={paused} replay={replay} />
-                {/* The key to the lines, and the controls for what moves along them, only where something does move. */}
-                {current.scene.links.some((l) => l.flow && l.flow !== "then" && l.flow !== "feeds") && (
-                  <div className="learn-picture-bar">
-                    <ul className="learn-legend" aria-label="What the lines mean">
-                      <li className="is-request">request</li>
-                      <li className="is-heavy">heavy request</li>
-                      <li className="is-probe">check or copy</li>
-                      <li className="is-blocked">blocked</li>
-                    </ul>
-                    <span className="learn-motion">
-                      <button type="button" className="btn btn-sm" onClick={() => setReplay((n) => n + 1)}>
-                        Replay
-                      </button>
-                      <button type="button" className="btn btn-sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
-                        {paused ? "Play" : "Pause"}
-                      </button>
-                    </span>
-                  </div>
-                )}
-              </>
-            ) : null}
-          </section>
-
-          <nav className="card learn-timeline" aria-label="Steps in this lesson">
-            <ol>
-              {lesson.steps.map((s, i) => (
-                <li key={i} className={`is-kind-${s.kind}${i + 1 === step ? " is-current" : i + 1 <= furthest ? " is-seen" : ""}`}>
-                  <button type="button" aria-current={i + 1 === step ? "step" : undefined} onClick={() => go(i + 1)}>
-                    <span className="learn-timeline-number">{i + 1}</span>
-                    <span className="learn-timeline-name">{s.short}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
+      {waiting ? (
+        <div aria-busy="true" aria-label="Loading the lesson">
+          <div className="skeleton" />
+          <div className="skeleton" />
         </div>
-
-        <div className="learn-side">
-          <section className={`card learn-step-panel is-${current.kind}`} aria-labelledby="learn-step-title" aria-live="polite">
-            <p className="learn-step-meta">
-              <span>
-                Step {step} of {total}
-              </span>
-              <span className={`learn-kind is-${current.kind}`}>{STEP_KIND_LABELS[current.kind]}</span>
-            </p>
-            {/* Above the words, not below them: the words differ in length from step to step, and the buttons must not move. */}
-            <div className="learn-step-nav">
-              <button type="button" className="btn" disabled={step === 1} onClick={() => go(step - 1)}>
-                Back
-              </button>
-              {last ? (
-                <a className="btn btn-primary" href="#learn-check-heading">
-                  Check what you learned
-                </a>
-              ) : (
-                <button type="button" className="btn btn-primary" onClick={() => go(step + 1)}>
-                  Next: {lesson.steps[step]!.short}
-                </button>
-              )}
-            </div>
-            <p className="hint learn-keys">Left and right arrow keys also move between steps.</p>
-            <h2 id="learn-step-title">{current.title}</h2>
-            {current.body.map((p, i) => (
-              <p key={i}>
-                <Text>{p}</Text>
-              </p>
-            ))}
-            {current.predict && <Predict key={`${lesson.slug}-${step}`} predict={current.predict} />}
-            {current.callout && (
-              <p className={`learn-callout is-${current.callout.kind}`}>
-                <strong>{CALLOUT_LABELS[current.callout.kind]}</strong>
-                <span>
-                  <Text>{current.callout.text}</Text>
-                </span>
-              </p>
-            )}
-            {current.changes && (
-              <div className="learn-changes">
-                <h3>What changed</h3>
-                <ul>
-                  {current.changes.map((c, i) => (
-                    <li key={i}>
-                      <span className={`learn-sign is-${c.sign === "+" ? "added" : c.sign === "-" ? "removed" : "changed"}`} aria-hidden="true">
-                        {c.sign === "-" ? "−" : c.sign}
-                      </span>
-                      <span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "-" ? "Removed: " : "Changed: "}</span>
-                      <Text>{c.text}</Text>
-                    </li>
+      ) : locked ? (
+        // Someone without an account reads the first steps of any lesson; the rest comes with an account.
+        <section className="card learn-gate" aria-labelledby="learn-gate-heading">
+          <h2 id="learn-gate-heading">Create an account to carry on</h2>
+          <p>
+            You have read the first {VISITOR_STEPS} of this lesson&apos;s {total} steps. The rest of it, its questions, and every other lesson are free with an
+            account, and your progress is kept wherever you sign in.
+          </p>
+          <div className="learn-gate-actions">
+            <Link href="/signup" className="btn btn-primary">
+              Create an account
+            </Link>
+            <Link href="/signin" className="btn">
+              Sign in
+            </Link>
+            <button type="button" className="btn" onClick={() => go(VISITOR_STEPS)}>
+              Back to step {VISITOR_STEPS}
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div className="learn-player">
+          <div className="learn-stage">
+            <section className="card learn-picture" aria-label="Picture for this step">
+              {current.scene && current.scene.stats.length > 0 && (
+                <dl className="learn-stats">
+                  {current.scene.stats.map((s) => (
+                    <div key={s.label} className={s.tone ? `is-${s.tone}` : undefined}>
+                      <dt>{s.label}</dt>
+                      <dd>{s.value}</dd>
+                    </div>
                   ))}
-                </ul>
-              </div>
-            )}
-          </section>
+                </dl>
+              )}
+              {current.exercise ? (
+                // A new exercise for each step it appears in: what was typed for one is not carried into another.
+                <ExerciseBox key={`${lesson.slug}-${step}`} exercise={current.exercise} />
+              ) : current.simulation ? (
+                SIMULATIONS[current.simulation]()
+              ) : current.code ? (
+                <CodeView code={current.code} />
+              ) : current.scene ? (
+                <>
+                  <Scene scene={current.scene} paused={paused} replay={replay} />
+                  {/* The key to the lines, and the controls for what moves along them, only where something does move. */}
+                  {current.scene.links.some((l) => l.flow && l.flow !== "then" && l.flow !== "feeds") && (
+                    <div className="learn-picture-bar">
+                      <ul className="learn-legend" aria-label="What the lines mean">
+                        <li className="is-request">request</li>
+                        <li className="is-heavy">heavy request</li>
+                        <li className="is-probe">check or copy</li>
+                        <li className="is-blocked">blocked</li>
+                      </ul>
+                      <span className="learn-motion">
+                        <button type="button" className="btn btn-sm" onClick={() => setReplay((n) => n + 1)}>
+                          Replay
+                        </button>
+                        <button type="button" className="btn btn-sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+                          {paused ? "Play" : "Pause"}
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </section>
 
-          <section className="card" aria-labelledby="learn-goals-heading">
-            <h2 id="learn-goals-heading" className="learn-small-heading">
-              You will learn
-            </h2>
-            <ul className="learn-goals">
-              {lesson.learn.map((g) => {
-                const reached = furthest >= g.atStep;
-                return (
-                  <li key={g.text} className={reached ? "is-reached" : undefined}>
-                    <span aria-hidden="true">{reached ? "✓" : "○"}</span>
-                    <span>
-                      {g.text}
-                      <span className="sr-only">{reached ? " (covered)" : " (not yet)"}</span>
-                    </span>
+            <nav className="card learn-timeline" aria-label="Steps in this lesson">
+              <ol>
+                {lesson.steps.map((s, i) => (
+                  <li key={i} className={`is-kind-${s.kind}${i + 1 === step ? " is-current" : i + 1 <= furthest ? " is-seen" : ""}${beyondPreview(visitor, i + 1) ? " is-beyond" : ""}`}>
+                    <button type="button" aria-current={i + 1 === step ? "step" : undefined} onClick={() => go(i + 1)} title={beyondPreview(visitor, i + 1) ? "With an account" : undefined}>
+                      <span className="learn-timeline-number">{i + 1}</span>
+                      <span className="learn-timeline-name">{s.short}</span>
+                    {beyondPreview(visitor, i + 1) && <span className="sr-only"> (with an account)</span>}
+                    </button>
                   </li>
-                );
-              })}
-            </ul>
-          </section>
+                ))}
+              </ol>
+            </nav>
+          </div>
+
+          <div className="learn-side">
+            <section className={`card learn-step-panel is-${current.kind}`} aria-labelledby="learn-step-title" aria-live="polite">
+              <p className="learn-step-meta">
+                <span>
+                  Step {step} of {total}
+                </span>
+                <span className={`learn-kind is-${current.kind}`}>{STEP_KIND_LABELS[current.kind]}</span>
+              </p>
+              {/* Above the words, not below them: the words differ in length from step to step, and the buttons must not move. */}
+              <div className="learn-step-nav">
+                <button type="button" className="btn" disabled={step === 1} onClick={() => go(step - 1)}>
+                  Back
+                </button>
+                {last ? (
+                  <a className="btn btn-primary" href="#learn-check-heading">
+                    Check what you learned
+                  </a>
+                ) : (
+                  <button type="button" className="btn btn-primary" onClick={() => go(step + 1)}>
+                    Next: {lesson.steps[step]!.short}
+                  </button>
+                )}
+              </div>
+              <p className="hint learn-keys">Left and right arrow keys also move between steps.</p>
+              <h2 id="learn-step-title">{current.title}</h2>
+              {current.body.map((p, i) => (
+                <p key={i}>
+                  <Text>{p}</Text>
+                </p>
+              ))}
+              {current.predict && <Predict key={`${lesson.slug}-${step}`} predict={current.predict} />}
+              {current.callout && (
+                <p className={`learn-callout is-${current.callout.kind}`}>
+                  <strong>{CALLOUT_LABELS[current.callout.kind]}</strong>
+                  <span>
+                    <Text>{current.callout.text}</Text>
+                  </span>
+                </p>
+              )}
+              {current.changes && (
+                <div className="learn-changes">
+                  <h3>What changed</h3>
+                  <ul>
+                    {current.changes.map((c, i) => (
+                      <li key={i}>
+                        <span className={`learn-sign is-${c.sign === "+" ? "added" : c.sign === "-" ? "removed" : "changed"}`} aria-hidden="true">
+                          {c.sign === "-" ? "−" : c.sign}
+                        </span>
+                        <span className="sr-only">{c.sign === "+" ? "Added: " : c.sign === "-" ? "Removed: " : "Changed: "}</span>
+                        <Text>{c.text}</Text>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+            <section className="card" aria-labelledby="learn-goals-heading">
+              <h2 id="learn-goals-heading" className="learn-small-heading">
+                You will learn
+              </h2>
+              <ul className="learn-goals">
+                {lesson.learn.map((g) => {
+                  const reached = furthest >= g.atStep;
+                  return (
+                    <li key={g.text} className={reached ? "is-reached" : undefined}>
+                      <span aria-hidden="true">{reached ? "✓" : "○"}</span>
+                      <span>
+                        {g.text}
+                        <span className="sr-only">{reached ? " (covered)" : " (not yet)"}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* The questions and the longer material belong to the end of the lesson: they appear with its last step. */}
-      {last && (
+      {last && !locked && !waiting && (
         <>
           <section className="card learn-check" aria-labelledby="learn-check-heading">
             <h2 id="learn-check-heading" tabIndex={-1}>

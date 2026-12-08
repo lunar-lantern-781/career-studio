@@ -19,6 +19,24 @@ import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
+/** What a visitor is shown of interview preparation: the start of what an account gets. */
+export interface PrepPreview {
+  roleFocus: string;
+  expectations: { area: string; why: string; evidence: string }[];
+  topics: { topic: string; priority: "high" | "medium" | "low"; whatToKnow: string[] }[];
+  questions: { question: string; kind: string; goodAnswer: string[] }[];
+  fromDescription: boolean;
+  method: "ai" | "basic";
+}
+
+/** What a visitor is shown of a job search: a few listings and how many there were. */
+export interface JobPreview {
+  configured: boolean;
+  items: { title: string; company: string | null; location: string | null; remote: boolean; postedAt: string | null; source: string | null; applyUrl: string | null; employmentType: string | null; salary: string | null }[];
+  total: number;
+  fromKept: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -345,6 +363,15 @@ export const api = {
   /** Writes a full answer to one question of the preparation, and keeps it. One use of the AI allowance. Returns the whole preparation. */
   answerPrepQuestion(positionId: string, question: string) {
     return request<InterviewPrep>("POST", `/positions/${positionId}/prep/answer`, { body: { question } });
+  },
+  /** A few listings for a visitor trying the application without an account. Needs a free try session; tightly limited. */
+  previewJobs(keywords: string, location: string) {
+    const query = new URLSearchParams({ keywords, ...(location ? { location } : {}) });
+    return request<JobPreview>("GET", `/job-search/preview?${query.toString()}`);
+  },
+  /** A short preview of interview preparation for a visitor: from a job description, or from a role, skill or topic. */
+  previewInterviewPrep(body: { description: string; topic: string }) {
+    return request<PrepPreview>("POST", "/interview-prep/preview", { body });
   },
   /** Which resume is the base one, and which job each tailored or uploaded resume belongs to. */
   resumeLinks(signal?: AbortSignal) {

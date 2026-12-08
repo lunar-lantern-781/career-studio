@@ -45,6 +45,15 @@ public sealed class JobSearchOptions
     public int Pages => Math.Clamp(PagesPerSearch, 1, 5);
     /// <summary>New searches (not answered from what is kept) one account may make in a day.</summary>
     public int DailySearchesPerAccount { get; set; } = 15;
+    /// <summary>
+    /// For a visitor trying the application without an account (a preview: a few listings, nothing matched to
+    /// them). New searches one visitor may make in a day, and all visitors together in a calendar month. Kept
+    /// small on purpose: the allowance is paid for, and is there first for the people with accounts.
+    /// </summary>
+    public int VisitorDailySearches { get; set; } = 2;
+    public int VisitorMonthlySearches { get; set; } = 10;
+    /// <summary>How many listings a preview shows.</summary>
+    public int VisitorResults { get; set; } = 6;
     /// <summary>New searches all accounts together may make in a calendar month: the plan's allowance, with a margin.</summary>
     public int MonthlySearches { get; set; } = 190;
 }

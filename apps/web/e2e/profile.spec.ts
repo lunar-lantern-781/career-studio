@@ -49,13 +49,22 @@ test.describe("Profile", () => {
     await resetProfile(page);
   });
 
-  test("is reachable from the sidebar and starts empty", async ({ page }) => {
+  test("is reachable from the bar along the top and starts empty", async ({ page }) => {
     await page.goto("/resumes");
-    // Navigation is a column down the left side on a wide window.
+    // Navigation is a bar across the top on a wide window, with Profile and Settings as icons at its right-hand end.
     const nav = page.getByRole("navigation", { name: "Primary" });
     const box = (await nav.boundingBox())!;
-    expect(box.x).toBeLessThan(60);
-    expect(box.height).toBeGreaterThan(box.width);
+    expect(box.y).toBeLessThan(20);
+    expect(box.width).toBeGreaterThan(box.height * 5);
+    const [profile, resumes, settings] = await Promise.all([
+      nav.getByRole("link", { name: "Profile" }).boundingBox(),
+      nav.getByRole("link", { name: "Resumes" }).boundingBox(),
+      page.getByRole("button", { name: "Settings" }).boundingBox(),
+    ]);
+    expect(profile!.x).toBeGreaterThan(resumes!.x + 300); // set apart, at the right
+    expect(profile!.width).toBeLessThan(50); // an icon, not a word
+    expect(settings!.width).toBeLessThan(50);
+    expect(settings!.x).toBeGreaterThan(profile!.x);
     await nav.getByRole("link", { name: "Profile" }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");

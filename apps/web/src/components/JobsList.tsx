@@ -5,12 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
-import { DEFAULT_FORMAT, downloadResume } from "@/lib/download";
 import {
   JOB_RESUME_LIMITS,
   PAGE_CHOICES,
   POSITION_LIMITS,
-  initialSelection,
   mapPositionErrors,
   pageChoiceLabel,
   stepState,
@@ -145,7 +143,7 @@ export function JobsList() {
     if (saving) return;
     // Three ways to finish: create the file straight away, look at the changes first, or only save the job.
     const pressed = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
-    const mode: TailorMode = pressed === "save" || pressed === "review" ? pressed : "quick";
+    const mode: TailorMode = pressed === "save" ? "save" : "review";
     const local = validatePosition(form);
     setErrors(local);
     setFormError(null);
@@ -231,41 +229,17 @@ export function JobsList() {
     await api.analyzePosition(createdId).catch(() => undefined);
 
     at("propose", "Working out the changes to your resume… this can take a minute or two.");
-    let proposed;
     try {
-      proposed = (await api.proposeTailoring(createdId)).data;
+      await api.proposeTailoring(createdId);
     } catch {
       // The job's page asks once more and explains what went wrong if it fails again.
       router.push(`${job}?generate=1`);
       return;
     }
-    const chosen = initialSelection(proposed, recentSkills);
-    if (mode === "review" || chosen.length === 0) {
-      setStep("Opening the changes for you to review…");
-      router.push(recentSkills ? `${job}?recent=1` : job);
-      return;
-    }
-
-    // Quick: what the review would start with ticked is used as it stands. Skills outside the profile are not.
-    at("create", "Creating the tailored resume…");
-    let resumeId: string | undefined;
-    try {
-      resumeId = (await api.applyTailoring(createdId, proposed.id, chosen)).data.tailoredResume?.id;
-    } catch {
-      router.push(`${job}?quick=review`);
-      return;
-    }
-    if (!resumeId) {
-      router.push(job);
-      return;
-    }
-    try {
-      setStep("Downloading the Word file…");
-      await downloadResume(resumeId, DEFAULT_FORMAT);
-      router.push(`${job}?quick=done`);
-    } catch {
-      router.push(`${job}?quick=download`);
-    }
+    // Always to the review: a tailored resume is never made without the person seeing what it will say and
+    // answering each new point. (It used to be possible in one click, which skipped exactly that.)
+    setStep("Opening the changes for you to review…");
+    router.push(recentSkills ? `${job}?recent=1` : job);
   };
 
   const field = (name: keyof PositionForm) => ({
@@ -576,18 +550,15 @@ export function JobsList() {
               </div>
             )}
             <p id="tailor-how" className="hint">
-              <strong>Tailor and download</strong> rewords your resume for this job and gives you the Word file in one go. New points are
-              included; skills that are not in your profile are not. <strong>Review changes first</strong> shows every change for you to tick.
+              <strong>Tailor my resume</strong> works out the changes for this job and shows them to you. Rewording is ticked for you. Anything
+              that would say something new about you waits for your yes or no, and the file is made once you have answered.
             </p>
             <div className="form-end tailor-actions">
               <button type="submit" name="intent" value="save" className="btn btn-quiet" disabled={saving}>
                 Save only
               </button>
-              <button type="submit" name="intent" value="review" className="btn" disabled={saving}>
-                Review changes first
-              </button>
-              <button type="submit" name="intent" value="quick" className="btn btn-primary" disabled={saving} aria-describedby="tailor-how">
-                Tailor and download
+              <button type="submit" name="intent" value="review" className="btn btn-primary" disabled={saving} aria-describedby="tailor-how">
+                Tailor my resume
               </button>
             </div>
             {/* Announces what the experience form inside Options did. While the job is worked on, the progress above speaks instead. */}

@@ -368,18 +368,35 @@ export const newPointCount = (tailoring: Tailoring) => tailoring.changes.filter(
 export const needsConfirmation = (c: Pick<TailoringChange, "type">) => c.type === "add_bullet" || c.type === "suggest_skill";
 
 /**
- * Changes are ticked to begin with, new points included, and the person unticks what they do not want. The one
- * exceptions are a skill outside their profile, and a new point that says they used a skill at a position that
- * does not mention it: those start unticked, because only the person knows whether they are true. Removals that make room for new points start ticked with them, and follow them from there.
+ * What is ticked to begin with: everything that only rewords, reorders or trims what the resume already says,
+ * and skills from the profile. Nothing that would say something new about the person starts ticked: a skill
+ * outside their profile is opt-in, and a new point has to be answered, yes or no, before the resume can be
+ * made (see {@link unanswered}). Removals that only make room for new points follow the new points.
  */
 export const initialSelection = (tailoring: Tailoring, confirmRecent = false) =>
   followNewPoints(
     tailoring,
-    // With confirmRecent the person has said beforehand that they used the job's skills in their most recent
-    // position, so the points that say so start ticked like any other new point.
-    tailoring.changes.filter((c) => c.type !== "suggest_skill" && (confirmRecent || !claimsUnstatedSkill(c))).map((c) => c.id),
+    tailoring.changes.filter((c) => !needsConfirmation(c) || answeredBeforehand(c, confirmRecent)).map((c) => c.id),
     new Set(),
   );
+
+/**
+ * With confirmRecent the person said on the form, before anything was proposed, that they used the job's
+ * skills in their most recent positions: the points that say so are taken as answered yes. They are shown as
+ * answered, and can be changed.
+ */
+const answeredBeforehand = (c: Pick<TailoringChange, "type" | "unstated">, confirmRecent: boolean) => confirmRecent && claimsUnstatedSkill(c);
+
+/** The new points already answered when the review opens: only those the person answered beforehand on the form. */
+export const initialAnswered = (tailoring: Tailoring, confirmRecent = false) =>
+  tailoring.changes.filter((c) => answeredBeforehand(c, confirmRecent)).map((c) => c.id);
+
+/**
+ * The new points still waiting for a yes or a no. A new point says the person did something their resume does
+ * not say today, so only they can know whether it is true: the resume is not made until each has an answer.
+ */
+export const unanswered = (tailoring: Tailoring, answered: readonly string[]) =>
+  tailoring.changes.filter((c) => c.type === "add_bullet" && !answered.includes(c.id));
 
 /**
  * Keeps the room-making removals in step with the new points: when some of the new points are ticked, the same

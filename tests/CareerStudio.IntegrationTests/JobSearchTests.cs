@@ -257,3 +257,89 @@ public class JobSearchWideTests(JobSearchWideFactory factory) : IClassFixture<Jo
         Assert.Equal(asked, factory.Jobs.Count);
     }
 }
+
+/// <summary>Accounts and free tries switched on, with the listings service stood in for.</summary>
+public sealed class VisitorSearchFactory : JobSearchFactory
+{
+    protected override bool HeaderSignIn => false;
+    protected override Dictionary<string, string?> ExtraSettings => new()
+    {
+        ["Auth:Mode"] = "Accounts",
+        ["RateLimit:AuthPerMinute"] = "100000",
+        ["RateLimit:ImportsPerMinute"] = "100000",
+        ["Guests:PerAddressPerDay"] = "10",
+        ["JobSearch:PagesPerSearch"] = "1",
+        ["JobSearch:MonthlySearches"] = "50",
+        ["JobSearch:VisitorDailySearches"] = "2",
+        ["JobSearch:VisitorMonthlySearches"] = "3",
+        ["JobSearch:VisitorResults"] = "2",
+    };
+
+    public HttpClient Browser()
+    {
+        var client = CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Add("X-CareerStudio-Client", "web");
+        return client;
+    }
+}
+
+public class VisitorSearchTests(VisitorSearchFactory factory) : IClassFixture<VisitorSearchFactory>
+{
+    private const string Url = "/api/v1/job-search/preview";
+
+    [Fact]
+    public async Task A_visitor_sees_a_few_real_listings_within_small_limits_and_never_the_full_search()
+    {
+        factory.Jobs.Fail = false;
+        factory.Jobs.IsConfigured = true;
+        factory.Jobs.Listings =
+        [
+            new("j1", "Project Manager", "Contoso", "Austin, TX", false, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), "LinkedIn", "https://jobs.example/1", "A long description nobody without an account is sent.", "FULLTIME", null),
+            new("j2", "Senior Project Manager", "Fabrikam", "Remote", true, new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc), "Indeed", "https://jobs.example/2", "Another description.", null, "$110,000 a year"),
+            new("j3", "Delivery Manager", "Tailspin", "Dallas, TX", false, new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc), "Dice", "https://jobs.example/3", "A third.", null, null),
+        ];
+        try
+        {
+            // Nobody at all: there is no session to count against, so it is refused.
+            var stranger = factory.Browser();
+            await (await stranger.GetAsync($"{Url}?keywords=Project%20Manager")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+
+            var visitor = factory.Browser();
+            Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync("/api/v1/auth/guest", null)).StatusCode);
+            await (await visitor.GetAsync($"{Url}?keywords=x")).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+
+            var asked = factory.Jobs.Count;
+            var first = await (await visitor.GetAsync($"{Url}?keywords=Project%20Manager&location=Texas")).ReadJsonAsync();
+            // The newest two of three, and how many there were; no description, and nothing about skills.
+            Assert.Equal(["Senior Project Manager", "Delivery Manager"], first["items"]!.AsArray().Select(i => i!["title"]!.GetValue<string>()));
+            Assert.Equal((3, false, true), (first["total"]!.GetValue<int>(), first["fromKept"]!.GetValue<bool>(), first["configured"]!.GetValue<bool>()));
+            Assert.Null(first["items"]![0]!["description"]);
+            Assert.Null(first["items"]![0]!["matchedSkills"]);
+            Assert.Equal("https://jobs.example/2", first["items"]![0]!["applyUrl"]!.GetValue<string>());
+            Assert.Equal(("Project Manager", "Texas", "week"), (factory.Jobs.Asked.Last().Keywords, factory.Jobs.Asked.Last().Location, factory.Jobs.Asked.Last().Posted));
+
+            // The same search again is answered from what was kept, and costs nothing.
+            var again = await (await visitor.GetAsync($"{Url}?keywords=project%20manager&location=texas")).ReadJsonAsync();
+            Assert.True(again["fromKept"]!.GetValue<bool>());
+            Assert.Equal(asked + 1, factory.Jobs.Count);
+
+            // Two new searches a day for one visitor.
+            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{Url}?keywords=Scrum%20Master")).StatusCode);
+            await (await visitor.GetAsync($"{Url}?keywords=Business%20Analyst")).AssertProblemAsync(HttpStatusCode.TooManyRequests, "search_limit_reached");
+            Assert.Equal(asked + 2, factory.Jobs.Count);
+            // The full search, with its descriptions and matching, stays with accounts.
+            await (await visitor.GetAsync("/api/v1/job-search?keywords=Project%20Manager")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+
+            // Three new searches a month for all visitors together: the next visitor gets one, then no more. Kept ones still open.
+            var second = factory.Browser();
+            await second.PostAsync("/api/v1/auth/guest", null);
+            Assert.Equal(HttpStatusCode.OK, (await second.GetAsync($"{Url}?keywords=Product%20Owner")).StatusCode);
+            var refused = await second.GetAsync($"{Url}?keywords=Programme%20Manager");
+            await refused.AssertProblemAsync(HttpStatusCode.TooManyRequests, "search_limit_reached");
+            Assert.Contains("Create an account", (await refused.ReadJsonAsync())["detail"]!.GetValue<string>());
+            Assert.True((await (await second.GetAsync($"{Url}?keywords=Project%20Manager&location=Texas")).ReadJsonAsync())["fromKept"]!.GetValue<bool>());
+            Assert.Equal(asked + 3, factory.Jobs.Count);
+        }
+        finally { factory.Jobs.Listings = null; }
+    }
+}

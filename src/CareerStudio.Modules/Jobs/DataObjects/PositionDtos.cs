@@ -124,6 +124,22 @@ public sealed record PrepAnswerDto(string Answer, string Example, IReadOnlyList<
 
 public sealed record AnswerQuestionRequest(string? Question);
 
+/// <summary>What a visitor gives for a preview of interview preparation: a job description if they have one, otherwise a role, skill or topic.</summary>
+public sealed record PrepPreviewRequest(string? Description, string? Topic);
+
+/// <summary>
+/// A preview of interview preparation for someone without an account: the start of what an account gets. Nothing
+/// is matched to a profile (they have none) and nothing is kept.
+/// </summary>
+/// <param name="FromDescription">True when it was made from a job description; false when from a role, skill or topic.</param>
+/// <param name="Method"><c>ai</c> or <c>basic</c>.</param>
+public sealed record PrepPreviewDto(string RoleFocus, IReadOnlyList<PrepExpectationDto> Expectations, IReadOnlyList<PrepPreviewTopicDto> Topics,
+    IReadOnlyList<PrepPreviewQuestionDto> Questions, bool FromDescription, string Method);
+
+public sealed record PrepPreviewTopicDto(string Topic, string Priority, IReadOnlyList<string> WhatToKnow);
+
+public sealed record PrepPreviewQuestionDto(string Question, string Kind, IReadOnlyList<string> GoodAnswer);
+
 /// <param name="FromWork">A position from the person's own resume, as its line reads.</param>
 public sealed record PrepStoryDto(string About, string FromWork, string Prompt);
 

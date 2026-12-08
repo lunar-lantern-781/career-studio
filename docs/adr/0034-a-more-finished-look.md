@@ -65,6 +65,24 @@ The owner found the start page flat and asked for it to be redesigned with 3D an
   the jobs, courses and interview preparation offered all follow from it (ADR 0035). The list goes away when
   all four are done. It is worked out from what the account already holds; nothing new is stored.
 
+## Round five: the places along the top
+The owner preferred a bar along the top to the one down the left side.
+- On a wide screen the same header lies across the top: the name, the six places, and at the right the
+  account (who, and Sign out) and Settings, whose panel now opens downwards. The page has the full width
+  (1,200 pixels at most, from 1,100). It stays in view as the page scrolls; things that stick to the top of
+  the window (table headings, the resume preview) stop below it.
+- As the window narrows, the email goes first and then the name, so the places always fit.
+- Profile and Settings are icons at the right-hand end, at the owner's request: Profile is set apart from
+  the places because it is about the person, not somewhere to work. Each keeps its word as its name for screen
+  readers and as a tooltip.
+- **Profile and Settings are for someone signed in** (or a copy with no sign-in). Anyone else is shown one
+  small button in their place: Theme, with light, dark or the system's and nothing more. Colour themes, the
+  background strength and the rest of Settings belong to an account. Until the page knows who it is, the
+  smaller one is shown. The profile's address still explains itself to a visitor who goes there directly.
+- On a phone nothing changes: the places stay along the bottom, in reach of a thumb.
+- It is styling only: the header's markup, its order for the keyboard and its names for screen readers are
+  the same. This supersedes the side bar of ADR 0021 for wide screens.
+
 ## Not done (candidates for the next rounds)
 - Page headers with an icon and a short summary strip; empty states with a picture and one clear action.
 - The job page and the profile, which are the densest pages, restyled section by section.

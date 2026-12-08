@@ -93,3 +93,19 @@ stated them, which could be an older position.
 - Only points with no connection to the job are swapped out. A point that is merely less relevant is reworded,
   not removed, because removing real work the person did is a bigger step than rewording it.
 
+
+## Later change (2026-12-08): no tailored resume without the review
+The new-job form offered "Tailor and download", which made the file in one go from whatever the review would
+have started with ticked. The owner asked for it to be removed, because it skipped exactly what needs the
+person's attention. Now:
+- **One way to tailor.** "Tailor my resume" saves the job, compares it, proposes the changes and always opens
+  the review. "Save only" is unchanged. No path makes the file without the review.
+- **A new point is answered, not ticked.** A new point says the person did something their resume does not say
+  today. It used to start ticked, so doing nothing agreed to it. Each now waits for "Yes, add it" or "No, leave
+  it out", and the resume cannot be created until every one has an answer; the bar at the foot says how many
+  are waiting and links to them.
+- **What starts ticked is only what is safe**: rewording, reordering, removals for length, and skills already
+  in the profile. Skills outside the profile stay opt-in, as before. Removals that only make room for new
+  points follow the answers.
+- If the person said on the form that they used the job's skills in their recent positions, the points that
+  say so arrive answered yes (shown as such, and changeable); the other new points still wait.

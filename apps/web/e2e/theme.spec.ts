@@ -57,8 +57,8 @@ test.describe("Theme settings", () => {
     await expect(page.getByRole("button", { name: "Reset to default" })).toBeDisabled();
 
     // Clicking elsewhere closes it.
-    // (Well to the right: the panel is wide enough to lie over the start of the page.)
-    await page.locator("main").click({ position: { x: 900, y: 12 } });
+    // (At the left: the panel hangs from the right-hand end of the bar and lies over that side of the page.)
+    await page.locator("main").click({ position: { x: 40, y: 12 } });
     await expect(page.getByRole("radio", { name: /Aurora/ })).toHaveCount(0);
   });
 

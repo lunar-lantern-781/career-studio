@@ -115,3 +115,4 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [x] Interview preparation for a job (ADR 0033): what the role expects, topics to learn/refresh against the profile with links to lessons, likely questions, own work to have ready. Not yet run against the real AI provider.
 - [x] A more finished look, round one (ADR 0034): links in three kinds, lesson cards clickable as a whole, lifted buttons, focus rings, softer cards.
 - [x] Following the profile (ADR 0035): Learn and Home choose by the profile's line of work; a five-lesson project management course; interview preparation adapts to jobs that do not write software.
+- [x] Using the app before signing up (ADR 0036): lessons open to everyone, a lesson search on the visitor's page, and a capped preview of real job listings.

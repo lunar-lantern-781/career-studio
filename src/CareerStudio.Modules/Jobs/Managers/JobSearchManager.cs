@@ -149,6 +149,71 @@ public sealed class JobSearchManager(
             found.Next is not null && number < MaxPage, skills.Count);
     }
 
+    /// <summary>
+    /// A few listings for a visitor without an account (a free try), so they can see the search is real before
+    /// they sign up. It is the same search an account would make for that title and place over the past week,
+    /// so what one fetches the other is answered from. A visitor has a very small number of new searches, and
+    /// all visitors together a small monthly one; nothing is matched to a profile, because they have none.
+    /// </summary>
+    public async Task<JobSearchPreviewDto> PreviewAsync(string? keywords, string? location, CancellationToken ct)
+    {
+        var what = Clean(keywords, int.MaxValue) ?? "";
+        var where = Clean(location, int.MaxValue);
+        var errors = new Dictionary<string, string[]>();
+        if (what.Length < 2) errors["keywords"] = ["Enter a job title or a skill."];
+        if (what.Length > MaxKeywords) errors["keywords"] = [$"Keep this to {MaxKeywords} characters."];
+        if (where is { Length: > MaxLocation }) errors["location"] = [$"Keep this to {MaxLocation} characters."];
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+        if (!provider.IsConfigured) return new JobSearchPreviewDto(false, [], 0, false);
+
+        const string when = "week";
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{false}|{when}|{1}|{_options.Country}|{_options.Pages}")));
+        var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
+        if (kept is not null && kept.FetchedAt > Now.AddMinutes(-_options.CacheMinutes)) return Preview(ReadKept(kept.ResultsJson), true);
+
+        const string more = "Create an account to search as often as you like, matched to your own skills: it is free.";
+        var mine = await UseAsync(currentUser.UserId.ToString("N"), Day, ct);
+        if (mine.Count >= _options.VisitorDailySearches) throw new AccountException(429, "search_limit_reached", $"That is all the job searches a free try has for today. {more}");
+        var visitors = await UseAsync("visitors", Month, ct);
+        var all = await UseAsync("all", Month, ct);
+        if (visitors.Count >= _options.VisitorMonthlySearches || all.Count + _options.Pages > _options.MonthlySearches)
+            throw new AccountException(429, "search_limit_reached", $"The free job searches for this month have been used. {more}");
+
+        JobSearchPage found;
+        try
+        {
+            found = await provider.SearchAsync(new JobQuery(what, where, false, when, null), ct);
+        }
+        catch (JobSearchException e)
+        {
+            logger.LogWarning("Job search preview failed: {Reason}", e.Message);
+            if (kept is not null) return Preview(ReadKept(kept.ResultsJson), true);
+            throw new AiUnavailableException("Job listings could not be fetched just now. Try again in a moment.");
+        }
+        mine.Count++;
+        visitors.Count++;
+        all.Count += _options.Pages;
+        var row = await db.Set<JobSearchResult>().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
+        if (row is null) db.Set<JobSearchResult>().Add(row = new JobSearchResult { QueryKey = key });
+        row.ResultsJson = JsonSerializer.Serialize(found, Json);
+        row.FetchedAt = Now;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // The same search by two people at once: the other one's results are as good.
+        }
+        return Preview(found, false);
+    }
+
+    private JobSearchPreviewDto Preview(JobSearchPage page, bool fromKept) => new(true,
+        page.Listings.OrderByDescending(j => j.PostedAt ?? DateTime.MinValue).Take(Math.Clamp(_options.VisitorResults, 1, 10))
+            .Select(j => new JobPreviewDto(j.Title, j.Company, j.Location, j.Remote, j.PostedAt is { } at ? Utc(at) : null, j.Source, j.ApplyUrl, j.EmploymentType, j.Salary)).ToList(),
+        page.Listings.Count, fromKept);
+
     private void RequireAccount()
     {
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to search jobs: it is free.");
