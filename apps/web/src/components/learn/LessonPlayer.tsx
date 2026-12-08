@@ -344,22 +344,25 @@ export function LessonPlayer() {
             ) : current.scene ? (
               <>
                 <Scene scene={current.scene} paused={paused} replay={replay} />
-                <div className="learn-picture-bar">
-                  <ul className="learn-legend" aria-label="What the lines mean">
-                    <li className="is-request">request</li>
-                    <li className="is-heavy">heavy request</li>
-                    <li className="is-probe">check or copy</li>
-                    <li className="is-blocked">blocked</li>
-                  </ul>
-                  <span className="learn-motion">
-                    <button type="button" className="btn btn-sm" onClick={() => setReplay((n) => n + 1)}>
-                      Replay
-                    </button>
-                    <button type="button" className="btn btn-sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
-                      {paused ? "Play" : "Pause"}
-                    </button>
-                  </span>
-                </div>
+                {/* The key to the lines, and the controls for what moves along them, only where something does move. */}
+                {current.scene.links.some((l) => l.flow && l.flow !== "then" && l.flow !== "feeds") && (
+                  <div className="learn-picture-bar">
+                    <ul className="learn-legend" aria-label="What the lines mean">
+                      <li className="is-request">request</li>
+                      <li className="is-heavy">heavy request</li>
+                      <li className="is-probe">check or copy</li>
+                      <li className="is-blocked">blocked</li>
+                    </ul>
+                    <span className="learn-motion">
+                      <button type="button" className="btn btn-sm" onClick={() => setReplay((n) => n + 1)}>
+                        Replay
+                      </button>
+                      <button type="button" className="btn btn-sm" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+                        {paused ? "Play" : "Pause"}
+                      </button>
+                    </span>
+                  </div>
+                )}
               </>
             ) : null}
           </section>

@@ -1,9 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { binarySearch } from "../src/lib/learn/dsa/binarySearch";
 import { closures } from "../src/lib/learn/js/closures";
 import { expectNoA11yViolations } from "./helpers";
 
 const SHOTS = process.env.LEARN_SHOTS;
+
+/** The signed-in account's own profile, but saying this about what the person does (and listing no skills). */
+const profileSays = (page: Page, title: string | null, target: string | null = null) =>
+  page.route("**/api/v1/profile", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    try {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), currentTitle: title, targetRole: target, skills: [] } });
+    } catch {
+      // The test ended while the page was still asking: nothing is waiting for the answer.
+    }
+  });
 
 test.describe("Learning Studio", () => {
   // Progress is saved with the account, so each test starts the course from the beginning. One at a time: they share the account.
@@ -13,13 +25,15 @@ test.describe("Learning Studio", () => {
   });
 
   test("Learn lists the courses; a course opens to its lessons by module; a lesson opens from there", async ({ page }) => {
+    // A profile that does not say what the person does (other tests change this account's profile): every course alike.
+    await profileSays(page, null);
     await page.goto("/resumes");
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Learn" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Learn" })).toBeVisible();
 
-    // Four courses can be taken; the other says what it will cover and is not a link.
+    // Six courses can be taken; the other says what it will cover and is not a link.
     const courses = page.getByRole("list", { name: "Courses", exact: true }).getByRole("listitem");
-    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET", "Data structures and algorithms"]);
+    await expect(courses.getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET", "Data structures and algorithms", "Project management"]);
     await expect(courses.first()).toContainText("6 lessons");
     await expect(courses.first()).toContainText("0 of 6 finished");
     await expect(courses.nth(1)).toContainText("0 of 3 finished");
@@ -80,9 +94,13 @@ test.describe("Learning Studio", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-step.png` });
 
     // Back and Next stay exactly where they are from step to step, however long the words are.
+    // Measured from the corner of the step's own panel, not of the window: a notice arriving or leaving at the
+    // top of the page (other tests share this account and can cause one) moves the whole panel, which is not
+    // what this is about.
+    const panelOf = page.getByRole("region", { name: /./ }).filter({ has: page.getByRole("button", { name: "Back" }) }).last();
     const place = async (name: RegExp | string) => {
-      const box = (await page.getByRole("button", { name }).boundingBox())!;
-      return [Math.round(box.x), Math.round(box.y)];
+      const [box, panel] = [(await page.getByRole("button", { name }).boundingBox())!, (await panelOf.boundingBox())!];
+      return [Math.round(box.x - panel.x), Math.round(box.y - panel.y)];
     };
     const [backAt, nextAt] = [await place("Back"), await place(/^Next: /)];
     for (let i = 0; i < 3; i++) {
@@ -716,6 +734,56 @@ test.describe("Learning Studio", () => {
     await player.getByRole("button", { name: "Use my values" }).click();
     await expect(player.getByText("Moment 1 of 3")).toBeVisible();
     await expectNoA11yViolations(page);
+  });
+
+  test("Learn and Home follow the profile: a project manager is shown the project course first, and its lessons draw plans and people", async ({ page }) => {
+    // The same account, with its profile saying it belongs to a project manager.
+    const as = (title: string | null, target: string | null = null) => profileSays(page, title, target);
+    await as("Senior Project Manager");
+    await page.goto("/learn");
+    await expect(page.getByText("Chosen for you from your profile (Senior Project Manager): courses for project and delivery management come first.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "For you" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Courses", exact: true }).getByRole("heading")).toHaveText(["Project management"]);
+    // Nothing is taken away: the other courses are still there, after it.
+    await expect(page.getByRole("list", { name: "Other courses" }).getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET", "Data structures and algorithms"]);
+    await expect(page.getByRole("link", { name: "Change your role on your profile" })).toHaveAttribute("href", "/profile");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-pm.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    // The start page suggests the first lesson of that course.
+    await page.goto("/home");
+    const next = page.getByRole("region", { name: "Learn next" });
+    await expect(next).toContainText("Project management");
+    await expect(next).toContainText("For project and delivery management");
+    await expect(next.getByRole("link", { name: "Start the lesson" })).toHaveAttribute("href", "/learn/project-management/pm-scope-time-cost");
+    await expectNoA11yViolations(page);
+
+    // A lesson of that course: a plan drawn as tasks in order, with the ones that set the date marked.
+    await page.goto("/learn/project-management/pm-critical-path?step=4");
+    await expect(page.getByRole("heading", { level: 1, name: "The critical path: which tasks set the date" })).toBeVisible();
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    await expect(picture.getByText("Design (one that matters most here), 2 weeks", { exact: false })).toBeAttached();
+    await expect(picture.getByText("Design must finish before Build", { exact: false })).toBeAttached();
+    await expect(picture.getByRole("term").filter({ hasText: "Project length" })).toBeVisible();
+    // Nothing moves along these lines, so there is no key to moving dots and nothing to pause.
+    await expect(picture.getByRole("button", { name: "Pause" })).toHaveCount(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/pm-lesson.png` });
+    await expectNoA11yViolations(page);
+
+    // Someone aiming at a developer role is shown the developer courses first, whatever they do now.
+    await page.unroute("**/api/v1/profile");
+    await as("Project Manager", "Software Developer");
+    await page.goto("/learn");
+    await expect(page.getByRole("list", { name: "Courses", exact: true }).getByRole("heading")).toHaveText(["System design", "JavaScript", "TypeScript", "C# and .NET", "Data structures and algorithms"]);
+    await expect(page.getByRole("list", { name: "Other courses" }).getByRole("heading")).toHaveText(["Project management"]);
+
+    // A profile that does not say: one list of everything, and no claim about who they are.
+    await page.unroute("**/api/v1/profile");
+    await as("Nurse");
+    await page.goto("/learn");
+    await expect(page.getByRole("list", { name: "Courses", exact: true }).getByRole("heading")).toHaveCount(6);
+    await expect(page.getByText("Chosen for you")).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Other courses" })).toHaveCount(0);
   });
 
   test("the lesson studio is the owner's alone", async ({ page }) => {

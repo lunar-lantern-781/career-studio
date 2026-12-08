@@ -335,8 +335,16 @@ export const api = {
     return request<InterviewPrep>("POST", `/positions/${positionId}/prep`, {});
   },
   /** Explains one topic of the preparation in depth, and keeps it. One use of the AI allowance. Returns the whole preparation. */
-  explainPrepTopic(positionId: string, topic: string) {
-    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/explain`, { body: { topic } });
+  explainPrepTopic(positionId: string, topic: string, more = false) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/explain`, { body: { topic, more } });
+  },
+  /** Adds further questions (of one kind, if given) or further topics to the preparation. One use of the AI allowance. */
+  morePrep(positionId: string, what: "questions" | "topics", kind?: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/more`, { body: { what, kind: kind || null } });
+  },
+  /** Writes a full answer to one question of the preparation, and keeps it. One use of the AI allowance. Returns the whole preparation. */
+  answerPrepQuestion(positionId: string, question: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/answer`, { body: { question } });
   },
   /** Which resume is the base one, and which job each tailored or uploaded resume belongs to. */
   resumeLinks(signal?: AbortSignal) {

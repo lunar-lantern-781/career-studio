@@ -36,6 +36,23 @@ not say what the role is really about, how deep to go, or what will be asked.
   most of which is never read. The explanation is kept with the topic, shown under the topic's own wording of
   each point, and survives preparing again while the topic is still there. Each one costs one use of the AI
   allowance; a failure is refunded. There is no version without AI: the request is refused, not faked.
+- **A question can be given a full answer, when asked** ("Show a full answer", `QuestionAnswerAgent`), on the
+  same terms: per question, on request, one use of the allowance, kept with the question, refunded on failure,
+  refused without AI. Two kinds are treated differently, because they are different:
+  a question about the subject (technical, coding, system design, the role) is answered from the subject alone;
+  the person's work is not sent, and the writer is told not to invent a history. A behavioural question can
+  only be answered from the person's own life, so it alone is given what their resume says they did, told to
+  use nothing else, and to leave a gap in square brackets wherever a detail is missing. The page labels that
+  one "a draft answer from your resume", counts its gaps, and says never to tell what did not happen.
+- **More, when asked for.** The first run is deliberately bounded (14 topics, 12 questions) so that it is
+  quick, cheap and comes back whole. The owner asked that someone who wants more can have it at the cost of
+  more tokens. So: "More questions" (optionally of one kind) adds up to eight, "More topics" adds up to six,
+  and "Go deeper on this topic" adds three or four further points to a topic already explained
+  (`PrepMoreAgent`, and `more` on the explain request). Each is one more agent run and one use of the
+  allowance. The writer is shown what is already there and told to return only what is new; what comes back
+  passes the same checks as the first run, and anything already present is dropped. A run that adds nothing
+  is refunded. A preparation holds at most 30 topics, 40 questions and 14 explained points a topic: past
+  that the page stops offering and the server refuses.
 - **Without AI** (no key, the allowance used up, or the provider failing) the result is the basic list: the
   skills the description names, compared with the profile. The page says plainly that this cannot tell what the
   role is about or what will be asked. A failed AI run is refunded.

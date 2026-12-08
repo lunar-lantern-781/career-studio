@@ -48,6 +48,9 @@ describe("interview preparation", () => {
     const explained = asText({ ...prep, topics: [{ ...topic("SQL Server", "refresh"), detail: { overview: "O", points: [{ point: "Plans", explanation: "Line one.\nLine two.", example: "SELECT 1;", sayIt: "" }], mistakes: [], model: null, createdAt: "" } }] }, "T");
     expect(explained).toContain("    * Plans\n      Line one.\n      Line two.\n      Example:\n        SELECT 1;");
     expect(explained).not.toContain("About SQL Server");
+    // A question that has a full answer is copied with it.
+    const answered = asText({ ...prep, questions: [{ ...prep.questions[0]!, answer: { answer: "Because fewer pages are read.", example: "CREATE INDEX IX;", followUps: [], fromResume: false, toFill: [], model: null, createdAt: "" } }] }, "T");
+    expect(answered).toContain("    Answer:\n      Because fewer pages are read.\n      Example:\n        CREATE INDEX IX;");
     // Without AI there is no role or questions, and those headings are left out.
     const basic = asText({ ...prep, roleFocus: "", expectations: [], questions: [], stories: [] }, "T");
     expect(basic).not.toContain("WHAT THIS ROLE");

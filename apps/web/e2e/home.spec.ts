@@ -37,6 +37,15 @@ test.describe("Home and navigation", () => {
     }
     await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(1);
+    // Who is signed in, and the way out, are in the side bar where they can be seen: not inside the Settings panel.
+    const side = page.getByRole("banner");
+    await expect(side.getByText(/^Signed in as .+@.+/)).toBeAttached();
+    await expect(side.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    // The four places to go, as tiles.
+    await expect(page.getByRole("navigation", { name: "Where to go" }).getByRole("link")).toHaveCount(4);
 
     await expect(page.getByRole("region", { name: "Your base resume" }).getByRole("link", { name: "Avery base" })).toHaveAttribute("href", /\/resumes\/.+\/edit$/);
     const recent = page.getByRole("list", { name: "Recent jobs" }).getByRole("listitem");
@@ -48,6 +57,11 @@ test.describe("Home and navigation", () => {
     // On a phone the places sit along the bottom and nothing scrolls sideways.
     await page.setViewportSize({ width: 390, height: 800 });
     await expect(nav.getByRole("link", { name: "Jobs", exact: true })).toBeInViewport();
+    // On a phone there is no side bar: the account and the way out head the Settings panel.
+    await expect(side.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await expectNoA11yViolations(page);
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -65,7 +79,7 @@ test.describe("Home and navigation", () => {
       if (fail) return route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Server error", status: 500 }) });
       const real = await route.fetch();
       const body = (await real.json()) as Record<string, unknown>;
-      await route.fulfill({ response: real, json: { ...body, fullName: null, baseResume: null } });
+      await route.fulfill({ response: real, json: { ...body, fullName: null, baseResume: null, currentTitle: null, targetRole: null, skills: [] } });
     });
     await page.route("**/api/v1/positions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [], aiEnabled: false }) }));
 
@@ -77,6 +91,15 @@ test.describe("Home and navigation", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Welcome" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Upload your resume", exact: true })).toHaveAttribute("href", "/profile");
     await expect(page.getByText("None yet. The jobs you tailor a resume to are listed here.")).toBeVisible();
+
+    // A new account is shown its first steps, in order, with the next one marked.
+    const started = page.getByRole("region", { name: "Get started" });
+    const steps = started.getByRole("listitem");
+    await expect(steps.locator("strong")).toHaveText([/^Say what you do \(to do\)$/, /^Add your resume \(to do\)$/, /^Add your first job \(to do\)$/, /^Take your first lesson/]);
+    await expect(steps.first().getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile");
+    await expect(steps.nth(2).getByRole("link", { name: "Add a job" })).toHaveAttribute("href", "/jobs#tailor");
+    await expect(started.getByText(/^[01] of 4 done$/)).toBeVisible();
+    if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-new-account.png`, fullPage: true });
     await expectNoA11yViolations(page);
   });
 });

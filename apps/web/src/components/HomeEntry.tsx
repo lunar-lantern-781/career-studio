@@ -6,6 +6,17 @@ import { hasAccount, keptFor } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
 import { HomePage } from "./HomePage";
+import { HomeScene } from "./HomeScene";
+
+/** What an account gives, as the introduction lists it. */
+const FEATURES = [
+  { title: "A resume for each job", text: "Reworded and reordered for the job you paste, using only what your own resume says.", tone: "a", icon: "M7 3h8l4 4v14H7zM14 3v5h5M10 13h6M10 17h6" },
+  { title: "Jobs that fit you", text: "Search new openings by your role and your strongest skills, newest first.", tone: "b", icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4" },
+  { title: "How well you match", text: "What each job asks for, set against your profile: what you have and what is missing.", tone: "d", icon: "M4 12a8 8 0 1 0 16 0 8 8 0 0 0-16 0ZM8.5 12.5l2.5 2.5 4.5-5" },
+  { title: "Replies to recruiters", text: "A reply written from the recruiter's email, the job and your own facts, for you to send.", tone: "c", icon: "M4 6h16v12H4zM4 7l8 6 8-6" },
+  { title: "Interview preparation", text: "What the role really expects, what to study, likely questions, and full answers on request.", tone: "a", icon: "M5 5h14v10H9l-4 4zM9 9h6M9 12h4" },
+  { title: "Courses with moving pictures", text: "Short lessons chosen for your line of work: software, algorithms, project management.", tone: "b", icon: "M3 9l9-4 9 4-9 4-9-4ZM7 11v5c2 2 8 2 10 0v-5" },
+] as const;
 import { useSession } from "./Session";
 
 /** The start page: the usual one for an account, and an introduction with a free try for everyone else. */
@@ -41,7 +52,8 @@ function Landing() {
   return (
     <AppShell>
       <div className="landing">
-        <section className="card landing-hero" aria-labelledby="landing-heading">
+        <section className="home-hero landing-hero" aria-labelledby="landing-heading">
+          <div className="home-hero-text">
           <h1 id="landing-heading">A resume written for each job</h1>
           <p className="landing-lead">
             Paste a job description, upload your resume, and download a copy tailored to that job. It only uses what your resume already says:
@@ -114,6 +126,26 @@ function Landing() {
               <p className="hint">Your first tailored resume is free and needs no account. To tailor more, and keep them, create an account: that is free too.</p>
             </>
           )}
+          </div>
+          <HomeScene match={null} />
+        </section>
+
+        {/* Everything an account gives, so nobody thinks this is only a resume tool. */}
+        <section className="landing-features" aria-labelledby="landing-features-heading">
+          <h2 id="landing-features-heading">Everything for the job hunt, in one place</h2>
+          <ul className="home-tiles">
+            {FEATURES.map((f) => (
+              <li key={f.title} className={`home-tile is-${f.tone}`}>
+                <span className="home-tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={f.icon} />
+                  </svg>
+                </span>
+                <span className="home-tile-title">{f.title}</span>
+                <span className="home-tile-text">{f.text}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="landing-steps" aria-label="How it works">

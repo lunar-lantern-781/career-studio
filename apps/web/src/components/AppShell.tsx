@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { needsAccount } from "@/lib/account";
+import { hasAccount, needsAccount } from "@/lib/account";
 import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
-import { useSession } from "./Session";
+import { useSession, signOutAndLeave } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
 const icon = (path: ReactNode) => (
@@ -125,6 +125,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
             </ul>
           </nav>
+          {/* Who is signed in, and the way out, always in view (on a phone it is at the top of the Settings panel). */}
+          {session?.mode === "accounts" && hasAccount(session) && (
+            <div className="sidebar-account">
+              <span className="sidebar-avatar" aria-hidden="true">
+                {(session.email ?? "?").trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="sidebar-who" title={session.email ?? undefined}>
+                <span className="sr-only">Signed in as </span>
+                {session.email}
+              </span>
+              <button type="button" className="btn btn-sm sidebar-signout" onClick={signOutAndLeave}>
+                Sign out
+              </button>
+            </div>
+          )}
           <SettingsMenu />
         </header>
         <main id="main" className="shell-main" tabIndex={-1}>

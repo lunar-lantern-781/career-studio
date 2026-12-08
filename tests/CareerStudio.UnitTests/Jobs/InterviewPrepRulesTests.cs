@@ -140,4 +140,33 @@ public class InterviewPrepRulesTests
         Assert.True(input.Length < 3600);
         Assert.Contains("well: go deep", TopicExplainRules.LevelWords("strong"));
     }
+
+    [Fact]
+    public void A_full_answer_is_cleaned_and_a_story_about_the_person_lists_its_gaps_and_has_no_code()
+    {
+        var technical = new PrepQuestionDto("How does an index help?", "technical", "SQL Server", ["Fewer pages read"]);
+        var answer = QuestionAnswerRules.Enforce(new RawQuestionAnswer(" An index lets the engine seek.\nIt costs writes. ", "CREATE INDEX IX ON Orders (CustomerId);\n  -- then check the plan", ["What is a covering index?", "what is a covering index?", "", "Two?", "Three?", "Four?"]), technical, "test-model", new DateTime(2026, 12, 8));
+        Assert.Equal("An index lets the engine seek.\nIt costs writes.", answer.Answer);
+        Assert.Equal("CREATE INDEX IX ON Orders (CustomerId);\n  -- then check the plan", answer.Example);
+        Assert.Equal(["What is a covering index?", "Two?", "Three?"], answer.FollowUps);
+        Assert.Equal((false, 0, "test-model"), (answer.FromResume, answer.ToFill.Count, answer.Model));
+
+        var behavioral = new PrepQuestionDto("Tell me about an outage.", "behavioral", "", []);
+        var story = QuestionAnswerRules.Enforce(new RawQuestionAnswer("At Northwind the ledger failed [what time of day]. I led the fix with [who else was involved]. It took [how long], and [who else was involved] wrote it up.", "some code", []), behavioral, null, DateTime.UtcNow);
+        Assert.True(story.FromResume);
+        Assert.Equal("", story.Example);
+        Assert.Equal(["[what time of day]", "[who else was involved]", "[how long]"], story.ToFill);
+
+        Assert.Throws<CareerStudio.Modules.Ai.ExternalServices.AiProviderException>(() => QuestionAnswerRules.Enforce(new RawQuestionAnswer("  ", "x", []), technical, null, DateTime.UtcNow));
+        Assert.Equal(QuestionAnswerRules.MaxAnswer + 1, QuestionAnswerRules.Enforce(new RawQuestionAnswer(new string('a', 5000), "", []), technical, null, DateTime.UtcNow).Answer.Length);
+    }
+
+    [Fact]
+    public void The_answer_writer_is_told_the_question_its_kind_and_what_a_good_answer_covers()
+    {
+        var input = QuestionAnswerAgent.UserInput("Backend Engineer", Description, new PrepQuestionDto("How does an index help?", "technical", "SQL Server", ["Fewer pages read", "Costs on write"]), "senior", TopicExplainRules.LevelWords("refresh"));
+        Assert.Contains("Kind of question: technical\nQuestion: How does an index help?\nA strong answer covers:\n- Fewer pages read\n- Costs on write", input);
+        Assert.Contains("How well the candidate knows the topic: has used it", input);
+        Assert.DoesNotContain("How well", QuestionAnswerAgent.UserInput("T", Description, new PrepQuestionDto("Q?", "role", "", []), null, null));
+    }
 }

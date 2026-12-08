@@ -102,11 +102,27 @@ public sealed record PrepTopicDetailDto(string Overview, IReadOnlyList<PrepPoint
 /// <param name="SayIt">A sentence or two to open the answer with; may be empty.</param>
 public sealed record PrepPointDetailDto(string Point, string Explanation, string Example, string SayIt);
 
-public sealed record ExplainTopicRequest(string? Topic);
+/// <param name="More">True to go deeper on a topic that is already explained: further points are added to what is there.</param>
+public sealed record ExplainTopicRequest(string? Topic, bool More = false);
+
+/// <param name="What"><c>questions</c> or <c>topics</c>.</param>
+/// <param name="Kind">For questions: one kind to ask for, or null for a mix.</param>
+public sealed record MorePrepRequest(string? What, string? Kind = null);
 
 /// <param name="Kind"><c>technical</c>, <c>coding</c>, <c>system_design</c>, <c>behavioral</c> or <c>role</c>.</param>
 /// <param name="Topic">One of the topics' names, or empty.</param>
-public sealed record PrepQuestionDto(string Question, string Kind, string Topic, IReadOnlyList<string> GoodAnswer);
+public sealed record PrepQuestionDto(string Question, string Kind, string Topic, IReadOnlyList<string> GoodAnswer)
+{
+    /// <summary>A full answer, once the person has asked for one; null until then.</summary>
+    public PrepAnswerDto? Answer { get; init; }
+}
+
+/// <summary>A full answer to a question, written by AI as a study aid.</summary>
+/// <param name="FromResume">True for a behavioural question: drafted from what the person's resume states, for them to correct.</param>
+/// <param name="ToFill">Gaps left in square brackets for the person to fill in with what really happened.</param>
+public sealed record PrepAnswerDto(string Answer, string Example, IReadOnlyList<string> FollowUps, bool FromResume, IReadOnlyList<string> ToFill, string? Model, DateTime CreatedAt);
+
+public sealed record AnswerQuestionRequest(string? Question);
 
 /// <param name="FromWork">A position from the person's own resume, as its line reads.</param>
 public sealed record PrepStoryDto(string About, string FromWork, string Prompt);

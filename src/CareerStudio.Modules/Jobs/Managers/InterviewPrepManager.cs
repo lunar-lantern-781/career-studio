@@ -78,7 +78,12 @@ public sealed class InterviewPrepManager(
         if (position.PrepJson is not null && JsonSerializer.Deserialize<Stored>(position.PrepJson, Json) is { } earlier)
         {
             var details = earlier.Prep.Topics.Where(t => t.Detail is not null).ToDictionary(t => related.Canonical(t.Topic), t => t.Detail!, StringComparer.Ordinal);
-            prep = prep with { Topics = prep.Topics.Select(t => details.TryGetValue(related.Canonical(t.Topic), out var kept) ? t with { Detail = kept } : t).ToList() };
+            var answers = earlier.Prep.Questions.Where(q => q.Answer is not null).GroupBy(q => q.Question, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Answer!, StringComparer.OrdinalIgnoreCase);
+            prep = prep with
+            {
+                Topics = prep.Topics.Select(t => details.TryGetValue(related.Canonical(t.Topic), out var kept) ? t with { Detail = kept } : t).ToList(),
+                Questions = prep.Questions.Select(q => answers.TryGetValue(q.Question, out var kept) ? q with { Answer = kept } : q).ToList(),
+            };
         }
         if (prep.Topics.Count == 0) warnings.Add("Nothing to prepare was recognised in this description.");
         var stored = new Stored(prep, method, modelName, clock.GetUtcNow().UtcDateTime, warnings);
@@ -100,6 +105,12 @@ public sealed class InterviewPrepManager(
         var topic = stored.Prep.Topics.FirstOrDefault(t => string.Equals(t.Topic, wanted, StringComparison.OrdinalIgnoreCase))
             ?? throw ValidationFailedException.For("topic", "That is not one of the topics in this preparation.");
 
+        // Already explained and not asked to go deeper: what is kept is given back, and nothing is spent.
+        var deeper = request!.More && topic.Detail is not null;
+        if (topic.Detail is not null && !deeper) return ToDto(stored)!;
+        if (deeper && topic.Detail!.Points.Count >= InterviewPrepRules.MaxTotalPoints)
+            throw ValidationFailedException.For("topic", "This topic already has as many points explained as it can hold.");
+
         if (!model.IsConfigured) throw new AiUnavailableException("Detailed explanations are written by the AI agent, which is not set up on this copy.");
         if (await aiBudget.TryUseAsync(ct) is not null)
             throw new AccountException(429, "ai_limit_reached", "Today's AI allowance is used up, so this cannot be explained just now. It starts again at midnight UTC.");
@@ -108,8 +119,17 @@ public sealed class InterviewPrepManager(
         PrepTopicDetailDto detail;
         try
         {
-            var raw = await TopicExplainAgent.RunAsync(model, position.Title, position.Description, topic, seniority, TopicExplainRules.LevelWords(topic.Status), ct);
-            detail = TopicExplainRules.Enforce(raw, topic, model.ModelFor(AiTasks.InterviewPrep), clock.GetUtcNow().UtcDateTime);
+            var already = deeper ? topic.Detail!.Points.Select(p => p.Point).ToList() : null;
+            var raw = await TopicExplainAgent.RunAsync(model, position.Title, position.Description, topic, seniority, TopicExplainRules.LevelWords(topic.Status), ct, already);
+            // Going deeper, the headings are the writer's own: the topic's listed points are already explained.
+            detail = TopicExplainRules.Enforce(raw, deeper ? topic with { WhatToKnow = [] } : topic, model.ModelFor(AiTasks.InterviewPrep), clock.GetUtcNow().UtcDateTime);
+            if (deeper)
+            {
+                var had = topic.Detail!.Points.Select(p => p.Point).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var added = detail.Points.Where(p => had.Add(p.Point)).Take(InterviewPrepRules.MaxTotalPoints - topic.Detail.Points.Count).ToList();
+                if (added.Count == 0) throw new AiProviderException("Nothing new was added.");
+                detail = topic.Detail with { Points = [.. topic.Detail.Points, .. added], Mistakes = topic.Detail.Mistakes.Concat(detail.Mistakes).Distinct(StringComparer.OrdinalIgnoreCase).Take(TopicExplainRules.MaxMistakes * 2).ToList() };
+            }
         }
         catch (AiProviderException e)
         {
@@ -119,6 +139,107 @@ public sealed class InterviewPrepManager(
         }
 
         stored = stored with { Prep = stored.Prep with { Topics = stored.Prep.Topics.Select(t => ReferenceEquals(t, topic) ? t with { Detail = detail } : t).ToList() } };
+        position.PrepJson = JsonSerializer.Serialize(stored, Json);
+        await db.SaveChangesAsync(ct);
+        return ToDto(stored)!;
+    }
+
+    /// <summary>
+    /// Adds further questions or further topics to the kept preparation, when the person asks for more. AI only.
+    /// What comes back passes the same checks as the first run; anything already there is left out.
+    /// </summary>
+    public async Task<InterviewPrepDto> MoreAsync(Guid positionId, MorePrepRequest? request, CancellationToken ct)
+    {
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var stored = (position.PrepJson is null ? null : JsonSerializer.Deserialize<Stored>(position.PrepJson, Json))
+            ?? throw new StateConflictException("no_preparation", "Prepare for the interview first; then you can ask for more.");
+        var what = request?.What?.Trim().ToLowerInvariant();
+        if (what is not (PrepMoreAgent.Questions or PrepMoreAgent.Topics)) throw ValidationFailedException.For("what", "Ask for more questions or more topics.");
+        var kind = request!.Kind?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(kind)) kind = null;
+        if (kind is not null && (what != PrepMoreAgent.Questions || !InterviewPrepRules.Kinds.Contains(kind))) throw ValidationFailedException.For("kind", "Unknown kind of question.");
+        var prep = stored.Prep;
+        var (count, most) = what == PrepMoreAgent.Questions ? (prep.Questions.Count, InterviewPrepRules.MaxTotalQuestions) : (prep.Topics.Count, InterviewPrepRules.MaxTotalTopics);
+        if (count >= most) throw ValidationFailedException.For("what", $"This preparation already has {most} {what}, which is as many as it can hold.");
+
+        var profile = await db.Profiles.AsNoTracking().Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct);
+        var facts = new PrepFacts(profile?.CurrentTitle, profile?.TargetRole, profile?.Seniority,
+            (profile?.Skills ?? []).OrderBy(s => s.Position).Select(s => new AgentProfileSkill(s.Name, s.Kind, s.Level, s.Years, s.IsTopStrength)).ToList(),
+            await replies.WorkForAsync(position, ct));
+
+        if (!model.IsConfigured) throw new AiUnavailableException("More is written by the AI agent, which is not set up on this copy.");
+        if (await aiBudget.TryUseAsync(ct) is not null)
+            throw new AccountException(429, "ai_limit_reached", "Today's AI allowance is used up, so no more can be added just now. It starts again at midnight UTC.");
+        try
+        {
+            var raw = await PrepMoreAgent.RunAsync(model, what, kind, facts, prep, position.Title, position.ClientName, position.Description, ct);
+            if (what == PrepMoreAgent.Topics)
+            {
+                var have = prep.Topics.Select(t => related.Canonical(t.Topic)).ToHashSet(StringComparer.Ordinal);
+                var added = InterviewPrepRules.Enforce(new RawPrep(null, [], raw.Topics, [], []), facts, position.Description, related).Topics
+                    .Where(t => have.Add(related.Canonical(t.Topic))).Take(most - count).ToList();
+                if (added.Count == 0) throw new AiProviderException("Nothing new was added.");
+                prep = prep with { Topics = [.. prep.Topics, .. added] };
+            }
+            else
+            {
+                // The topics already kept go through with the new questions, only so that each question can be tied to one.
+                var known = prep.Topics.Select(t => new RawPrepTopic(t.Topic, t.Priority, t.ProfileSkill, t.WhatToKnow, t.Evidence)).ToList();
+                var have = prep.Questions.Select(q => q.Question).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var added = InterviewPrepRules.Enforce(new RawPrep(null, [], known, raw.Questions, []), facts, position.Description, related, InterviewPrepRules.MaxTotalTopics).Questions
+                    .Where(q => (kind is null || q.Kind == kind) && have.Add(q.Question)).Take(most - count).ToList();
+                if (added.Count == 0) throw new AiProviderException("Nothing new was added.");
+                prep = prep with { Questions = [.. prep.Questions, .. added] };
+            }
+        }
+        catch (AiProviderException e)
+        {
+            await aiBudget.RefundAsync(ct);
+            logger.LogWarning("More preparation failed: {Reason}", e.Message);
+            throw new AiUnavailableException("Nothing more could be added just now. Try again in a moment; it was not counted against your allowance.");
+        }
+
+        stored = stored with { Prep = prep };
+        position.PrepJson = JsonSerializer.Serialize(stored, Json);
+        await db.SaveChangesAsync(ct);
+        return ToDto(stored)!;
+    }
+
+    /// <summary>
+    /// Writes a full answer to one question of the kept preparation and keeps it with the question. AI only.
+    /// A behavioural question is answered from the person's own resume; any other from the subject alone.
+    /// </summary>
+    public async Task<InterviewPrepDto> AnswerAsync(Guid positionId, AnswerQuestionRequest? request, CancellationToken ct)
+    {
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var stored = (position.PrepJson is null ? null : JsonSerializer.Deserialize<Stored>(position.PrepJson, Json))
+            ?? throw new StateConflictException("no_preparation", "Prepare for the interview first; then any question can be answered.");
+        var wanted = TextSanitizer.SingleLine(request?.Question);
+        var question = stored.Prep.Questions.FirstOrDefault(q => string.Equals(q.Question, wanted, StringComparison.OrdinalIgnoreCase))
+            ?? throw ValidationFailedException.For("question", "That is not one of the questions in this preparation.");
+
+        if (!model.IsConfigured) throw new AiUnavailableException("Full answers are written by the AI agent, which is not set up on this copy.");
+        if (await aiBudget.TryUseAsync(ct) is not null)
+            throw new AccountException(429, "ai_limit_reached", "Today's AI allowance is used up, so this cannot be answered just now. It starts again at midnight UTC.");
+
+        var seniority = await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId).Select(p => p.Seniority).FirstOrDefaultAsync(ct);
+        var topic = stored.Prep.Topics.FirstOrDefault(t => string.Equals(t.Topic, question.Topic, StringComparison.OrdinalIgnoreCase));
+        // Only a question about the person's own past is given their work; the others have no need of it.
+        var work = question.Kind == QuestionAnswerAgent.Behavioral ? await replies.WorkForAsync(position, ct) : [];
+        PrepAnswerDto answer;
+        try
+        {
+            var raw = await QuestionAnswerAgent.RunAsync(model, position.Title, position.Description, question, seniority, topic is null ? null : TopicExplainRules.LevelWords(topic.Status), work, ct);
+            answer = QuestionAnswerRules.Enforce(raw, question, model.ModelFor(AiTasks.InterviewPrep), clock.GetUtcNow().UtcDateTime);
+        }
+        catch (AiProviderException e)
+        {
+            await aiBudget.RefundAsync(ct);
+            logger.LogWarning("Question answer failed: {Reason}", e.Message);
+            throw new AiUnavailableException("The answer could not be written just now. Try again in a moment; it was not counted against your allowance.");
+        }
+
+        stored = stored with { Prep = stored.Prep with { Questions = stored.Prep.Questions.Select(q => ReferenceEquals(q, question) ? q with { Answer = answer } : q).ToList() } };
         position.PrepJson = JsonSerializer.Serialize(stored, Json);
         await db.SaveChangesAsync(ct);
         return ToDto(stored)!;

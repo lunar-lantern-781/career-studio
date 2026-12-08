@@ -23,6 +23,11 @@ import { twoPointers } from "./dsa/twoPointers";
 import { closures } from "./js/closures";
 import { eventLoop } from "./js/eventLoop";
 import { valuesAndReferences } from "./js/valuesAndReferences";
+import { criticalPath } from "./pm/criticalPath";
+import { risk } from "./pm/risk";
+import { stakeholders } from "./pm/stakeholders";
+import { tripleConstraint } from "./pm/tripleConstraint";
+import { workBreakdown } from "./pm/workBreakdown";
 import { apiGatewaySteps } from "./steps/apiGatewaySteps";
 import { cachingSteps } from "./steps/cachingSteps";
 import { loadBalancingSteps } from "./steps/loadBalancingSteps";
@@ -34,7 +39,7 @@ import { scaleUpOrOut } from "./steps/scaleUpOrOut";
 import { survivingFailure } from "./steps/survivingFailure";
 
 /** Every lesson that can be opened, in the order they are best taken. */
-export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes, binarySearch, twoPointers, bubbleSort, stacks, queues, linkedLists, reverseList, recursion, searchTree];
+export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes, binarySearch, twoPointers, bubbleSort, stacks, queues, linkedLists, reverseList, recursion, searchTree, tripleConstraint, workBreakdown, criticalPath, risk, stakeholders];
 
 export const findCourse = (key: string) => COURSES.find((c) => c.key === key);
 

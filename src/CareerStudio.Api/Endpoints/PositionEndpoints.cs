@@ -76,6 +76,14 @@ public static class PositionEndpoints
         g.MapPost("/{id:guid}/prep/explain", async (Guid id, ExplainTopicRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.ExplainAsync(id, body, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Adds further questions or topics to the preparation, when the person asks for more.
+        g.MapPost("/{id:guid}/prep/more", async (Guid id, MorePrepRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.MoreAsync(id, body, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
+        // Writes a full answer to one question of the preparation, and keeps it with the question.
+        g.MapPost("/{id:guid}/prep/answer", async (Guid id, AnswerQuestionRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.AnswerAsync(id, body, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         g.MapGet("/", async (PositionManager svc, CancellationToken ct) =>
             Results.Ok(new { items = await svc.ListAsync(ct), aiEnabled = svc.AiEnabled }));
 

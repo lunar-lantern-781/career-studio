@@ -34,21 +34,40 @@ test.describe("Theme settings", () => {
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("radio", { name: /^Dark/ })).toBeChecked();
     await expect(page.getByRole("radio", { name: /Ocean/ })).toBeChecked();
+    // The strength of the background colour is a choice of its own, and is remembered too.
+    await page.getByRole("radio", { name: /^Rich/ }).check();
+    await expect(html).toHaveAttribute("data-wash", "rich");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--wash-strength").trim())).toBe("1.15");
+    await page.getByRole("radio", { name: /Midnight/ }).check();
+    await expect(html).toHaveAttribute("data-theme", "midnight");
+    // A richer theme tints the page itself, not only the accents.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim())).toBe("#080b20");
+    await page.reload();
+    await expect(html).toHaveAttribute("data-wash", "rich");
+    await page.getByRole("button", { name: "Settings" }).click();
+    // Plain has no colour to strengthen, so the choice is switched off and says why.
+    await page.getByRole("radio", { name: /Plain/ }).check();
+    await expect(page.getByRole("radio", { name: /^Rich/ })).toBeDisabled();
+    await expect(page.getByText("The Plain theme has no background colour.", { exact: false })).toBeVisible();
+
     await page.getByRole("button", { name: "Reset to default" }).click();
+    await expect(html).not.toHaveAttribute("data-wash");
     await expect(html).not.toHaveAttribute("data-mode");
     await expect(html).not.toHaveAttribute("data-theme");
     await expect(page.getByRole("button", { name: "Reset to default" })).toBeDisabled();
 
     // Clicking elsewhere closes it.
-    await page.getByRole("heading", { name: "Settings" }).click();
+    // (Well to the right: the panel is wide enough to lie over the start of the page.)
+    await page.locator("main").click({ position: { x: 900, y: 12 } });
     await expect(page.getByRole("radio", { name: /Aurora/ })).toHaveCount(0);
   });
 
   for (const mode of ["light", "dark"] as const) {
-    for (const theme of ["aurora", "ocean", "sunset", "forest", "plain"] as const) {
+    for (const theme of ["aurora", "ocean", "sunset", "forest", "midnight", "sand", "graphite", "plain"] as const) {
       test(`${theme} / ${mode} passes accessibility checks`, async ({ page }) => {
         await page.addInitScript(
-          ([m, t]) => window.localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: m, theme: t })),
+          // At the richest background, where text on the page itself has the least contrast to spare.
+          ([m, t]) => window.localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: m, theme: t, wash: "rich" })),
           [mode, theme],
         );
         await page.route("**/api/v1/resumes?*", (r) =>

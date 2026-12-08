@@ -181,8 +181,9 @@ describe("lessons", () => {
     expect(neighbours(lessonsIn("javascript")[0]!).previous).toBeUndefined();
   });
 
-  it("the Learn page has courses: five with lessons to open, the others listed as coming with what they will cover", () => {
-    expect(COURSES.map((c) => c.key)).toEqual(["system-design", "javascript", "typescript", "csharp", "dsa", "angular"]);
+  it("the Learn page has courses: six with lessons to open, the others listed as coming with what they will cover", () => {
+    expect(COURSES.map((c) => c.key)).toEqual(["system-design", "javascript", "typescript", "csharp", "dsa", "project-management", "angular"]);
+    expect(lessonsIn("project-management").map((l) => l.slug)).toEqual(["pm-scope-time-cost", "pm-work-breakdown", "pm-critical-path", "pm-risk", "pm-stakeholders"]);
     expect(lessonsIn("dsa").map((l) => l.slug)).toEqual(["dsa-binary-search", "dsa-two-pointers", "dsa-bubble-sort", "dsa-stacks", "dsa-queues", "dsa-linked-lists", "dsa-reverse-linked-list", "dsa-recursion", "dsa-binary-search-tree"]);
     expect([lessonsIn("system-design").length, lessonsIn("javascript").map((l) => l.slug)]).toEqual([6, ["js-values-and-references", "js-closures", "js-event-loop"]]);
     expect(lessonsIn("typescript").map((l) => l.slug)).toEqual(["ts-types-catch-mistakes", "ts-unions-and-narrowing", "ts-generics"]);
@@ -193,8 +194,8 @@ describe("lessons", () => {
       "cs-async-await", "cs-async-exceptions", "cs-cancellation",
       "cs-di-lifetimes",
     ]);
-    expect([...lessonsIn("system-design"), ...lessonsIn("javascript"), ...lessonsIn("typescript"), ...lessonsIn("csharp"), ...lessonsIn("dsa")]).toEqual(LESSONS);
-    for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript", "csharp", "dsa"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
+    expect([...lessonsIn("system-design"), ...lessonsIn("javascript"), ...lessonsIn("typescript"), ...lessonsIn("csharp"), ...lessonsIn("dsa"), ...lessonsIn("project-management")]).toEqual(LESSONS);
+    for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript", "csharp", "dsa", "project-management"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
     // Every lesson belongs to exactly one course, and its address says which.
     for (const lesson of LESSONS) expect(COURSES.filter((c) => c.modules.includes(lesson.module))).toHaveLength(1);
     expect(lessonPath(findLesson("caching")!)).toBe("/learn/system-design/caching");

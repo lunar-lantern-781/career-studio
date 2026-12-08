@@ -61,10 +61,7 @@ export function SettingsMenu() {
       </button>
       {open && (
         <div id={panelId} className="menu settings-panel">
-          <ThemeSettings />
-          <Link className="settings-panel-link" href="/settings" onClick={() => setOpen(false)}>
-            All settings
-          </Link>
+          {/* The account comes first: it must not be buried under the theme choices. */}
           {session?.mode === "accounts" && !hasAccount(session) && (
             <div className="settings-account">
               <span className="hint">{session.guest ? "You are trying Career Studio without an account." : "You are not signed in."}</span>
@@ -77,7 +74,7 @@ export function SettingsMenu() {
             </div>
           )}
           {session?.mode === "accounts" && hasAccount(session) && (
-            <div className="settings-account">
+            <div className="settings-account is-phone-only">
               <span className="hint" title={session.email ?? undefined}>
                 Signed in as {session.email}
               </span>
@@ -86,6 +83,10 @@ export function SettingsMenu() {
               </button>
             </div>
           )}
+          <ThemeSettings />
+          <Link className="settings-panel-link" href="/settings" onClick={() => setOpen(false)}>
+            All settings
+          </Link>
         </div>
       )}
     </div>

@@ -12,9 +12,15 @@ import type { Lesson as DeepDive, SimulationType } from "./types";
 export type StepKind = "problem" | "solution" | "technique" | "try" | "recap";
 export const STEP_KIND_LABELS: Record<StepKind, string> = { problem: "Problem", solution: "Solution", technique: "Technique", try: "Try it", recap: "Recap" };
 
-export type NodeKind = "people" | "browser" | "dns" | "cdn" | "balancer" | "gateway" | "server" | "service" | "database" | "cache" | "queue" | "zone";
-export type NodeState = "ok" | "busy" | "down" | "idle" | "new";
-export const NODE_STATE_WORDS: Record<NodeState, string> = { ok: "working normally", busy: "overloaded", down: "down", idle: "idle", new: "just added" };
+export type NodeKind =
+  | "people" | "browser" | "dns" | "cdn" | "balancer" | "gateway" | "server" | "service" | "database" | "cache" | "queue" | "zone"
+  // For lessons about projects and people, not machines:
+  | "goal" | "task" | "milestone" | "risk" | "doc";
+export type NodeState = "ok" | "busy" | "down" | "idle" | "new" | "late" | "done" | "key";
+export const NODE_STATE_WORDS: Record<NodeState, string> = {
+  ok: "working normally", busy: "overloaded", down: "down", idle: "idle", new: "just added",
+  late: "running late", done: "finished", key: "one that matters most here",
+};
 
 export interface SceneNode {
   id: string;
@@ -27,8 +33,12 @@ export interface SceneNode {
   note?: string;
 }
 
-export type Flow = "request" | "heavy" | "probe" | "blocked" | "copy";
-export const FLOW_WORDS: Record<Flow, string> = { request: "sends requests to", heavy: "sends heavy requests to", probe: "checks the health of", blocked: "cannot reach", copy: "copies data to" };
+export type Flow = "request" | "heavy" | "probe" | "blocked" | "copy" | "then" | "feeds";
+export const FLOW_WORDS: Record<Flow, string> = {
+  request: "sends requests to", heavy: "sends heavy requests to", probe: "checks the health of", blocked: "cannot reach", copy: "copies data to",
+  // For plans and people: one thing has to finish before the next, or one thing leads to another.
+  then: "must finish before", feeds: "leads to",
+};
 
 export interface SceneLink {
   from: string;
@@ -172,6 +182,8 @@ export const MODULES = [
   { key: "cs-linq", title: "Collections and LINQ", about: "Asking questions of data without writing the loops.", coming: ["IEnumerable and IQueryable", "Sets and queues", "Sorting and paging"] },
   { key: "cs-async", title: "async and await", about: "Waiting without blocking a thread.", coming: ["Parallel work", "Channels", "ValueTask"] },
   { key: "cs-app", title: "Building applications", about: "The pieces every .NET application is assembled from.", coming: ["Configuration and options", "Logging", "Middleware"] },
+  { key: "pm-plan", title: "Planning the work", about: "Turning a goal into a plan that can be estimated, scheduled and defended.", coming: ["Estimating: three points, not one", "Agile: Scrum in one sprint", "Budgets and earned value"] },
+  { key: "pm-people", title: "Risk and people", about: "What might go wrong, and who has to be kept on side.", coming: ["Running a meeting that decides something", "Saying no to scope", "Status reports people read"] },
   { key: "dsa-search", title: "Searching and pointers", about: "Finding things in a list without looking at all of it.", coming: ["Big O in ten minutes", "Sliding window", "Hash maps for lookups"] },
   { key: "dsa-sorting", title: "Sorting", about: "Putting things in order, and what it costs.", coming: ["Insertion sort", "Merge sort", "Quick sort"] },
   { key: "dsa-stacks", title: "Stacks, queues and linked lists", about: "Structures that decide what comes out next, and one that is built from arrows.", coming: ["Hash tables from the inside", "Fast and slow pointers", "Backtracking"] },
@@ -183,13 +195,19 @@ export type ModuleKey = (typeof MODULES)[number]["key"];
  * The courses on the Learn page. A course with modules can be opened; one without is shown as coming, with what
  * it will cover, so people can see where the Learning Studio is going.
  */
-export const COURSES: { key: string; title: string; about: string; modules: ModuleKey[]; topics: string[] }[] = [
+export const AUDIENCES = ["developer", "project"] as const;
+/** Who a course is for. Someone whose profile says neither is shown every course alike. */
+export type Audience = (typeof AUDIENCES)[number];
+export const AUDIENCE_WORDS: Record<Audience, string> = { developer: "software development", project: "project and delivery management" };
+
+export const COURSES: { key: string; title: string; about: string; modules: ModuleKey[]; topics: string[]; audience: Audience[] }[] = [
   {
     key: "system-design",
     title: "System design",
     about: "How web systems are put together and kept running: requests, scaling, caching, APIs, failure, and the cloud services that provide them.",
     modules: ["fundamentals", "scalability", "caching", "data", "apis", "reliability", "cloud", "security"],
     topics: [],
+    audience: ["developer"],
   },
   {
     key: "javascript",
@@ -197,6 +215,7 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     about: "The language as it really runs: step through code line by line, watch the values change, guess what it prints, then write and run your own.",
     modules: ["js-values", "js-functions", "js-async"],
     topics: [],
+    audience: ["developer"],
   },
   {
     key: "typescript",
@@ -204,6 +223,7 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     about: "Types that catch mistakes before the code runs: see what the compiler knows at each line, guess whether it will compile, then write code a real type checker judges.",
     modules: ["ts-basics", "ts-unions", "ts-generics"],
     topics: [],
+    audience: ["developer"],
   },
   {
     key: "csharp",
@@ -211,6 +231,7 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     about: "The parts of C# that come up in real work and in interviews: step through a program, see what is in memory and what is printed, and guess before you are shown.",
     modules: ["cs-types", "cs-linq", "cs-async", "cs-app"],
     topics: [],
+    audience: ["developer"],
   },
   {
     key: "dsa",
@@ -218,8 +239,17 @@ export const COURSES: { key: string; title: string; about: string; modules: Modu
     about: "The classic techniques, watched as they run: cells light up, pointers move and numbers slide into place, on the example or on input of your own. Then you write it yourself.",
     modules: ["dsa-search", "dsa-sorting", "dsa-stacks", "dsa-trees"],
     topics: [],
+    audience: ["developer"],
   },
-  { key: "angular", title: "Angular", about: "How an Angular application updates what is on the screen.", modules: [], topics: ["Components and data flow", "Change detection", "Signals", "RxJS in practice"] },
+  {
+    key: "project-management",
+    title: "Project management",
+    about: "The handful of ideas every project runs on: what can flex, how work is broken down and scheduled, what might go wrong, and who has to be kept on side. Each told step by step on one worked project.",
+    modules: ["pm-plan", "pm-people"],
+    topics: [],
+    audience: ["project"],
+  },
+  { key: "angular", title: "Angular", about: "How an Angular application updates what is on the screen.", modules: [], topics: ["Components and data flow", "Change detection", "Signals", "RxJS in practice"], audience: ["developer"] },
 ];
 
 export const STEP_LIMITS = { minSteps: 5, maxSteps: 12, paragraphs: 2, paragraph: 340, title: 60, short: 14, label: 16, note: 18, nodes: 9, callout: 220, codeLines: 16, codeWidth: 62 } as const;

@@ -39,6 +39,20 @@ export interface PrepQuestion {
   kind: "technical" | "coding" | "system_design" | "behavioral" | "role";
   topic: string;
   goodAnswer: string[];
+  /** A full answer, once asked for. Written by AI: a study aid. */
+  answer?: QuestionAnswer | null;
+}
+
+export interface QuestionAnswer {
+  answer: string;
+  example: string;
+  followUps: string[];
+  /** A behavioural question: drafted from the person's own resume, for them to correct. */
+  fromResume: boolean;
+  /** Gaps in square brackets left for the person to fill in. */
+  toFill: string[];
+  model: string | null;
+  createdAt: string;
 }
 
 export const STATUS_WORDS: Record<PrepTopic["status"], { heading: string; about: string; tag: string }> = {
@@ -47,6 +61,9 @@ export const STATUS_WORDS: Record<PrepTopic["status"], { heading: string; about:
   strong: { heading: "Your strengths", about: "You know these well. Be ready to go deep and give examples.", tag: "Strength" },
 };
 export const PRIORITY_WORDS: Record<PrepTopic["priority"], string> = { high: "Sure to come up", medium: "Likely to come up", low: "Only mentioned" };
+/** The most a preparation holds, however often more is asked for. The server enforces these; the page uses them to know when to stop offering. */
+export const PREP_LIMITS = { topics: 30, questions: 40, points: 14 } as const;
+
 export const KIND_WORDS: Record<PrepQuestion["kind"], string> = { technical: "Technical", coding: "Coding", system_design: "System design", behavioral: "Behavioural", role: "About the role" };
 
 /** The topics in the order to work through them: what is to learn, then to refresh, then strengths; each most important first. */
@@ -90,7 +107,10 @@ export function asText(prep: InterviewPrep, title: string): string {
   }
   if (prep.questions.length > 0) {
     lines.push("QUESTIONS YOU MAY BE ASKED");
-    prep.questions.forEach((q, i) => lines.push(`${i + 1}. ${q.question}`, ...q.goodAnswer.map((g) => `    - ${g}`)));
+    prep.questions.forEach((q, i) => {
+      lines.push(`${i + 1}. ${q.question}`, ...q.goodAnswer.map((g) => `    - ${g}`));
+      if (q.answer) lines.push("    Answer:", ...q.answer.answer.split("\n").map((l) => `      ${l}`), ...(q.answer.example ? ["      Example:", ...q.answer.example.split("\n").map((l) => `        ${l}`)] : []));
+    });
     lines.push("");
   }
   if (prep.stories.length > 0) lines.push("FROM YOUR OWN WORK, HAVE READY", ...prep.stories.map((s) => `- ${s.fromWork}: ${s.prompt}`), "");

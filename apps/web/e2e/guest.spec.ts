@@ -13,6 +13,11 @@ test.describe("A free try without an account", () => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { level: 1, name: "A resume written for each job" })).toBeVisible();
+    // The introduction says everything an account gives, not only resumes; and offers no way out to someone who is not in.
+    await expect(page.getByRole("region", { name: "Everything for the job hunt, in one place" }).getByRole("listitem")).toHaveCount(6);
+    await expect(page.getByRole("region", { name: "Everything for the job hunt, in one place" })).toContainText("Interview preparation");
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+    if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/landing.png`, fullPage: true });
     await expect(page.getByText("Your first tailored resume is free and needs no account.")).toBeVisible();
     await expectNoA11yViolations(page);
 

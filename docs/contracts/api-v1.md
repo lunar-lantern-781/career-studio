@@ -312,6 +312,13 @@ archived first (409 `not_archived`). The web app sends the flag only after the p
   detailed explanation of it, keeps it, and returns the whole `InterviewPrep`, in which that topic now has
   `detail: { overview, points: [{ point, explanation, example, sayIt }], mistakes[], model, createdAt }`.
   409 `no_preparation`, 422 for a topic that is not there, 429 `ai_limit_reached`, 503 `ai_unavailable`.
+- `POST /positions/{id}/prep/more` with `{ what: "questions" | "topics", kind?: string }` adds further questions
+  (all of `kind`, when given) or topics to the preparation and returns the whole `InterviewPrep`. `POST
+  .../prep/explain` with `more: true` adds further points to a topic already explained. At most 30 topics, 40
+  questions and 14 explained points for a topic (422 beyond that). Same refusals as above.
+- `POST /positions/{id}/prep/answer` with `{ question }` (the text of one of the preparation's questions) writes
+  a full answer, keeps it, and returns the whole `InterviewPrep`, in which that question now has
+  `answer: { answer, example, followUps[], fromResume, toFill[], model, createdAt }`. Same refusals as above.
 - `GET /positions/{id}/reply` → `{ recruiterEmail: string | null, reply: Reply | null }`.
 - `POST /positions/{id}/reply` with `{ recruiterEmail?: string }` (at most 8,000 characters) writes a reply and
   keeps it in place of any earlier one. Returns `Reply`:

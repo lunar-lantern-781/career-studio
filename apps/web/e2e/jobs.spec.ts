@@ -287,7 +287,7 @@ test.describe("Jobs", () => {
       questions: [
         { question: "How does async and await free a thread?", kind: "technical", topic: "C#", goodAnswer: ["No thread waits while the work is away", "The method resumes when the result arrives"] },
         { question: "Tell me about a time you were on call for an outage.", kind: "behavioral", topic: "", goodAnswer: [] },
-      ],
+      ] as Record<string, unknown>[],
       stories: [{ about: "Backend services", fromWork: "Lead Engineer, Northwind (2021 to now)", prompt: "Tell how you rebuilt the payments ledger and what it saved." }],
       method: "ai", model: "test-model", createdAt: "2026-12-08T10:00:00Z", warnings: [],
     };
@@ -320,10 +320,10 @@ test.describe("Jobs", () => {
     await expect(learn.first()).toContainText("Data structures");
     await expect(learn.first()).toContainText("Sure to come up");
     // A lesson in the Learning Studio is offered where there is one.
-    await expect(learn.first().getByRole("link", { name: "Course: Data structures and algorithms →" })).toHaveAttribute("href", "/learn/dsa");
+    await expect(learn.first().getByRole("link", { name: "Course: Data structures and algorithms" })).toHaveAttribute("href", "/learn/dsa");
     await expect(learn.nth(1).getByRole("link")).toHaveCount(0);
     await expect(topics.getByRole("list", { name: "Refresh" }).locator("> li")).toContainText("covered by your “Microsoft SQL Server”");
-    await expect(topics.getByRole("list", { name: "Your strengths" }).getByRole("link", { name: "Course: C# and .NET →" })).toBeVisible();
+    await expect(topics.getByRole("list", { name: "Your strengths" }).getByRole("link", { name: "Course: C# and .NET" })).toBeVisible();
 
     // Questions open to what a good answer covers.
     const questions = panel.getByRole("region", { name: "Questions you are likely to be asked" });
@@ -365,6 +365,66 @@ test.describe("Jobs", () => {
     );
     await learn.first().getByRole("button", { name: "Explain in detail: Data structures" }).click();
     await expect(learn.first().getByRole("alert")).toContainText("Today's AI allowance is used up");
+
+    // A question opens to short points; a full answer is written when asked for.
+    const answers: Record<string, unknown> = {
+      "How does async and await free a thread?": { answer: "An await gives the thread back while the work is away.\nWhen the result arrives, the method carries on.", example: "var order = await db.Orders.FindAsync(id);", followUps: ["What does ConfigureAwait(false) do?"], fromResume: false, toFill: [], model: "test-model", createdAt: "2026-12-08T10:06:00Z" },
+      "Tell me about a time you were on call for an outage.": { answer: "At Northwind the ledger stopped [what time of day]. I led the fix.", example: "", followUps: [], fromResume: true, toFill: ["[what time of day]"], model: "test-model", createdAt: "2026-12-08T10:07:00Z" },
+    };
+    await page.route(`**/api/v1/positions/${id}/prep/answer`, async (route) => {
+      const { question } = route.request().postDataJSON() as { question: string };
+      prep.questions = prep.questions.map((q) => (q.question === question ? { ...q, answer: answers[question] } : q));
+      await route.fulfill({ json: prep });
+    });
+    const first = questions.getByRole("listitem").filter({ hasText: "How does async and await free a thread?" }).first();
+    await first.getByRole("button", { name: "Show a full answer: How does async and await free a thread?" }).click();
+    await expect(first.getByRole("heading", { level: 4, name: "A full answer" })).toBeVisible();
+    await expect(first.getByText("An await gives the thread back while the work is away.")).toBeVisible();
+    await expect(first.getByLabel("Example for: How does async and await free a thread?")).toContainText("await db.Orders.FindAsync(id);");
+    await expect(first.getByText("What does ConfigureAwait(false) do?")).toBeVisible();
+    await expect(first.getByRole("button", { name: /Show a full answer/ })).toHaveCount(0);
+    // A question about the person's own past is drafted from their resume, and says so with its gaps.
+    const second = questions.getByRole("listitem").filter({ hasText: "Tell me about a time you were on call for an outage." }).first();
+    await second.getByText("Tell me about a time you were on call for an outage.").click();
+    await second.getByRole("button", { name: /Show a full answer/ }).click();
+    await expect(second.getByRole("heading", { level: 4, name: "A draft answer from your resume" })).toBeVisible();
+    await expect(second.getByText("Change it to what really happened, and fill in the gap in square brackets.", { exact: false })).toBeVisible();
+    if (process.env.LEARN_SHOTS) await questions.screenshot({ path: `${process.env.LEARN_SHOTS}/prep-answer.png` });
+    await expectNoA11yViolations(page);
+
+    // More, when asked for: further questions of a chosen kind, further topics, and more depth on an explained topic.
+    const sent: unknown[] = [];
+    await page.route(`**/api/v1/positions/${id}/prep/more`, async (route) => {
+      const body = route.request().postDataJSON() as { what: string; kind: string | null };
+      sent.push(body);
+      if (body.what === "questions") prep.questions = [...prep.questions, { question: "Design a payment API that is safe to retry.", kind: "system_design", topic: "", goodAnswer: ["Idempotency keys"] }];
+      else prep.topics = [...prep.topics, { topic: "Banking payments", priority: "medium", status: "learn", profileSkill: null, whatToKnow: ["Idempotency"], evidence: "" }];
+      await route.fulfill({ json: prep });
+    });
+    // Coding and system design are only offered once this job's questions include them: here only coding-free kinds are.
+    await expect(questions.getByLabel("Kind").getByRole("option")).toHaveText(["Any kind", "Technical", "Behavioural", "About the role"]);
+    await questions.getByLabel("Kind").selectOption("Behavioural");
+    await questions.getByRole("button", { name: "More questions" }).click();
+    await expect(questions.getByRole("status")).toHaveText("1 more question added at the end of the list.");
+    await expect(questions.getByText("Design a payment API that is safe to retry.")).toBeVisible();
+    await topics.getByRole("button", { name: "More topics" }).click();
+    await expect(topics.getByRole("status")).toHaveText("1 more topic added, sorted into the groups above.");
+    await expect(topics.getByRole("list", { name: "Learn", exact: true }).locator("> li")).toHaveCount(3);
+    expect(sent).toEqual([{ what: "questions", kind: "behavioral" }, { what: "topics", kind: null }]);
+    // The question that came back was a system design one, so that kind can now be asked for.
+    await expect(questions.getByLabel("Kind").getByRole("option", { name: "System design" })).toBeAttached();
+
+    await page.unroute(`**/api/v1/positions/${id}/prep/explain`);
+    let deeper: unknown = null;
+    await page.route(`**/api/v1/positions/${id}/prep/explain`, async (route) => {
+      deeper = route.request().postDataJSON();
+      prep.topics = prep.topics.map((t) => (t.topic === "Relational databases" ? { ...t, detail: { ...detail, points: [...detail.points, { point: "Fragmentation and fill factor", explanation: "Pages split as rows are inserted.", example: "", sayIt: "" }] } } : t));
+      await route.fulfill({ json: prep });
+    });
+    await databases.getByRole("button", { name: "Go deeper on this topic: Relational databases" }).click();
+    await expect(databases.getByRole("heading", { level: 5 })).toHaveText(["When an index seek becomes a scan", "Fragmentation and fill factor"]);
+    expect(deeper).toEqual({ topic: "Relational databases", more: true });
+    await expectNoA11yViolations(page);
 
     // Kept with the job.
     await page.reload();

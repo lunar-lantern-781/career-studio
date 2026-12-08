@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
-import { KIND_WORDS, PRIORITY_WORDS, STATUS_WORDS, asText, byStatus, lessonFor, standing, type InterviewPrep as Prep } from "@/lib/prep";
+import { KIND_WORDS, PREP_LIMITS, PRIORITY_WORDS, STATUS_WORDS, asText, byStatus, lessonFor, standing, type InterviewPrep as Prep } from "@/lib/prep";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 
@@ -69,16 +69,65 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
     }
   };
 
-  const explain = async (topic: string) => {
+  /** The question being answered now, and what went wrong for a question, if anything. */
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [answerProblem, setAnswerProblem] = useState<{ question: string; message: string } | null>(null);
+
+  const answer = async (question: string) => {
+    if (answering) return;
+    setAnswering(question);
+    setAnswerProblem(null);
+    announce("Writing a full answer. This can take up to a minute…");
+    try {
+      const r = await api.answerPrepQuestion(positionId, question);
+      setPrep(r.data);
+      announce("The full answer is shown under the question.");
+    } catch (e) {
+      const message = describeError(e);
+      setAnswerProblem({ question, message });
+      announce(`The answer could not be written. ${message}`);
+    } finally {
+      setAnswering(null);
+    }
+  };
+
+  /** Which kind of "more" is being fetched, the kind of question wanted, and what went wrong, if anything. */
+  const [moreBusy, setMoreBusy] = useState<"questions" | "topics" | null>(null);
+  const [moreKind, setMoreKind] = useState("");
+  const [moreNote, setMoreNote] = useState<{ what: "questions" | "topics"; message: string; failed: boolean } | null>(null);
+
+  const more = async (what: "questions" | "topics") => {
+    if (moreBusy || !prep) return;
+    setMoreBusy(what);
+    setMoreNote(null);
+    announce(`Finding more ${what}. This can take up to a minute…`);
+    const before = what === "questions" ? prep.questions.length : prep.topics.length;
+    try {
+      const r = await api.morePrep(positionId, what, what === "questions" ? moreKind : undefined);
+      setPrep(r.data);
+      const added = (what === "questions" ? r.data.questions.length : r.data.topics.length) - before;
+      const message = `${added} more ${added === 1 ? what.slice(0, -1) : what} added${what === "questions" ? " at the end of the list" : ", sorted into the groups above"}.`;
+      setMoreNote({ what, message, failed: false });
+      announce(message);
+    } catch (e) {
+      const message = describeError(e);
+      setMoreNote({ what, message, failed: true });
+      announce(`No more ${what} could be added. ${message}`);
+    } finally {
+      setMoreBusy(null);
+    }
+  };
+
+  const explain = async (topic: string, deeper = false) => {
     if (explaining) return;
     setExplaining(topic);
     setExplainProblem(null);
-    announce(`Writing a detailed explanation of ${topic}. This can take up to a minute…`);
+    announce(deeper ? `Going deeper on ${topic}. This can take up to a minute…` : `Writing a detailed explanation of ${topic}. This can take up to a minute…`);
     try {
-      const r = await api.explainPrepTopic(positionId, topic);
+      const r = await api.explainPrepTopic(positionId, topic, deeper);
       setPrep(r.data);
       setJustExplained(topic);
-      announce(`${topic} is explained in detail below.`);
+      announce(deeper ? `More points on ${topic} have been added to its explanation.` : `${topic} is explained in detail below.`);
     } catch (e) {
       const message = describeError(e);
       setExplainProblem({ topic, message });
@@ -228,11 +277,11 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                             )}
                             {lesson && (
                               <Link className="prep-lesson" href={lesson.href}>
-                                {lesson.label} →
+                                {lesson.label}
                               </Link>
                             )}
                           </div>
-                          {explainProblem?.topic === t.topic && (
+                          {explainProblem?.topic === t.topic && !t.detail && (
                             <p role="alert" className="field-error">
                               {explainProblem.message}
                             </p>
@@ -275,6 +324,26 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                                   </ul>
                                 </div>
                               )}
+                              {t.detail.points.length < PREP_LIMITS.points && (
+                                <p>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => explain(t.topic, true)}
+                                    disabled={explaining !== null}
+                                    aria-busy={explaining === t.topic}
+                                    aria-label={explaining === t.topic ? `Going deeper on ${t.topic}…` : `Go deeper on this topic: ${t.topic}`}
+                                  >
+                                    {explaining === t.topic ? "Going deeper…" : "Go deeper on this topic"}
+                                  </button>{" "}
+                                  <span className="hint">Adds three or four further points: internals, edge cases, what goes wrong in production. One more AI use.</span>
+                                </p>
+                              )}
+                              {explainProblem?.topic === t.topic && (
+                                <p role="alert" className="field-error">
+                                  {explainProblem.message}
+                                </p>
+                              )}
                               <p className="hint">Written by AI as a study aid. Check anything you plan to rely on against the official documentation.</p>
                             </details>
                           )}
@@ -284,13 +353,33 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                   </ul>
                 </div>
               ))}
+              {prep.method === "ai" && (
+                <div className="prep-more">
+                  {prep.topics.length < PREP_LIMITS.topics ? (
+                    <button type="button" className="btn" onClick={() => more("topics")} disabled={moreBusy !== null} aria-busy={moreBusy === "topics"}>
+                      {moreBusy === "topics" ? "Finding more topics…" : "More topics"}
+                    </button>
+                  ) : (
+                    <span className="hint">This is as many topics as a preparation holds.</span>
+                  )}
+                  <span className="hint">Adds up to six further topics the description implies. One more AI use.</span>
+                  {moreNote?.what === "topics" && (
+                    <p role={moreNote.failed ? "alert" : "status"} className={moreNote.failed ? "field-error" : "hint"}>
+                      {moreNote.message}
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
           )}
 
           {prep.questions.length > 0 && (
             <section className="prep-block" aria-labelledby="prep-questions-heading">
               <h3 id="prep-questions-heading">Questions you are likely to be asked</h3>
-              <p className="hint">Answer each one aloud first. Then open it to see what a strong answer covers.</p>
+              <p className="hint">
+                Answer each one aloud first. Then open it to see what a strong answer covers, and choose “Show a full answer” to read one written out. Each full answer uses one
+                of your AI uses and is kept here.
+              </p>
               <ol className="prep-questions">
                 {prep.questions.map((q) => (
                   <li key={q.question}>
@@ -309,10 +398,94 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                       ) : (
                         <p className="hint">No notes for this one.</p>
                       )}
+                      {!q.answer && (
+                        <p>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => answer(q.question)}
+                            disabled={answering !== null}
+                            aria-busy={answering === q.question}
+                            // Each question has this button, so its name says which question it is for.
+                            aria-label={answering === q.question ? "Writing the answer…" : `Show a full answer: ${q.question}`}
+                          >
+                            {answering === q.question ? "Writing the answer…" : "Show a full answer"}
+                          </button>
+                        </p>
+                      )}
+                      {answerProblem?.question === q.question && (
+                        <p role="alert" className="field-error">
+                          {answerProblem.message}
+                        </p>
+                      )}
+                      {q.answer && (
+                        <div className="prep-answer">
+                          <h4>{q.answer.fromResume ? "A draft answer from your resume" : "A full answer"}</h4>
+                          {q.answer.fromResume && (
+                            <p className="prep-mistakes">
+                              This is drafted from what your resume says. Change it to what really happened
+                              {q.answer.toFill.length > 0 ? `, and fill in the ${q.answer.toFill.length === 1 ? "gap" : `${q.answer.toFill.length} gaps`} in square brackets` : ""}. Never say
+                              in an interview what did not happen.
+                            </p>
+                          )}
+                          {q.answer.answer.split("\n").filter((line) => line.trim().length > 0).map((line, i) => (
+                            <p key={i}>{line}</p>
+                          ))}
+                          {q.answer.example && (
+                            <figure className="learn-code">
+                              <figcaption>What you would write or draw</figcaption>
+                              <pre tabIndex={0} aria-label={`Example for: ${q.question}`}>
+                                <code>{q.answer.example}</code>
+                              </pre>
+                            </figure>
+                          )}
+                          {q.answer.followUps.length > 0 && (
+                            <div>
+                              <strong>They may ask next</strong>
+                              <ul className="prep-points">
+                                {q.answer.followUps.map((f) => (
+                                  <li key={f}>{f}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          <p className="hint">Written by AI as a study aid. Put it in your own words, and check anything you plan to rely on.</p>
+                        </div>
+                      )}
                     </details>
                   </li>
                 ))}
               </ol>
+              <div className="prep-more">
+                {prep.questions.length < PREP_LIMITS.questions ? (
+                  <>
+                    <label className="algo-select">
+                      Kind
+                      <select className="input" value={moreKind} onChange={(e) => setMoreKind(e.target.value)} disabled={moreBusy !== null}>
+                        <option value="">Any kind</option>
+                        {/* Coding and system design are only offered where this job's questions already include them: a project
+                            manager's interview has neither. */}
+                        {Object.entries(KIND_WORDS).filter(([value]) => !["coding", "system_design"].includes(value) || prep.questions.some((q) => q.kind === value)).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="button" className="btn" onClick={() => more("questions")} disabled={moreBusy !== null} aria-busy={moreBusy === "questions"}>
+                      {moreBusy === "questions" ? "Finding more questions…" : "More questions"}
+                    </button>
+                  </>
+                ) : (
+                  <span className="hint">This is as many questions as a preparation holds.</span>
+                )}
+                <span className="hint">Adds up to eight further questions, different from these. One more AI use.</span>
+                {moreNote?.what === "questions" && (
+                  <p role={moreNote.failed ? "alert" : "status"} className={moreNote.failed ? "field-error" : "hint"}>
+                    {moreNote.message}
+                  </p>
+                )}
+              </div>
             </section>
           )}
 
