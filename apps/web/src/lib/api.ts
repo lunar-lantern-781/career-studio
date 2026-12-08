@@ -10,6 +10,7 @@ import type {
   SaveResult,
   Template, RevisionContent, RevisionSummary } from "./types";
 import type { ResumeLinks } from "./library";
+import type { InterviewPrep } from "./prep";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
@@ -324,6 +325,18 @@ export const api = {
   /** Writes a reply for the job. Nothing is sent to the recruiter: the text comes back for the person to send. */
   writeReply(positionId: string, recruiterEmail: string) {
     return request<Reply>("POST", `/positions/${positionId}/reply`, { body: { recruiterEmail } });
+  },
+  /** The interview preparation kept for a job, if one has been made. */
+  getInterviewPrep(positionId: string, signal?: AbortSignal) {
+    return request<{ prep: InterviewPrep | null }>("GET", `/positions/${positionId}/prep`, { signal });
+  },
+  /** Makes the interview preparation for a job from the profile as it is now. One use of the AI allowance. */
+  prepareInterview(positionId: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep`, {});
+  },
+  /** Explains one topic of the preparation in depth, and keeps it. One use of the AI allowance. Returns the whole preparation. */
+  explainPrepTopic(positionId: string, topic: string) {
+    return request<InterviewPrep>("POST", `/positions/${positionId}/prep/explain`, { body: { topic } });
   },
   /** Which resume is the base one, and which job each tailored or uploaded resume belongs to. */
   resumeLinks(signal?: AbortSignal) {

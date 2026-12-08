@@ -67,6 +67,15 @@ public static class PositionEndpoints
         g.MapPost("/{id:guid}/reply", async (Guid id, WriteReplyRequest body, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.WriteAsync(id, body, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Preparation for the interview for this position (ADR 0033): what the role expects, what to prepare, what may be asked.
+        g.MapGet("/{id:guid}/prep", async (Guid id, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(new { prep = await svc.GetAsync(id, ct) }));
+        g.MapPost("/{id:guid}/prep", async (Guid id, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PrepareAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
+        // Explains one topic of the preparation in depth, and keeps the explanation with it.
+        g.MapPost("/{id:guid}/prep/explain", async (Guid id, ExplainTopicRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.ExplainAsync(id, body, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         g.MapGet("/", async (PositionManager svc, CancellationToken ct) =>
             Results.Ok(new { items = await svc.ListAsync(ct), aiEnabled = svc.AiEnabled }));
 

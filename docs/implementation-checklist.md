@@ -112,3 +112,4 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - Inline bold/italic deferred.
 - [x] Code runner (ADR 0031): Judge0 behind `ICodeRunner` (own server or RapidAPI), daily limits, C# exercises in four lessons. Not yet connected to a real server of the owner's.
 - [x] DSA course (ADR 0032): algorithms traced for real, animated player with own input, JavaScript and C# listings, four lessons with exercises.
+- [x] Interview preparation for a job (ADR 0033): what the role expects, topics to learn/refresh against the profile with links to lessons, likely questions, own work to have ready. Not yet run against the real AI provider.

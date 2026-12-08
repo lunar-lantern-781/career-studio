@@ -43,6 +43,7 @@ public static class AiTasks
     public const string Tailoring = "tailoring";
     public const string Reply = "reply";
     public const string LessonWriting = "lesson_writing";
+    public const string InterviewPrep = "interview_prep";
 }
 
 public sealed record AgentToolDefinition(string Name, string Description, JsonNode Parameters);

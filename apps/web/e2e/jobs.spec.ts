@@ -89,17 +89,19 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await expect(page.getByText("Contoso Bank · Added today")).toBeVisible();
     await expect(page.getByText("Not analysed yet")).toBeVisible();
-    // The page is in three parts; Match is shown first for a job with nothing proposed yet.
+    // The page is in parts; Match is shown first for a job with nothing proposed yet.
     const tabs = page.getByRole("tablist", { name: "Parts of this job" }).getByRole("tab");
-    await expect(tabs).toHaveText(["Match", "Tailor", "Reply", "Job description"]);
+    await expect(tabs).toHaveText(["Match", "Tailor", "Reply", "Interview prep", "Job description"]);
     await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("Nice to have: Kubernetes, Terraform.")).toBeHidden();
     await tabs.nth(0).focus();
     await page.keyboard.press("End");
-    await expect(tabs.nth(3)).toBeFocused();
-    await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.nth(4)).toBeFocused();
+    await expect(tabs.nth(4)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel", { name: "Job description" }).getByText("Nice to have: Kubernetes, Terraform.")).toBeVisible();
     await expect(page.getByText("Not analysed yet")).toBeHidden();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("tabpanel", { name: "Interview prep" }).getByRole("heading", { name: "Prepare for the interview" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tabpanel", { name: "Reply" }).getByRole("heading", { name: "Reply to the recruiter" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
@@ -265,6 +267,137 @@ test.describe("Jobs", () => {
     await expect(page.getByText("The AI agent was not available", { exact: false })).toBeVisible();
     await expect(page.getByText(/Basic analysis \(named skills only\)/)).toBeVisible();
     await expectNoA11yViolations(page);
+  });
+
+  test("interview preparation says what the role expects, what to prepare against the profile, and what may be asked", async ({ page, request }) => {
+    const id = await createPosition(request, unique("Prep role"));
+    let made = false;
+    const prep = {
+      roleFocus: "You will build and run the bank's payment services in C#, and be trusted to design them.",
+      expectations: [
+        { area: "Backend services", why: "You would own the payment APIs end to end.", evidence: "C#, ASP.NET Core and SQL Server" },
+        { area: "Running in production", why: "You would be on call for what you build.", evidence: "" },
+      ],
+      topics: [
+        { topic: "C#", priority: "high", status: "strong", profileSkill: "C#", whatToKnow: ["async and await", "LINQ and deferred execution"], evidence: "Requirements: C#" },
+        { topic: "Kubernetes", priority: "medium", status: "learn", profileSkill: null, whatToKnow: ["Pods, deployments and services"], evidence: "Nice to have: Kubernetes, Terraform." },
+        { topic: "Data structures", priority: "high", status: "learn", profileSkill: null, whatToKnow: ["Hash maps", "Trees"], evidence: "" },
+        { topic: "Relational databases", priority: "high", status: "refresh", profileSkill: "Microsoft SQL Server", whatToKnow: ["When an index seek becomes a scan"], evidence: "" },
+      ] as Record<string, unknown>[],
+      questions: [
+        { question: "How does async and await free a thread?", kind: "technical", topic: "C#", goodAnswer: ["No thread waits while the work is away", "The method resumes when the result arrives"] },
+        { question: "Tell me about a time you were on call for an outage.", kind: "behavioral", topic: "", goodAnswer: [] },
+      ],
+      stories: [{ about: "Backend services", fromWork: "Lead Engineer, Northwind (2021 to now)", prompt: "Tell how you rebuilt the payments ledger and what it saved." }],
+      method: "ai", model: "test-model", createdAt: "2026-12-08T10:00:00Z", warnings: [],
+    };
+    await page.route(`**/api/v1/positions/${id}/prep`, (route) => {
+      if (route.request().method() === "POST") made = true;
+      return route.fulfill({ json: route.request().method() === "POST" ? prep : { prep: made ? prep : null } });
+    });
+
+    await page.goto(`/jobs/${id}#prepare`);
+    await expect(page.getByRole("tab", { name: "Interview prep" })).toHaveAttribute("aria-selected", "true");
+    const panel = page.getByRole("region", { name: "Prepare for the interview" });
+    await expect(panel.getByText("It uses your profile's skills", { exact: false })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await panel.getByRole("button", { name: "Prepare me for this interview" }).click();
+    await expect(panel.getByRole("heading", { name: "Your preparation" })).toBeFocused();
+    await expect(panel.getByText("2 to learn, 1 to refresh, 1 strength.", { exact: false })).toBeVisible();
+
+    // What the role is really about, with the description's own words as proof where there are any.
+    const role = panel.getByRole("region", { name: "What this role is really about" });
+    await expect(role).toContainText("You will build and run the bank's payment services in C#");
+    await expect(role.getByRole("listitem")).toHaveCount(2);
+    await expect(role.getByRole("listitem").first()).toContainText("C#, ASP.NET Core and SQL Server");
+
+    // What to prepare: to learn first (most important first), then to refresh, then strengths.
+    const topics = panel.getByRole("region", { name: "What to prepare" });
+    await expect(topics.getByRole("heading", { level: 4 })).toHaveText(["Learn 2", "Refresh 1", "Your strengths 1"]);
+    const learn = topics.getByRole("list", { name: "Learn", exact: true }).locator("> li");
+    await expect(learn).toHaveCount(2);
+    await expect(learn.first()).toContainText("Data structures");
+    await expect(learn.first()).toContainText("Sure to come up");
+    // A lesson in the Learning Studio is offered where there is one.
+    await expect(learn.first().getByRole("link", { name: "Course: Data structures and algorithms →" })).toHaveAttribute("href", "/learn/dsa");
+    await expect(learn.nth(1).getByRole("link")).toHaveCount(0);
+    await expect(topics.getByRole("list", { name: "Refresh" }).locator("> li")).toContainText("covered by your “Microsoft SQL Server”");
+    await expect(topics.getByRole("list", { name: "Your strengths" }).getByRole("link", { name: "Course: C# and .NET →" })).toBeVisible();
+
+    // Questions open to what a good answer covers.
+    const questions = panel.getByRole("region", { name: "Questions you are likely to be asked" });
+    await expect(questions.getByText("No thread waits while the work is away")).toBeHidden();
+    await questions.getByText("How does async and await free a thread?").click();
+    await expect(questions.getByText("No thread waits while the work is away")).toBeVisible();
+    await expect(panel.getByRole("region", { name: "From your own work, have ready" })).toContainText("Tell how you rebuilt the payments ledger");
+    if (process.env.LEARN_SHOTS) await page.screenshot({ path: `${process.env.LEARN_SHOTS}/prep.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    // A topic's points are a checklist; asking for more gives a full explanation of each, with an example.
+    const detail = { overview: "They want to see that you measure before you change anything.", points: [{ point: "When an index seek becomes a scan", explanation: "A seek walks the index straight to the rows.\nA scan reads every row.", example: "SET STATISTICS IO ON;\nSELECT * FROM Orders WHERE Id = 42;", sayIt: "I start from the actual execution plan." }], mistakes: ["Adding indexes before measuring"], model: "test-model", createdAt: "2026-12-08T10:05:00Z" };
+    let asked = "";
+    await page.route(`**/api/v1/positions/${id}/prep/explain`, async (route) => {
+      asked = (route.request().postDataJSON() as { topic: string }).topic;
+      prep.topics = prep.topics.map((t) => (t.topic === asked ? { ...t, detail } : t));
+      await route.fulfill({ json: prep });
+    });
+    const databases = topics.getByRole("list", { name: "Refresh" }).locator("> li");
+    await expect(databases.getByText("Detailed explanation")).toHaveCount(0);
+    await databases.getByRole("button", { name: "Explain in detail: Relational databases" }).click();
+    await expect(databases.getByText("They want to see that you measure before you change anything.")).toBeVisible();
+    expect(asked).toBe("Relational databases");
+    await expect(databases.getByRole("heading", { level: 5, name: "When an index seek becomes a scan" })).toBeVisible();
+    await expect(databases.getByText("A scan reads every row.")).toBeVisible();
+    await expect(databases.getByLabel("Example for: When an index seek becomes a scan")).toContainText("SET STATISTICS IO ON;");
+    await expect(databases.getByText("How to open your answer: I start from the actual execution plan.")).toBeVisible();
+    await expect(databases.getByText("Adding indexes before measuring")).toBeVisible();
+    // Once explained, the button is gone: it is not paid for twice.
+    await expect(databases.getByRole("button", { name: /Explain in detail/ })).toHaveCount(0);
+    await expect(learn.first().getByRole("button", { name: "Explain in detail: Data structures" })).toBeEnabled();
+    if (process.env.LEARN_SHOTS) await page.screenshot({ path: `${process.env.LEARN_SHOTS}/prep-detail.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    // A failure is said beside the topic, and the rest stays as it was.
+    await page.unroute(`**/api/v1/positions/${id}/prep/explain`);
+    await page.route(`**/api/v1/positions/${id}/prep/explain`, (route) =>
+      route.fulfill({ status: 429, contentType: "application/problem+json", json: { status: 429, code: "ai_limit_reached", title: "Too many", detail: "Today's AI allowance is used up, so this cannot be explained just now. It starts again at midnight UTC." } }),
+    );
+    await learn.first().getByRole("button", { name: "Explain in detail: Data structures" }).click();
+    await expect(learn.first().getByRole("alert")).toContainText("Today's AI allowance is used up");
+
+    // Kept with the job.
+    await page.reload();
+    await expect(panel.getByRole("button", { name: "Prepare again" })).toBeVisible();
+    await expect(panel.getByRole("region", { name: "What to prepare" }).getByText("Detailed explanation")).toBeVisible();
+    await expect(panel.getByRole("region", { name: "What to prepare" })).toBeVisible();
+  });
+
+  test("without the AI agent, interview preparation is the basic list, and an empty profile is explained", async ({ page, request }) => {
+    const id = await createPosition(request, unique("Basic prep role"));
+    await page.goto(`/jobs/${id}#prepare`);
+    const panel = page.getByRole("region", { name: "Prepare for the interview" });
+
+    // The real server, which has no AI key in tests: the named skills against the test account's profile.
+    await panel.getByRole("button", { name: "Prepare me for this interview" }).click();
+    const result = panel.getByRole("heading", { name: "Your preparation" });
+    const refused = panel.getByRole("alert");
+    await expect(result.or(refused)).toBeVisible();
+    if (await result.isVisible()) {
+      await expect(panel.getByText("This is the basic list", { exact: false })).toBeVisible();
+      await expect(panel.getByRole("region", { name: "What to prepare" })).toBeVisible();
+      await expect(panel.getByRole("region", { name: "Questions you are likely to be asked" })).toHaveCount(0);
+    }
+
+    // With no skills in the profile, the server refuses and the page says what to do.
+    await page.route(`**/api/v1/positions/${id}/prep`, (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 409, contentType: "application/problem+json", json: { status: 409, code: "profile_empty", title: "Conflict", detail: "Add your skills to your profile first, so the preparation can say what you already know and what you still need." } })
+        : route.continue(),
+    );
+    await panel.getByRole("button", { name: /Prepare/ }).first().click();
+    await expect(panel.getByRole("alert")).toContainText("Add your skills to your profile first");
+    await expect(panel.getByRole("alert").getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile");
   });
 
   test("an empty profile or a failure is explained, and the position stays usable", async ({ page, request }) => {

@@ -76,6 +76,41 @@ public sealed record JobAnalysisDto(
 /// <param name="Evidence">The words in the description this came from, or empty.</param>
 public sealed record RequirementDto(string Skill, string Importance, string Status, string? ProfileSkill, string Evidence);
 
+/// <summary>Preparation for the interview for one position. Everything about what the person knows is decided by the application from their profile.</summary>
+/// <param name="RoleFocus">What the person hired will mainly do, and so what the interview will mainly test. Empty without AI.</param>
+/// <param name="Method"><c>ai</c> or <c>basic</c>.</param>
+public sealed record InterviewPrepDto(
+    string RoleFocus, IReadOnlyList<PrepExpectationDto> Expectations, IReadOnlyList<PrepTopicDto> Topics, IReadOnlyList<PrepQuestionDto> Questions,
+    IReadOnlyList<PrepStoryDto> Stories, string Method, string? Model, DateTime CreatedAt, IReadOnlyList<string> Warnings);
+
+/// <param name="Evidence">The words in the description this came from, or empty.</param>
+public sealed record PrepExpectationDto(string Area, string Why, string Evidence);
+
+/// <param name="Priority"><c>high</c>, <c>medium</c> or <c>low</c>.</param>
+/// <param name="Status"><c>learn</c> (not in the profile), <c>refresh</c> (in the profile) or <c>strong</c> (advanced, expert or a top strength). Decided by the application.</param>
+/// <param name="ProfileSkill">The profile skill that covers it, as the person named it; null when there is none.</param>
+public sealed record PrepTopicDto(string Topic, string Priority, string Status, string? ProfileSkill, IReadOnlyList<string> WhatToKnow, string Evidence)
+{
+    /// <summary>The topic explained in depth, once the person has asked for it; null until then.</summary>
+    public PrepTopicDetailDto? Detail { get; init; }
+}
+
+/// <summary>A topic explained in depth: each thing to know as an answer, with an example. Written by AI; a study aid, not checked for correctness.</summary>
+public sealed record PrepTopicDetailDto(string Overview, IReadOnlyList<PrepPointDetailDto> Points, IReadOnlyList<string> Mistakes, string? Model, DateTime CreatedAt);
+
+/// <param name="Example">Code, a query or a worked case, kept line by line; empty when there is none.</param>
+/// <param name="SayIt">A sentence or two to open the answer with; may be empty.</param>
+public sealed record PrepPointDetailDto(string Point, string Explanation, string Example, string SayIt);
+
+public sealed record ExplainTopicRequest(string? Topic);
+
+/// <param name="Kind"><c>technical</c>, <c>coding</c>, <c>system_design</c>, <c>behavioral</c> or <c>role</c>.</param>
+/// <param name="Topic">One of the topics' names, or empty.</param>
+public sealed record PrepQuestionDto(string Question, string Kind, string Topic, IReadOnlyList<string> GoodAnswer);
+
+/// <param name="FromWork">A position from the person's own resume, as its line reads.</param>
+public sealed record PrepStoryDto(string About, string FromWork, string Prompt);
+
 /// <summary>What a resume has to do with a job: it was tailored for it, or uploaded to be tailored from for it.</summary>
 /// <param name="Kind"><c>tailored</c> or <c>source</c>.</param>
 public sealed record ResumeLinkDto(Guid ResumeId, Guid PositionId, string Title, string? ClientName, string Kind, DateTime At);

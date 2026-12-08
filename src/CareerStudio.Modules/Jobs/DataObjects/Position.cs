@@ -35,6 +35,8 @@ public sealed class Position
     public string? RecruiterEmail { get; set; }
     /// <summary>The latest reply written for it (a <c>StoredReply</c> as JSON), if one has been.</summary>
     public string? ReplyJson { get; set; }
+    /// <summary>The latest interview preparation made for it (checked, as JSON), if one has been.</summary>
+    public string? PrepJson { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];

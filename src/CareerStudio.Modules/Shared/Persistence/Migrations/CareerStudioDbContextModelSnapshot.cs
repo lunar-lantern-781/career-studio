@@ -391,6 +391,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<int?>("PageTarget")
                         .HasColumnType("int");
 
+                    b.Property<string>("PrepJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("RecruiterEmail")
                         .HasColumnType("nvarchar(max)");
 

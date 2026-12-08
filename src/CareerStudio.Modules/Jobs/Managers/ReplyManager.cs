@@ -85,10 +85,7 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
             resume is not null)
         {
             // What they did at their latest positions, so the reply can show the fit and not only claim it.
-            Work = resume is null ? [] : resume.Content.Sections.Where(s => s.Type == SectionTypes.Experience).SelectMany(s => s.Entries).Take(WorkPositions)
-                .Select(e => new ReplyWork(Line(e), e.Bullets.Select(b => b.Text.Trim()).Where(t => t.Length > 0 && !TailoringRules.IsTechLine(t))
-                    .Take(WorkPoints).Select(t => t.Length <= WorkPointChars ? t : t[..WorkPointChars] + "…").ToList()))
-                .Where(w => w.Position.Length > 0 && w.Points.Count > 0).ToList(),
+            Work = WorkOf(resume),
         };
 
         var warnings = new List<string>();
@@ -125,6 +122,15 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
         await db.SaveChangesAsync(ct);
         return new ReplyDto(finished.Subject, finished.Body, to, finished.ToFill, warnings, method, modelName, DateTime.SpecifyKind(now, DateTimeKind.Utc), resume?.Id, resume?.Name);
     }
+
+    /// <summary>What the person did at their latest positions, in the words of the resume that goes with this position.</summary>
+    public async Task<IReadOnlyList<ReplyWork>> WorkForAsync(Position position, CancellationToken ct) => WorkOf(await ResumeForAsync(position, ct));
+
+    private static IReadOnlyList<ReplyWork> WorkOf(ResumeDto? resume) => resume is null ? []
+        : resume.Content.Sections.Where(s => s.Type == SectionTypes.Experience).SelectMany(s => s.Entries).Take(WorkPositions)
+            .Select(e => new ReplyWork(Line(e), e.Bullets.Select(b => b.Text.Trim()).Where(t => t.Length > 0 && !TailoringRules.IsTechLine(t))
+                .Take(WorkPoints).Select(t => t.Length <= WorkPointChars ? t : t[..WorkPointChars] + "…").ToList()))
+            .Where(w => w.Position.Length > 0 && w.Points.Count > 0).ToList();
 
     /// <summary>How much of the resume's work a reply is given: enough to choose from, little enough to stay cheap.</summary>
     private const int WorkPositions = 3;

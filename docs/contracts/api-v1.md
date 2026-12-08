@@ -302,6 +302,16 @@ archived first (409 `not_archived`). The web app sends the flag only after the p
 
 - `GET /reply-details`, `PUT /reply-details` → `{ workAuthorization, availability, location }`, each a string of
   at most 200 characters or null. The person's standing answers, kept with their profile.
+- `GET /positions/{id}/prep` → `{ prep: InterviewPrep | null }`; `POST /positions/{id}/prep` (no body) makes one
+  from the profile as it is now, keeps it in place of any earlier one and returns it (ADR 0033). `InterviewPrep` is
+  `{ roleFocus, expectations: [{ area, why, evidence }], topics: [{ topic, priority: high|medium|low,
+  status: learn|refresh|strong, profileSkill, whatToKnow[], evidence }], questions: [{ question, kind, topic,
+  goodAnswer[] }], stories: [{ about, fromWork, prompt }], method: ai|basic, model, createdAt, warnings[] }`.
+  409 `profile_empty` when the profile has no skills. One use of the AI allowance when AI is used.
+- `POST /positions/{id}/prep/explain` with `{ topic }` (the name of one of the preparation's topics) writes a
+  detailed explanation of it, keeps it, and returns the whole `InterviewPrep`, in which that topic now has
+  `detail: { overview, points: [{ point, explanation, example, sayIt }], mistakes[], model, createdAt }`.
+  409 `no_preparation`, 422 for a topic that is not there, 429 `ai_limit_reached`, 503 `ai_unavailable`.
 - `GET /positions/{id}/reply` → `{ recruiterEmail: string | null, reply: Reply | null }`.
 - `POST /positions/{id}/reply` with `{ recruiterEmail?: string }` (at most 8,000 characters) writes a reply and
   keeps it in place of any earlier one. Returns `Reply`:

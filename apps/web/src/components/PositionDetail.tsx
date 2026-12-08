@@ -10,6 +10,7 @@ import { AppShell } from "./AppShell";
 import { BackLink } from "./BackLink";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
+import { InterviewPrep } from "./InterviewPrep";
 import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
 
@@ -80,6 +81,7 @@ const TABS = [
   { id: "match", label: "Match" },
   { id: "tailor", label: "Tailor" },
   { id: "reply", label: "Reply" },
+  { id: "prepare", label: "Interview prep" },
   { id: "description", label: "Job description" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -488,6 +490,10 @@ export function PositionDetail() {
 
       <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
         <JobReply positionId={position.id} announce={setAnnouncement} />
+      </div>
+
+      <div className="profile tab-panel" role="tabpanel" id="panel-prepare" aria-labelledby="tab-prepare" hidden={tab !== "prepare"}>
+        <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} />
       </div>
 
       <div className="profile tab-panel" role="tabpanel" id="panel-description" aria-labelledby="tab-description" hidden={tab !== "description"}>
