@@ -688,6 +688,36 @@ test.describe("Learning Studio", () => {
     await expectNoA11yViolations(page);
   });
 
+  test("recursion is shown as frames piling up on the call stack and coming off with their answers", async ({ page }) => {
+    await page.goto("/learn/dsa/dsa-recursion?step=4");
+    const picture = page.getByRole("region", { name: "Picture for this step" });
+    // At the base case: three frames waiting and one answering. Only the stack is drawn; there is no row of cells.
+    await expect(picture.locator(".algo-label")).toHaveText(["Call stack"]);
+    await expect(picture.locator(".algo-stack li")).toHaveText(["factorial(1) returns 1◀ top", "2 × factorial(1) = ?", "3 × factorial(2) = ?", "4 × factorial(3) = ?"]);
+    await expect(picture.locator(".algo-cells")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("navigation", { name: "Steps in this lesson" }).getByRole("button", { name: /Watch it/ }).click();
+    const player = page.getByRole("group", { name: "Recursion: factorial on the call stack: watch it run" });
+    const seek = player.getByRole("slider", { name: "Position in the animation" });
+    await seek.fill("9");
+    await expect(player.getByText(/factorial\(2\) wakes up with rest = 1, and returns 2 × 1 = 2\./)).toBeVisible();
+    await expect(player.locator(".algo-stack li").first()).toHaveText("2 × 1 returns 2◀ top");
+    await page.waitForTimeout(500);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/dsa-recursion.png` });
+    await seek.press("End");
+    await expect(player.getByText(/The call stack is empty again\. Returns 24\./)).toBeVisible();
+    await expect(player.locator(".algo-stack li")).toHaveText(["empty"]);
+    // A number too big to draw is refused; the smallest goes straight to the base case.
+    await player.getByLabel("Number (n)").fill("40");
+    await player.getByRole("button", { name: "Use my values" }).click();
+    await expect(player.getByRole("alert")).toHaveText("Give a whole number from 1 to 6.");
+    await player.getByLabel("Number (n)").fill("1");
+    await player.getByRole("button", { name: "Use my values" }).click();
+    await expect(player.getByText("Moment 1 of 3")).toBeVisible();
+    await expectNoA11yViolations(page);
+  });
+
   test("the lesson studio is the owner's alone", async ({ page }) => {
     // The test account is not the owner: no link, no page, and the server refuses whatever is sent.
     await page.goto("/learn");

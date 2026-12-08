@@ -71,6 +71,8 @@ export interface Algorithm {
   example: AlgoInput;
   /** What the row of cells is, written above it: "Array", "Text", "Numbers to add". */
   cellsLabel: string;
+  /** What the stack is, written above it, when it is not simply "Stack". */
+  stackLabel?: string;
   /** Cells drawn as bars whose height is the value: for sorting, where size is the point. */
   bars?: boolean;
   /** The frames for this input, or what is wrong with the input. */
@@ -842,8 +844,75 @@ const reverseList: Algorithm = {
   },
 };
 
-export const ALGORITHMS = { "binary-search": binarySearch, "pair-sum": pairSum, "bubble-sort": bubbleSort, brackets, bst: searchTree, "level-order": levelOrder, "linked-list": linkedList, "reverse-list": reverseList } as const;
-export type AlgoKey = "binary-search" | "pair-sum" | "bubble-sort" | "brackets" | "bst" | "level-order" | "linked-list" | "reverse-list";
+const RECURSION_MAX = 6;
+
+const recursion: Algorithm = {
+  key: "recursion",
+  title: "Recursion: factorial on the call stack",
+  cellsLabel: "",
+  stackLabel: "Call stack",
+  code: {
+    JavaScript: {
+      text: `function factorial(n) {
+  if (n <= 1) return 1;
+  const rest = factorial(n - 1);
+  return n * rest;
+}`,
+      points: { call: 1, base: 2, down: 3, back: 4, done: 4 },
+    },
+    "C#": {
+      text: `long Factorial(int n)
+{
+    if (n <= 1) return 1;
+    long rest = Factorial(n - 1);
+    return n * rest;
+}`,
+      points: { call: 1, base: 3, down: 4, back: 5, done: 5 },
+    },
+  },
+  fields: [{ key: "target", label: "Number (n)", hint: `From 1 to ${RECURSION_MAX}, so the whole stack fits on the screen.` }],
+  example: { list: "", target: "4" },
+  run(input) {
+    if (!/^\s*\d+\s*$/.test(input.target) || Number(input.target) < 1 || Number(input.target) > RECURSION_MAX) return { error: `Give a whole number from 1 to ${RECURSION_MAX}.` };
+    const top = Number(input.target);
+    const frames: AlgoFrame[] = [];
+    const stack: string[] = [];
+    const snap = (point: string, note: string, n: number, rest?: number, result?: string): AlgoFrame => ({
+      point,
+      items: [],
+      marks: {},
+      pointers: [],
+      variables: [...(stack.length > 0 ? [{ name: "n", value: String(n), changed: point === "call" }] : []), ...(rest === undefined ? [] : [{ name: "rest", value: String(rest), changed: true }]), { name: "frames on the stack", value: String(stack.length), changed: point === "call" || point === "back" || point === "done" }],
+      stack: [...stack],
+      note,
+      result,
+    });
+    for (let n = top; n >= 1; n--) {
+      stack.push(`factorial(${n})`);
+      frames.push(snap("call", `factorial(${n}) is called. A new frame goes on top of the call stack, with its own n = ${n}.`, n));
+      if (n > 1) {
+        stack[stack.length - 1] = `${n} × factorial(${n - 1}) = ?`;
+        frames.push(snap("down", `${n} is more than 1, so it needs factorial(${n - 1}) first. This frame stops on line 3 and waits for the answer.`, n));
+      }
+    }
+    stack[stack.length - 1] = "factorial(1) returns 1";
+    frames.push(snap("base", `n is 1: the base case. No further call is made. It returns 1 ${top === 1 ? "straight away" : "to whoever is waiting below"}.`, 1));
+    let value = 1;
+    for (let n = 2; n <= top; n++) {
+      stack.pop();
+      const rest = value;
+      value = n * rest;
+      stack[stack.length - 1] = `${n} × ${rest} returns ${value}`;
+      frames.push(snap("back", `The frame on top has finished and is removed. factorial(${n}) wakes up with rest = ${rest}, and returns ${n} × ${rest} = ${value}.`, n, rest));
+    }
+    stack.pop();
+    frames.push(snap("done", `The last frame returns ${value} to whoever called factorial(${top}). The call stack is empty again.`, top, undefined, String(value)));
+    return { frames };
+  },
+};
+
+export const ALGORITHMS = { "binary-search": binarySearch, "pair-sum": pairSum, "bubble-sort": bubbleSort, brackets, bst: searchTree, "level-order": levelOrder, "linked-list": linkedList, "reverse-list": reverseList, recursion } as const;
+export type AlgoKey = "binary-search" | "pair-sum" | "bubble-sort" | "brackets" | "bst" | "level-order" | "linked-list" | "reverse-list" | "recursion";
 
 /** The frames for an algorithm's own example. Its example is always valid; the tests hold that true. */
 export function exampleFrames(key: AlgoKey, input?: Partial<AlgoInput>): AlgoFrame[] {
@@ -863,10 +932,10 @@ export function describeFrame(frame: Pick<AlgoFrame, "items" | "marks" | "pointe
   const box = (id: number) => tree!.find((n) => n.id === id)!;
   const parts = [
     list ? `Linked list: head points at ${list.head === null ? "nothing" : named(list.head)}. ${list.nodes.map((n) => `${n.value} points at ${n.next === null ? "nothing" : named(n.next)}${n.mark ? ` (${MARK_WORDS[n.mark]})` : ""}`).join("; ")}.` : "",
-    list || (frame.queue && frame.items.length === 0) ? "" : `Cells: ${frame.items.map((item, i) => `${item.value}${frame.marks[i] ? ` (${MARK_WORDS[frame.marks[i]!]})` : ""}`).join(", ")}.`,
+    list || frame.items.length === 0 ? "" : `Cells: ${frame.items.map((item, i) => `${item.value}${frame.marks[i] ? ` (${MARK_WORDS[frame.marks[i]!]})` : ""}`).join(", ")}.`,
     pointers.length > 0 ? `Pointers: ${pointers.map((p) => (list ? `${p.name} on ${named(p.at)}` : `${p.name} at position ${p.at}`)).join(", ")}.` : "",
     frame.queue ? `Queue, front first: ${frame.queue.join(", ") || "empty"}.` : "",
-    frame.stack ? `Stack, bottom first: ${frame.stack.join(", ") || "empty"}.` : "",
+    frame.stack ? `Stack, bottom first: ${frame.stack.join("; ") || "empty"}.` : "",
     tree ? (tree.length === 0 ? "Tree: empty." : `Tree: ${tree.map((n) => `${n.value}${n.parent === undefined ? " at the root" : ` ${n.slot % 2 === 0 ? "left" : "right"} of ${box(n.parent).value}`}${n.mark ? ` (${MARK_WORDS[n.mark]})` : ""}`).join("; ")}.`) : "",
   ];
   return parts.filter(Boolean).join(" ");

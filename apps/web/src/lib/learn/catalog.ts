@@ -15,6 +15,7 @@ import { binarySearch } from "./dsa/binarySearch";
 import { bubbleSort } from "./dsa/bubbleSort";
 import { linkedLists } from "./dsa/linkedLists";
 import { queues } from "./dsa/queues";
+import { recursion } from "./dsa/recursion";
 import { reverseList } from "./dsa/reverseList";
 import { searchTree } from "./dsa/searchTree";
 import { stacks } from "./dsa/stacks";
@@ -33,7 +34,7 @@ import { scaleUpOrOut } from "./steps/scaleUpOrOut";
 import { survivingFailure } from "./steps/survivingFailure";
 
 /** Every lesson that can be opened, in the order they are best taken. */
-export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes, binarySearch, twoPointers, bubbleSort, stacks, queues, linkedLists, reverseList, searchTree];
+export const LESSONS: StepLesson[] = [requestPath, scaleUpOrOut, loadBalancingSteps, cachingSteps, apiGatewaySteps, survivingFailure, valuesAndReferences, closures, eventLoop, typesCatchMistakes, unionsAndNarrowing, generics, valueAndReferenceTypes, nullableReferences, records, patternMatching, linq, dictionaries, groupBy, joins, asyncAwait, asyncExceptions, cancellation, diLifetimes, binarySearch, twoPointers, bubbleSort, stacks, queues, linkedLists, reverseList, recursion, searchTree];
 
 export const findCourse = (key: string) => COURSES.find((c) => c.key === key);
 

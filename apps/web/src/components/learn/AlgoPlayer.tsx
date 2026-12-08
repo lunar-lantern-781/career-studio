@@ -111,7 +111,7 @@ export function AlgoPlayer({ algo }: { algo: AlgoKey }) {
       {/* The screen: what is being taught, drawn as boxes, with a caption under it saying what just happened. */}
       <div className="algo-screen">
         <span className="algo-screen-title">{algorithm.title}</span>
-        <AlgoCells picture={frame} bars={algorithm.bars} label={algorithm.cellsLabel} />
+        <AlgoCells picture={frame} bars={algorithm.bars} label={algorithm.cellsLabel} stackLabel={algorithm.stackLabel} />
         {at === 0 && !playing && (
           // For the mouse only: the Play button below does the same and is the one the keyboard and screen readers get.
           <button type="button" className="algo-bigplay" tabIndex={-1} aria-hidden="true" onClick={() => setPlaying(true)}>

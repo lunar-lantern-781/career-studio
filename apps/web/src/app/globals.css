@@ -5856,3 +5856,6 @@ html {
   color: #02261c;
   text-shadow: none;
 }
+.algo-stack li {
+  white-space: nowrap;
+}

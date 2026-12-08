@@ -28,6 +28,7 @@ const LESSON_SKILLS: Record<string, string[]> = {
   "dsa-stacks": ["stacks", "stack"],
   "dsa-queues": ["queues", "queue", "breadth-first search", "bfs"],
   "dsa-linked-lists": ["linked lists", "linked list"],
+  "dsa-recursion": ["recursion", "recursive algorithms", "call stack"],
   "dsa-reverse-linked-list": ["reverse a linked list", "reversing a linked list"],
   "dsa-binary-search-tree": ["trees", "binary trees", "binary search tree", "binary search trees", "bst"],
   "ts-unions-and-narrowing": ["union types", "type narrowing", "discriminated unions"],

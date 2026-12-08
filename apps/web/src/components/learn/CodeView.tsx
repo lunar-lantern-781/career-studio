@@ -41,7 +41,7 @@ export function CodeView({ code }: { code: CodeScene }) {
       {code.cells && (
         <div className="code-cells">
           {/* describeCode above already says it in words. */}
-          <AlgoCells picture={code.cells} bars={code.cells.bars} label={code.cells.label} quiet />
+          <AlgoCells picture={code.cells} bars={code.cells.bars} label={code.cells.label} stackLabel={code.cells.stackLabel} quiet />
         </div>
       )}
       <div className="code-pane">

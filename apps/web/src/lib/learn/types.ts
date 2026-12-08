@@ -5,7 +5,7 @@
  *
  * Every lesson has the same ten parts, in this order (the specification's standard structure).
  */
-export type SimulationType = "load_balancer" | "api_gateway" | "ha_architecture" | "algo_binary_search" | "algo_pair_sum" | "algo_bubble_sort" | "algo_brackets" | "algo_bst" | "algo_level_order" | "algo_linked_list" | "algo_reverse_list";
+export type SimulationType = "load_balancer" | "api_gateway" | "ha_architecture" | "algo_binary_search" | "algo_pair_sum" | "algo_bubble_sort" | "algo_brackets" | "algo_bst" | "algo_level_order" | "algo_linked_list" | "algo_reverse_list" | "algo_recursion";
 
 export interface Lesson {
   slug: string;

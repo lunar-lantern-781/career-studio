@@ -21,11 +21,13 @@ export function AlgoCells({
   picture,
   bars,
   label,
+  stackLabel,
   quiet,
 }: {
   picture: Picture;
   bars?: boolean;
   label?: string;
+  stackLabel?: string;
   quiet?: boolean;
 }) {
   const n = picture.items.length;
@@ -156,7 +158,8 @@ export function AlgoCells({
           </div>
         </div>
       )}
-      {!list && (
+      {/* A picture that is only a stack (or a list) has no row of cells to show. */}
+      {!list && (n > 0 || Boolean(label)) && (
         <div className="algo-part algo-cells-part" aria-hidden="true">
           {label && <span className="algo-label">{label}</span>}
           <div
@@ -228,7 +231,7 @@ export function AlgoCells({
       )}
       {picture.stack && (
         <div className="algo-part algo-stack" aria-hidden="true">
-          <span className="algo-label">Stack</span>
+          <span className="algo-label">{stackLabel ?? "Stack"}</span>
           <ol>
             {picture.stack.length === 0 && <li className="is-empty">empty</li>}
             {[...picture.stack].reverse().map((value, i) => (

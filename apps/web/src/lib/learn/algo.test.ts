@@ -100,6 +100,13 @@ describe("algorithms to watch", () => {
     expect([result("bst", "8, 3, 10, 1, 6, 14", "6"), result("bst", "8, 3, 10, 1, 6, 14", "7")]).toEqual(["true", "false"]);
     expect(result("level-order", "8, 3, 10, 1, 6, 14")).toBe("[8, 3, 10, 1, 6, 14]");
     expect([result("linked-list", "8, 3, 10, 6", "10"), result("linked-list", "8, 3, 10, 6", "8"), result("linked-list", "8, 3, 10, 6", "6"), result("linked-list", "8, 3, 10, 6", "99")]).toEqual(["8 → 3 → 6", "3 → 10 → 6", "8 → 3 → 10", "8 → 3 → 10 → 6"]);
+    // Factorial, against the JavaScript that is shown; the stack is as deep as n at its deepest, and empty at the end.
+    const factorial = new Function(`${(ALGORITHMS.recursion as Algorithm).code.JavaScript.text}; return factorial;`)() as (n: number) => number;
+    for (let n = 1; n <= 6; n++) {
+      const frames = run("recursion", "", String(n));
+      expect([n, frames.at(-1)!.result, Math.max(...frames.map((f) => f.stack!.length)), frames.at(-1)!.stack]).toEqual([n, String(factorial(n)), n, []]);
+    }
+    expect(run("recursion", "", "4").find((f) => f.point === "base")!.stack).toEqual(["4 × factorial(3) = ?", "3 × factorial(2) = ?", "2 × factorial(1) = ?", "factorial(1) returns 1"]);
     for (const [text, ok] of [["{[()]}", "true"], ["([)]", "false"], ["(()", "false"], [")(", "false"], ["f(a[0])", "true"], ["abc", "true"]] as const) expect([text, result("brackets", text)]).toEqual([text, ok]);
   });
 
@@ -133,6 +140,7 @@ describe("algorithms to watch", () => {
     expect(error("bst", "1, 2, 3, 4")).toBeNull();
     expect(error("level-order", "4, 4, 2")).toContain("each number once");
     expect(error("linked-list", "1,2,3,4,5,6,7")).toContain("at most 6");
+    for (const bad of ["0", "7", "2.5", "-1", "x", ""]) expect([bad, error("recursion", "", bad)]).toEqual([bad, "Give a whole number from 1 to 6."]);
     expect(error("brackets", "   ")).toContain("Type some text");
     expect(error("brackets", "(".repeat(15))).toContain("at most 14");
     expect(parseNumbers(" 3,8  12 ")).toEqual([3, 8, 12]);
@@ -142,7 +150,8 @@ describe("algorithms to watch", () => {
   it("a frame can be said in words", () => {
     const frame = exampleFrames("binary-search")[1]!;
     expect(describeFrame(frame)).toBe("Cells: 3, 8, 12, 17 (being looked at), 21, 30, 42. Pointers: lo at position 0, hi at position 6, mid at position 3.");
-    expect(describeFrame(exampleFrames("brackets")[2]!)).toContain("Stack, bottom first: {, [.");
+    expect(describeFrame(exampleFrames("brackets")[2]!)).toContain("Stack, bottom first: {; [.");
+    expect(describeFrame(exampleFrames("recursion")[2]!)).toBe("Stack, bottom first: 4 × factorial(3) = ?; factorial(3).");
     expect(describeFrame(exampleFrames("linked-list").at(-1)!)).toBe("Linked list: head points at 8. 8 points at 3; 3 points at 6; 10 points at 6 (ruled out); 6 points at nothing. Pointers: prev on 3.");
     // Half way through a reversal: 1 points at nothing, 2 points back at 1, and the rest still point forwards.
     const half = exampleFrames("reverse-list").filter((f) => f.point === "flip")[1]!;
@@ -156,7 +165,7 @@ describe("the DSA course", () => {
   const lessons = lessonsIn("dsa");
 
   it("each lesson shows the real algorithm, has a player to watch and an exercise to write", () => {
-    expect(lessons).toHaveLength(8);
+    expect(lessons).toHaveLength(9);
     for (const lesson of lessons) {
       expect(lesson.steps.filter((s) => s.simulation?.startsWith("algo_")).length).toBe(1);
       expect(lesson.steps.filter((s) => s.exercise).length).toBe(1);

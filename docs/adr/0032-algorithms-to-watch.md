@@ -1,7 +1,7 @@
 # ADR 0032: DSA lessons: pictures and animation come from running the real algorithm
 
 ## Status
-Accepted (2026-12-07). Eight lessons so far.
+Accepted (2026-12-07). Nine lessons so far.
 
 ## Context
 The owner asked for data structures and algorithms taught "in an animated way, in a practical view". The
@@ -48,6 +48,6 @@ is both too much to write by hand (a small bubble sort has 25 moments) and too e
 - Each exercise's solution passes its checks and its starting code does not.
 
 ## Not done
-- Eight lessons: binary search, two pointers, bubble sort, stacks, queues, linked lists, reversing a linked list, binary search trees. The course page lists what is to come.
+- Nine lessons: binary search, two pointers, bubble sort, stacks, queues, linked lists, reversing a linked list, recursion (factorial on the call stack), binary search trees. The course page lists what is to come.
 - The AI lesson writer does not write DSA lessons: it cannot produce a trace, and a new algorithm is code.
 - No way yet for the owner to see learners' progress through the course.

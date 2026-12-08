@@ -31,6 +31,7 @@ const SIMULATIONS: Record<SimulationType, () => ReactNode> = {
   algo_level_order: () => <AlgoPlayer algo="level-order" />,
   algo_linked_list: () => <AlgoPlayer algo="linked-list" />,
   algo_reverse_list: () => <AlgoPlayer algo="reverse-list" />,
+  algo_recursion: () => <AlgoPlayer algo="recursion" />,
 };
 
 /** Text with `code` between backticks. Nothing else in a lesson's text is treated as markup. */
