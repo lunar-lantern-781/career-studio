@@ -14,7 +14,7 @@ import type { InterviewPrep } from "./prep";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
-import type { JobSearch, JobSearchDefaults } from "./jobSearch";
+import type { JobLatest, JobSearch, JobSearchDefaults } from "./jobSearch";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
@@ -161,6 +161,10 @@ export interface AiBudget {
 }
 
 export const api = {
+  /** The newest kept listings for the person's own opening search. Never costs a search. */
+  getLatestJobs(signal?: AbortSignal) {
+    return request<JobLatest>("GET", "/job-search/latest", { signal });
+  },
   getJobSearchDefaults(signal?: AbortSignal) {
     return request<JobSearchDefaults>("GET", "/job-search/defaults", { signal });
   },
@@ -431,6 +435,10 @@ export const api = {
     const form = new FormData();
     form.append("file", file, file.name);
     return request<Position>("POST", `/positions/${positionId}/base-resume`, { form });
+  },
+  /** Records where the person's application stands. */
+  setStage(positionId: string, stage: string) {
+    return request<Position>("PUT", `/positions/${positionId}/stage`, { body: { stage } });
   },
   /** Sets how many pages the tailored resume should be; null for the same as the resume it is tailored from. */
   setPageTarget(positionId: string, pages: number | null) {

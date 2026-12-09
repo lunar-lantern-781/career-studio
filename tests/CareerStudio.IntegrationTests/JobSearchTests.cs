@@ -343,3 +343,61 @@ public class VisitorSearchTests(VisitorSearchFactory factory) : IClassFixture<Vi
         finally { factory.Jobs.Listings = null; }
     }
 }
+
+/// <summary>The start page's newest listings, on its own copy so that what other tests keep and count does not show here.</summary>
+public class JobLatestTests(JobSearchFactory factory) : IClassFixture<JobSearchFactory>
+{
+    private const string Url = "/api/v1/job-search";
+
+    [Fact]
+    public async Task The_start_page_is_given_the_newest_kept_listings_and_never_pays_for_a_search()
+    {
+        factory.Jobs.Fail = false;
+        factory.Jobs.IsConfigured = true;
+        var client = await factory.NewUserClientAsync();
+
+        // Nothing to search by: nothing is offered.
+        var blank = await (await client.GetAsync($"{Url}/latest")).ReadJsonAsync();
+        Assert.Equal((true, false, 0), (blank["configured"]!.GetValue<bool>(), blank["canSearch"]!.GetValue<bool>(), blank["items"]!.AsArray().Count));
+
+        var etag = (await client.GetAsync("/api/v1/profile")).ETagOf();
+        await client.SendJsonAsync(HttpMethod.Put, "/api/v1/profile",
+            new { fullName = "Avery Example", targetRole = "Backend Engineer", skills = new[] { new { name = "C#", level = "advanced", years = 5, category = "language", isTopStrength = true } } }, etag);
+        await client.SendJsonAsync(HttpMethod.Put, "/api/v1/reply-details", new { location = "Chicago, IL; open to remote" });
+
+        // A role, but nothing kept: it says a search is possible, and does not make one.
+        var asked = factory.Jobs.Count;
+        var none = await (await client.GetAsync($"{Url}/latest")).ReadJsonAsync();
+        Assert.Equal((true, 0, 3), (none["canSearch"]!.GetValue<bool>(), none["items"]!.AsArray().Count, none["searchesLeftToday"]!.GetValue<int>()));
+        Assert.Null(none["fetchedAt"]);
+        Assert.Equal(asked, factory.Jobs.Count);
+
+        // The search Find jobs opens with is made once, by the person; after it the start page has its listings.
+        static JobListing Listing(string id, DateTime? at, string description) => new(id, "Engineer " + id, "Contoso Mutual", "Chicago, IL, US", false, at, "LinkedIn", null, description, null, null);
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        factory.Jobs.Listings = [.. Enumerable.Range(1, 7).Select(i => Listing($"j{i}", i == 7 ? null : day.AddHours(i), i == 2 ? "Build services in C#." : "Keep the warehouse tidy."))];
+        try
+        {
+            var defaults = await (await client.GetAsync($"{Url}/defaults")).ReadJsonAsync();
+            var query = $"keywords={Uri.EscapeDataString(defaults["keywords"]!.GetValue<string>())}&skills={Uri.EscapeDataString(defaults["skillWords"]!.GetValue<string>())}" +
+                $"&location={Uri.EscapeDataString(defaults["location"]!.GetValue<string>())}&posted=today";
+            Assert.Equal(7, (await (await client.GetAsync($"{Url}?{query}")).ReadJsonAsync())["items"]!.AsArray().Count);
+            Assert.Equal(asked + 1, factory.Jobs.Count);
+
+            var latest = await (await client.GetAsync($"{Url}/latest")).ReadJsonAsync();
+            Assert.Equal(asked + 1, factory.Jobs.Count); // read from what is kept
+            Assert.Equal((7, 2), (latest["total"]!.GetValue<int>(), latest["searchesLeftToday"]!.GetValue<int>()));
+            Assert.NotNull(latest["fetchedAt"]);
+            // The five newest, newest first; one with no date comes last and so is left out. Each says which of the person's skills it names.
+            Assert.Equal(["Engineer j6", "Engineer j5", "Engineer j4", "Engineer j3", "Engineer j2"], latest["items"]!.AsArray().Select(j => j!["title"]!.GetValue<string>()));
+            Assert.Equal(["C#"], latest["items"]!.AsArray().Last()!["matchedSkills"]!.AsArray().Select(k => k!.GetValue<string>()));
+        }
+        finally
+        {
+            factory.Jobs.Listings = null;
+        }
+
+        // It belongs to accounts, like the search itself.
+        await (await factory.CreateClient().GetAsync($"{Url}/latest")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+    }
+}

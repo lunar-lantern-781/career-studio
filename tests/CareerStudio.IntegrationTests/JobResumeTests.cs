@@ -183,6 +183,33 @@ public class JobResumeTests(ResumeReaderFactory factory) : IClassFixture<ResumeR
     }
 
     [Fact]
+    public async Task Where_an_application_stands_is_the_persons_own_record()
+    {
+        var client = await factory.NewUserClientAsync();
+        var id = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        // A job starts as saved, and the list says what has been made for it.
+        Assert.Equal("saved", (await (await client.GetAsync($"{Url}/{id}")).ReadJsonAsync())["stage"]!.GetValue<string>());
+        var row = (await (await client.GetAsync(Url)).ReadJsonAsync())["items"]!.AsArray().Single(p => p!["id"]!.GetValue<string>() == id)!;
+        Assert.Equal(("saved", false, false), (row["stage"]!.GetValue<string>(), row["hasReply"]!.GetValue<bool>(), row["hasPrep"]!.GetValue<bool>()));
+
+        // Only the known statuses are taken.
+        foreach (var bad in new object?[] { new { stage = "hired" }, new { stage = "" }, new { stage = (string?)null }, new { } })
+            await (await client.PutAsJsonAsync($"{Url}/{id}/stage", bad)).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+
+        foreach (var stage in new[] { "applied", "interviewing", "offer", "closed", "saved" })
+            Assert.Equal(stage, (await (await client.PutAsJsonAsync($"{Url}/{id}/stage", new { stage })).ReadJsonAsync())["stage"]!.GetValue<string>());
+        Assert.Equal("applied", (await (await client.PutAsJsonAsync($"{Url}/{id}/stage", new { stage = " Applied " })).ReadJsonAsync())["stage"]!.GetValue<string>());
+        row = (await (await client.GetAsync(Url)).ReadJsonAsync())["items"]!.AsArray().Single(p => p!["id"]!.GetValue<string>() == id)!;
+        Assert.Equal("applied", row["stage"]!.GetValue<string>());
+
+        // Nobody else can read or change it.
+        var other = await factory.NewUserClientAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PutAsJsonAsync($"{Url}/{id}/stage", new { stage = "offer" })).StatusCode);
+        Assert.False((await factory.CreateClient().PutAsJsonAsync($"{Url}/{id}/stage", new { stage = "offer" })).IsSuccessStatusCode);
+        Assert.Equal("applied", (await (await client.GetAsync($"{Url}/{id}")).ReadJsonAsync())["stage"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task An_experience_added_for_a_job_goes_into_the_tailored_resume_only()
     {
         var client = await factory.NewUserClientAsync();

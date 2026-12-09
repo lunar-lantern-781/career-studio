@@ -6,13 +6,16 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
+import { stageOf } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
+import { StageSelect } from "./StageSelect";
 import { BackLink } from "./BackLink";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
 import { InterviewPrep } from "./InterviewPrep";
 import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
+import { Says } from "./Says";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
@@ -230,7 +233,7 @@ export function PositionDetail() {
   if (load.kind !== "ready") {
     return (
       <AppShell>
-        <BackLink href="/jobs#history" to="Jobs" />
+        <BackLink href="/jobs#history" to="My jobs" />
         {load.kind === "loading" && (
           <div aria-busy="true" aria-label="Loading position">
             <div className="skeleton" />
@@ -246,7 +249,9 @@ export function PositionDetail() {
           <div className="notice error" role="alert">
             <div>
               <strong>This position could not be loaded.</strong>
-              <p>{load.message}</p>
+              <p>
+                <Says text={load.message} />
+              </p>
             </div>
             <div className="actions">
               <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
@@ -264,7 +269,7 @@ export function PositionDetail() {
 
   return (
     <AppShell>
-      <BackLink href="/jobs#history" to="Jobs" />
+      <BackLink href="/jobs#history" to="My jobs" />
       <div className="page-head">
         <div>
           <h1>{position.title}</h1>
@@ -273,6 +278,7 @@ export function PositionDetail() {
           </p>
         </div>
         <div className="head-actions">
+          <StageSelect positionId={position.id} title={position.title} value={stageOf(position)} showLabel />
           <button type="button" className="btn btn-primary" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
             {run.kind === "running" ? "Analysing…" : analysis ? "Analyse again" : "Analyse against my profile"}
           </button>
@@ -353,7 +359,9 @@ export function PositionDetail() {
               <div className="notice warning">
                 <div>
                   {analysis.warnings.map((w) => (
-                    <p key={w}>{w}</p>
+                    <p key={w}>
+                    <Says text={w} />
+                  </p>
                   ))}
                 </div>
               </div>

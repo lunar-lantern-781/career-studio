@@ -14,6 +14,8 @@ public static class PositionEndpoints
         api.MapGet("/ai-budget", async (CareerStudio.Modules.Ai.Managers.AiBudget budget, CancellationToken ct) => Results.Ok(await budget.GetAsync(ct)));
         // Job listings from the listings service (ADR 0029). Shares the tighter limit of the costlier operations.
         api.MapGet("/job-search/defaults", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DefaultsAsync(ct)));
+        // The newest kept listings for the person's opening search, for the start page. Never costs a search.
+        api.MapGet("/job-search/latest", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.LatestAsync(ct)));
         // A preview of interview preparation for a visitor (a free try session): from a job description, or a role, skill or topic.
         api.MapPost("/interview-prep/preview", async (PrepPreviewRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PreviewAsync(body, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
@@ -146,6 +148,8 @@ public static class PositionEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(ResumeTextReader.MaxBytes + 64 * 1024))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Where the person's application stands. Their own record.
+        g.MapPut("/{id:guid}/stage", async (Guid id, SetStageRequest? body, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.SetStageAsync(id, body, ct)));
         g.MapPut("/{id:guid}/page-target", async (Guid id, SetPageTargetRequest body, JobResumeManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SetPageTargetAsync(id, body.Pages, ct)));
 

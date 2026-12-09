@@ -7445,3 +7445,357 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 .learn-timeline li.is-beyond .learn-timeline-number {
   border-style: dashed;
 }
+
+/* The round icons at the right of the bar: the icon sits in the middle of its circle, and is a little larger.
+   (The button inherited "start" alignment from when it was a row with a word beside the icon.) */
+@media (min-width: 761px) {
+  .shell-nav li.is-aside a,
+  .sidebar .menu-wrap > .btn {
+    justify-content: center;
+    align-content: center;
+    gap: 0;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  .shell-nav li.is-aside a svg,
+  .sidebar .menu-wrap > .btn svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ---- The person's own menu, at the right of the bar on a wide screen ---- */
+/* (Named with the side bar so that it outranks the rule that shows every menu in the bar.) */
+.sidebar .menu-wrap.account-menu {
+  display: none;
+}
+@media (min-width: 761px) {
+  .sidebar .menu-wrap.account-menu {
+    display: block;
+  }
+  /* Profile is in that menu, so it is not also one of the places. */
+  .shell-nav li.is-aside {
+    display: none;
+  }
+  .sidebar .menu.account-panel {
+    width: min(260px, calc(100vw - 24px));
+    padding: 6px;
+  }
+}
+.account-who {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 4px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.account-who strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The two ways forward after a message that asks for an account. */
+.account-offer {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* ---- The visitor's start page: steps, a look around, promises, a comparison, questions, a close ---- */
+.landing {
+  gap: 22px;
+}
+.landing-steps .card {
+  position: relative;
+  padding-top: 20px;
+}
+.landing-step-number {
+  position: absolute;
+  top: -14px;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 80%, white), var(--accent));
+  color: var(--accent-contrast);
+  font-weight: 700;
+  box-shadow: 0 6px 12px -6px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.landing-look,
+.landing-faq {
+  display: grid;
+  gap: 12px;
+}
+.landing-look h2,
+.landing-faq h2,
+.landing-control h2,
+.landing-compare h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.landing-look-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+.landing-look-card {
+  gap: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+.landing-look-card strong {
+  font-size: 16px;
+}
+.landing-look-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-lift);
+  color: var(--text);
+  text-decoration: none;
+}
+.landing-look-card .link-go {
+  justify-self: start;
+  align-self: flex-start;
+}
+.landing-promises {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px 22px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.landing-promises li {
+  display: grid;
+  gap: 3px;
+  padding-left: 14px;
+  border-left: 3px solid var(--success);
+}
+.landing-promises li + li {
+  margin-top: 0;
+}
+.landing-promises span {
+  color: var(--text-muted);
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.landing-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+}
+.landing-table th,
+.landing-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.landing-table thead th {
+  position: static;
+}
+.landing-table tbody th {
+  white-space: nowrap;
+}
+.landing-table td:last-child {
+  background: color-mix(in srgb, var(--success) 7%, transparent);
+}
+.landing-question {
+  gap: 0;
+  padding: 0;
+}
+.landing-question summary {
+  padding: 14px 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.landing-question p {
+  margin: 0;
+  padding: 0 16px 16px;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+.landing-close.home-hero {
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  padding: 30px 34px;
+}
+.landing-close h2 {
+  margin: 0;
+  font-size: 24px;
+  color: #ffffff;
+}
+.lesson-search {
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.lesson-hits {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.card.landing-prep {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+
+/* ---- Home for someone signed in: applications by stage, the next thing for each, new jobs, learning progress ---- */
+.home-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+.home-card-head h2 {
+  margin: 0;
+}
+.home-apps,
+.home-new {
+  display: grid;
+  gap: 12px;
+}
+.home-stages {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.home-stage {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--stage, var(--border));
+  border-radius: 10px;
+  background: var(--surface-2, var(--surface));
+}
+.home-stage dt {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.home-stage dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.home-stage.is-empty dd {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.is-saved {
+  --stage: #64748b;
+}
+.is-applied {
+  --stage: #2563eb;
+}
+.is-interviewing {
+  --stage: #b45309;
+}
+.is-offer {
+  --stage: #15803d;
+}
+.is-closed {
+  --stage: #94a3b8;
+}
+.badge.stage-badge {
+  border-color: color-mix(in srgb, var(--stage) 45%, var(--border));
+  background: color-mix(in srgb, var(--stage) 12%, var(--surface));
+  color: var(--text);
+}
+.home-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.home-next::before {
+  content: "Next:";
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.home-new-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-new-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.home-new-list li + li {
+  margin-top: 0;
+}
+.home-new-list .info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.home-new-list .meta {
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+.home-new-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.home-learn-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.home-learn-progress progress {
+  width: min(220px, 100%);
+}
+.stage-pick {
+  display: inline-grid;
+  gap: 4px;
+}
+.stage-pick-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.stage-pick-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.input.stage-select {
+  width: auto;
+  min-width: 132px;
+  padding-block: 6px;
+  border-left: 4px solid var(--stage, var(--border));
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .home-stages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-new-list li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@media (min-width: 761px) {
+  .home-columns:has(.home-new) {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}

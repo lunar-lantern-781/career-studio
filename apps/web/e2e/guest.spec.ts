@@ -101,7 +101,72 @@ test.describe("A free try without an account", () => {
     await expectNoA11yViolations(page);
   });
 
-  test("a visitor can use the app before signing up: lessons open at once, and real jobs are previewed", async ({ page }) => {
+  test("the start page says what the app is and how it treats a resume, without anything made up about its users", async ({ page }) => {
+    await page.goto("/home");
+    await expect(page.getByRole("heading", { level: 1, name: "A resume written for each job" })).toBeVisible();
+    // In order: how it works, what it does, a look around, what it promises, what is free, questions, and a close.
+    await expect(page.getByRole("main").getByRole("heading", { level: 2 })).toHaveText([
+      "1. Paste the job", "2. Upload your resume", "3. Download it tailored",
+      "Everything for the job hunt, in one place", "Look around before you sign up", "You stay in control",
+      "What you get, with and without an account", "Questions people ask", "Start with one job",
+    ]);
+    // The old search box is gone from here: jobs are on Find jobs and lessons on Learn.
+    await expect(page.getByRole("region", { name: "Try it now, no account needed" })).toHaveCount(0);
+    const look = page.getByRole("region", { name: "Look around before you sign up" });
+    await expect(look.getByRole("link", { name: /See real jobs for your role/ })).toHaveAttribute("href", "/find-jobs");
+    await expect(look.getByRole("link", { name: /Read a lesson/ })).toHaveAttribute("href", "/learn");
+    await expect(page.getByRole("region", { name: "You stay in control" }).getByRole("listitem")).toHaveCount(6);
+    // The limits in the comparison are the real ones.
+    const table = page.getByRole("region", { name: "What you get, with and without an account" }).getByRole("table");
+    await expect(table.getByRole("row", { name: /Lessons/ })).toContainText("The first four steps of any lesson");
+    await expect(table.getByRole("row", { name: /Job search/ })).toContainText("two searches a day");
+    // Questions open to their answers.
+    const faq = page.getByRole("region", { name: "Questions people ask" });
+    await expect(faq.getByText("Nothing is added without it", { exact: false })).toBeHidden();
+    await faq.getByText("Will it invent experience I do not have?").click();
+    await expect(faq.getByText("nothing is added without it", { exact: false })).toBeVisible();
+    // Nothing that would need real customers to be true: no counts of users, ratings or praise.
+    await expect(page.getByRole("main")).not.toContainText(/\d[\d,.]*\+? (users|job seekers|customers)|testimonial|rated \d|Trustpilot/i);
+    if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/landing-new.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await expectNoA11yViolations(page);
+  });
+
+  test("a visitor can use the app before signing up: lessons on Learn, and jobs and interview preparation on Find jobs", async ({ page }) => {
+    // Lessons: found as they type, with nothing sent anywhere, and open without signing in.
+    await page.goto("/learn");
+    const search = page.getByRole("region", { name: "Search the lessons" });
+    await search.getByLabel("Find a lesson by your role, a skill, or a topic").fill("Project manager");
+    const lessons = search.getByRole("list", { name: "Lessons and courses found" }).getByRole("listitem");
+    await expect(lessons.first()).toContainText("Project management");
+    await expect(lessons.first().getByRole("link")).toHaveAttribute("href", "/learn/project-management");
+    await expect(lessons.nth(1).getByRole("link")).toHaveAttribute("href", /^\/learn\/project-management\/pm-/);
+    await expectNoA11yViolations(page);
+    await search.getByLabel("Find a lesson by your role, a skill, or a topic").fill("Underwater welding");
+    await expect(search.getByText("Nothing here teaches that yet.", { exact: false })).toBeVisible();
+    await search.getByRole("button", { name: "Project manager" }).click();
+
+    // A lesson opens and can be stepped through, without being sent to sign in.
+    await lessons.nth(1).getByRole("link").click();
+    await expect(page).toHaveURL(/\/learn\/project-management\/pm-[a-z-]+$/);
+    await expect(page.getByRole("region", { name: "Picture for this step" })).toBeVisible();
+    await page.getByRole("button", { name: /^Next: / }).click();
+    await expect(page).toHaveURL(/\?step=2$/);
+    // The first four steps are a visitor's to read; the fifth asks for an account, and says how much they have read.
+    await page.getByRole("button", { name: /^Next: / }).click();
+    await page.getByRole("button", { name: /^Next: / }).click();
+    await expect(page).toHaveURL(/\?step=4$/);
+    await page.getByRole("button", { name: /^Next: / }).click();
+    const gate = page.getByRole("region", { name: "Create an account to carry on" });
+    await expect(gate).toContainText(/You have read the first 4 of this lesson's \d+ steps/);
+    await expect(page.getByRole("region", { name: "Picture for this step" })).toHaveCount(0);
+    await expectNoA11yViolations(page);
+    await page.goto("/learn/studio");
+    await expect(page).toHaveURL(/\/signin/);
+
+    // Jobs: a few real listings on request, how many there were, and what an account adds.
     const sent: string[] = [];
     await page.route("**/api/v1/job-search/preview**", (route) => {
       sent.push(new URL(route.request().url()).search);
@@ -115,66 +180,19 @@ test.describe("A free try without an account", () => {
         },
       });
     });
-    await page.goto("/home");
-    const tryIt = page.getByRole("region", { name: "Try it now, no account needed" });
-    // Until something is typed there are no results; interview preparation is offered from the start, since a pasted job description is enough for it.
-    await expect(tryIt.getByRole("region").getByRole("heading")).toHaveText(["Prepare for an interview"]);
-
-    // What they do finds lessons straight away, with nothing sent anywhere.
-    await tryIt.getByLabel("Your role, a skill, or a topic").fill("Project manager");
-    const lessons = tryIt.getByRole("list", { name: "Lessons and courses" }).getByRole("listitem");
-    await expect(lessons.first()).toContainText("Project management");
-    await expect(lessons.first().getByRole("link")).toHaveAttribute("href", "/learn/project-management");
-    await expect(lessons.nth(1).getByRole("link")).toHaveAttribute("href", /^\/learn\/project-management\/pm-/);
-    expect(sent).toEqual([]);
-    await expectNoA11yViolations(page);
-
-    // A look at real jobs, on request: a few listings, how many there were, and what an account adds.
-    await tryIt.getByLabel(/^Where/).fill("Texas");
-    await tryIt.getByRole("button", { name: "Show me jobs" }).click();
-    const jobs = tryIt.getByRole("list", { name: "Jobs found" }).getByRole("listitem");
+    await page.goto("/find-jobs");
+    const jobsCard = page.getByRole("region", { name: "Look at real jobs, no account needed" });
+    await jobsCard.getByLabel("Job title or skill").fill("Project manager");
+    await jobsCard.getByLabel(/^Where/).fill("Texas");
+    await jobsCard.getByRole("button", { name: "Show me jobs" }).click();
+    const jobs = jobsCard.getByRole("list", { name: "Jobs found" }).getByRole("listitem");
     await expect(jobs).toHaveCount(2);
-    await expect(jobs.first()).toContainText("Senior Project Manager");
     await expect(jobs.first()).toContainText("Fabrikam · Austin, TX");
     await expect(jobs.nth(1)).toContainText("Tailspin · Remote");
-    await expect(tryIt.getByText("Showing 2 of 14 posted in the past week for “Project manager”.")).toBeVisible();
-    await expect(tryIt.getByText(/See all 14, ordered by how well each fits your skills/)).toBeVisible();
+    await expect(jobsCard.getByText("Showing 2 of 14 posted in the past week for “Project manager”.")).toBeVisible();
     expect(sent).toEqual(["?keywords=Project+manager&location=Texas"]);
-    if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/landing-try.png`, fullPage: true });
-    await expectNoA11yViolations(page);
 
-    // A lesson opens and can be stepped through, without being sent to sign in.
-    await lessons.nth(1).getByRole("link").click();
-    await expect(page).toHaveURL(/\/learn\/project-management\/pm-[a-z-]+$/);
-    await expect(page.getByRole("region", { name: "Picture for this step" })).toBeVisible();
-    await page.getByRole("button", { name: /^Next: / }).click();
-    await expect(page).toHaveURL(/\?step=2$/);
-    // The first four steps are a visitor's to read; the fifth asks for an account, and says how much they have read.
-    await page.getByRole("button", { name: /^Next: / }).click();
-    await page.getByRole("button", { name: /^Next: / }).click();
-    await expect(page).toHaveURL(/\?step=4$/);
-    await expect(page.getByRole("region", { name: "Picture for this step" })).toBeVisible();
-    await page.getByRole("button", { name: /^Next: / }).click();
-    const gate = page.getByRole("region", { name: "Create an account to carry on" });
-    await expect(gate).toContainText(/You have read the first 4 of this lesson's \d+ steps/);
-    await expect(page.getByRole("region", { name: "Picture for this step" })).toHaveCount(0);
-    await expect(gate.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
-    await expectNoA11yViolations(page);
-    // Going straight to a later step by its address shows the same thing, not the step.
-    await page.goto(page.url().replace(/\?step=\d+$/, "?step=7"));
-    await expect(gate).toBeVisible();
-    await gate.getByRole("button", { name: "Back to step 4" }).click();
-    await expect(page.getByRole("region", { name: "Picture for this step" })).toBeVisible();
-    await page.goto("/learn");
-    await expect(page.getByRole("heading", { level: 1, name: "Learn" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Courses", exact: true }).getByRole("heading")).toHaveCount(6);
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/\/learn$/); // still here: not bounced to sign in
-    // The parts that are an account's own still ask for one.
-    await page.goto("/learn/studio");
-    await expect(page.getByRole("heading", { level: 1, name: "Create an account to use this page" })).toBeVisible();
-
-    // A start on interview preparation: from the topic typed, or from a job description if they have one.
+    // Interview preparation, beside the jobs: from the job title typed, or from a job description if they have one.
     let asked: unknown = null;
     await page.route("**/api/v1/interview-prep/preview", (route) => {
       asked = route.request().postDataJSON();
@@ -187,37 +205,29 @@ test.describe("A free try without an account", () => {
         },
       });
     });
-    await page.goto("/home");
-    await tryIt.getByLabel("Your role, a skill, or a topic").fill("Project manager");
-    const prep = tryIt.getByRole("region", { name: "Prepare for an interview" });
-    await expect(prep.getByText(/prepared from the role, skill or topic you typed above \(“Project manager”\)/)).toBeVisible();
+    const prep = page.getByRole("region", { name: "Prepare for an interview" });
+    await expect(prep.getByText(/prepared from the job title or skill you typed above \(“Project manager”\)/)).toBeVisible();
     await prep.getByLabel(/^Job description/).fill("Senior Project Manager for a banking client. You will plan releases and manage risk.");
     await prep.getByRole("button", { name: "Prepare me" }).click();
     await expect(prep.getByText("You will plan and run delivery for a banking client.")).toBeVisible();
     await expect(prep.getByRole("list", { name: "Topics to prepare" }).getByRole("listitem").first()).toContainText("Risk management");
     await expect(prep.getByRole("list", { name: "Likely questions" })).toContainText("How do you handle a slipping critical task?");
-    await expect(prep.getByText(/With a free account you get the whole preparation, set against your own skills/)).toBeVisible();
     expect(asked).toEqual({ description: "Senior Project Manager for a banking client. You will plan releases and manage risk.", topic: "Project manager" });
-    if (process.env.LOOK_SHOTS) await prep.screenshot({ path: `${process.env.LOOK_SHOTS}/landing-prep.png` });
     await expectNoA11yViolations(page);
-    // Past what a free try has, the server says so and the page passes it on.
+    // Past what a free try has, the server says so, and both ways forward follow the message.
     await page.unroute("**/api/v1/interview-prep/preview");
     await page.route("**/api/v1/interview-prep/preview", (route) =>
       route.fulfill({ status: 429, contentType: "application/problem+json", json: { status: 429, code: "preview_limit_reached", title: "Too many", detail: "That is all the interview preparation a free try has. Create an account for more: it is free, and prepares you against your own profile." } }),
     );
     await prep.getByRole("button", { name: "Prepare me" }).click();
     await expect(prep.getByRole("alert")).toContainText("That is all the interview preparation a free try has.");
-
-    // Something nothing teaches yet says so, and points at what there is.
-    await page.goto("/home");
-    await tryIt.getByLabel("Your role, a skill, or a topic").fill("Underwater welding");
-    await expect(tryIt.getByText("Nothing here teaches that yet.")).toBeVisible();
-    await expect(tryIt.getByRole("link", { name: "See every course" })).toHaveAttribute("href", "/learn");
+    await expect(prep.getByRole("alert").getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
+    await expect(prep.getByRole("alert").getByRole("link", { name: "sign in" })).toHaveAttribute("href", "/signin");
   });
 
   test("nothing that belongs to an account can be reached without one, whichever way a visitor arrives", async ({ page }) => {
     // Every page of an account sends a visitor to sign in, when opened by its address...
-    for (const path of ["/resumes", "/profile", "/jobs", "/find-jobs", "/settings", "/learn/studio"]) {
+    for (const path of ["/resumes", "/profile", "/jobs", "/settings", "/learn/studio"]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(/\/signin/);
     }
@@ -226,6 +236,31 @@ test.describe("A free try without an account", () => {
       expect((await page.request.get(api, { headers })).status(), api).toBe(401);
     }
     expect((await page.request.post("/api/v1/interview-prep/preview", { headers, data: { topic: "developer" } })).status()).toBe(401);
+
+    // Find jobs is not one of them: a visitor is shown a preview there, not a demand to sign in. The bar offers a
+    // visitor only places that answer: no jobs or resumes of their own, and no profile.
+    await page.route("**/api/v1/job-search/preview**", (route) =>
+      route.fulfill({ json: { configured: true, total: 9, fromKept: true, items: [{ title: "Backend Developer", company: "Contoso", location: "Austin, TX", remote: false, postedAt: null, source: "Dice", applyUrl: null, employmentType: null, salary: null }] } }),
+    );
+    await page.goto("/home");
+    const nav = page.getByRole("navigation", { name: "Primary" });
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "Learn"]);
+    await nav.getByRole("link", { name: "Find jobs" }).click();
+    await expect(page).toHaveURL(/\/find-jobs$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
+    const preview = page.getByRole("region", { name: "Look at real jobs, no account needed" });
+    await preview.getByRole("button", { name: "Show me jobs" }).click();
+    await expect(preview.getByRole("alert")).toHaveText("Type a job title or a skill first.");
+    await preview.getByLabel("Job title or skill").fill("Backend developer");
+    await preview.getByRole("button", { name: "Show me jobs" }).click();
+    await expect(preview.getByRole("list", { name: "Jobs found" }).getByRole("listitem")).toHaveText([/Backend Developer.*Contoso · Austin, TX/]);
+    await expect(preview.getByText("Showing 1 of 9 posted in the past week for “Backend developer”.")).toBeVisible();
+    await expect(page.getByRole("region", { name: "What an account adds" }).getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
+    await expect(page).toHaveURL(/\/find-jobs$/); // still here
+    await expectNoA11yViolations(page);
+    // Now on a free try (the preview started one), My jobs is offered, since that is where its one job will be.
+    await page.reload();
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "My jobs", "Learn", "Resumes"]);
 
     // The limit on a lesson is on the step, not on how it was reached: by Next, by its address, by the keyboard, or by Back.
     const gate = page.getByRole("region", { name: "Create an account to carry on" });

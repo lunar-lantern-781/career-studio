@@ -51,12 +51,39 @@ for to continue; and for the same kind of limit to apply to everything a visitor
   paid for or private.
 - This narrows the morning's decision that lessons were open in full: they are now open in part.
 
+## Later: Find jobs for a visitor, and two names that say what they are
+The owner pointed out that Find jobs in the bar sent a visitor to sign in, although the start page already let
+them look at jobs; and that "Jobs" beside "Find jobs" did not tell anyone what the difference was.
+- **Find jobs shows a visitor the same preview** as the start page (one shared piece, `JobsPreview`), with what
+  an account adds listed under it. The full search is still the server's to refuse, and it does.
+- **The bar offers a visitor only places that answer.** Someone not signed in at all sees Home, Find jobs and
+  Learn: they have no jobs or resumes of their own to go to. A free try also sees My jobs, where its one job is.
+- **"Jobs" is now "My jobs"**: the jobs a person is applying for, each with its tailored resume, match, reply
+  and interview preparation. "Find jobs" searches for new openings. The pages' own first lines say the same.
+
+## Later: the start page says what the application is; the things to try live on their own pages
+The owner asked for the search box to be taken off the start page, and for the page to be rethought against
+what comparable products show.
+- **Where the things to try went.** The lesson search is on Learn, for everyone. The job preview and the
+  interview preparation preview are together on Find jobs. The start page links to both.
+- **What comparable products show** (the home pages of Jobscan, Rezi, Kickresume, Huntr, Resume Worded, Simplify
+  and Careerflow, read on 2026-12-08; Teal refused the request): a hero with one button, a strip of user counts
+  and ratings, logos of employers, feature sections, a band of outcome figures, testimonials, a list of
+  questions, and a closing call to action.
+- **What was taken, and what was not.** Taken: how it works in numbered steps; the features; a section on what
+  the application does and does not do with a resume; a plain comparison of what is free with and without an
+  account; questions and answers; a closing call. **Not taken: user counts, ratings, testimonials, "hired at"
+  logos and outcome figures.** Every one of those sites has them and they persuade, but they are claims about
+  real customers and real results, which this application does not yet have. They can be added when they are true.
+- **Every statement on the page is how the application behaves**: the limits in the comparison are the real
+  ones, and the promises (nothing made up, every change shown first, the resume never changed, the name kept
+  out of the AI, nothing sent to employers, a free try deleted after a day) are each enforced in code.
+
 ## Consequences and what is not done
 - With three pages a search, ten visitor searches are at most 30 of the plan's 190 monthly requests. Raising
   the visitor allowance takes from what accounts have; the plan itself would have to grow first.
 - A visitor who uses the job preview has started their free try, as they would by pressing "Tailor a resume".
 - The preview has no link to apply and no description: enough to see the jobs are real, not enough to do
   without an account. That is a choice, and easy to change.
-- The navigation still shows Find jobs, Jobs and Resumes to a visitor, and those still lead to sign in.
 - Not done: a match score for visitors (it needs a profile), full answers or explanations in the interview
   preview, and any way for a visitor to carry what they previewed into the account they then create.

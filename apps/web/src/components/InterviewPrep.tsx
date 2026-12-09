@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
 import { KIND_WORDS, PREP_LIMITS, PRIORITY_WORDS, STATUS_WORDS, asText, byStatus, lessonFor, standing, type InterviewPrep as Prep } from "@/lib/prep";
+import { Says } from "./Says";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 
@@ -160,7 +161,9 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
         <div className="notice error" role="alert">
           <div>
             <strong>The preparation could not be loaded.</strong>
-            <p>{load.message}</p>
+            <p>
+              <Says text={load.message} />
+            </p>
           </div>
           <div className="actions">
             <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
@@ -191,7 +194,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
               <div>
                 <strong>The preparation could not be made.</strong>
                 <p>
-                  {problem.message} {problem.profile && <Link href="/profile">Open your profile</Link>}
+                  <Says text={problem.message} /> {problem.profile && <Link href="/profile">Open your profile</Link>}
                 </p>
               </div>
             </div>
@@ -210,7 +213,9 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
           {prep.warnings.map((w) => (
             <div key={w} className="notice warning">
               <div>
-                <p>{w}</p>
+                <p>
+                  <Says text={w} />
+                </p>
               </div>
             </div>
           ))}
@@ -283,7 +288,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                           </div>
                           {explainProblem?.topic === t.topic && !t.detail && (
                             <p role="alert" className="field-error">
-                              {explainProblem.message}
+                              <Says text={explainProblem.message} />
                             </p>
                           )}
                           {t.detail && (
@@ -341,7 +346,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                               )}
                               {explainProblem?.topic === t.topic && (
                                 <p role="alert" className="field-error">
-                                  {explainProblem.message}
+                                  <Says text={explainProblem.message} />
                                 </p>
                               )}
                               <p className="hint">Written by AI as a study aid. Check anything you plan to rely on against the official documentation.</p>
@@ -365,7 +370,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                   <span className="hint">Adds up to six further topics the description implies. One more AI use.</span>
                   {moreNote?.what === "topics" && (
                     <p role={moreNote.failed ? "alert" : "status"} className={moreNote.failed ? "field-error" : "hint"}>
-                      {moreNote.message}
+                      <Says text={moreNote.message} />
                     </p>
                   )}
                 </div>
@@ -415,7 +420,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                       )}
                       {answerProblem?.question === q.question && (
                         <p role="alert" className="field-error">
-                          {answerProblem.message}
+                          <Says text={answerProblem.message} />
                         </p>
                       )}
                       {q.answer && (
@@ -482,7 +487,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
                 <span className="hint">Adds up to eight further questions, different from these. One more AI use.</span>
                 {moreNote?.what === "questions" && (
                   <p role={moreNote.failed ? "alert" : "status"} className={moreNote.failed ? "field-error" : "hint"}>
-                    {moreNote.message}
+                    <Says text={moreNote.message} />
                   </p>
                 )}
               </div>

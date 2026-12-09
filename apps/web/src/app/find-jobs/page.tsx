@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { FindJobs } from "@/components/FindJobs";
+import { FindJobsEntry } from "@/components/FindJobsEntry";
 
 export const metadata: Metadata = { title: "Find jobs" };
 
 export default function Page() {
-  return <FindJobs />;
+  return <FindJobsEntry />;
 }

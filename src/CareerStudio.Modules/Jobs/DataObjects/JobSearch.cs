@@ -68,6 +68,13 @@ public sealed record JobPreviewDto(string Title, string? Company, string? Locati
 /// <param name="Total">How many listings the search found; an account sees them all, matched to its skills.</param>
 public sealed record JobSearchPreviewDto(bool Configured, IReadOnlyList<JobPreviewDto> Items, int Total, bool FromKept);
 
+/// <summary>
+/// The newest listings for the person's own opening search, from what is already kept: asking for this never
+/// costs a search. Empty when nothing is kept; the page then offers to search.
+/// </summary>
+/// <param name="CanSearch">True when the profile has a role or skills to search by.</param>
+public sealed record JobLatestDto(bool Configured, bool CanSearch, IReadOnlyList<JobListingDto> Items, DateTime? FetchedAt, int SearchesLeftToday, int Total);
+
 /// <param name="Keywords">The job title to search for: the role in the profile.</param>
 /// <param name="SkillWords">The profile's leading skills, the top strengths first, with commas between them.</param>
 /// <param name="Skills">How many skills the profile has: listings are ordered by them.</param>

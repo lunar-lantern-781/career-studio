@@ -228,6 +228,7 @@ Positions are owner-scoped: another user's id is a 404.
 | Method | Path | Notes |
 |--------|------|-------|
 | POST | `/positions/{id}/base-resume` | Multipart `file` (.docx or .pdf, ≤ 5 MB). Reads it with the AI reader, saves it as a new resume, keeps the file with it and makes it the resume this position is tailored from. Returns the Position. 503 `ai_unavailable` without the AI reader; 409 `resume_unreadable` if no work history could be read; 413/415 as for other uploads. Own rate limit. Discards a proposal still waiting. |
+| PUT | `/positions/{id}/stage` | `{ "stage": "saved" | "applied" | "interviewing" | "offer" | "closed" }`: where the person's application stands (ADR 0037). Their own record; nothing is sent anywhere. Returns the Position (which carries `stage`). `422` for anything else. The list of positions carries `stage`, `hasReply` and `hasPrep` for each. |
 | PUT | `/positions/{id}/page-target` | `{ "pages": 1 | 2 | 3 | null }`: how many pages the tailored resume should be; null means as many as the resume it is tailored from. Returns the Position. 422 for another number. Discards a proposal still waiting. |
 | PUT | `/positions/{id}/experiences` | `{ "experiences": [{ title, employer, client?, location?, start: "2022-03", end?: "2024-06", current: bool, notes? }] }` (at most 3; replaces the list): positions the person adds for this job only. Returns the Position, which carries `experiences`. 422 with field errors. Discards a proposal still waiting. |
 | DELETE | `/positions/{id}/base-resume` | Back to the profile's base resume. Returns the Position. The uploaded resume stays in the library. |
@@ -337,6 +338,7 @@ archived first (409 `not_archived`). The web app sends the flag only after the p
 
 ## Job search (ADR 0029)
 Accounts only (`403 account_required` for a free try).
+- `GET /job-search/latest` → `{ configured, canSearch, items, fetchedAt, searchesLeftToday, total }`: the five newest listings from what the person's opening search (role, leading skills, place, the past day) kept in the last 24 hours, for the start page (ADR 0037). It never asks the listings service and costs nothing; `items` is empty when nothing is kept, and `canSearch` is false when the profile has no role or skills. Accounts only.
 - `GET /job-search/defaults` → `{ configured, keywords, skillWords, location, searchesLeftToday, skills }` from the profile:
   `keywords` is the job title: the target role (or current title). `skillWords` is the three leading skills (top strengths first), comma-separated; `skills` is how many skills the profile has.
 - `GET /job-search?keywords=&skills=&location=&remote=&posted=&page=` → `{ configured, items, fromKept, fetchedAt,

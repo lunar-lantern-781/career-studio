@@ -5,6 +5,7 @@ import { ApiError, api, describeError } from "@/lib/api";
 import { downloadUrl } from "@/lib/download";
 import { dayAndTime } from "@/lib/library";
 import { REPLY_LIMITS, gapsIn, gmailComposeUrl, mailtoUrl, toDetailsBody, type Reply } from "@/lib/reply";
+import { Says } from "./Says";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 const NO_DETAILS = { workAuthorization: "", availability: "", location: "" };
@@ -129,7 +130,9 @@ export function JobReply({ positionId, announce }: { positionId: string; announc
         <div className="notice error" role="alert">
           <div>
             <strong>The reply could not be loaded.</strong>
-            <p>{load.message}</p>
+            <p>
+              <Says text={load.message} />
+            </p>
           </div>
           <div className="actions">
             <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
@@ -190,7 +193,9 @@ export function JobReply({ positionId, announce }: { positionId: string; announc
             <div className="notice error" role="alert">
               <div>
                 <strong>The reply could not be written.</strong>
-                <p>{problem}</p>
+                <p>
+                  <Says text={problem} />
+                </p>
               </div>
             </div>
           )}
@@ -215,7 +220,9 @@ export function JobReply({ positionId, announce }: { positionId: string; announc
                 <div className="notice warning">
                   <div>
                     {reply.warnings.map((w) => (
-                      <p key={w}>{w}</p>
+                      <p key={w}>
+                    <Says text={w} />
+                  </p>
                     ))}
                   </div>
                 </div>

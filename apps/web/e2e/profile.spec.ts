@@ -56,18 +56,19 @@ test.describe("Profile", () => {
     const box = (await nav.boundingBox())!;
     expect(box.y).toBeLessThan(20);
     expect(box.width).toBeGreaterThan(box.height * 5);
-    const [profile, resumes, settings] = await Promise.all([
-      nav.getByRole("link", { name: "Profile" }).boundingBox(),
+    const [account, resumes, settings] = await Promise.all([
+      page.getByRole("button", { name: "Your account" }).boundingBox(),
       nav.getByRole("link", { name: "Resumes" }).boundingBox(),
       page.getByRole("button", { name: "Settings" }).boundingBox(),
     ]);
-    expect(profile!.x).toBeGreaterThan(resumes!.x + 300); // set apart, at the right
-    expect(profile!.width).toBeLessThan(50); // an icon, not a word
+    expect(account!.x).toBeGreaterThan(resumes!.x + 300); // set apart, at the right
+    expect(account!.width).toBeLessThan(50); // an icon, not a word
     expect(settings!.width).toBeLessThan(50);
-    expect(settings!.x).toBeGreaterThan(profile!.x);
-    await nav.getByRole("link", { name: "Profile" }).click();
+    expect(settings!.x).toBeGreaterThan(account!.x);
+    // The profile is reached from the person's own menu.
+    await page.getByRole("button", { name: "Your account" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
     await expect(page).toHaveURL(/\/profile$/);
-    await expect(nav.getByRole("link", { name: "Profile" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
     await expect(page.getByText("0 skills · 0 of 10 top strengths marked")).toBeVisible();
     await expect(saveButton(page)).toBeDisabled();
@@ -767,7 +768,7 @@ test.describe("Profile", () => {
       await expect(page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem")).toHaveCount(4);
       await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^TerraformNice to have/]);
 
-      await page.getByRole("link", { name: "Back to Jobs" }).click();
+      await page.getByRole("link", { name: "Back to My jobs" }).click();
       await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("88% match");
       await page.goto("/profile");
       await expect(page.getByText("ASP.NET Core", { exact: true }).first()).toBeVisible();

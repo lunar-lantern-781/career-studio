@@ -105,8 +105,13 @@ docker buildx build --platform linux/amd64 -t "$LOGIN_SERVER/api:$TAG" -f "$ROOT
 docker buildx build --platform linux/amd64 -t "$LOGIN_SERVER/web:$TAG" --push "$ROOT/apps/web"
 
 step "Container apps"
+# A custom address attached to the web app (in the portal, with its certificate) is read from the running app and
+# passed back in: the template would otherwise deploy the app with none, which detaches it. Nothing is created here.
+DOMAINS="$(az containerapp show -n "$PREFIX-web" -g "$RG" --query "properties.configuration.ingress.customDomains" -o json 2>/dev/null || true)"
+if [[ -z "$DOMAINS" || "$DOMAINS" == "null" ]]; then DOMAINS='[]'; fi
+[[ "$DOMAINS" == "[]" ]] || echo "    Keeping the custom address: $(printf '%s' "$DOMAINS" | python3 -c 'import json,sys; print(", ".join(d["name"] for d in json.load(sys.stdin)))')"
 az deployment group create -g "$RG" -n careerstudio-apps --template-file "$ROOT/infra/main.bicep" \
-  --parameters "@$TMP/params.json" prefix="$PREFIX" deployApps=true ownerEmail="$OWNER_EMAIL" \
+  --parameters "@$TMP/params.json" prefix="$PREFIX" deployApps=true ownerEmail="$OWNER_EMAIL" webCustomDomains="$DOMAINS" \
   sharedEnvironmentName="$SHARED_ENV" sharedEnvironmentResourceGroup="$SHARED_ENV_RG" \
   apiImage="$LOGIN_SERVER/api:$TAG" webImage="$LOGIN_SERVER/web:$TAG" --output none
 URL="$(az deployment group show -g "$RG" -n careerstudio-apps --query properties.outputs.webUrl.value -o tsv)"

@@ -11,6 +11,7 @@ import { AppShell } from "../AppShell";
 import { BackLink } from "../BackLink";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
+import { LessonSearch } from "./LessonSearch";
 import { useAudience } from "./useAudience";
 import { useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
@@ -53,6 +54,7 @@ export function LearnCatalog() {
           )}
         </span>
       </div>
+      <LessonSearch />
       {problem && (
         <div className="notice error" role="alert">
           <div>{problem}</div>

@@ -278,6 +278,8 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | Positions | RecruiterEmail | nvarchar(max) null | the recruiter's email as the person pasted it (at most 8,000 characters) |
 | Positions | ReplyJson | nvarchar(max) null | the latest reply written for the position |
 | Positions | PrepJson | nvarchar(max) null | the latest interview preparation made for the position (ADR 0033) |
+| Positions | Stage | nvarchar(20) not null, default 'saved' | where the person's application stands: saved, applied, interviewing, offer, closed (ADR 0037) |
+| Positions | StageChangedAt | datetime2 null | when they last changed it |
 | Profiles | WorkAuthorization, Availability, LocationPreference | nvarchar(200) null | standing answers used in replies to recruiters |
 | Positions | BaseResumeId | uniqueidentifier null | a resume uploaded for this position, tailored from instead of the profile's base resume; not a foreign key (ADR 0018) |
 | PositionTailorings | KeywordMatchJson | nvarchar(max) null | keyword coverage before and after, with each term's status |

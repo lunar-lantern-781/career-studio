@@ -43,7 +43,7 @@ public sealed class PositionManager(
     public async Task<IReadOnlyList<PositionSummaryDto>> ListAsync(CancellationToken ct)
     {
         var positions = await Owned.AsNoTracking().OrderByDescending(p => p.CreatedAt).Take(PositionLimits.MaxPositions)
-            .Select(p => new { p.Id, p.Title, p.ClientName, p.CreatedAt })
+            .Select(p => new { p.Id, p.Title, p.ClientName, p.CreatedAt, p.Stage, HasReply = p.ReplyJson != null, HasPrep = p.PrepJson != null })
             .ToListAsync(ct);
         var ids = positions.Select(p => p.Id).ToList();
         var analyses = await db.PositionAnalyses.AsNoTracking().Where(a => ids.Contains(a.PositionId))
@@ -60,7 +60,7 @@ public sealed class PositionManager(
             var tailored = mine[p.Id].Where(l => l.Kind == "tailored").ToList();
             return new PositionSummaryDto(p.Id, p.Title, p.ClientName, DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc),
                 latest.TryGetValue(p.Id, out var a) ? new AnalysisSummaryDto(a.MatchScore, a.Method, a.CreatedAt) : null,
-                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count());
+                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count(), p.Stage, p.HasReply, p.HasPrep);
         }).ToList();
     }
 
@@ -76,6 +76,21 @@ public sealed class PositionManager(
             catch (NotFoundException) { }
         }
         return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with { BaseResume = baseResume };
+    }
+
+    /// <summary>Records where the person's application stands. It is their own note: nothing is sent to anyone.</summary>
+    public async Task<PositionDto> SetStageAsync(Guid id, SetStageRequest? request, CancellationToken ct)
+    {
+        var stage = request?.Stage?.Trim().ToLowerInvariant();
+        if (stage is null || !PositionStages.All.Contains(stage)) throw ValidationFailedException.For("stage", "Choose a status from the list.");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        if (position.Stage != stage)
+        {
+            position.Stage = stage;
+            position.StageChangedAt = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+        }
+        return await GetAsync(id, ct);
     }
 
     public async Task<PositionDto> CreateAsync(CreatePositionRequest request, CancellationToken ct)
@@ -399,7 +414,7 @@ public sealed class PositionManager(
     }
 
     private static PositionDto ToDto(Position p, JobAnalysisDto? analysis) =>
-        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };
+        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, Stage = p.Stage, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };
 
     public static IReadOnlyList<string> Keywords(Position p) =>
         p.KeywordsJson is null ? [] : JsonSerializer.Deserialize<List<string>>(p.KeywordsJson, Json) ?? [];

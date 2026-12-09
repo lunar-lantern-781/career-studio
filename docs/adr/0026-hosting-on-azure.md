@@ -47,3 +47,17 @@ Browser ──HTTPS──► careerstudio-web (Container App, public) ──http
 
 ## Consequences
 The API runs as one copy at most, because rate limits and the temporary AI usage figures are in memory.
+
+## Later change (2026-12-08): a custom address, and a deploy that keeps it
+The owner attached `careerstudio.scoutzo.app` to the web app in the Azure portal, with a managed certificate.
+A deploy run a few minutes later removed the attachment: the template described the web app's ingress with no
+custom domains, and Azure takes that to mean "none". The certificate itself was untouched, and the owner
+attached the domain again.
+- **The deploy now keeps whatever is attached.** Before deploying the apps, the script reads the custom domains
+  from the running web app and passes them to the template, which puts them back as they were. It creates
+  nothing: attaching a domain and issuing its certificate stay a deliberate act in the portal, in the
+  environment that is shared with another project.
+- **The address given to people follows it.** With a custom domain attached, emailed links (sign-up, password
+  reset) use it from the next deploy; until then they use the Azure address, which still works.
+- Checked without deploying: the template compiles, and the script reads the attached domain as expected. The
+  first deploy after this is the real test, and the site should be checked at the custom address straight after it.

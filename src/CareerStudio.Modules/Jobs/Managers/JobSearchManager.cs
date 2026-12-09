@@ -64,6 +64,36 @@ public sealed class JobSearchManager(
         return new JobSearchDefaultsDto(provider.IsConfigured, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count);
     }
 
+    /// <summary>How many of the newest listings the start page is given.</summary>
+    public const int LatestCount = 5;
+    /// <summary>How old kept listings may be and still be shown on the start page as today's.</summary>
+    public const int LatestHours = 24;
+
+    private string Key(string what, string? where, bool remote, string when, int page) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{remote}|{when}|{page}|{_options.Country}|{_options.Pages}")));
+
+    /// <summary>
+    /// The newest listings for the search Find jobs opens with (the profile's role, leading skills and place, the
+    /// past day), read from what is kept. It never asks the paid service: the plan's monthly searches are few, and
+    /// a search made for everyone who opens the start page would use them up. When nothing is kept the page offers
+    /// the search, which is then one of the person's own.
+    /// </summary>
+    public async Task<JobLatestDto> LatestAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        if (!provider.IsConfigured) return new JobLatestDto(false, false, [], null, 0, 0);
+        var defaults = await DefaultsAsync(ct);
+        var extra = string.Join(' ', (defaults.SkillWords ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries));
+        var what = ((defaults.Keywords ?? "") + " " + extra).Trim();
+        if (what.Length < 2) return new JobLatestDto(true, false, [], null, defaults.SearchesLeftToday, 0);
+        var key = Key(what, defaults.Location, false, "today", 1);
+        var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
+        if (kept is null || kept.FetchedAt <= Now.AddHours(-LatestHours)) return new JobLatestDto(true, true, [], null, defaults.SearchesLeftToday, 0);
+        var listings = ReadKept(kept.ResultsJson).Listings;
+        var newest = Rank(listings, await SkillsAsync(ct)).OrderByDescending(j => j.PostedAt ?? DateTime.MinValue).Take(LatestCount).ToList();
+        return new JobLatestDto(true, true, newest, Utc(kept.FetchedAt), defaults.SearchesLeftToday, listings.Count);
+    }
+
     public async Task<JobSearchDto> SearchAsync(string? keywords, string? skillWords, string? location, bool remote, string? posted, int? page, CancellationToken ct)
     {
         RequireAccount();
@@ -85,8 +115,7 @@ public sealed class JobSearchManager(
         if (!provider.IsConfigured) return new JobSearchDto(false, [], false, null, 0, number, false, 0);
         var skills = await SkillsAsync(ct);
 
-        string KeyFor(int n) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{remote}|{when}|{n}|{_options.Country}|{_options.Pages}")));
+        string KeyFor(int n) => Key(what, where, remote, when, n);
         var key = KeyFor(number);
 
         var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
@@ -167,8 +196,7 @@ public sealed class JobSearchManager(
         if (!provider.IsConfigured) return new JobSearchPreviewDto(false, [], 0, false);
 
         const string when = "week";
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{false}|{when}|{1}|{_options.Country}|{_options.Pages}")));
+        var key = Key(what, where, false, when, 1);
         var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
         if (kept is not null && kept.FetchedAt > Now.AddMinutes(-_options.CacheMinutes)) return Preview(ReadKept(kept.ResultsJson), true);
 

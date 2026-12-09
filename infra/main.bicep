@@ -39,6 +39,9 @@ param sharedEnvironmentResourceGroup string = resourceGroup().name
 @description('Whether anyone may create an account.')
 param registrationOpen bool = true
 
+@description('Custom addresses already attached to the web app (name, bindingType, certificateId), as Azure reports them. The deploy script reads them from the running app and passes them back, so that a deploy keeps a domain someone attached and never removes it.')
+param webCustomDomains array = []
+
 var suffix = uniqueString(resourceGroup().id)
 var names = {
   logs: '${prefix}-logs'
@@ -177,7 +180,8 @@ var environmentId = ownEnvironment ? appsEnvironment!.id : sharedEnvironment!.id
 var environmentDomain = ownEnvironment ? appsEnvironment!.properties.defaultDomain : sharedEnvironment!.properties.defaultDomain
 
 // The address people open. Known before the web app exists, so the API can put it in emailed links.
-var publicUrl = 'https://${names.web}.${environmentDomain}'
+// A custom address, once one is attached, is the one to give people: the first of them.
+var publicUrl = empty(webCustomDomains) ? 'https://${names.web}.${environmentDomain}' : 'https://${webCustomDomains[0].name}'
 
 // Key Vault secret references (the provisioning script stores the values).
 var secretNames = ['sql-connection-string', 'openai-api-key', 'zeptomail-api-key', 'jobsearch-api-key', 'coderunner-api-key', 'coderunner-main-url', 'coderunner-extra-url']
@@ -267,6 +271,8 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
         external: true
         targetPort: 3000
         allowInsecure: false
+        // Left out, Azure takes it to mean "none" and detaches whatever was attached.
+        customDomains: empty(webCustomDomains) ? null : webCustomDomains
       }
       registries: [{ server: registry.properties.loginServer, identity: identity.id }]
     }

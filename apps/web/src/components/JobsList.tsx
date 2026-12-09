@@ -22,8 +22,10 @@ import {
   type ResumeChoice,
   type TailorMode,
   type TailorStep,
+  stageOf,
   versionsLabel,
 } from "@/lib/jobs";
+import { StageSelect } from "./StageSelect";
 import { checkResumeFile } from "@/lib/profile";
 import { keptFor } from "@/lib/account";
 import { takeHandoff } from "@/lib/jobSearch";
@@ -31,6 +33,7 @@ import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { JobExperiences } from "./JobExperiences";
 import { useSession } from "./Session";
+import { Says } from "./Says";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; items: PositionSummary[]; aiEnabled: boolean };
 
@@ -261,12 +264,14 @@ export function JobsList() {
     <AppShell>
       <div className="page-head">
         <div>
-          <h1>Jobs</h1>
-          <p className="muted">{guest ? "Describe a job and get a copy of your resume tailored to it." : "Describe a job and get a copy of your base resume tailored to it."}</p>
+          <h1>My jobs</h1>
+          <p className="muted">{guest
+              ? "Paste a job you want to apply for and get a copy of your resume tailored to it."
+              : "The jobs you are applying for. Paste one to get a tailored resume, your match, a reply to the recruiter and interview preparation. To look for new openings, use Find jobs."}</p>
         </div>
       </div>
 
-      <div className="job-tabs" role="tablist" aria-label="Jobs" onKeyDown={onTabKey}>
+      <div className="job-tabs" role="tablist" aria-label="My jobs" onKeyDown={onTabKey}>
         {(["new", "history"] as const).map((t) => (
           <button
             key={t}
@@ -532,7 +537,9 @@ export function JobsList() {
             </details>
             {formError && (
               <div className="notice error" role="alert">
-                <div>{formError}</div>
+                <div>
+                  <Says text={formError} />
+                </div>
               </div>
             )}
             {state.kind === "ready" && state.aiEnabled && (
@@ -620,6 +627,7 @@ export function JobsList() {
                         </div>
                       </div>
                       <div className="row-actions">
+                        <StageSelect positionId={p.id} title={p.title} value={stageOf(p)} />
                         {p.analysis ? (
                           <span className="badge score-badge">{p.analysis.matchScore}% match</span>
                         ) : (

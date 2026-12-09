@@ -83,6 +83,14 @@ The owner preferred a bar along the top to the one down the left side.
 - It is styling only: the header's markup, its order for the keyboard and its names for screen readers are
   the same. This supersedes the side bar of ADR 0021 for wide screens.
 
+## Round six: the person's own menu
+- Signed in, the round icon at the right opens a menu: who is signed in, My profile, and Sign out. The pill
+  that showed the email and Sign out in the bar is gone, and Sign out is no longer repeated in Settings on a
+  wide screen. On a phone Profile stays among the places along the bottom, and Sign out heads Settings.
+- A message that asks for an account ("The free try has already been used…") is followed by both ways forward
+  as links, create an account or sign in, wherever it can reach someone who is not signed in (`Says`). Where
+  those two are already buttons directly under the message, they are not repeated.
+
 ## Not done (candidates for the next rounds)
 - Page headers with an icon and a short summary strip; empty states with a picture and one clear action.
 - The job page and the profile, which are the densest pages, restyled section by section.

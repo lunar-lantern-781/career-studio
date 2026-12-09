@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { hasAccount, needsAccount } from "@/lib/account";
+import { AccountMenu } from "./AccountMenu";
 import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
-import { useSession, signOutAndLeave } from "./Session";
+import { useSession } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
 const icon = (path: ReactNode) => (
@@ -50,7 +51,7 @@ const PLACES = [
   },
   {
     href: "/jobs",
-    label: "Jobs",
+    label: "My jobs",
     icon: icon(
       <>
         <rect x="3" y="7" width="18" height="13" rx="2" />
@@ -104,7 +105,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   // A free try has no profile, library or settings of its own: those pages say what an account adds.
   const gated = session?.guest === true && needsAccount(pathname);
   // Profile is the signed-in person's own page: it is not offered to someone who is not signed in.
-  const places = session?.mode === "accounts" && !hasAccount(session) ? PLACES.filter((p) => p.href !== "/profile") : PLACES;
+  // Someone not signed in at all has no jobs or resumes of their own to go to: those places are left out, so that
+  // nothing in the bar answers a click with a demand to sign in. A free try keeps My jobs, where its one job is.
+  const places =
+    session?.mode === "accounts" && !hasAccount(session)
+      ? PLACES.filter((p) => p.href !== "/profile" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
+      : PLACES;
   const current = (prefix: string) =>
     pathname.startsWith(prefix) ? ("page" as const) : undefined;
 
@@ -117,32 +123,20 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="brand">CAREER STUDIO</div>
           <nav className="shell-nav" aria-label="Primary">
             <ul>
-              {/* Profile sits apart from the places, at the right, as an icon: it is about you, not somewhere to work. */}
+              {/* On a wide screen Profile is not among the places: it is in the person's own menu at the right. */}
               {places.map((p) => (
                 <li key={p.href} className={p.href === "/profile" ? "is-aside" : undefined}>
-                  <Link href={p.href} aria-current={current(p.href)} title={p.href === "/profile" ? p.label : undefined}>
+                  <Link href={p.href} aria-current={current(p.href)} >
                     {p.icon}
-                    <span className={p.href === "/profile" ? "bar-label" : undefined}>{p.label}</span>
+                    <span>{p.label}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           </nav>
-          {/* Who is signed in, and the way out, always in view (on a phone it is at the top of the Settings panel). */}
-          {session?.mode === "accounts" && hasAccount(session) && (
-            <div className="sidebar-account">
-              <span className="sidebar-avatar" aria-hidden="true">
-                {(session.email ?? "?").trim().charAt(0).toUpperCase()}
-              </span>
-              <span className="sidebar-who" title={session.email ?? undefined}>
-                <span className="sr-only">Signed in as </span>
-                {session.email}
-              </span>
-              <button type="button" className="btn btn-sm sidebar-signout" onClick={signOutAndLeave}>
-                Sign out
-              </button>
-            </div>
-          )}
+          {/* On a wide screen: the person's own menu (who they are, their profile, the way out). On a phone
+              Profile is one of the places along the bottom, and signing out is in Settings. */}
+          <AccountMenu />
           <SettingsMenu />
         </header>
         <main id="main" className="shell-main" tabIndex={-1}>
