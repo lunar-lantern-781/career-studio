@@ -8531,3 +8531,44 @@ a.btn-danger:hover {
 .mail-auto-min {
   max-width: 460px;
 }
+
+/* ---- The application's name on a phone: a strip at the top, since the bar with the places is at the bottom ---- */
+.phone-brand {
+  display: none;
+}
+@media (max-width: 760px) {
+  .phone-brand {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: env(safe-area-inset-top) 12px 0;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(10px);
+  }
+  .phone-brand .brand {
+    display: inline-block;
+    padding: 0;
+    font-size: 14px;
+  }
+}
+/* Between a phone and a wide screen the name stays in the bar, set a little tighter so that everything fits. */
+@media (min-width: 761px) and (max-width: 960px) {
+  .sidebar .brand {
+    display: block;
+    padding: 0;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+  }
+  .sidebar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .shell-nav a {
+    padding: 8px 7px;
+  }
+}

@@ -125,8 +125,25 @@ test.describe("Home and navigation", () => {
     }
     await expectNoA11yViolations(page);
 
-    // On a phone the places sit along the bottom and nothing scrolls sideways.
+    // The application's name is on the page at every width, once, and nothing in the bar overlaps or runs off the edge.
+    const nameShown = () => page.locator(".brand").evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0).map((e) => e.textContent));
+    const barFits = () =>
+      page.evaluate(() => {
+        const parts = [...document.querySelectorAll(".sidebar .brand, .sidebar .shell-nav a, .sidebar .menu-wrap > .btn")].filter((e) => e.getClientRects().length > 0).map((e) => e.getBoundingClientRect());
+        const inOrder = parts.slice().sort((a, b) => a.left - b.left);
+        const sameRow = inOrder.every((r) => Math.abs(r.top + r.height / 2 - (inOrder[0]!.top + inOrder[0]!.height / 2)) < 30);
+        return sameRow && inOrder.every((r, i) => i === 0 || r.left >= inOrder[i - 1]!.right - 1) && Math.max(...parts.map((r) => r.right)) <= window.innerWidth;
+      });
+    expect(await nameShown()).toEqual(["CAREER STUDIO"]);
+    for (const width of [761, 820, 960, 1100]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect({ width, name: await nameShown(), fits: await barFits() }).toEqual({ width, name: ["CAREER STUDIO"], fits: true });
+    }
+
+    // On a phone the places sit along the bottom and nothing scrolls sideways. The name has a strip of its own at the top.
     await page.setViewportSize({ width: 390, height: 800 });
+    expect(await nameShown()).toEqual(["CAREER STUDIO"]);
+    await expect(page.locator(".phone-brand")).toBeInViewport();
     await expect(nav.getByRole("link", { name: "My jobs", exact: true })).toBeInViewport();
     // On a phone Profile is one of the places along the bottom, and the account and the way out head the Settings panel.
     await expect(nav.getByRole("link", { name: "Profile" })).toBeVisible();

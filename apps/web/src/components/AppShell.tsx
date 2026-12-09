@@ -139,6 +139,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <AccountMenu />
           <SettingsMenu />
         </header>
+        {/* On a phone the bar is along the bottom and has no room for the name: it is shown in a strip at the top instead. */}
+        <div className="phone-brand">
+          <span className="brand">CAREER STUDIO</span>
+        </div>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
           {/* The main pages lead back to Home. Pages below them carry their own arrow to the page above. */}
