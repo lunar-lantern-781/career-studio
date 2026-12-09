@@ -587,7 +587,7 @@ export function JobsList() {
         <section className="card" aria-labelledby="positions-heading">
           <h2 id="positions-heading">Jobs you have added</h2>
           {state.kind === "loading" && (
-            <div aria-busy="true" aria-label="Loading positions">
+            <div role="status" aria-busy="true" aria-label="Loading positions">
               <div className="skeleton" />
             </div>
           )}

@@ -296,7 +296,7 @@ export function LessonPlayer() {
   if ((info && lessonState === "loading") || (!info && course && !loaded))
     return (
       <AppShell>
-        <div aria-busy="true" aria-label="Loading the lesson">
+        <div role="status" aria-busy="true" aria-label="Loading the lesson">
           <div className="skeleton" />
           <div className="skeleton" />
         </div>
@@ -356,7 +356,7 @@ export function LessonPlayer() {
       </div>
 
       {waiting ? (
-        <div aria-busy="true" aria-label="Loading the lesson">
+        <div role="status" aria-busy="true" aria-label="Loading the lesson">
           <div className="skeleton" />
           <div className="skeleton" />
         </div>

@@ -70,8 +70,9 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - **Gate**: export fixtures pass against the real renderer.
 
 ## Milestone 4 — Hardening and release (Sprint 4)
-- [ ] Accessibility pass: axe on every screen, manual keyboard walkthrough
-- [ ] Error states reviewed on every screen
+- [x] Accessibility pass (2026-12-09, ADR 0041): every screen audited in light, dark, wide and phone, and while loading; keyboard-only checks on the main screens; eleven loading placeholders given a role
+- [ ] A walkthrough by hand with a screen reader and at 200% zoom
+- [x] Error states (ADR 0041): own pages for an unknown address, a page that fails and a total failure; every screen tested with the server unreachable
 - [x] Security review, first pass (2026-12-09, ADR 0040): three reviews by reading the code; ownership, secrets and logs found sound; ten fixes (Word preview script, Word file limits, content security policy, registration by emailed link only, confirmed address for paid services, allowances taken atomically, mail readings under the AI ceiling, charged AI failures counted, storage ceilings, linear HTML reading)
 - [ ] Security review, second pass: the items listed as not done in ADR 0040
 - [x] Backup / restore and deletion procedures (`docs/operations.md`, 2026-12-09): what holds data and what backs it up, point-in-time restore steps, secret recovery, deleting a person's data; "Delete my account" built (Settings, by password, every row checked by test); backup and restore rehearsed on the local database

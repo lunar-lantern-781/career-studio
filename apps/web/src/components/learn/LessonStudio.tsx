@@ -194,7 +194,7 @@ export function LessonStudio() {
       <section aria-labelledby="studio-list-heading" className="studio-list">
         <h2 id="studio-list-heading">Written lessons</h2>
         {!loaded ? (
-          <div className="skeleton" aria-label="Loading" />
+          <div className="skeleton" role="status" aria-label="Loading" />
         ) : written.length === 0 ? (
           <p className="muted">None yet. Lessons you have written appear here as drafts.</p>
         ) : (

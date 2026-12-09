@@ -258,7 +258,7 @@ export function FindJobs() {
             </div>
           )}
           {busy && (
-            <div aria-busy="true" aria-label="Searching jobs">
+            <div role="status" aria-busy="true" aria-label="Searching jobs">
               <div className="skeleton" />
               <div className="skeleton" />
             </div>

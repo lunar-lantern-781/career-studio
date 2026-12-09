@@ -175,7 +175,7 @@ export function HomePage() {
         </nav>
 
         {state.kind === "loading" && (
-          <div aria-busy="true" aria-label="Loading your resume and jobs">
+          <div role="status" aria-busy="true" aria-label="Loading your resume and jobs">
             <div className="skeleton" />
           </div>
         )}

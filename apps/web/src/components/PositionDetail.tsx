@@ -235,7 +235,7 @@ export function PositionDetail() {
       <AppShell>
         <BackLink href="/jobs#history" to="My jobs" />
         {load.kind === "loading" && (
-          <div aria-busy="true" aria-label="Loading position">
+          <div role="status" aria-busy="true" aria-label="Loading position">
             <div className="skeleton" />
           </div>
         )}

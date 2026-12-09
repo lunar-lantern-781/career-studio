@@ -421,7 +421,7 @@ export function ProfileEditor() {
             </div>
           </div>
         ) : (
-          <div aria-busy="true" aria-label="Loading profile">
+          <div role="status" aria-busy="true" aria-label="Loading profile">
             <div className="skeleton" style={{ marginBottom: 10 }} />
             <div className="skeleton" />
           </div>

@@ -233,7 +233,7 @@ export function JobEmails() {
             </div>
           </div>
         )}
-        {text === "loading" && <div className="skeleton" aria-label="Loading the email" />}
+        {text === "loading" && <div className="skeleton" role="status" aria-label="Loading the email" />}
         {typeof text === "string" && text !== "loading" && (
           <div className="lead-email" role="group" aria-label={`The email about ${lead.title}`}>
             <p className="hint">Subject: {lead.subject}</p>
@@ -273,7 +273,7 @@ export function JobEmails() {
       )}
 
       {load.kind === "loading" && (
-        <div aria-busy="true" aria-label="Loading your job emails">
+        <div role="status" aria-busy="true" aria-label="Loading your job emails">
           <div className="skeleton" />
           <div className="skeleton" />
         </div>
