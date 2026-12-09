@@ -134,6 +134,46 @@ test.describe("Accounts", () => {
     await expect(page).toHaveURL(/\/signin$/);
   });
 
+  test("an account is deleted from Settings with its password, and then it is gone", async ({ page, request }) => {
+    const email = newEmail();
+    await page.goto("/signup");
+    await fill(page, email, PASSWORD);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goto("/settings");
+    const account = page.getByRole("region", { name: "Account" });
+
+    // It is asked for in a dialog of its own, which says what goes and can be backed out of.
+    await account.getByRole("button", { name: "Delete my account…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+    await expect(dialog).toContainText(email);
+    await expect(dialog).toContainText("This cannot be undone.");
+    await expect(dialog.getByLabel("Your password, to confirm")).toBeFocused();
+    await expectNoA11yViolations(page);
+    await dialog.getByRole("button", { name: "Keep my account" }).click();
+    await expect(dialog).toBeHidden();
+
+    // Not without the password, and not with a wrong one.
+    await account.getByRole("button", { name: "Delete my account…" }).click();
+    await dialog.getByRole("button", { name: "Delete account for good" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("Enter your password.");
+    await dialog.getByLabel("Your password, to confirm").fill("not my password");
+    await dialog.getByRole("button", { name: "Delete account for good" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("That is not your password.");
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Account" })).toContainText(email); // still there
+
+    await page.getByRole("region", { name: "Account" }).getByRole("button", { name: "Delete my account…" }).click();
+    await dialog.getByLabel("Your password, to confirm").fill(PASSWORD);
+    await dialog.getByRole("button", { name: "Delete account for good" }).click();
+
+    // Signed out, on the start page; the address and password no longer sign in.
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goto("/resumes");
+    await expect(page).toHaveURL(/\/signin\?next=%2Fresumes$/);
+    expect((await request.post("/api/v1/auth/sign-in", { headers, data: { email, password: PASSWORD } })).status()).toBe(401);
+  });
+
   test("the password is changed from Settings, and the new one signs in", async ({ page }) => {
     const email = newEmail();
     const next = "Different-pass-7";

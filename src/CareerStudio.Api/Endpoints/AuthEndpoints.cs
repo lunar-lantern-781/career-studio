@@ -9,6 +9,7 @@ namespace CareerStudio.Api.Endpoints;
 
 public sealed record CredentialsRequest(string? Email, string? Password);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+public sealed record DeleteAccountRequest(string? Password);
 
 /// <param name="Mode">"accounts" when people sign in; "local" when the app runs for one person without a sign-in.</param>
 /// <param name="ConfirmEmail">True when this account still has to open the link emailed to it; AI features wait for that.</param>
@@ -168,6 +169,24 @@ public static class AuthEndpoints
             if (accounts) await http.SignOutAsync(Accounts.Scheme);
             return Results.NoContent();
         }).AllowAnonymous();
+
+        // Deletes the account and everything kept for it. A Gmail permission is given up at Google first, while there
+        // is still an account to act for; if that fails the account is deleted all the same.
+        auth.MapPost("/delete-account", async (DeleteAccountRequest body, HttpContext http, AccountManager svc, ICurrentUser me,
+            CareerStudio.Modules.Inbox.Managers.MailManager mail, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            RequireAccounts(accounts);
+            if (me.IsGuest) throw new AccountException(409, "no_password", "A free try has no account to delete: its work is removed on its own.");
+            await svc.CheckPasswordForDeletionAsync(me.UserId, body.Password, ct);
+            try { await mail.DeleteAllAsync(ct); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logs.CreateLogger("CareerStudio.Account").LogWarning("Mail connections could not be given up before an account was deleted: {Reason}", e.GetType().Name);
+            }
+            await svc.DeleteAccountAsync(me.UserId, body.Password, ct);
+            await http.SignOutAsync(Accounts.Scheme);
+            return Results.NoContent();
+        }).RequireRateLimiting(RateLimitPolicy);
 
         // The session that changes the password stays signed in; every other one ends.
         auth.MapPost("/password", async (ChangePasswordRequest body, HttpContext http, AccountManager svc, ICurrentUser me, CancellationToken ct) =>

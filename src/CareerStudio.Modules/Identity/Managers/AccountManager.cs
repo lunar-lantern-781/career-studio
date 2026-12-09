@@ -265,6 +265,55 @@ public sealed class AccountManager(
     }
 
     /// <summary>Changes the password. Every session opened before the change stops working.</summary>
+    /// <summary>
+    /// Deletes an account and everything kept for it, for good: profile, resumes and their versions and files,
+    /// jobs with their analyses, tailoring and replies, lesson progress, job emails found, the day's counts and the
+    /// links emailed to it. The person proves it is theirs with their password; wrong ones lock as at sign-in.
+    /// It cannot be undone here. The database's own backups (kept for a week) still hold it until they age out.
+    /// </summary>
+    public async Task DeleteAccountAsync(Guid id, string? password, CancellationToken ct)
+    {
+        await CheckPasswordForDeletionAsync(id, password, ct);
+
+        var scope = id.ToString("N");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Two kinds of row are not removed with the user by the database itself: export jobs, and the day's counts
+        // of searches and code runs, which are kept under the account's id as text.
+        await db.ExportJobs.Where(j => j.UserId == id).ExecuteDeleteAsync(ct);
+        await db.Set<Jobs.DataObjects.JobSearchUse>().Where(u => u.Scope == scope).ExecuteDeleteAsync(ct);
+        await db.Set<Learning.DataObjects.CodeRunUse>().Where(u => u.Scope == scope).ExecuteDeleteAsync(ct);
+        // Everything else belongs to the user row and goes with it.
+        await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync(ct);
+        await tx.CommitAsync(ct);
+        logger.LogInformation("Account {UserId} was deleted at its owner's request", id);
+    }
+
+    /// <summary>The check that comes before deleting: the account is one that can be deleted here, and the password is its own.</summary>
+    public async Task CheckPasswordForDeletionAsync(Guid id, string? password, CancellationToken ct)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new UnauthorizedAccessException();
+        if (user.Id == DatabaseInitializer.LocalUserId || user.PasswordHash is null)
+            throw new AccountException(409, "no_password", "This account does not sign in with a password, so it cannot be deleted here.");
+        if (user.LockedUntil is { } until && until > Now)
+            throw new AccountException(429, "account_locked", "Too many wrong passwords. Try again later.");
+        if (Hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") == PasswordVerificationResult.Failed)
+        {
+            user.FailedSignIns++;
+            if (user.FailedSignIns >= _options.MaxFailedSignIns)
+            {
+                user.FailedSignIns = 0;
+                user.LockedUntil = Now.AddMinutes(_options.LockMinutes);
+            }
+            await db.SaveChangesAsync(ct);
+            throw new ValidationFailedException(new Dictionary<string, string[]> { ["password"] = ["That is not your password."] });
+        }
+        if (user.FailedSignIns != 0)
+        {
+            user.FailedSignIns = 0;
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
     public async Task<User> ChangePasswordAsync(Guid id, string? current, string? next, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new UnauthorizedAccessException();

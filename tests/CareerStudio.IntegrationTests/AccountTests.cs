@@ -161,6 +161,79 @@ public class HostedAccountTests(HostedAccountsFactory factory) : IClassFixture<H
     }
 }
 
+public class DeleteAccountTests(EmailAccountsFactory factory) : IClassFixture<EmailAccountsFactory>
+{
+    /// <summary>How many rows in any table are kept under this account: by a UserId column, or by its id as text.</summary>
+    private Task<int> RowsKeptForAsync(Guid userId) => factory.WithDbAsync(async db =>
+    {
+        var connection = db.Database.GetDbConnection();
+        await db.Database.OpenConnectionAsync();
+        var tables = new List<(string Table, string Column)>();
+        await using (var list = connection.CreateCommand())
+        {
+            list.CommandText = "SELECT t.name, c.name FROM sys.tables t JOIN sys.columns c ON c.object_id = t.object_id WHERE c.name IN ('UserId', 'Scope')";
+            await using var reader = await list.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) tables.Add((reader.GetString(0), reader.GetString(1)));
+        }
+        Assert.Contains(tables, t => t.Table == "Resumes");
+        var total = 0;
+        foreach (var (table, column) in tables)
+        {
+            await using var count = connection.CreateCommand();
+            count.CommandText = $"SELECT COUNT(*) FROM [{table}] WHERE [{column}] = @id";
+            var id = count.CreateParameter();
+            (id.ParameterName, id.Value) = ("@id", column == "Scope" ? userId.ToString("N") : userId);
+            count.Parameters.Add(id);
+            total += Convert.ToInt32(await count.ExecuteScalarAsync());
+        }
+        total += await db.Users.CountAsync(u => u.Id == userId);
+        return total;
+    });
+
+    private async Task<Guid> IdOfAsync(string email) => await factory.WithDbAsync(db => db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync());
+
+    [Fact]
+    public async Task An_account_is_deleted_with_everything_kept_for_it_and_only_by_its_own_password()
+    {
+        var (client, email) = await factory.RegisteredAsync();
+        await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token = factory.Email.TokenFor(email) });
+        var (other, otherEmail) = await factory.RegisteredAsync();
+        // Something of every kind: a profile with skills, a resume with a version, a job, a search and a code run counted.
+        foreach (var c in new[] { client, other })
+        {
+            await c.SetSkillsAsync("C#", "SQL Server");
+            await c.SetBaseResumeAsync();
+            await c.CreatePositionAsync();
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/job-search?keywords=Delete%20Engineer")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendJsonAsync(HttpMethod.Post, "/api/v1/learning/run", new { language = "csharp", code = "System.Console.WriteLine(15);" })).StatusCode);
+        var (id, otherId) = (await IdOfAsync(email), await IdOfAsync(otherEmail));
+        var before = await RowsKeptForAsync(id);
+        var otherBefore = await RowsKeptForAsync(otherId);
+        Assert.True(before >= 6, $"only {before} rows were made for the account");
+
+        // Not without the password, and not with a wrong one: nothing is touched.
+        await (await client.PostAsJsonAsync("/api/v1/auth/delete-account", new { password = "" })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        await (await client.PostAsJsonAsync("/api/v1/auth/delete-account", new { password = "Wrong-horse-9" })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        Assert.Equal(before, await RowsKeptForAsync(id));
+        // And not without signing in.
+        await (await factory.Browser().PostAsJsonAsync("/api/v1/auth/delete-account", new { password = AccountsFactory.Password })).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/v1/auth/delete-account", new { password = AccountsFactory.Password })).StatusCode);
+
+        // Nothing is left under the account, the session is over, and the address can no longer sign in.
+        Assert.Equal(0, await RowsKeptForAsync(id));
+        Assert.False((await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["signedIn"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/profile")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.Browser().PostAsJsonAsync("/api/v1/auth/sign-in", new { email, password = AccountsFactory.Password })).StatusCode);
+        // Nobody else's work is touched.
+        Assert.Equal(otherBefore, await RowsKeptForAsync(otherId));
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/v1/profile")).StatusCode);
+        // The address is free again.
+        Assert.Equal(HttpStatusCode.OK, (await factory.Browser().PostAsJsonAsync("/api/v1/auth/register", new { email, password = AccountsFactory.Password })).StatusCode);
+    }
+}
+
 public class UnconfirmedAccountTests(EmailAccountsFactory factory) : IClassFixture<EmailAccountsFactory>
 {
     [Fact]

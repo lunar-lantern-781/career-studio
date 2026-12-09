@@ -365,6 +365,7 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 |--------|------|------|--------|
 | GET | `/auth/session` | – | `200 { mode: "accounts" \| "local", signedIn, email, registrationOpen }`. Never an error for a signed-out visitor. |
 | POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`; `403 signup_by_email` wherever email can be sent (an account is then made with `/auth/sign-up`, ADR 0040). |
+| POST | `/auth/delete-account` | `{ password }` | `204`; the account and everything kept for it is removed and the session ends. `422 validation_failed` with `errors.password` for a wrong or missing password (wrong ones lock as at sign-in); `409 no_password` for a free try. |
 | POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password); `429 account_locked` after five wrong passwords, for 15 minutes. |
 | POST | `/auth/sign-out` | – | `204`; the cookie is cleared. |
 | POST | `/auth/password` | `{ currentPassword, newPassword }` | `204`; every other session of the account ends. `422` with `errors.currentPassword` / `errors.newPassword`. |

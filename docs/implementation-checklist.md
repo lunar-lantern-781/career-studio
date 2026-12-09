@@ -74,7 +74,8 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [ ] Error states reviewed on every screen
 - [x] Security review, first pass (2026-12-09, ADR 0040): three reviews by reading the code; ownership, secrets and logs found sound; ten fixes (Word preview script, Word file limits, content security policy, registration by emailed link only, confirmed address for paid services, allowances taken atomically, mail readings under the AI ceiling, charged AI failures counted, storage ceilings, linear HTML reading)
 - [ ] Security review, second pass: the items listed as not done in ADR 0040
-- [ ] Backup / restore and deletion procedures (`docs/operations.md`)
+- [x] Backup / restore and deletion procedures (`docs/operations.md`, 2026-12-09): what holds data and what backs it up, point-in-time restore steps, secret recovery, deleting a person's data; "Delete my account" built (Settings, by password, every row checked by test); backup and restore rehearsed on the local database
+- [ ] Rehearse the hosted point-in-time restore (creates a second database: needs the owner's say); add delete locks on the database server and the vault
 - [ ] Full-stack Docker Compose profile; README reproducible from clean checkout
 - **Gate**: V1 definition of done (spec p.16).
 

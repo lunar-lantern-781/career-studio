@@ -237,6 +237,10 @@ export const api = {
   resetPassword(token: string, password: string) {
     return request<void>("POST", "/auth/reset-password", { body: { token, password } });
   },
+  /** Deletes the signed-in account and everything kept for it. It cannot be undone. */
+  deleteAccount(password: string) {
+    return request<void>("POST", "/auth/delete-account", { body: { password } });
+  },
   changePassword(currentPassword: string, newPassword: string) {
     return request<void>("POST", "/auth/password", { body: { currentPassword, newPassword } });
   },

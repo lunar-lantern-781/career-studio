@@ -2914,6 +2914,12 @@ html {
 .account-card h3 {
   margin: 0;
 }
+.account-delete {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
 .account-password {
   max-width: 420px;
   padding-top: 14px;
