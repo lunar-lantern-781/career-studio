@@ -74,6 +74,12 @@ public static class ModuleRegistration
         services.Configure<Learning.ExternalServices.CodeRunnerOptions>(configuration.GetSection("CodeRunner"));
         services.AddHttpClient<Learning.ExternalServices.ICodeRunner, Learning.ExternalServices.Judge0Runner>();
         services.AddScoped<Learning.Managers.CodeRunManager>();
+        services.Configure<Inbox.Managers.MailOptions>(configuration.GetSection("Mail"));
+        services.Configure<Inbox.ExternalServices.GmailOptions>(configuration.GetSection("Gmail"));
+        services.AddHttpClient<Inbox.ExternalServices.IGmailClient, Inbox.ExternalServices.GoogleGmailClient>();
+        services.AddSingleton<Inbox.BusinessObjects.TokenVault>();
+        services.AddScoped<Inbox.Managers.MailIntake>();
+        services.AddScoped<Inbox.Managers.MailManager>();
         return services;
     }
 }

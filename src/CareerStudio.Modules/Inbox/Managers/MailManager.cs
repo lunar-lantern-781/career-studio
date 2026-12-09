@@ -1,0 +1,217 @@
+using System.Security.Cryptography;
+using CareerStudio.Modules.Ai.ExternalServices;
+using CareerStudio.Modules.Identity.ExternalServices;
+using CareerStudio.Modules.Identity.Managers;
+using CareerStudio.Modules.Inbox.DataObjects;
+using CareerStudio.Modules.Inbox.ExternalServices;
+using CareerStudio.Modules.Jobs.DataObjects;
+using CareerStudio.Modules.Jobs.Managers;
+using CareerStudio.Modules.Shared;
+using CareerStudio.Modules.Shared.Persistence;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CareerStudio.Modules.Inbox.Managers;
+
+/// <summary>
+/// Job requirements from email, for the signed-in account (ADR 0039): its forwarding address, its Gmail
+/// connection, its morning email, and the requirements that were found. Accounts only.
+/// </summary>
+public sealed class MailManager(
+    CareerStudioDbContext db, ICurrentUser currentUser, MailIntake intake, IGmailClient gmail, IEmailSender sender, IAgentModel model, PositionManager positions,
+    IDataProtectionProvider protection, BusinessObjects.TokenVault vault, IOptions<MailOptions> options, TimeProvider clock, ILogger<MailManager> logger)
+{
+    public const string StatePurpose = "CareerStudio.Inbox.GmailState.v1";
+    public const int StateMinutes = 15;
+    public const int MaxLeads = 100;
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    // A morning email needs a way to send email, an address to link to, and something that starts the run each day.
+    private bool CanEmail => sender.IsConfigured && intake.PublicUrl is not null && options.Value.MorningRun;
+
+    private void RequireAccount()
+    {
+        if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to have job emails read for you: it is free.");
+    }
+
+    public async Task<MailStatusDto> GetAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        var fresh = await db.Set<JobLead>().CountAsync(l => l.UserId == s.UserId && l.Status == LeadStatus.New, ct);
+        return new MailStatusDto(intake.ForwardAddressOf(s),
+            s.ForwardConfirmAt is { } at ? new ForwardConfirmDto(s.ForwardConfirmCode, s.ForwardConfirmLink, Utc(at)) : null,
+            new GmailStatusDto(gmail.IsConfigured && intake.PublicUrl is not null, s.GmailToken is not null, s.GmailAddress, s.GmailCheckedAt is { } c ? Utc(c) : null, s.GmailProblem),
+            new DigestDto(s.DigestOn, s.DigestHour, s.TimeZone), CanEmail, fresh, model.IsConfigured);
+    }
+
+    public async Task<MailStatusDto> SetDigestAsync(SetDigestRequest? request, CancellationToken ct)
+    {
+        RequireAccount();
+        var errors = new Dictionary<string, string[]>();
+        if (request?.On is null) errors["on"] = ["Say whether the morning email is on or off."];
+        if (request?.Hour is not (>= 0 and <= 23)) errors["hour"] = ["Choose an hour of the day."];
+        var zone = request?.TimeZone?.Trim() ?? "";
+        if (zone.Length is 0 or > 64 || !TimeZoneInfo.TryFindSystemTimeZoneById(zone, out _)) errors["timeZone"] = ["Choose a time zone from the list."];
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+        if (request!.On == true && !CanEmail)
+            throw new AccountException(409, "email_unavailable", "The morning email is not switched on for this copy of Career Studio yet.");
+
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        (s.DigestOn, s.DigestHour, s.TimeZone) = (request.On!.Value, request.Hour!.Value, zone);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(ct);
+    }
+
+    // ---- Gmail ----
+
+    private string RedirectUri => $"{intake.PublicUrl}/api/v1/mail/gmail/callback";
+
+    /// <summary>The address on Google's site to send the person to. It carries a note of who asked, which only this application can read.</summary>
+    public string GmailConnectUrl()
+    {
+        RequireAccount();
+        if (!gmail.IsConfigured || intake.PublicUrl is null) throw new AccountException(409, "gmail_unavailable", "Connecting Gmail is not set up on this copy of Career Studio. Forwarding still works.");
+        var state = protection.CreateProtector(StatePurpose).Protect($"{currentUser.UserId:N}|{new DateTimeOffset(Now.AddMinutes(StateMinutes)).ToUnixTimeSeconds()}");
+        return gmail.AuthUrl(state, RedirectUri);
+    }
+
+    /// <summary>
+    /// Google sends the person back here. The note must be one this application wrote, for this same person, a
+    /// short while ago. Returns how it went, as a word the page shows a message for.
+    /// </summary>
+    public async Task<string> GmailCallbackAsync(string? code, string? state, string? error, CancellationToken ct)
+    {
+        RequireAccount();
+        if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state)) return "declined";
+        try
+        {
+            var parts = protection.CreateProtector(StatePurpose).Unprotect(state).Split('|');
+            if (parts.Length != 2 || parts[0] != currentUser.UserId.ToString("N") || !long.TryParse(parts[1], out var until) || DateTimeOffset.FromUnixTimeSeconds(until).UtcDateTime < Now) return "expired";
+        }
+        catch (CryptographicException)
+        {
+            return "expired";
+        }
+        if (!gmail.IsConfigured || intake.PublicUrl is null) return "failed";
+
+        GmailGrant grant;
+        try
+        {
+            grant = await gmail.ExchangeAsync(code, RedirectUri, ct);
+        }
+        catch (GmailException e)
+        {
+            logger.LogWarning("A Gmail connection could not be completed: {Reason}", e.Message);
+            return "failed";
+        }
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        (s.GmailToken, s.GmailAddress, s.GmailConnectedAt, s.GmailCheckedAt, s.GmailProblem) =
+            (vault.Seal(grant.RefreshToken), grant.Address.Length > 0 ? grant.Address : null, Now, null, null);
+        await db.SaveChangesAsync(ct);
+        return "connected";
+    }
+
+    /// <summary>Forgets the Gmail connection and tells Google the permission is given up. What was already found stays.</summary>
+    public async Task<MailStatusDto> GmailDisconnectAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        if (s.GmailToken is { } kept)
+        {
+            try { await gmail.RevokeAsync(vault.Open(kept), ct); }
+            catch (CryptographicException) { }
+        }
+        (s.GmailToken, s.GmailAddress, s.GmailConnectedAt, s.GmailCheckedAt, s.GmailProblem) = (null, null, null, null, null);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(ct);
+    }
+
+    /// <summary>A look at Gmail now, asked for by the person. A few a day, because each one reads mail with the AI.</summary>
+    public async Task<MailCheckDto> CheckNowAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        if (s.GmailToken is null) throw new AccountException(409, "gmail_not_connected", "Connect Gmail first.");
+        var day = DateOnly.FromDateTime(Now);
+        if (s.CountDay != day) (s.CountDay, s.ReadsToday, s.ReceivedToday, s.ChecksToday) = (day, 0, 0, 0);
+        if (s.ChecksToday >= options.Value.ManualChecksPerDay)
+            throw new AccountException(429, "check_limit_reached", "That is all the checks for today. Your email is checked again in the morning.");
+        s.ChecksToday++;
+        var result = await intake.CheckGmailAsync(s, ct);
+        await db.SaveChangesAsync(ct);
+        if (s.GmailProblem is { } problem) throw new AccountException(502, "gmail_failed", problem);
+        return result;
+    }
+
+    // ---- What was found ----
+
+    private IQueryable<JobLead> Mine => db.Set<JobLead>().Where(l => l.UserId == currentUser.UserId);
+
+    public async Task<IReadOnlyList<JobLeadDto>> LeadsAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        // New ones first, then the rest, newest first. The email's text is left out of the list.
+        var leads = await Mine.AsNoTracking().OrderBy(l => l.Status == LeadStatus.New ? 0 : 1).ThenByDescending(l => l.ReceivedAt).Take(MaxLeads)
+            .Select(l => new JobLead { Id = l.Id, UserId = l.UserId, Source = l.Source, FromName = l.FromName, FromAddress = l.FromAddress, Subject = l.Subject, ReceivedAt = l.ReceivedAt,
+                Title = l.Title, Company = l.Company, Location = l.Location, Terms = l.Terms, Status = l.Status, PositionId = l.PositionId, Method = l.Method, Description = l.Description })
+            .ToListAsync(ct);
+        var skills = await intake.SkillsNamedAsync(currentUser.UserId, leads, ct);
+        return leads.Select(l => ToDto(l, skills[l.Id])).ToList();
+    }
+
+    public async Task<JobLeadDto> LeadAsync(Guid id, CancellationToken ct)
+    {
+        RequireAccount();
+        var lead = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
+        var skills = await intake.SkillsNamedAsync(currentUser.UserId, [lead], ct);
+        return ToDto(lead, skills[lead.Id]) with { Description = lead.Description };
+    }
+
+    /// <summary>Makes the requirement one of the person's jobs: its title, company and text become the job. Asking twice gives the same job.</summary>
+    public async Task<JobLeadDto> AddAsync(Guid id, CancellationToken ct)
+    {
+        RequireAccount();
+        var lead = await Mine.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
+        if (lead.PositionId is { } existing && await db.Positions.AnyAsync(p => p.Id == existing && p.UserId == currentUser.UserId, ct)) return await LeadAsync(id, ct);
+        var position = await positions.CreateAsync(new CreatePositionRequest(lead.Title, lead.Company, lead.Description), ct);
+        (lead.PositionId, lead.Status) = (position.Id, LeadStatus.Added);
+        await db.SaveChangesAsync(ct);
+        return await LeadAsync(id, ct);
+    }
+
+    public async Task<JobLeadDto> DismissAsync(Guid id, bool dismissed, CancellationToken ct)
+    {
+        RequireAccount();
+        var lead = await Mine.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
+        if (lead.Status != LeadStatus.Added) lead.Status = dismissed ? LeadStatus.Dismissed : LeadStatus.New;
+        await db.SaveChangesAsync(ct);
+        return await LeadAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Forgets everything kept about the account's email: the Gmail connection (given up at Google too), every
+    /// requirement found, and the morning email. The forwarding address is replaced, so the old one stops working.
+    /// Jobs already added stay: they are the person's own.
+    /// </summary>
+    public async Task DeleteAllAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        if (s.GmailToken is { } kept)
+        {
+            try { await gmail.RevokeAsync(vault.Open(kept), ct); }
+            catch (CryptographicException) { }
+        }
+        await Mine.ExecuteDeleteAsync(ct);
+        db.Set<MailSettings>().Remove(s);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static JobLeadDto ToDto(JobLead l, IReadOnlyList<string> skills) =>
+        new(l.Id, l.Source, l.FromName, l.FromAddress, l.Subject, Utc(l.ReceivedAt), l.Title, l.Company, l.Location, l.Terms, l.Status, l.PositionId, l.Method, skills);
+
+    private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+}

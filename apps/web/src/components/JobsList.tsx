@@ -269,6 +269,13 @@ export function JobsList() {
               ? "Paste a job you want to apply for and get a copy of your resume tailored to it."
               : "The jobs you are applying for. Paste one to get a tailored resume, your match, a reply to the recruiter and interview preparation. To look for new openings, use Find jobs."}</p>
         </div>
+        {!guest && (
+          <div className="head-actions">
+            <Link href="/job-emails" className="btn">
+              From your email
+            </Link>
+          </div>
+        )}
       </div>
 
       <div className="job-tabs" role="tablist" aria-label="My jobs" onKeyDown={onTabKey}>

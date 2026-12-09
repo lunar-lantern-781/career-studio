@@ -26,7 +26,13 @@ const config: NextConfig = {
   // own, shorter limit on each AI call, so this is only ever reached if the API itself hangs.
   experimental: { proxyTimeout: 330_000 },
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
+    return [
+      { source: "/api/:path*", destination: `${apiUrl}/api/:path*` },
+      // The service that receives forwarded mail hands each email over here (ADR 0039). It needs its secret; without
+      // one the API answers as if this did not exist. The door that starts the morning run is not passed on: only
+      // the scheduler, inside the hosting network, can reach it.
+      { source: "/hooks/mail/inbound", destination: `${apiUrl}/hooks/mail/inbound` },
+    ];
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

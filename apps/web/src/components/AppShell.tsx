@@ -93,7 +93,7 @@ const PLACES = [
 ];
 
 /** The pages one step below Home. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/profile", "/settings"];
+const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/profile", "/settings", "/job-emails"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.

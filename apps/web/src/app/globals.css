@@ -8335,3 +8335,162 @@ a.btn-danger:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- Job emails (ADR 0039): what was found, where it comes from, the morning email ---- */
+.lead-section {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.lead-section > h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.lead-section > .btn {
+  justify-self: start;
+}
+.lead-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lead-list li + li {
+  margin-top: 0;
+}
+.card.lead {
+  gap: 10px;
+  border-left: 4px solid var(--accent);
+}
+.card.lead.is-added {
+  border-left-color: var(--success);
+}
+.card.lead.is-dismissed {
+  border-left-color: var(--border-strong, var(--border));
+  opacity: 0.85;
+}
+.lead-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lead-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.lead-what h3 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.lead-what p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.lead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lead-actions .btn {
+  text-decoration: none;
+}
+.lead-email {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2, var(--surface));
+}
+.lead-email p {
+  margin: 0;
+}
+.lead-email pre {
+  margin: 0;
+  max-height: 380px;
+  overflow: auto;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.mail-sources .card,
+.mail-digest {
+  display: grid;
+  gap: 10px;
+}
+.mail-sources h2 {
+  margin: 0;
+}
+.mail-sources p,
+.mail-digest p {
+  margin: 0;
+}
+.mail-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mail-address code {
+  padding: 6px 10px;
+  border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 8px;
+  background: var(--surface-2, var(--surface));
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.mail-steps,
+.mail-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+.mail-steps li + li,
+.mail-facts li + li {
+  margin-top: 0;
+}
+.mail-confirm {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--success) 45%, var(--border));
+  border-radius: 10px;
+  background: var(--success-soft);
+}
+.mail-digest-when {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(220px, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .mail-digest-when {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead-head {
+    flex-direction: column;
+  }
+}
+.mail-sources ~ section.card {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.mail-sources ~ section.card h2 {
+  margin: 0;
+}

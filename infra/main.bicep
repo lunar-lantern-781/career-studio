@@ -42,6 +42,12 @@ param registrationOpen bool = true
 @description('Custom addresses already attached to the web app (name, bindingType, certificateId), as Azure reports them. The deploy script reads them from the running app and passes them back, so that a deploy keeps a domain someone attached and never removes it.')
 param webCustomDomains array = []
 
+@description('The domain forwarded mail is received on (ADR 0039), such as in.example.com. Empty: the hosted app does not receive mail.')
+param mailInboundDomain string = ''
+
+@description('When the morning run happens, as a cron expression in UTC ("30 12 * * *" is 12:30 UTC every day). Empty: there is no morning run. Each run wakes the database, which then stays awake for an hour.')
+param mailRunCron string = ''
+
 var suffix = uniqueString(resourceGroup().id)
 var names = {
   logs: '${prefix}-logs'
@@ -184,7 +190,7 @@ var environmentDomain = ownEnvironment ? appsEnvironment!.properties.defaultDoma
 var publicUrl = empty(webCustomDomains) ? 'https://${names.web}.${environmentDomain}' : 'https://${webCustomDomains[0].name}'
 
 // Key Vault secret references (the provisioning script stores the values).
-var secretNames = ['sql-connection-string', 'openai-api-key', 'zeptomail-api-key', 'jobsearch-api-key', 'coderunner-api-key', 'coderunner-main-url', 'coderunner-extra-url']
+var secretNames = ['sql-connection-string', 'openai-api-key', 'zeptomail-api-key', 'jobsearch-api-key', 'coderunner-api-key', 'coderunner-main-url', 'coderunner-extra-url', 'gmail-client-id', 'gmail-client-secret', 'mail-run-secret', 'mail-inbound-secret', 'mail-token-key']
 var appSecrets = [
   for s in secretNames: {
     name: s
@@ -227,6 +233,16 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             { name: 'CodeRunner__ApiKey', secretRef: 'coderunner-api-key' }
             { name: 'CodeRunner__MainUrl', secretRef: 'coderunner-main-url' }
             { name: 'CodeRunner__ExtraUrl', secretRef: 'coderunner-extra-url' }
+            // Job requirements from email (ADR 0039). Each is "not-configured" until given, which the app reads as absent.
+            { name: 'Gmail__ClientId', secretRef: 'gmail-client-id' }
+            { name: 'Gmail__ClientSecret', secretRef: 'gmail-client-secret' }
+            { name: 'Mail__RunSecret', secretRef: 'mail-run-secret' }
+            { name: 'Mail__InboundSecret', secretRef: 'mail-inbound-secret' }
+            // The key Gmail permissions are sealed with before they are stored. It is in the vault, not the database.
+            { name: 'Mail__TokenKey', secretRef: 'mail-token-key' }
+            { name: 'Mail__InboundDomain', value: mailInboundDomain }
+            // The morning email is offered only when something runs it.
+            { name: 'Mail__MorningRun', value: string(!empty(mailRunCron)) }
             // Links in account emails point here.
             { name: 'Email__PublicUrl', value: publicUrl }
             { name: 'Auth__OwnerEmail', value: ownerEmail }
@@ -288,6 +304,50 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
     }
   }
   dependsOn: [api, identityCanPull]
+}
+
+// The morning run (ADR 0039): on a schedule, one small container asks the API, inside the hosting network, to do
+// the run. It is the web image, used only for its Node: nothing new is downloaded. The API wakes for the request.
+resource mailRun 'Microsoft.App/jobs@2024-03-01' = if (deployApps && !empty(mailRunCron)) {
+  name: '${prefix}-mail-run'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${identity.id}': {} }
+  }
+  properties: {
+    environmentId: environmentId
+    configuration: {
+      triggerType: 'Schedule'
+      scheduleTriggerConfig: { cronExpression: mailRunCron, parallelism: 1, replicaCompletionCount: 1 }
+      // Long enough for the API and the database to wake up.
+      replicaTimeout: 900
+      replicaRetryLimit: 1
+      registries: [{ server: registry.properties.loginServer, identity: identity.id }]
+      secrets: [
+        {
+          name: 'mail-run-secret'
+          keyVaultUrl: 'https://${names.vault}${environment().suffixes.keyvaultDns}/secrets/mail-run-secret'
+          identity: identity.id
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'run'
+          image: webImage
+          resources: { cpu: json('0.25'), memory: '0.5Gi' }
+          command: ['node', '-e', 'fetch(process.env.RUN_URL,{method:"POST",headers:{"X-CareerStudio-Hook":process.env.RUN_SECRET}}).then(async r=>{console.log(r.status,await r.text());if(!r.ok)process.exit(1)}).catch(e=>{console.error(e.message);process.exit(1)})']
+          env: [
+            { name: 'RUN_URL', value: 'http://${names.api}/hooks/mail/run' }
+            { name: 'RUN_SECRET', secretRef: 'mail-run-secret' }
+          ]
+        }
+      ]
+    }
+  }
+  dependsOn: [api, identityCanPull, identityCanReadSecrets]
 }
 
 output registryName string = registry.name

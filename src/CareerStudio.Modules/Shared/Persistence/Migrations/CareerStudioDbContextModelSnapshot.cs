@@ -308,6 +308,167 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Inbox.DataObjects.JobLead", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Company")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("DigestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FromAddress")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<string>("FromName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("MessageKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ReceivedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Terms")
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "MessageKey")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "Status", "ReceivedAt");
+
+                    b.ToTable("JobLead");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Inbox.DataObjects.MailSettings", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ChecksToday")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("CountDay")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DigestHour")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("DigestOn")
+                        .HasColumnType("bit");
+
+                    b.Property<DateOnly?>("DigestRanOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("ForwardConfirmAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ForwardConfirmCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ForwardConfirmLink")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<string>("ForwardKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("GmailAddress")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
+
+                    b.Property<DateTime?>("GmailCheckedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("GmailConnectedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("GmailProblem")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("GmailToken")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("ReadsToday")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReceivedToday")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("ForwardKey")
+                        .IsUnique();
+
+                    b.ToTable("MailSettings");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchResult", b =>
                 {
                     b.Property<string>("QueryKey")
@@ -975,6 +1136,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
                         .WithOne()
                         .HasForeignKey("CareerStudio.Modules.Identity.DataObjects.Signup", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Inbox.DataObjects.JobLead", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Inbox.DataObjects.MailSettings", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

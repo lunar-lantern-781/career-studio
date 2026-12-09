@@ -1,0 +1,194 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using CareerStudio.Modules.Inbox.BusinessObjects;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace CareerStudio.Modules.Inbox.ExternalServices;
+
+/// <summary>The application's own registration with Google. Without it no mailbox can be connected.</summary>
+public sealed class GmailOptions
+{
+    public string ClientId { get; set; } = "";
+    public string ClientSecret { get; set; } = "";
+}
+
+public sealed record GmailGrant(string RefreshToken, string Address);
+
+/// <summary>One email from the mailbox: the sender line as written, the subject, and its text.</summary>
+public sealed record GmailMessage(string Id, string From, string Subject, string Text, DateTime ReceivedAt);
+
+/// <param name="reconnect">True when Google no longer accepts the permission: the person has to connect again.</param>
+public sealed class GmailException(string message, bool reconnect = false) : Exception(message)
+{
+    public bool Reconnect { get; } = reconnect;
+}
+
+/// <summary>
+/// Reading a person's Gmail with the permission they gave (ADR 0039). The permission asked for is read-only:
+/// nothing can be sent, changed or deleted with it.
+/// </summary>
+public interface IGmailClient
+{
+    bool IsConfigured { get; }
+    /// <summary>The address on Google's site where the person is asked to allow read access.</summary>
+    string AuthUrl(string state, string redirectUri);
+    /// <summary>Turns the code Google sends back into a lasting permission, and says whose mailbox it is.</summary>
+    Task<GmailGrant> ExchangeAsync(string code, string redirectUri, CancellationToken ct);
+    /// <summary>Inbox mail received after <paramref name="since"/>, newest first, leaving out promotions and social mail.</summary>
+    Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct);
+    /// <summary>Tells Google the permission is given up. Best effort.</summary>
+    Task RevokeAsync(string refreshToken, CancellationToken ct);
+}
+
+public sealed class GoogleGmailClient(HttpClient http, IOptions<GmailOptions> options, ILogger<GoogleGmailClient> logger) : IGmailClient
+{
+    public const string Scope = "https://www.googleapis.com/auth/gmail.readonly";
+    private const string TokenUrl = "https://oauth2.googleapis.com/token";
+    private const string Api = "https://gmail.googleapis.com/gmail/v1/users/me/";
+    private readonly GmailOptions _options = options.Value;
+
+    public bool IsConfigured => Managers.MailOptions.Given(_options.ClientId).Length > 0 && Managers.MailOptions.Given(_options.ClientSecret).Length > 0;
+
+    public string AuthUrl(string state, string redirectUri) =>
+        "https://accounts.google.com/o/oauth2/v2/auth?" + string.Join('&', new Dictionary<string, string>
+        {
+            ["client_id"] = _options.ClientId.Trim(), ["redirect_uri"] = redirectUri, ["response_type"] = "code", ["scope"] = Scope,
+            // "offline" and "consent" together are what make Google hand over a lasting permission, every time.
+            ["access_type"] = "offline", ["prompt"] = "consent", ["state"] = state,
+        }.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
+
+    public async Task<GmailGrant> ExchangeAsync(string code, string redirectUri, CancellationToken ct)
+    {
+        var token = await TokenAsync(new() { ["code"] = code, ["redirect_uri"] = redirectUri, ["grant_type"] = "authorization_code" }, ct);
+        var refresh = Text(token, "refresh_token");
+        if (refresh.Length == 0) throw new GmailException("Google did not give a lasting permission. Try connecting again.");
+        var profile = await GetAsync("profile", Text(token, "access_token"), ct);
+        return new GmailGrant(refresh, Text(profile, "emailAddress"));
+    }
+
+    public async Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct)
+    {
+        var access = Text(await TokenAsync(new() { ["refresh_token"] = refreshToken, ["grant_type"] = "refresh_token" }, ct), "access_token");
+        var after = new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc)).ToUnixTimeSeconds();
+        var query = Uri.EscapeDataString($"in:inbox after:{after} -category:promotions -category:social -from:me");
+        var list = await GetAsync($"messages?maxResults={Math.Clamp(max, 1, 50)}&q={query}", access, ct);
+        var found = new List<GmailMessage>();
+        if (!list.TryGetProperty("messages", out var ids) || ids.ValueKind != JsonValueKind.Array) return found;
+        foreach (var item in ids.EnumerateArray())
+        {
+            var id = Text(item, "id");
+            if (id.Length == 0) continue;
+            var message = await GetAsync($"messages/{Uri.EscapeDataString(id)}?format=full", access, ct);
+            if (Read(id, message) is { } read) found.Add(read);
+        }
+        return found;
+    }
+
+    public async Task RevokeAsync(string refreshToken, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await http.PostAsync("https://oauth2.googleapis.com/revoke", new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = refreshToken }), ct);
+            if (!response.IsSuccessStatusCode) logger.LogWarning("Google answered {Status} when a Gmail permission was given up.", (int)response.StatusCode);
+        }
+        catch (HttpRequestException e)
+        {
+            logger.LogWarning("A Gmail permission could not be given up at Google: {Reason}", e.Message);
+        }
+    }
+
+    /// <summary>One message as Gmail returns it, as an email to read. Null when it has no sender or no text.</summary>
+    public static GmailMessage? Read(string id, JsonElement message)
+    {
+        if (!message.TryGetProperty("payload", out var payload)) return null;
+        string Header(string name)
+        {
+            if (!payload.TryGetProperty("headers", out var headers) || headers.ValueKind != JsonValueKind.Array) return "";
+            foreach (var h in headers.EnumerateArray()) if (string.Equals(Text(h, "name"), name, StringComparison.OrdinalIgnoreCase)) return Text(h, "value");
+            return "";
+        }
+        var text = Part(payload, "text/plain");
+        if (text.Trim().Length == 0)
+        {
+            var html = Part(payload, "text/html");
+            if (html.Length > 0) text = RequirementRules.TextOfHtml(html);
+        }
+        var from = Header("From");
+        if (from.Length == 0 || text.Trim().Length == 0) return null;
+        var at = long.TryParse(Text(message, "internalDate"), out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : DateTime.UtcNow;
+        return new GmailMessage(id, from, Header("Subject"), text, at);
+    }
+
+    // The first part of the wanted kind, looking inside multipart messages. Gmail gives a body in URL-safe base64.
+    private static string Part(JsonElement part, string mimeType, int depth = 0)
+    {
+        if (depth > 8) return "";
+        if (string.Equals(Text(part, "mimeType"), mimeType, StringComparison.OrdinalIgnoreCase) && part.TryGetProperty("body", out var body))
+        {
+            var data = Text(body, "data");
+            if (data.Length > 0)
+            {
+                try
+                {
+                    var padded = data.Replace('-', '+').Replace('_', '/');
+                    padded += new string('=', (4 - padded.Length % 4) % 4);
+                    return Encoding.UTF8.GetString(Convert.FromBase64String(padded));
+                }
+                catch (FormatException) { return ""; }
+            }
+        }
+        if (part.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
+            foreach (var child in parts.EnumerateArray())
+            {
+                var found = Part(child, mimeType, depth + 1);
+                if (found.Length > 0) return found;
+            }
+        return "";
+    }
+
+    private async Task<JsonElement> TokenAsync(Dictionary<string, string> form, CancellationToken ct)
+    {
+        form["client_id"] = _options.ClientId.Trim();
+        form["client_secret"] = _options.ClientSecret.Trim();
+        try
+        {
+            using var response = await http.PostAsync(TokenUrl, new FormUrlEncodedContent(form), ct);
+            var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            if (response.IsSuccessStatusCode) return json;
+            // "invalid_grant": the permission was withdrawn, or has expired (a test registration's lasts a week).
+            var error = Text(json, "error");
+            logger.LogWarning("Google refused a token request: {Status} {Error}", (int)response.StatusCode, error);
+            throw new GmailException("Google did not accept the connection.", reconnect: error == "invalid_grant");
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new GmailException("Google could not be reached.");
+        }
+    }
+
+    private async Task<JsonElement> GetAsync(string path, string accessToken, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Api + path);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var response = await http.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Gmail answered {Status}.", (int)response.StatusCode);
+                throw new GmailException("Gmail could not be read.", reconnect: (int)response.StatusCode is 401 or 403);
+            }
+            return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new GmailException("Gmail could not be reached.");
+        }
+    }
+
+    private static string Text(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+}

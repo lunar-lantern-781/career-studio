@@ -67,6 +67,11 @@ export function AccountMenu() {
             My profile
           </Link>
           {account && (
+            <Link href="/job-emails" onClick={() => setOpen(false)}>
+              Job emails
+            </Link>
+          )}
+          {account && (
             <button type="button" onClick={signOutAndLeave}>
               Sign out
             </button>

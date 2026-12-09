@@ -411,3 +411,25 @@ Accounts only (`403 account_required` for a free try).
     twice; `409 too_many_drafts`; `429 ai_limit_reached`; `503 ai_unavailable`.
   - `POST /learning/lessons/{id}/publish`, `POST /learning/lessons/{id}/unpublish` → the lesson.
   - `DELETE /learning/lessons/{id}` → `204`.
+
+## Job requirements from email (ADR 0039)
+Accounts only (`403 account_required` for a free try).
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/mail` | `{ forwardAddress, forwardConfirm, gmail: { available, connected, address, checkedAt, problem }, digest: { on, hour, timeZone }, canEmail, newCount, readByAi }`. `forwardAddress` is null when this copy cannot receive mail. The Gmail permission itself is never returned. |
+| PUT | `/mail/digest` | `{ on, hour (0 to 23), timeZone (IANA name) }`. `422` when any is missing or unknown; `409 email_unavailable` when switched on where no email can be sent. Returns the status. |
+| GET | `/mail/gmail/connect` | `{ url }`: where on Google's site to send the person. `409 gmail_unavailable` when not set up. |
+| GET | `/mail/gmail/callback` | Where Google sends the person back. Redirects to `/job-emails?gmail=connected|declined|expired|failed`. |
+| DELETE | `/mail/gmail` | Forgets the connection and gives the permission up at Google. Returns the status. |
+| POST | `/mail/check` | Looks at the connected inbox now: `{ checked, found }`. `409 gmail_not_connected`, `429 check_limit_reached`, `502 gmail_failed`. |
+| GET | `/mail/leads` | `{ items }`: requirements found, new ones first, without the email's text. |
+| GET | `/mail/leads/{id}` | One requirement, with `description` (the email's text). |
+| POST | `/mail/leads/{id}/add` | Makes it one of the person's jobs; returns the requirement with `positionId`. Asking again gives the same job. |
+| POST | `/mail/leads/{id}/dismiss`, `/restore` | Sets it aside, or brings it back. |
+| DELETE | `/mail` | Deletes every requirement, the Gmail connection and the morning email, and replaces the forwarding address. `204`. |
+
+Not under `/api`, and not for people; each needs its secret in `X-CareerStudio-Hook` (or `?key=`), and answers `404` without it:
+- `POST /hooks/mail/inbound` with `{ to, from, subject, text, html, messageId, date }`: an email handed over by the receiving service. Always `202`.
+- `POST /hooks/mail/run`: the morning run. `{ ran, sent }`.
+

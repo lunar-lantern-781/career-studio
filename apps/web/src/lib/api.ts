@@ -15,6 +15,7 @@ import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
 import type { JobLatest, JobSearch, JobSearchDefaults } from "./jobSearch";
+import type { JobLead, MailStatus } from "./mail";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
@@ -307,6 +308,41 @@ export const api = {
   },
   saveLessonProgress(lesson: string, body: { step: number; done: boolean }) {
     return request<{ lesson: string; step: number; done: boolean }>("PUT", `/learning/progress/${encodeURIComponent(lesson)}`, { body });
+  },
+  // ---- Job requirements from email (ADR 0039) ----
+  getMail(signal?: AbortSignal) {
+    return request<MailStatus>("GET", "/mail", { signal });
+  },
+  setMailDigest(body: { on: boolean; hour: number; timeZone: string }) {
+    return request<MailStatus>("PUT", "/mail/digest", { body });
+  },
+  /** Where on Google's site to send the person to allow read access. */
+  getGmailConnectUrl() {
+    return request<{ url: string }>("GET", "/mail/gmail/connect");
+  },
+  disconnectGmail() {
+    return request<MailStatus>("DELETE", "/mail/gmail");
+  },
+  /** Looks at the connected inbox now. A few a day. */
+  checkMail() {
+    return request<{ checked: number; found: number }>("POST", "/mail/check");
+  },
+  listJobLeads(signal?: AbortSignal) {
+    return request<{ items: JobLead[] }>("GET", "/mail/leads", { signal });
+  },
+  getJobLead(id: string, signal?: AbortSignal) {
+    return request<JobLead>("GET", `/mail/leads/${id}`, { signal });
+  },
+  /** Makes the requirement one of the person's jobs. */
+  addJobLead(id: string) {
+    return request<JobLead>("POST", `/mail/leads/${id}/add`);
+  },
+  dismissJobLead(id: string, dismissed: boolean) {
+    return request<JobLead>("POST", `/mail/leads/${id}/${dismissed ? "dismiss" : "restore"}`);
+  },
+  /** Forgets everything kept about the account's email. */
+  deleteMail() {
+    return request<void>("DELETE", "/mail");
   },
   /** Forgets all lesson progress for the signed-in person. */
   resetLearningProgress() {

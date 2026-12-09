@@ -10,6 +10,7 @@ import { audienceOf, coursesFor } from "@/lib/learn/audience";
 import { lessonPath, lessonsIn } from "@/lib/learn/catalog";
 import { AUDIENCE_WORDS, COURSES, type Audience } from "@/lib/learn/course";
 import { AppShell } from "./AppShell";
+import { HomeJobEmails } from "./HomeJobEmails";
 import { HomeNewJobs } from "./HomeNewJobs";
 import { HomeScene } from "./HomeScene";
 import { useProgress } from "./learn/useProgress";
@@ -191,6 +192,8 @@ export function HomePage() {
             </div>
           </div>
         )}
+
+        {state.kind === "ready" && <HomeJobEmails />}
 
         {state.kind === "ready" && (
           <section className="card home-apps" aria-labelledby="home-jobs-heading">
