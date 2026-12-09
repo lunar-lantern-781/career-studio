@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { evaluate as gateway, RATE_LIMIT } from "./apiGateway";
-import { LESSONS, courseOf, findCourse, findLesson as findIn, lessonPath, lessonsIn, modulesIn, neighbours } from "./catalog";
+import { courseOf, findCourse, findLesson as findIn, lessonPath, lessonsIn, modulesIn, neighbours } from "./catalog";
+import { LESSONS } from "./lessons";
 import { COURSES, MODULES, STEP_LIMITS, describeScene, stepLessonProblems, type StepLesson } from "./course";
 
-const findLesson = (slug: string) => findIn("system-design", slug);
+const findLesson = (slug: string) => findIn("system-design", slug, LESSONS);
 import { evaluate as ha, INSTANCE_CAPACITY } from "./haArchitecture";
 import { healthyCount, initialBalancer, reset, send, setAlgorithm, toggleHealth, type BalancerState } from "./loadBalancer";
 import { ahead, doneCount, merge, ownerKey, reach, readProgress, writeProgress } from "./progress";
@@ -194,7 +195,7 @@ describe("lessons", () => {
       "cs-async-await", "cs-async-exceptions", "cs-cancellation",
       "cs-di-lifetimes",
     ]);
-    expect([...lessonsIn("system-design"), ...lessonsIn("javascript"), ...lessonsIn("typescript"), ...lessonsIn("csharp"), ...lessonsIn("dsa"), ...lessonsIn("project-management")]).toEqual(LESSONS);
+    expect([...lessonsIn("system-design", LESSONS), ...lessonsIn("javascript", LESSONS), ...lessonsIn("typescript", LESSONS), ...lessonsIn("csharp", LESSONS), ...lessonsIn("dsa", LESSONS), ...lessonsIn("project-management", LESSONS)]).toEqual(LESSONS);
     for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript", "csharp", "dsa", "project-management"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
     // Every lesson belongs to exactly one course, and its address says which.
     for (const lesson of LESSONS) expect(COURSES.filter((c) => c.modules.includes(lesson.module))).toHaveLength(1);
@@ -334,7 +335,7 @@ describe("from a skill to where it is taught", () => {
 });
 
 describe("lessons written by AI", () => {
-  const closures = findIn("javascript", "js-closures")!;
+  const closures = findIn("javascript", "js-closures", LESSONS)!;
   const stored = (over: Partial<GeneratedLesson> = {}, lesson: unknown = { ...closures, slug: "javascript-written" }): GeneratedLesson => ({
     id: "1", slug: "javascript-written", course: "javascript", module: "js-functions", title: "Written", status: "draft", model: "m", createdAt: "2026-12-03T00:00:00Z", lesson, ...over,
   });

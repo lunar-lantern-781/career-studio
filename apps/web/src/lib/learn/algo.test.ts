@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ALGO_LANGUAGES, ALGORITHMS, describeFrame, exampleFrames, parseNumbers, type AlgoKey, type Algorithm } from "./algo";
 import { lessonsIn } from "./catalog";
+import { LESSONS } from "./lessons";
 
 const keys = Object.keys(ALGORITHMS) as AlgoKey[];
 const run = (key: AlgoKey, list: string, target = "") => {
@@ -162,7 +163,7 @@ describe("algorithms to watch", () => {
 });
 
 describe("the DSA course", () => {
-  const lessons = lessonsIn("dsa");
+  const lessons = lessonsIn("dsa", LESSONS);
 
   it("each lesson shows the real algorithm, has a player to watch and an exercise to write", () => {
     expect(lessons).toHaveLength(9);

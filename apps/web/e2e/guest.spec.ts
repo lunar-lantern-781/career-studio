@@ -144,6 +144,26 @@ test.describe("A free try without an account", () => {
     await expect(lessons.first().getByRole("link")).toHaveAttribute("href", "/learn/project-management");
     await expect(lessons.nth(1).getByRole("link")).toHaveAttribute("href", /^\/learn\/project-management\/pm-/);
     await expectNoA11yViolations(page);
+    // The top of the page says how much there is; a visitor has finished nothing, so that is not counted.
+    await expect(page.getByLabel("What there is to learn").getByRole("term")).toHaveText(["Courses", "Lessons", "Hours, about"]);
+    // A course does not tell someone without an account that their progress is saved to one.
+    await page.goto("/learn/project-management");
+    await expect(page.getByRole("region", { name: "Your progress" })).toContainText("0 of 5 lessons finished. Kept in this browser. Create an account to keep it everywhere.");
+    await expect(page.getByRole("region", { name: "Your progress" }).getByRole("progressbar")).toHaveAttribute("max", "5");
+    // A link drawn as a filled button keeps its text colour when pointed at (it once took the colour of its own background).
+    const start = page.getByRole("region", { name: "Your progress" }).getByRole("link", { name: /^Start: / });
+    const colourOf = () => start.evaluate((el) => getComputedStyle(el).color);
+    const resting = await colourOf();
+    await start.hover();
+    await page.waitForTimeout(400);
+    expect(await colourOf()).toBe(resting);
+    await expectNoA11yViolations(page); // contrast is checked with the pointer on it
+    await page.mouse.move(0, 0);
+    await expectNoA11yViolations(page);
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/learn");
     await search.getByLabel("Find a lesson by your role, a skill, or a topic").fill("Underwater welding");
     await expect(search.getByText("Nothing here teaches that yet.", { exact: false })).toBeVisible();
     await search.getByRole("button", { name: "Project manager" }).click();
@@ -163,6 +183,20 @@ test.describe("A free try without an account", () => {
     await expect(gate).toContainText(/You have read the first 4 of this lesson's \d+ steps/);
     await expect(page.getByRole("region", { name: "Picture for this step" })).toHaveCount(0);
     await expectNoA11yViolations(page);
+    // The picture for a step is a stage with depth: parts stand on a floor and what travels is lit. On a phone the
+    // picture scrolls inside its own frame and the page itself does not move sideways.
+    await page.goto("/learn/system-design/load-balancing?step=4");
+    const stage = page.getByRole("group", { name: "Picture, scrolls sideways on a narrow screen" });
+    await expect(stage.getByRole("img")).toBeVisible();
+    expect(await stage.evaluate((el) => getComputedStyle(el).perspective)).not.toBe("none");
+    await expectNoA11yViolations(page);
+    await page.setViewportSize({ width: 390, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    // ...and the words and the picture are one column, each the width of the screen (the words once had a 26px strip).
+    expect(await page.getByRole("region", { name: "Picture for this step" }).evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(300);
+    expect(await page.getByRole("heading", { level: 2, name: "Not all requests are equal" }).evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(250);
+    await expectNoA11yViolations(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/learn/studio");
     await expect(page).toHaveURL(/\/signin/);
 

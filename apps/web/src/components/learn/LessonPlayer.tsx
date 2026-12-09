@@ -15,7 +15,7 @@ import { ExerciseBox } from "./ExerciseBox";
 import { HaArchitectureSim } from "./HaArchitectureSim";
 import { LoadBalancerSim } from "./LoadBalancerSim";
 import { Scene } from "./Scene";
-import { useLessons } from "./useLessons";
+import { useLesson, useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
 import { useSession } from "../Session";
 import { hasAccount } from "@/lib/account";
@@ -224,8 +224,10 @@ const typingIn = (target: EventTarget | null) => target instanceof HTMLElement &
 export function LessonPlayer() {
   const { course: courseKey, lesson: slug } = useParams<{ course: string; lesson: string }>();
   const course = findCourse(courseKey);
-  const { all, drafts, loaded } = useLessons();
-  const lesson = findLesson(courseKey, slug, all);
+  const { all, full, drafts, loaded } = useLessons();
+  // The list knows whether there is such a lesson; the lesson itself is fetched by itself, now.
+  const info = findLesson(courseKey, slug, all);
+  const { lesson, state: lessonState } = useLesson(info?.slug, full);
   const { progress, reach } = useProgress();
   const session = useSession();
   // Until the session is known nobody is treated as a visitor, so a signed-in person never sees the limit flash by.
@@ -268,8 +270,30 @@ export function LessonPlayer() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go, step]);
 
-  // A lesson that is not one of the built-in ones may be a written one that has not arrived yet.
-  if (!lesson && course && !loaded)
+  // The lesson's own file could not be fetched: say so, with a way to try again, and not "not found".
+  if (info && course && lessonState === "failed")
+    return (
+      <AppShell>
+        <BackLink href={`/learn/${course.key}`} to={course.title} />
+        <div className="page-head">
+          <h1>{info.title}</h1>
+        </div>
+        <div className="notice error" role="alert">
+          <div>
+            <strong>The lesson could not be loaded.</strong>
+            <p>Check your connection and try again.</p>
+          </div>
+          <div className="actions">
+            <button type="button" className="btn btn-sm" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+          </div>
+        </div>
+      </AppShell>
+    );
+
+  // The lesson is on its way; or it is not one of the built-in ones and may be a written one that has not arrived yet.
+  if ((info && lessonState === "loading") || (!info && course && !loaded))
     return (
       <AppShell>
         <div aria-busy="true" aria-label="Loading the lesson">
@@ -318,7 +342,7 @@ export function LessonPlayer() {
       <div className="page-head learn-head">
         <div>
           <p className="hint">
-            <Link href="/learn">Learn</Link> · <Link href={`/learn/${course.key}`}>{course.title}</Link> · {moduleInfo.title} · Lesson {inModule.indexOf(lesson) + 1} of{" "}
+            <Link href="/learn">Learn</Link> · <Link href={`/learn/${course.key}`}>{course.title}</Link> · {moduleInfo.title} · Lesson {inModule.findIndex((l) => l.slug === lesson.slug) + 1} of{" "}
             {inModule.length}
           </p>
           <h1>{lesson.title}</h1>

@@ -26,7 +26,7 @@ const WRITABLE = ["system-design", "javascript"];
  */
 export function LessonStudio() {
   const session = useSession();
-  const { all, written, loaded, reload } = useLessons();
+  const { all, full, written, loaded, reload } = useLessons();
   // The lesson writer knows two kinds of lesson: a system drawn as boxes, and a JavaScript program. Other courses are written by hand for now.
   const writable = COURSES.filter((c) => c.modules.length > 0 && WRITABLE.includes(c.key));
   const [course, setCourse] = useState(writable[0]!.key);
@@ -200,7 +200,7 @@ export function LessonStudio() {
         ) : (
           <ul aria-label="Written lessons">
             {written.map(({ item, problems }) => {
-              const lesson = all.find((l) => l.slug === item.slug && problems.length === 0);
+              const lesson = problems.length === 0 ? full.get(item.slug) : undefined;
               const result = findings[item.id];
               const published = item.status === "published";
               return (

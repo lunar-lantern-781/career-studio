@@ -7799,3 +7799,539 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
 }
+
+/* ==================================================================================================
+   Learn, redone (ADR 0034, round seven): a banner at the top of the list of courses and of each course,
+   a picture and a colour for every course, and lessons that show whether they are new, begun or done.
+   ================================================================================================== */
+.learn-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 18px 28px;
+  align-items: start;
+  margin-bottom: 16px;
+  padding: 28px 32px;
+  border: 1px solid rgba(165, 180, 252, 0.35);
+  border-radius: 20px;
+  background-color: #0c1130;
+  background-image:
+    radial-gradient(50% 80% at 8% 0%, color-mix(in srgb, var(--course, var(--accent-d)) 46%, transparent), transparent 70%),
+    radial-gradient(45% 70% at 100% 100%, rgb(var(--w3) / 34%), transparent 70%),
+    linear-gradient(180deg, #0b1030, #151b48 60%, #0a0d26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 48px -28px rgba(15, 23, 42, 0.7);
+  color: #eef2ff;
+}
+.learn-hero-text {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.learn-hero h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+.learn-hero-text > p {
+  margin: 0;
+  max-width: 62ch;
+  color: #c7d2fe;
+  line-height: 1.55;
+}
+.learn-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.learn-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 6px 0 0;
+}
+.learn-hero-stats > div {
+  display: grid;
+  gap: 1px;
+  min-width: 104px;
+  padding: 9px 14px;
+  border: 1px solid rgba(199, 210, 254, 0.24);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.learn-hero-stats dt {
+  order: 2;
+  font-size: 12px;
+  color: #c7d2fe;
+}
+.learn-hero-stats dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #ffffff;
+}
+.learn-hero .learn-progress-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* On the dark banner the plain buttons are glass. */
+.learn-hero .learn-progress-actions .btn {
+  border-color: rgba(199, 210, 254, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+.learn-hero .learn-progress-actions .btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.learn-hero-progress {
+  display: grid;
+  gap: 10px;
+  width: min(340px, 100%);
+  padding: 16px 18px;
+  border: 1px solid rgba(199, 210, 254, 0.26);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.learn-hero-progress p {
+  margin: 0;
+  color: #eef2ff;
+}
+.learn-hero-progress .hint,
+.learn-hero .learn-small-heading {
+  color: #c7d2fe;
+}
+.learn-hero .learn-small-heading {
+  margin: 0;
+}
+.learn-hero-progress progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #a5b4fc;
+}
+.learn-hero-progress .btn {
+  text-decoration: none;
+  white-space: normal;
+  text-align: left;
+}
+.learn-hero-done {
+  font-weight: 600;
+}
+.learn-hero .learn-course-meta span {
+  border-color: rgba(199, 210, 254, 0.3);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e0e7ff;
+}
+
+/* A course's picture, in a tile of its colour. */
+.course-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--course) 78%, white), var(--course));
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 8px 16px -8px color-mix(in srgb, var(--course) 80%, transparent);
+}
+.learn-hero .course-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+}
+
+/* A course in the list. Its colour comes from the course itself, not from where it falls in the list. */
+.learn-courses {
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+.learn-courses li.learn-course {
+  --course: #4f46e5;
+  position: relative;
+  overflow: hidden;
+  gap: 12px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  background:
+    radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--course) 9%, transparent), transparent 62%),
+    var(--surface);
+}
+.learn-courses li.learn-course::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(90deg, var(--course), color-mix(in srgb, var(--course) 35%, transparent));
+}
+.learn-course-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.learn-course-head h3 a {
+  color: var(--text);
+  text-decoration: none;
+}
+.learn-course-head h3 a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.learn-course-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.learn-course-meta span {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2, var(--surface));
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.learn-course-actions {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+.learn-course.is-finished .learn-course-progress span {
+  color: var(--success);
+  font-weight: 600;
+}
+.learn-course.is-coming .course-icon {
+  filter: saturate(0.5);
+  opacity: 0.8;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .learn-courses li.learn-course {
+    transition:
+      translate 180ms ease,
+      box-shadow 180ms ease,
+      border-color 180ms ease;
+  }
+  .learn-courses li.learn-course:not(.is-coming):hover {
+    translate: 0 -3px;
+    border-color: color-mix(in srgb, var(--course) 45%, var(--border));
+    box-shadow: var(--shadow-lift);
+  }
+}
+
+/* A lesson in a course: a mark that says new, begun or done, then the lesson. */
+.learn-modules .learn-lessons li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.learn-lesson-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.learn-lesson-mark {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border: 2px solid color-mix(in srgb, var(--module) 45%, var(--border));
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--module);
+}
+.learn-lessons li.is-done .learn-lesson-mark {
+  border-color: var(--success);
+  background: var(--success);
+  color: #ffffff;
+}
+.learn-lessons li.is-begun .learn-lesson-mark {
+  border-style: dashed;
+}
+.learn-modules .learn-lessons li.is-next {
+  border-color: var(--module);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--module) 16%, transparent);
+}
+/* A module with nothing written yet takes less room and steps back. */
+.learn-modules > li.is-coming {
+  border-left-style: dashed;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.learn-modules > li.is-coming .learn-step-number {
+  background: color-mix(in srgb, var(--module) 45%, var(--surface));
+}
+@media (max-width: 760px) {
+  .learn-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px 20px;
+  }
+  .learn-hero h1 {
+    font-size: 25px;
+  }
+  .learn-hero-progress {
+    width: 100%;
+  }
+}
+.learn-hero-progress {
+  justify-self: end;
+}
+
+/* A link drawn as a button keeps the button's own text colour when pointed at. Without this the general rule
+   for links (their colour deepens on hover) gave a filled button text of the same colour as its background. */
+a.btn:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+a.btn-primary:hover {
+  color: var(--accent-contrast);
+}
+a.btn-danger:hover {
+  color: var(--danger);
+}
+.home-hero a.btn-primary:hover {
+  color: #1e1b4b;
+}
+.learn-hero .learn-progress-actions a.btn:hover {
+  color: #ffffff;
+}
+
+/* ==================================================================================================
+   The stage for a lesson's picture (ADR 0032 addendum): depth without a 3D engine. The floor leans
+   away, each part is a block with a top, a side and a shadow, the lines glow on the floor and what
+   travels along them is a lit packet with a tail. Dark in every theme, like the stage for algorithms.
+   ================================================================================================== */
+.scene-stage {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgba(165, 180, 252, 0.3);
+  border-radius: 14px;
+  background-color: #0b1030;
+  background-image:
+    radial-gradient(60% 55% at 50% 0%, rgba(99, 102, 241, 0.34), transparent 70%),
+    radial-gradient(50% 60% at 100% 100%, rgba(236, 72, 153, 0.16), transparent 70%),
+    linear-gradient(180deg, #0a0e2a, #131a44 55%, #090c24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 22px 44px -26px rgba(15, 23, 42, 0.8);
+  perspective: 1500px;
+  perspective-origin: 50% 20%;
+}
+/* The floor: a grid that recedes, fading towards the back. */
+.scene-stage::before {
+  content: "";
+  position: absolute;
+  inset: -30% -20% -10%;
+  z-index: -1;
+  background:
+    linear-gradient(rgba(165, 180, 252, 0.16) 1px, transparent 1px) 0 0 / 100% 44px,
+    linear-gradient(90deg, rgba(165, 180, 252, 0.16) 1px, transparent 1px) 0 0 / 44px 100%;
+  transform: rotateX(58deg);
+  transform-origin: 50% 100%;
+  -webkit-mask-image: linear-gradient(180deg, transparent 8%, #000 60%);
+  mask-image: linear-gradient(180deg, transparent 8%, #000 60%);
+  pointer-events: none;
+}
+.scene-stage .scene {
+  border: 0;
+  background: none;
+  transform: rotateX(15deg);
+  transform-origin: 50% 70%;
+}
+
+/* A part: one colour for its kind, used for its side, its edge, its bar and its glow. */
+.scene-stage .scene-node {
+  --k: #818cf8;
+}
+.scene-stage .scene-node.is-people,
+.scene-stage .scene-node.is-browser { --k: #a78bfa; }
+.scene-stage .scene-node.is-dns,
+.scene-stage .scene-node.is-cdn { --k: #22d3ee; }
+.scene-stage .scene-node.is-balancer,
+.scene-stage .scene-node.is-gateway { --k: #fb923c; }
+.scene-stage .scene-node.is-server,
+.scene-stage .scene-node.is-service { --k: #60a5fa; }
+.scene-stage .scene-node.is-database { --k: #34d399; }
+.scene-stage .scene-node.is-cache,
+.scene-stage .scene-node.is-queue { --k: #f472b6; }
+.scene-stage .scene-node.is-zone { --k: #94a3b8; }
+.scene-stage .scene-node.is-goal { --k: #a78bfa; }
+.scene-stage .scene-node.is-task { --k: #60a5fa; }
+.scene-stage .scene-node.is-milestone { --k: #fbbf24; }
+.scene-stage .scene-node.is-risk { --k: #f87171; }
+.scene-stage .scene-node.is-doc { --k: #2dd4bf; }
+
+.scene-stage .scene-shadow {
+  fill: rgba(2, 6, 23, 0.55);
+  filter: blur(5px);
+}
+.scene-stage .scene-side {
+  fill: color-mix(in srgb, var(--k) 48%, #05071a);
+  stroke: color-mix(in srgb, var(--k) 60%, #05071a);
+  stroke-width: 1;
+}
+.scene-stage .scene-face {
+  fill: color-mix(in srgb, var(--k) 24%, #141a40);
+  stroke: var(--k);
+  stroke-width: 1.6;
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--k) 55%, transparent));
+}
+.scene-stage .scene-shine {
+  fill: rgba(255, 255, 255, 0.07);
+  pointer-events: none;
+}
+.scene-stage .scene-node .scene-node-bar {
+  fill: var(--k);
+}
+.scene-stage .scene-label {
+  fill: #ffffff;
+}
+.scene-stage .scene-note {
+  fill: #c7d2fe;
+}
+
+/* States. Each is told by colour and by something else: a dashed edge, a dimmer block, a ring. */
+.scene-stage .scene-node.is-busy {
+  --k: #fbbf24;
+}
+.scene-stage .scene-node.is-down {
+  --k: #f87171;
+}
+.scene-stage .scene-node.is-down .scene-face {
+  fill: #1c1226;
+  stroke-dasharray: 6 4;
+  filter: none;
+}
+.scene-stage .scene-node.is-down .scene-label {
+  fill: #fecaca;
+  text-decoration: line-through;
+}
+.scene-stage .scene-node.is-idle {
+  opacity: 0.6;
+}
+.scene-stage .scene-node.is-idle .scene-face {
+  filter: none;
+}
+.scene-stage .scene-node.is-new,
+.scene-stage .scene-node.is-done {
+  --k: #4ade80;
+}
+.scene-stage .scene-node.is-new .scene-face {
+  stroke-width: 2.4;
+}
+.scene-stage .scene-node.is-late {
+  --k: #fbbf24;
+}
+.scene-stage .scene-node.is-late .scene-face {
+  stroke-dasharray: 6 4;
+}
+.scene-stage .scene-node.is-key .scene-face {
+  stroke: #ffffff;
+  stroke-width: 2.6;
+}
+
+/* Lines on the floor. */
+.scene-stage .scene-link .scene-link-line {
+  stroke: rgba(199, 210, 254, 0.5);
+  stroke-width: 2;
+}
+.scene-stage .scene-link .scene-link-glow {
+  stroke: transparent;
+  stroke-width: 9;
+  stroke-linecap: round;
+  marker-end: none;
+}
+.scene-stage .scene-arrowhead {
+  fill: #c7d2fe;
+}
+.scene-stage .scene-link.is-request .scene-link-line { stroke: #a5b4fc; }
+.scene-stage .scene-link.is-request .scene-link-glow { stroke: rgba(129, 140, 248, 0.2); }
+.scene-stage .scene-link.is-heavy .scene-link-line { stroke: #fca5a5; stroke-width: 3; }
+.scene-stage .scene-link.is-heavy .scene-link-glow { stroke: rgba(248, 113, 113, 0.2); }
+.scene-stage .scene-link.is-probe .scene-link-line,
+.scene-stage .scene-link.is-copy .scene-link-line { stroke: #6ee7b7; stroke-dasharray: 7 5; }
+.scene-stage .scene-link.is-blocked .scene-link-line { stroke: #fca5a5; stroke-dasharray: 3 5; }
+.scene-stage .scene-link.is-then .scene-link-line,
+.scene-stage .scene-link.is-feeds .scene-link-line { stroke: #c7d2fe; }
+.scene-stage .scene-cross {
+  fill: #fca5a5;
+}
+.scene-stage .scene-link-label {
+  fill: #e0e7ff;
+  paint-order: stroke;
+  stroke: #0b1030;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+/* What travels: a lit head and a tail that fades behind it. */
+.scene-stage .scene-dot {
+  fill: #ffffff;
+  stroke: #a5b4fc;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px #818cf8);
+}
+.scene-stage .scene-tail {
+  fill: #a5b4fc;
+  opacity: 0.6;
+}
+.scene-stage .scene-tail.is-far {
+  opacity: 0.3;
+}
+.scene-stage .scene-link.is-heavy .scene-dot { stroke: #fca5a5; filter: drop-shadow(0 0 7px #f87171); }
+.scene-stage .scene-link.is-heavy .scene-tail { fill: #fca5a5; }
+.scene-stage .scene-link.is-probe .scene-dot,
+.scene-stage .scene-link.is-copy .scene-dot { stroke: #6ee7b7; filter: drop-shadow(0 0 6px #34d399); }
+.scene-stage .scene-link.is-probe .scene-tail,
+.scene-stage .scene-link.is-copy .scene-tail { fill: #6ee7b7; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* An overloaded part throbs; one just added arrives with a ring that settles. */
+  .scene-stage .scene-node.is-busy .scene-face {
+    animation: scene-throb 1.4s ease-in-out infinite;
+  }
+  .scene-stage .scene-node.is-new .scene-face {
+    animation: scene-arrive 900ms ease-out 1;
+  }
+}
+@keyframes scene-throb {
+  50% {
+    filter: drop-shadow(0 0 14px color-mix(in srgb, var(--k) 85%, transparent));
+  }
+}
+@keyframes scene-arrive {
+  from {
+    stroke-width: 7;
+    filter: drop-shadow(0 0 18px var(--k));
+  }
+}
+/* On a narrow screen the floor is flat again: the picture scrolls sideways there, and a lean would clip it. */
+@media (max-width: 760px) {
+  .scene-stage .scene {
+    transform: none;
+  }
+}
+
+/* The row of steps scrolls inside its own card. The words kept for screen readers inside it are placed out of
+   the flow, and unless the card is what they are placed against they are not clipped by it: on a phone they
+   then made the whole page scroll sideways. */
+.learn-timeline {
+  position: relative;
+}
+
+/* A lesson on a narrow screen is one column: the words, then the picture. (The wide-screen rule for two
+   columns was written after the narrow one and so won over it: on a phone the words had a strip 26px wide.) */
+@media (max-width: 1100px) {
+  .learn-player {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

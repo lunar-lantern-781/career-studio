@@ -148,6 +148,8 @@ test.describe("Learning Studio", () => {
     await page.route("**/api/v1/learning/progress/**", (route) => route.abort());
     await page.goto("/learn/system-design/caching?step=3");
     await expect(page.getByRole("region", { name: "First time: a miss" })).toBeVisible();
+    // A step is recorded once it is known who is reading; the account button appears at that moment.
+    await expect(page.getByRole("banner").getByRole("button", { name: "Your account" })).toBeVisible();
     await page.unroute("**/api/v1/learning/progress/**");
     await page.goto("/learn/system-design");
     await expect(page.getByRole("list", { name: "Caching lessons" })).toContainText("Step 3 of 8");

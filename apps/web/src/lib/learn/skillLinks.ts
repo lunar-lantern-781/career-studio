@@ -1,6 +1,6 @@
 import { COURSES } from "./course";
 import { lessonPath, lessonsIn } from "./catalog";
-import type { StepLesson } from "./course";
+import type { LessonInfo } from "./course";
 
 /**
  * From a skill's name to the place in Learn that teaches it, when there is one. Used to make a skill in the
@@ -68,7 +68,7 @@ export interface SkillLink {
 export function learnLinkFor(skillName: string): SkillLink | null {
   const skill = normalizeSkill(skillName);
   if (skill.length === 0) return null;
-  const lessons: StepLesson[] = COURSES.flatMap((c) => lessonsIn(c.key));
+  const lessons: LessonInfo[] = COURSES.flatMap((c) => lessonsIn(c.key));
   for (const lesson of lessons) if (LESSON_SKILLS[lesson.slug]?.includes(skill)) return { href: lessonPath(lesson), label: `Lesson: ${lesson.title}` };
   for (const course of COURSES)
     if (lessonsIn(course.key).length > 0 && (COURSE_SKILLS[course.key]?.includes(skill) || normalizeSkill(course.title) === skill))

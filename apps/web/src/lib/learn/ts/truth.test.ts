@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { lessonsIn } from "../catalog";
+import { LESSONS } from "../lessons";
 
 /**
  * The TypeScript lessons make claims about a compiler: this line is an error, this compiles and prints that.
@@ -63,7 +64,7 @@ function run(js: string, tests: { expr: string }[] = []): { output: string[]; va
   return { output, values };
 }
 
-const lessons = lessonsIn("typescript");
+const lessons = lessonsIn("typescript", LESSONS);
 
 describe("the TypeScript lessons say what the compiler really does", () => {
   it("there are lessons to check", () => {

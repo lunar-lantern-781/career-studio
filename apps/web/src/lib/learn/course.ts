@@ -162,6 +162,28 @@ export interface StepLesson {
   deeper?: DeepDive;
 }
 
+/**
+ * What a list of lessons needs to know about one: enough to name it, say how long it is and find it by a word.
+ * It is a few hundred characters where the lesson itself is thousands, so pages that list lessons carry these.
+ */
+export interface LessonInfo {
+  slug: string;
+  module: ModuleKey;
+  title: string;
+  summary: string;
+  minutes: number;
+  level: StepLesson["level"];
+  /** How many steps the lesson has. */
+  stepCount: number;
+  /** What the person will be able to explain afterwards, for searching. */
+  goals: string[];
+}
+
+export const infoOf = (lesson: StepLesson): LessonInfo => ({
+  slug: lesson.slug, module: lesson.module, title: lesson.title, summary: lesson.summary, minutes: lesson.minutes, level: lesson.level,
+  stepCount: lesson.steps.length, goals: lesson.learn.map((g) => g.text),
+});
+
 /** The course, in the order it is best taken. Titles without a lesson yet are shown as coming. */
 export const MODULES = [
   { key: "fundamentals", title: "Fundamentals", about: "What actually happens between a click and a page.", coming: ["Latency and throughput", "HTTP in ten minutes"] },

@@ -5,10 +5,14 @@ import { describeScene, type Flow, type Scene as SceneData } from "@/lib/learn/c
 import { NODE, edge, fit, layout, type Box } from "@/lib/learn/sceneLayout";
 
 const MOVING: Flow[] = ["request", "heavy", "probe", "copy"];
+/** How far a part stands up from the floor of the stage, in the picture's own units. */
+const DEPTH = 9;
 
 /**
- * The picture for one step: boxes for the parts, lines for who talks to whom, and dots moving along the lines
- * that carry something. It is drawn from the step's data and nothing else. People who cannot see it get the
+ * The picture for one step, on a stage with depth: each part is a block standing on a floor that leans away,
+ * the lines for who talks to whom lie on the floor, and what they carry travels along them as lit packets
+ * with a tail. The depth is drawn, not computed by a 3D engine, so it costs nothing to load and reads the same
+ * to a screen reader. It is drawn from the step's data and nothing else. People who cannot see it get the
  * same picture in words; people who prefer no motion get it without the moving dots.
  */
 export function Scene({ scene, paused, replay }: { scene: SceneData; paused: boolean; replay: number }) {
@@ -59,7 +63,7 @@ export function Scene({ scene, paused, replay }: { scene: SceneData; paused: boo
   return (
     <>
       {/* On a narrow screen the picture keeps a readable size and scrolls sideways; it can be scrolled from the keyboard. */}
-      <div className="scene-scroll" tabIndex={0} role="group" aria-label="Picture, scrolls sideways on a narrow screen">
+      <div className="scene-scroll scene-stage" tabIndex={0} role="group" aria-label="Picture, scrolls sideways on a narrow screen">
       <svg ref={svg} key={replay} className="scene" viewBox={view.map((n) => n.toFixed(1)).join(" ")} role="img" aria-labelledby={`${id}-text`}>
         <defs>
           <marker id={`${id}-arrow`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -74,7 +78,9 @@ export function Scene({ scene, paused, replay }: { scene: SceneData; paused: boo
           const [mx, my] = [(x1 + x2) / 2, (y1 + y2) / 2];
           return (
             <g key={`${l.from}-${l.to}-${i}`} className={`scene-link${l.flow ? ` is-${l.flow}` : ""}`}>
-              <line x1={x1} y1={y1} x2={x2} y2={y2} markerEnd={l.flow === "blocked" ? undefined : `url(#${id}-arrow)`} />
+              {/* A soft wide line under the line itself: the path glows on the floor. */}
+              <line className="scene-link-glow" x1={x1} y1={y1} x2={x2} y2={y2} />
+              <line className="scene-link-line" x1={x1} y1={y1} x2={x2} y2={y2} markerEnd={l.flow === "blocked" ? undefined : `url(#${id}-arrow)`} />
               {l.flow === "blocked" && (
                 <text x={mx} y={my + 6} textAnchor="middle" className="scene-cross">
                   ✕
@@ -94,17 +100,21 @@ export function Scene({ scene, paused, replay }: { scene: SceneData; paused: boo
               {!still &&
                 l.flow &&
                 MOVING.includes(l.flow) &&
-                [0, 1].map((n) =>
-                  l.flow === "heavy" ? (
-                    <rect key={n} x={-6} y={-6} width={12} height={12} rx={2} className="scene-dot">
-                      <animateMotion dur="2.4s" begin={`${n * 1.2}s`} repeatCount="indefinite" path={`M ${x1} ${y1} L ${x2} ${y2}`} />
-                    </rect>
-                  ) : (
-                    <circle key={n} r={l.flow === "probe" ? 4 : 5} className="scene-dot">
-                      <animateMotion dur="1.8s" begin={`${n * 0.9}s`} repeatCount="indefinite" path={`M ${x1} ${y1} L ${x2} ${y2}`} />
-                    </circle>
-                  ),
-                )}
+                [0, 1].map((n) => (
+                  // A packet: its head and a fading tail behind it, turned to face the way it travels.
+                  <g key={n} className="scene-packet">
+                    <circle cx={-16} r={2} className="scene-tail is-far" />
+                    <circle cx={-9} r={3} className="scene-tail" />
+                    {l.flow === "heavy" ? <rect x={-6} y={-6} width={12} height={12} rx={2.5} className="scene-dot" /> : <circle r={l.flow === "probe" ? 4 : 5} className="scene-dot" />}
+                    <animateMotion
+                      dur={l.flow === "heavy" ? "2.4s" : "1.8s"}
+                      begin={`${n * (l.flow === "heavy" ? 1.2 : 0.9)}s`}
+                      repeatCount="indefinite"
+                      rotate="auto"
+                      path={`M ${x1} ${y1} L ${x2} ${y2}`}
+                    />
+                  </g>
+                ))}
             </g>
           );
         })}
@@ -113,7 +123,11 @@ export function Scene({ scene, paused, replay }: { scene: SceneData; paused: boo
           return (
             // Placed with a style, not an attribute, so a box glides to its new place when a step moves it.
             <g key={n.id} className={`scene-node is-${n.kind}${n.state ? ` is-${n.state}` : ""}`} style={{ transform: `translate(${p.x - NODE.w / 2}px, ${p.y - NODE.h / 2}px)` }}>
-              <rect width={NODE.w} height={NODE.h} rx={10} />
+              {/* From the floor up: its shadow, the side of the block, then the top that carries the words. */}
+              <ellipse className="scene-shadow" cx={NODE.w / 2} cy={NODE.h + DEPTH + 7} rx={NODE.w / 2 - 4} ry={9} />
+              <rect className="scene-side" y={DEPTH} width={NODE.w} height={NODE.h} rx={10} />
+              <rect className="scene-face" width={NODE.w} height={NODE.h} rx={10} />
+              <rect className="scene-shine" x={1.5} y={1.5} width={NODE.w - 3} height={NODE.h / 2} rx={9} />
               <rect className="scene-node-bar" width={5} height={NODE.h - 14} x={6} y={7} rx={2.5} />
               <text x={NODE.w / 2 + 4} y={n.note ? 21 : 30} textAnchor="middle" className="scene-label">
                 {n.label}
