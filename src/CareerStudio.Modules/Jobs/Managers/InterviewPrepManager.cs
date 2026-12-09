@@ -59,7 +59,7 @@ public sealed class InterviewPrepManager(
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 // Our own message only: nothing from the job or the person is logged.
                 logger.LogWarning("Interview preparation agent failed, using the basic list instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available.");
@@ -133,9 +133,9 @@ public sealed class InterviewPrepManager(
         }
         catch (AiProviderException e)
         {
-            await aiBudget.RefundAsync(ct);
+            await aiBudget.RefundAsync(e, ct);
             logger.LogWarning("Topic explanation failed: {Reason}", e.Message);
-            throw new AiUnavailableException("The explanation could not be written just now. Try again in a moment; it was not counted against your allowance.");
+            throw new AiUnavailableException("The explanation could not be written just now. Try again in a moment." + (e.NotCharged ? " It was not counted against your allowance." : ""));
         }
 
         stored = stored with { Prep = stored.Prep with { Topics = stored.Prep.Topics.Select(t => ReferenceEquals(t, topic) ? t with { Detail = detail } : t).ToList() } };
@@ -194,9 +194,9 @@ public sealed class InterviewPrepManager(
         }
         catch (AiProviderException e)
         {
-            await aiBudget.RefundAsync(ct);
+            await aiBudget.RefundAsync(e, ct);
             logger.LogWarning("More preparation failed: {Reason}", e.Message);
-            throw new AiUnavailableException("Nothing more could be added just now. Try again in a moment; it was not counted against your allowance.");
+            throw new AiUnavailableException("Nothing more could be added just now. Try again in a moment." + (e.NotCharged ? " It was not counted against your allowance." : ""));
         }
 
         stored = stored with { Prep = prep };
@@ -234,9 +234,9 @@ public sealed class InterviewPrepManager(
         }
         catch (AiProviderException e)
         {
-            await aiBudget.RefundAsync(ct);
+            await aiBudget.RefundAsync(e, ct);
             logger.LogWarning("Question answer failed: {Reason}", e.Message);
-            throw new AiUnavailableException("The answer could not be written just now. Try again in a moment; it was not counted against your allowance.");
+            throw new AiUnavailableException("The answer could not be written just now. Try again in a moment." + (e.NotCharged ? " It was not counted against your allowance." : ""));
         }
 
         stored = stored with { Prep = stored.Prep with { Questions = stored.Prep.Questions.Select(q => ReferenceEquals(q, question) ? q with { Answer = answer } : q).ToList() } };
@@ -306,7 +306,7 @@ public sealed class InterviewPrepManager(
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 logger.LogWarning("Interview preparation preview failed: {Reason}", e.Message);
             }
         }

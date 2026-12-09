@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender } from "./mail";
+import { GMAIL_DRAFTS_URL, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, preparingLabel } from "./mail";
 
 describe("job emails", () => {
   it("names an hour of the day", () => {
@@ -29,5 +29,10 @@ describe("job emails", () => {
     expect(leadPlace({ company: " ", location: null })).toBe("");
     expect(leadSender({ fromName: "Dana Lee", fromAddress: "dana@x.example" })).toBe("Dana Lee");
     expect(leadSender({ fromName: " ", fromAddress: "dana@x.example" })).toBe("dana@x.example");
+  });
+
+  it("says which reply is being prepared, and where drafts are", () => {
+    expect([preparingLabel(0, 1), preparingLabel(0, 3), preparingLabel(2, 3), preparingLabel(5, 3)]).toEqual(["Preparing a reply…", "Preparing a reply 1 of 3…", "Preparing a reply 3 of 3…", "Preparing a reply 3 of 3…"]);
+    expect(GMAIL_DRAFTS_URL).toBe("https://mail.google.com/mail/#drafts");
   });
 });

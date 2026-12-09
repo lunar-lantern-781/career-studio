@@ -58,8 +58,16 @@ public sealed class MailOptions
 /// </summary>
 public sealed partial class MailIntake(
     CareerStudioDbContext db, IAgentModel model, IGmailClient gmail, IEmailSender sender, IOptions<MailOptions> options, IOptions<EmailOptions> emailOptions,
-    TokenVault vault, TimeProvider clock, ILogger<MailIntake> logger)
+    TokenVault vault, Ai.Managers.AiBudget aiBudget, TimeProvider clock, ILogger<MailIntake> logger)
 {
+    /// <summary>
+    /// Whether the account's own address is one somebody proved is theirs. Mail is taken in, read and answered
+    /// with a morning email only for such accounts: an account made with someone else's address would otherwise
+    /// be a way to have this application write to that person.
+    /// </summary>
+    public async Task<bool> ConfirmedAsync(Guid userId, CancellationToken ct) =>
+        !sender.IsConfigured || await db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.EmailVerifiedAt != null, ct);
+
     private readonly MailOptions _options = options.Value;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -119,7 +127,7 @@ public sealed partial class MailIntake(
         var key = Addresses().Matches(request.To ?? "").Select(m => m.Value.ToLowerInvariant()).Where(a => a.EndsWith("@" + domain, StringComparison.Ordinal)).Select(a => a[..a.IndexOf('@')]).FirstOrDefault();
         if (key is null || key.Length > 32) return false;
         var settings = await db.Set<MailSettings>().FirstOrDefaultAsync(s => s.ForwardKey == key, ct);
-        if (settings is null) return false;
+        if (settings is null || !await ConfirmedAsync(settings.UserId, ct)) return false;
 
         Today(settings);
         if (settings.ReceivedToday >= _options.DailyReceivedPerAccount)
@@ -145,23 +153,26 @@ public sealed partial class MailIntake(
         var received = DateTimeOffset.TryParse(request.Date, out var at) && at.UtcDateTime <= Now.AddHours(1) ? at.UtcDateTime : Now;
         var found = await ProcessAsync(settings, new IncomingEmail(name, address, subject, body, received, RequirementRules.KeyOf(request.MessageId, address, subject, received)), "forward", ct);
         await db.SaveChangesAsync(ct);
-        return found;
+        return found is not null;
     }
 
     /// <summary>
     /// Reads one email and keeps it if it is a job requirement. The AI decides when it is set up and the account
-    /// has readings left today; otherwise the built-in rules do. The caller saves.
+    /// has readings left today; otherwise the built-in rules do. Returns what was kept, or null. The caller saves.
     /// </summary>
-    public async Task<bool> ProcessAsync(MailSettings settings, IncomingEmail email, string source, CancellationToken ct)
+    public async Task<JobLead?> ProcessAsync(MailSettings settings, IncomingEmail email, string source, CancellationToken ct)
     {
-        if (await db.Set<JobLead>().AnyAsync(l => l.UserId == settings.UserId && l.MessageKey == email.MessageKey, ct)) return false;
+        if (await db.Set<JobLead>().AnyAsync(l => l.UserId == settings.UserId && l.MessageKey == email.MessageKey, ct)) return null;
         // Nothing in it suggests a job: it is not worth a reading, and nothing of it is kept.
-        if (RequirementRules.Score(email.Subject, RequirementRules.CleanBody(email.Body)) == 0) return false;
+        if (RequirementRules.Score(email.Subject, RequirementRules.CleanBody(email.Body)) == 0) return null;
 
         ReadRequirement? read = null;
         var byAi = false;
         Today(settings);
-        if (model.IsConfigured && settings.ReadsToday < _options.DailyReadsPerAccount)
+        // A reading is an AI run like any other: beside this feature's own daily number it counts against the
+        // account's AI allowance and everyone's daily total, each taken in one statement. So however many emails
+        // arrive at once, and for however many accounts, the day's spend has the same ceiling as the rest of the app.
+        if (model.IsConfigured && settings.ReadsToday < _options.DailyReadsPerAccount && await aiBudget.TryUseForAsync(settings.UserId, ct))
         {
             try
             {
@@ -172,27 +183,31 @@ public sealed partial class MailIntake(
             catch (AiProviderException e)
             {
                 settings.ReadsToday--;
+                await aiBudget.RefundForAsync(settings.UserId, e);
                 logger.LogWarning("An email could not be read by the AI, the rules were used: {Reason}", e.Message);
             }
         }
         if (!byAi) read = RequirementRules.Read(email);
-        if (read is null) return false;
+        if (read is null) return null;
 
-        db.Set<JobLead>().Add(new JobLead
+        string? Kept(string? value, int max) => TextSanitizer.SingleLine(value) is { Length: > 0 } v && v.Length <= max ? v : null;
+        var lead = new JobLead
         {
+            GmailThreadId = Kept(email.ThreadId, 64), MessageIdHeader = Kept(email.MessageIdHeader, 500), ReplyTo = DraftMime.Address(email.ReplyTo),
             Id = Guid.CreateVersion7(), UserId = settings.UserId, Source = source, MessageKey = email.MessageKey,
             FromName = email.FromName, FromAddress = email.FromAddress, Subject = email.Subject, ReceivedAt = email.ReceivedAt,
             Title = read.Title, Company = read.Company, Location = read.Location, Terms = read.Terms, Description = read.Description, Method = read.Method,
             Status = LeadStatus.New, CreatedAt = Now,
-        });
-        return true;
+        };
+        db.Set<JobLead>().Add(lead);
+        return lead;
     }
 
     /// <summary>
     /// Looks at the connected Gmail inbox for mail since the last look. If Google no longer accepts the
     /// permission, the connection is marked as needing to be made again and nothing is read. The caller saves.
     /// </summary>
-    public async Task<MailCheckDto> CheckGmailAsync(MailSettings settings, CancellationToken ct)
+    public async Task<MailCheckDto> CheckGmailAsync(MailSettings settings, CancellationToken ct, List<JobLead>? kept = null)
     {
         if (settings.GmailToken is null || !gmail.IsConfigured) return new MailCheckDto(0, 0);
         string token;
@@ -224,7 +239,11 @@ public sealed partial class MailIntake(
             var (name, address) = RequirementRules.Sender(message.From);
             var subject = RequirementRules.Cut(TextSanitizer.SingleLine(message.Subject), RequirementRules.MaxSubject);
             var body = message.Text.Length > RequirementRules.MaxBody ? message.Text[..RequirementRules.MaxBody] : message.Text;
-            if (await ProcessAsync(settings, new IncomingEmail(name, address, subject, body, message.ReceivedAt, RequirementRules.KeyOf("gmail:" + message.Id, address, subject, message.ReceivedAt)), "gmail", ct)) found++;
+            var email = new IncomingEmail(name, address, subject, body, message.ReceivedAt, RequirementRules.KeyOf("gmail:" + message.Id, address, subject, message.ReceivedAt))
+                { ThreadId = message.ThreadId, MessageIdHeader = message.MessageIdHeader, ReplyTo = message.ReplyTo };
+            if (await ProcessAsync(settings, email, "gmail", ct) is not { } lead) continue;
+            found++;
+            kept?.Add(lead);
         }
         settings.GmailCheckedAt = Now;
         settings.GmailProblem = null;
@@ -232,11 +251,19 @@ public sealed partial class MailIntake(
     }
 
     /// <summary>The skills in the person's profile that each requirement names, for showing beside it.</summary>
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> SkillsNamedAsync(Guid userId, IReadOnlyList<JobLead> leads, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> SkillsNamedAsync(Guid userId, IReadOnlyList<JobLead> leads, CancellationToken ct) =>
+        (await NamedAsync(userId, leads, ct)).ToDictionary(p => p.Key, p => p.Value.Skills);
+
+    /// <summary>For each requirement: the profile skills it names (the top strengths first), and how many of them are top strengths.</summary>
+    public async Task<IReadOnlyDictionary<Guid, (IReadOnlyList<string> Skills, int TopStrengths)>> NamedAsync(Guid userId, IReadOnlyList<JobLead> leads, CancellationToken ct)
     {
         var skills = await db.Profiles.AsNoTracking().Where(p => p.UserId == userId).SelectMany(p => p.Skills)
-            .OrderByDescending(s => s.IsTopStrength).ThenBy(s => s.Position).Select(s => s.Name).ToListAsync(ct);
-        return leads.ToDictionary(l => l.Id, l => (IReadOnlyList<string>)skills.Where(s => Names(l.Title + "\n" + l.Description, s)).Take(5).ToList());
+            .OrderByDescending(s => s.IsTopStrength).ThenBy(s => s.Position).Select(s => new { s.Name, s.IsTopStrength }).ToListAsync(ct);
+        return leads.ToDictionary(l => l.Id, l =>
+        {
+            var named = skills.Where(s => Names(l.Title + "\n" + l.Description, s.Name)).ToList();
+            return ((IReadOnlyList<string>)named.Select(s => s.Name).Take(5).ToList(), named.Count(s => s.IsTopStrength));
+        });
     }
 
     private static bool Names(string text, string skill) =>
@@ -256,6 +283,8 @@ public sealed partial class MailIntake(
             var local = LocalNow(settings.TimeZone);
             var today = DateOnly.FromDateTime(local);
             if (settings.DigestRanOn == today || local.Hour < settings.DigestHour) continue;
+            // Nothing is read for, or sent to, an address nobody has confirmed.
+            if (!await ConfirmedAsync(settings.UserId, ct)) continue;
             ran++;
             try
             {

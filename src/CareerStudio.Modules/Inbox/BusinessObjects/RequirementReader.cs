@@ -12,7 +12,13 @@ using CareerStudio.Modules.Resumes.BusinessObjects;
 namespace CareerStudio.Modules.Inbox.BusinessObjects;
 
 /// <summary>An email, reduced to what is needed to decide whether it is a job requirement. Other people's text throughout.</summary>
-public sealed record IncomingEmail(string FromName, string FromAddress, string Subject, string Body, DateTime ReceivedAt, string MessageKey);
+public sealed record IncomingEmail(string FromName, string FromAddress, string Subject, string Body, DateTime ReceivedAt, string MessageKey)
+{
+    /// <summary>For mail read from Gmail: its conversation, its own Message-ID, and where replies were asked to go.</summary>
+    public string? ThreadId { get; init; }
+    public string? MessageIdHeader { get; init; }
+    public string? ReplyTo { get; init; }
+}
 
 /// <param name="Description">The email's own text, cleaned. Never written by the AI.</param>
 /// <param name="Method"><c>ai</c> or <c>rules</c>.</param>
@@ -71,13 +77,77 @@ public static partial class RequirementRules
     }
 
     /// <summary>The words of an email written as a web page: tags removed, with line breaks where blocks ended.</summary>
+    /// <remarks>
+    /// Read in one pass from start to end, so the time it takes grows with the length of the email and no faster.
+    /// It was done with patterns before, and an email of many openings with no closings made those look again and
+    /// again at the same text: a few hundred kilobytes from a stranger could keep the server busy for a long time.
+    /// What it does is unchanged: a style, script or head block goes whole (when it is closed; an unclosed one
+    /// loses only its tag), the end of a paragraph-like block becomes a line break, and every other tag of up to
+    /// 2,000 characters is removed.
+    /// </remarks>
     public static string TextOfHtml(string html)
     {
         if (html.Length > MaxBody * 4) html = html[..(MaxBody * 4)];
-        var text = HiddenBlocks().Replace(html, " ");
-        text = BlockEnds().Replace(text, "\n");
-        text = Tags().Replace(text, "");
-        return WebUtility.HtmlDecode(text);
+        var text = new StringBuilder(html.Length);
+        var span = html.AsSpan();
+        // Once a block of some kind is found never to close, the rest is not searched for its closing again.
+        var neverCloses = new HashSet<string>(StringComparer.Ordinal);
+        var i = 0;
+        while (i < span.Length)
+        {
+            var c = span[i];
+            if (c != '<') { text.Append(c); i++; continue; }
+            var window = span.Slice(i + 1, Math.Min(MaxTag + 1, span.Length - i - 1));
+            var close = window.IndexOf('>');
+            if (close < 0 || close > MaxTag) { text.Append(c); i++; continue; } // not a tag: an ordinary "<"
+            var inside = window[..close];
+            var after = i + close + 2;
+
+            var name = TagName(inside, out var closing, out var spaced);
+            if (!closing && !spaced && name is "style" or "script" or "head" && !neverCloses.Contains(name))
+            {
+                var end = EndOfBlock(span, after, name);
+                if (end >= 0) { text.Append(' '); i = end; continue; }
+                neverCloses.Add(name);
+            }
+            if (closing ? name is "p" or "div" or "li" or "tr" or "table" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" : name == "br") text.Append('\n');
+            i = after;
+        }
+        return WebUtility.HtmlDecode(text.ToString());
+    }
+
+    private const int MaxTag = 2000;
+
+    /// <summary>The name a tag starts with, lower-cased ("" when it has none), whether it is a closing tag, and whether space came before the name.</summary>
+    private static string TagName(ReadOnlySpan<char> inside, out bool closing, out bool spaced)
+    {
+        var at = 0;
+        while (at < inside.Length && char.IsWhiteSpace(inside[at])) at++;
+        spaced = at > 0;
+        closing = at < inside.Length && inside[at] == '/';
+        if (closing) at++;
+        var start = at;
+        while (at < inside.Length && at - start < 8 && char.IsAsciiLetterOrDigit(inside[at])) at++;
+        // A longer run of letters is some other tag ("header" is not "head").
+        if (at < inside.Length && char.IsAsciiLetterOrDigit(inside[at])) return "";
+        return inside[start..at].ToString().ToLowerInvariant();
+    }
+
+    /// <summary>Just past the closing tag of a block that opened before <paramref name="from"/>, or -1 when it never closes.</summary>
+    private static int EndOfBlock(ReadOnlySpan<char> html, int from, string name)
+    {
+        var at = from;
+        while (at < html.Length)
+        {
+            var found = html[at..].IndexOf("</" + name, StringComparison.OrdinalIgnoreCase);
+            if (found < 0) return -1;
+            var rest = at + found + 2 + name.Length;
+            var p = rest;
+            while (p < html.Length && char.IsWhiteSpace(html[p])) p++;
+            if (p < html.Length && html[p] == '>') return p + 1;
+            at = rest; // "</styles>" or the like: not the closing, look further on
+        }
+        return -1;
     }
 
     /// <summary>
@@ -184,9 +254,6 @@ public static partial class RequirementRules
     public static string Cut(string value, int max) => value.Length <= max ? value : value[..max].TrimEnd();
 
     [GeneratedRegex(@"^(.*?)<\s*([^<>\s]+@[^<>\s]+)\s*>")] private static partial Regex SenderPattern();
-    [GeneratedRegex(@"<(style|script|head)\b[^>]*>.*?</\1\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)] private static partial Regex HiddenBlocks();
-    [GeneratedRegex(@"<\s*(br|/p|/div|/li|/tr|/h[1-6]|/table)\b[^>]*>", RegexOptions.IgnoreCase)] private static partial Regex BlockEnds();
-    [GeneratedRegex(@"<[^>]{0,2000}>")] private static partial Regex Tags();
     [GeneratedRegex(@"^-{3,}\s*(forwarded|original) message\s*-{3,}$", RegexOptions.IgnoreCase)] private static partial Regex ForwardMarker();
     [GeneratedRegex(@"^(from|date|sent|subject|to|cc)\s*:", RegexOptions.IgnoreCase)] private static partial Regex ForwardHeader();
     [GeneratedRegex(@"^\s*((re|fw|fwd)\s*:|urgent(ly)?\b|immediate(ly)?\b|hot\b|new\b|direct\b|client\b|requirements?\b|reqs?\b|needs?\b|needed\b|opening\b|position\b|role\b|job\b|hiring\b|looking\b|for\b|an?\b|opportunity\b)", RegexOptions.IgnoreCase)]

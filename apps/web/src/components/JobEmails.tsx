@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { browserTimeZone, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, type JobLead, type MailStatus } from "@/lib/mail";
+import { GMAIL_DRAFTS_URL, browserTimeZone, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, preparingLabel, type JobLead, type MailStatus } from "@/lib/mail";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 
@@ -27,6 +27,8 @@ export function JobEmails() {
   const [showAll, setShowAll] = useState(false);
   const [copied, setCopied] = useState(false);
   const [digest, setDigest] = useState<{ on: boolean; hour: number; timeZone: string } | null>(null);
+  const [auto, setAuto] = useState<{ on: boolean; minTopStrengths: number } | null>(null);
+  const [preparing, setPreparing] = useState<{ done: number; total: number } | null>(null);
   const [asking, setAsking] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function JobEmails() {
       .then(([status, leads]) => {
         setLoad({ kind: "ready", status: status.data, leads: leads.data.items });
         // The first time, the time zone offered is the person's own.
+        setAuto((a) => a ?? status.data.auto ?? { on: false, minTopStrengths: 1 });
         setDigest((d) => d ?? { ...status.data.digest, timeZone: status.data.digest.on || status.data.digest.timeZone !== "UTC" ? status.data.digest.timeZone : browserTimeZone() });
       })
       .catch((e: unknown) => {
@@ -78,10 +81,43 @@ export function JobEmails() {
       window.location.assign(url);
     });
 
+  // One requirement: its job, its tailored resume, its reply, and the draft in Gmail. Slow, so one at a time.
+  const prepareOne = async (id: string) => setLead((await api.prepareJobLead(id)).data);
+
+  const prepare = (lead: JobLead) =>
+    act(`prepare-${lead.id}`, async () => {
+      await prepareOne(lead.id);
+      setSaid({ kind: "success", text: `A reply is prepared for ${lead.title}. Nothing was sent.` });
+    });
+
   const check = () =>
     act("check", async () => {
       const r = (await api.checkMail()).data;
-      setSaid({ kind: "success", text: r.found === 0 ? `Checked ${r.checked} new ${r.checked === 1 ? "email" : "emails"}: no job requirements among them.` : `Found ${r.found} new job ${r.found === 1 ? "requirement" : "requirements"}.` });
+      const found = r.found === 0 ? `Checked ${r.checked} new ${r.checked === 1 ? "email" : "emails"}: no job requirements among them.` : `Found ${r.found} new job ${r.found === 1 ? "requirement" : "requirements"}.`;
+      const wanted = r.toPrepare ?? [];
+      // Show what was found at once; then, for those that name enough top strengths, prepare a reply to each in turn.
+      const leads = (await api.listJobLeads()).data.items;
+      setLoad((l) => (l.kind === "ready" ? { ...l, leads } : l));
+      if (wanted.length === 0) {
+        setSaid({ kind: "success", text: found });
+        setReloadToken((n) => n + 1);
+        return;
+      }
+      let made = 0;
+      let failure: string | null = null;
+      for (const id of wanted) {
+        setPreparing({ done: made, total: wanted.length });
+        try {
+          await prepareOne(id);
+          made++;
+        } catch (e) {
+          // One that cannot be prepared (no resume yet, the day's AI used up) stops the rest: they would fail the same way.
+          failure = describeError(e);
+          break;
+        }
+      }
+      setPreparing(null);
+      setSaid({ kind: failure ? "warning" : "success", text: `${found} ${made === 0 ? "No reply was prepared." : `${made === 1 ? "A reply was" : `${made} replies were`} prepared. Nothing was sent.`}${failure ? ` ${failure}` : ""}` });
       setReloadToken((n) => n + 1);
     });
 
@@ -125,7 +161,12 @@ export function JobEmails() {
               From {leadSender(lead)} · received {relativeDay(lead.receivedAt)}
               {lead.terms ? ` · ${lead.terms}` : ""}
             </p>
-            {lead.matchedSkills.length > 0 && <p className="hint">Names your skills: {lead.matchedSkills.join(", ")}</p>}
+            {lead.matchedSkills.length > 0 && (
+              <p className="hint">
+                Names your skills: {lead.matchedSkills.join(", ")}
+                {(lead.topStrengthsNamed ?? 0) > 0 ? ` (${lead.topStrengthsNamed} of your top strengths)` : ""}
+              </p>
+            )}
           </div>
           <span className={`badge${lead.status === "added" ? " accepted" : ""}`}>{lead.status === "new" ? "New" : lead.status === "added" ? "In My jobs" : "Set aside"}</span>
         </div>
@@ -149,11 +190,49 @@ export function JobEmails() {
               Bring back<span className="sr-only"> ({lead.title})</span>
             </button>
           )}
+          {lead.status !== "dismissed" && (
+            <button type="button" className="btn btn-sm" disabled={busy !== null} aria-busy={busy === `prepare-${lead.id}`} onClick={() => prepare(lead)}>
+              {busy === `prepare-${lead.id}` ? "Preparing…" : lead.preparedAt ? "Prepare the reply again" : "Prepare a reply"}
+              <span className="sr-only"> ({lead.title})</span>
+            </button>
+          )}
           <button type="button" className="btn btn-sm" aria-expanded={text !== undefined} onClick={() => void open(lead)}>
             {text !== undefined ? "Hide the email" : "Show the email"}
             <span className="sr-only"> ({lead.title})</span>
           </button>
         </div>
+        {lead.preparedAt && (
+          <div className={`lead-prepared${lead.hasDraft ? " has-draft" : ""}`} role="group" aria-label={`The reply prepared for ${lead.title}`}>
+            <strong>{lead.hasDraft ? "A draft is waiting in your Gmail" : "A reply is prepared"}</strong>
+            <p>
+              {lead.hasDraft
+                ? "It is in the recruiter's conversation, with your resume attached. Nothing has been sent: read it in Gmail and press Send there."
+                : "It was not put in Gmail. Read and copy it on the job's Reply tab."}
+            </p>
+            {(lead.prepNotes ?? []).length > 0 && (
+              <>
+                <p className="lead-prepared-before">Before you send:</p>
+                <ul>
+                  {(lead.prepNotes ?? []).map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="lead-actions">
+              {lead.hasDraft && (
+                <a className="btn btn-primary btn-sm" href={GMAIL_DRAFTS_URL} target="_blank" rel="noopener noreferrer">
+                  Open my Gmail drafts
+                </a>
+              )}
+              {lead.positionId && (
+                <Link className="btn btn-sm" href={`/jobs/${lead.positionId}#reply`}>
+                  See the reply<span className="sr-only"> ({lead.title})</span>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
         {text === "loading" && <div className="skeleton" aria-label="Loading the email" />}
         {typeof text === "string" && text !== "loading" && (
           <div className="lead-email" role="group" aria-label={`The email about ${lead.title}`}>
@@ -182,6 +261,14 @@ export function JobEmails() {
       {problem && (
         <div className="notice warning" role="alert">
           <div>{problem}</div>
+        </div>
+      )}
+      {preparing && (
+        <div className="notice" role="status">
+          <div>
+            <strong>{preparingLabel(preparing.done, preparing.total)}</strong>
+            <p>Tailoring your resume, writing the reply and putting a draft in your Gmail. This takes about a minute each. Nothing is sent.</p>
+          </div>
         </div>
       )}
 
@@ -285,7 +372,22 @@ export function JobEmails() {
                     ) : null}
                     .
                   </p>
-                  <p className="hint">{ready.status.gmail.checkedAt ? `Last checked ${relativeDay(ready.status.gmail.checkedAt)}.` : "Not checked yet."} Read-only: nothing can be sent, changed or deleted.</p>
+                  <p className="hint">
+                    {ready.status.gmail.checkedAt ? `Last checked ${relativeDay(ready.status.gmail.checkedAt)}.` : "Not checked yet."} Career Studio reads your inbox{ready.status.gmail.canDraft ? " and leaves drafts" : ""}. It never sends, changes or deletes anything.
+                  </p>
+                  {!ready.status.gmail.canDraft && !ready.status.gmail.problem && (
+                    <div className="notice">
+                      <div>
+                        <strong>Drafts are not allowed yet.</strong>
+                        <p>Connect again and allow drafts, so a prepared reply can wait in your Gmail for you to send.</p>
+                      </div>
+                      <div className="actions">
+                        <button type="button" className="btn btn-sm" onClick={connect} disabled={busy !== null}>
+                          Connect again to allow drafts
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {ready.status.gmail.problem && (
                     <div className="notice warning">
                       <div>{ready.status.gmail.problem}</div>
@@ -309,7 +411,8 @@ export function JobEmails() {
                 <>
                   <p className="muted">Let Career Studio look in your inbox for job requirements. You allow it on Google's own page, and can take it back at any time.</p>
                   <ul className="mail-facts">
-                    <li>Read-only: nothing can be sent, changed or deleted.</li>
+                    <li>Career Studio reads your inbox and can leave a reply as a draft. It never sends, changes or deletes anything: you send from Gmail yourself.</li>
+                    <li>Google's own wording for the drafts permission is "manage drafts and send emails". There is no narrower one. Career Studio has no way to send built into it.</li>
                     <li>Promotions and social mail are left out. Up to 25 new emails are looked at each time.</li>
                     <li>An email that is not a job requirement is not kept.</li>
                     <li>Google shows a warning that this app is not verified, and may ask you to connect again after a week. That is expected for now.</li>
@@ -321,6 +424,51 @@ export function JobEmails() {
               )}
             </section>
           </div>
+
+          <section className="card" aria-labelledby="auto-heading">
+            <h2 id="auto-heading">Prepare replies automatically</h2>
+            {auto && (
+              <form
+                className="mail-digest"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void act("auto", async () => {
+                    setStatus((await api.setMailAutoPrepare(auto)).data);
+                    setSaid({ kind: "success", text: auto.on ? `Saved. When you check your email, a reply is prepared for each new requirement that names at least ${auto.minTopStrengths} of your top strengths.` : "Saved. Replies are prepared only when you ask." });
+                  });
+                }}
+              >
+                <p className="muted">
+                  When you check your email, a new requirement that names enough of your top strengths is added to My jobs, your resume is tailored to it, a reply is written, and the reply is left in your Gmail as a draft with the resume attached. You read it and send it yourself: Career Studio never sends.
+                </p>
+                <label className="check">
+                  <input type="checkbox" checked={auto.on} onChange={(e) => setAuto({ ...auto, on: e.target.checked })} /> Prepare a reply automatically
+                </label>
+                <div className="field mail-auto-min">
+                  <label htmlFor="auto-min">When it names at least</label>
+                  <select id="auto-min" className="input" value={auto.minTopStrengths} onChange={(e) => setAuto({ ...auto, minTopStrengths: Number(e.target.value) })}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n} of my top strengths
+                      </option>
+                    ))}
+                  </select>
+                  <span className="hint">
+                    Top strengths are the skills you starred on <Link href="/profile">your profile</Link>. Each reply uses about three of your daily AI runs; at most five are prepared per check.
+                  </span>
+                </div>
+                <ul className="mail-facts">
+                  <li>Your resume is only reworded, reordered and trimmed. Anything that would say something new about you is left out and waits for your answer on the job's Tailor tab.</li>
+                  <li>Gaps the reply needs from you (your rate, your availability) are marked in [square brackets] and listed beside the requirement.</li>
+                </ul>
+                <div>
+                  <button type="submit" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === "auto"}>
+                    Save
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
 
           <section className="card" aria-labelledby="digest-heading">
             <h2 id="digest-heading">Morning email</h2>
@@ -378,6 +526,7 @@ export function JobEmails() {
               <li>Not kept: every other email. It is read once to decide, and dropped.</li>
               <li>{ready.status.readByAi ? "The AI reads an email's subject, the sender's name and its text to decide. It is not sent the sender's address, or anything from your profile." : "Emails are read by built-in rules on this copy; nothing is sent to an AI."}</li>
               <li>A Gmail connection is stored encrypted and is never shown or sent to your browser.</li>
+              <li>Nothing is ever sent from your mailbox. A prepared reply is a draft in your own Gmail until you send it.</li>
             </ul>
             <div>
               <button type="button" className="btn btn-danger" onClick={() => setAsking(true)}>
@@ -408,6 +557,7 @@ export function JobEmails() {
             await api.deleteMail();
             setAsking(false);
             setDigest(null);
+            setAuto(null);
             setOpened({});
             setSaid({ kind: "success", text: "Everything kept about your email was deleted." });
             setReloadToken((n) => n + 1);

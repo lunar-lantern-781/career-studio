@@ -493,11 +493,13 @@ test.describe("Profile", () => {
   });
 
   test.describe("resume upload", () => {
-    const file = (name = "avery-resume.docx", lines = SAMPLE_RESUME) => ({
+    const file = (name = "avery-resume.docx", lines = SAMPLE_RESUME, embeddedHtml?: string) => ({
       name,
       mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      buffer: docx(lines),
+      buffer: docx(lines, embeddedHtml),
     });
+    // What a hostile "resume template" would carry: markup of its own, with a script.
+    const HOSTILE_HTML = "<html><body><p>embedded-marker</p><script>parent.hostileRan = true; window.hostileRan = true;</script></body></html>";
     const review = (page: Page) => page.getByRole("group", { name: /^Found in / });
 
     test("reads a resume, lets me choose what to keep, and fills the form without saving", async ({ page }) => {
@@ -508,7 +510,7 @@ test.describe("Profile", () => {
       });
 
       await expect(page.getByText(/not sent anywhere or stored/)).toBeVisible(); // no AI key in tests
-      await page.getByLabel("Resume file").setInputFiles(file());
+      await page.getByLabel("Resume file").setInputFiles(file(undefined, undefined, HOSTILE_HTML));
       await page.getByRole("button", { name: "Read resume" }).click();
 
       await expect(review(page).getByRole("heading", { name: "Found in avery-resume.docx" })).toBeFocused();
@@ -517,6 +519,11 @@ test.describe("Profile", () => {
       await review(page).getByRole("button", { name: "Preview this file" }).click();
       const chosen = page.getByRole("dialog", { name: "Preview of avery-resume.docx" });
       await expect(chosen.getByText("Technical Skills")).toBeVisible();
+      // This file carries HTML with a script inside it. The words of the document are shown; that HTML is not, in
+      // a frame or anywhere else, and its script has not run.
+      await expect(chosen.locator("iframe, object, embed, script")).toHaveCount(0);
+      await expect(chosen.getByText("embedded-marker")).toHaveCount(0);
+      expect(await page.evaluate(() => (window as unknown as { hostileRan?: boolean }).hostileRan ?? false)).toBe(false);
       await page.keyboard.press("Escape");
       await expect(chosen).toBeHidden();
       await expect(review(page).getByRole("button", { name: "Preview this file" })).toBeFocused();

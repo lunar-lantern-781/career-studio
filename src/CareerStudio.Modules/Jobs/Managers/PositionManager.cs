@@ -201,7 +201,7 @@ public sealed class PositionManager(
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 // Our own message only: no job description, profile data, key or provider response is logged.
                 logger.LogWarning("Job analysis agent failed, using basic analysis instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available, so basic analysis was used. It only recognises named skills.");
@@ -351,7 +351,7 @@ public sealed class PositionManager(
         }
         catch (AiProviderException e)
         {
-            await aiBudget.RefundAsync(ct);
+            await aiBudget.RefundAsync(e, ct);
             logger.LogWarning("Client research failed: {Reason}", e.Message);
             throw new AiUnavailableException("The client could not be researched just now. Try again in a moment.");
         }

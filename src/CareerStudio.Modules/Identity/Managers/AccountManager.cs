@@ -20,6 +20,14 @@ public sealed class AccountOptions
     public bool RegistrationOpen { get; set; } = true;
 
     /// <summary>
+    /// Whether an account may be made with just an email address and a password, with no proof the address is
+    /// the person's. Left unset, that is allowed only where email cannot be sent (there is then no other way).
+    /// Where email can be sent, accounts are made from an emailed link; setting this to true there re-opens the
+    /// way in that asks for no proof, and is for tests of accounts made before the emailed link existed.
+    /// </summary>
+    public bool? PasswordRegistration { get; set; }
+
+    /// <summary>
     /// On the computer where the app ran without a sign-in, the first account created takes over what was saved
     /// there. Development only: on a server the first visitor would otherwise receive someone else's data.
     /// </summary>
@@ -173,6 +181,10 @@ public sealed class AccountManager(
     {
         if (!_options.RegistrationOpen)
             throw new AccountException(403, "registration_closed", "New accounts cannot be created here.");
+        // Where email can be sent, an account is made from an emailed link (SignUpAsync), which proves the address
+        // is the person's. This way in asks for no proof, so it is only for a copy that cannot send email.
+        if (!(_options.PasswordRegistration ?? !SignupByEmail))
+            throw new AccountException(403, "signup_by_email", "Create your account from the sign-up page: we email you a link to finish it.");
 
         var address = AccountRules.NormalizeEmail(email);
         var errors = new Dictionary<string, string[]>();
@@ -288,6 +300,9 @@ public sealed class AccountManager(
     /// <summary>Whether an account is started with a name and an email address, and finished from an emailed link.</summary>
     public bool SignupByEmail => _options.Mode == "Accounts" && email.IsConfigured;
 
+    /// <summary>The most resume files kept at one time for accounts that were started and not yet finished (5 MB each at most).</summary>
+    public const int MaxPendingResumes = 200;
+
     private static bool IsPending(User u) => u.PasswordHash is null && u.AuthProviderId.StartsWith("pending:", StringComparison.Ordinal);
 
     /// <summary>
@@ -335,6 +350,14 @@ public sealed class AccountManager(
         var signup = await db.Set<Signup>().FirstOrDefaultAsync(s => s.UserId == user.Id, ct);
         if (signup is null) db.Set<Signup>().Add(signup = new Signup { UserId = user.Id });
         (signup.FirstName, signup.LastName, signup.Location, signup.CreatedAt) = (first, last, place.Length > 0 ? place : null, Now);
+        // Anyone can start an account for any address, so the files kept for accounts not yet finished have a
+        // ceiling together. Past it the account is still started; its resume is simply not kept, and can be
+        // uploaded from the profile once the account exists.
+        if (resume is not null && await db.Set<Signup>().CountAsync(s => s.ResumeFile != null && s.UserId != user.Id, ct) >= MaxPendingResumes)
+        {
+            logger.LogWarning("Sign-up resumes waiting have reached their ceiling; a resume was not kept.");
+            resume = null;
+        }
         signup.ResumeFile = resume;
         signup.ResumeFileName = resume is null ? null : SafeFileName(resumeName);
         try

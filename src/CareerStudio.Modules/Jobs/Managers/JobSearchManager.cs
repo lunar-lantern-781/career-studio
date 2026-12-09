@@ -22,7 +22,7 @@ namespace CareerStudio.Modules.Jobs.Managers;
 /// </summary>
 public sealed class JobSearchManager(
     CareerStudioDbContext db, ICurrentUser currentUser, IJobSearchProvider provider, IOptions<JobSearchOptions> options,
-    RuleBasedResumeExtractor reader, RelatedSkills related, TimeProvider clock, ILogger<JobSearchManager> logger)
+    RuleBasedResumeExtractor reader, RelatedSkills related, AccountManager accounts, TimeProvider clock, ILogger<JobSearchManager> logger)
 {
     public const int MaxKeywords = 120;
     public const int MaxSkills = 120;
@@ -133,16 +133,25 @@ public sealed class JobSearchManager(
         }
         var query = new JobQuery(what, where, remote, when, cursor);
 
-        // A new search costs one of the plan's requests: the account's daily number, then everyone's monthly one.
-        var mine = await UseAsync(currentUser.UserId.ToString("N"), Day, ct);
-        if (mine.Count >= _options.DailySearchesPerAccount)
+        // An address nobody has confirmed costs nothing to make, so it does not get to spend the plan's searches.
+        // What was kept from someone's earlier search is still shown (above): that costs nothing.
+        if (await accounts.NeedsVerificationAsync(currentUser.UserId, ct))
+            throw new AccountException(403, "email_unconfirmed", "Confirm your email address to search for jobs: open the link we emailed you.");
+
+        // A new search costs the plan's requests, so its place is taken before the service is asked: the account's
+        // daily number, then everyone's monthly one. Counted afterwards, several searches sent at once would each
+        // see the same number and all go through.
+        var me = currentUser.UserId.ToString("N");
+        if (!await ReserveAsync(me, Day, 1, _options.DailySearchesPerAccount, ct))
             throw new AccountException(429, "search_limit_reached",
                 kept is null ? "You have used today's job searches. Searches you already made today still open; new ones start again tomorrow."
                              : "You have used today's job searches. Try this one again tomorrow.");
-        var all = await UseAsync("all", Month, ct);
         // The service bills each page it fetches for a search as a request of its own.
-        if (all.Count + _options.Pages > _options.MonthlySearches)
+        if (!await ReserveAsync("all", Month, _options.Pages, _options.MonthlySearches, ct))
+        {
+            await ReleaseAsync(me, Day, 1);
             throw new AccountException(429, "search_limit_reached", "Career Studio has used this month's job searches. They start again next month.");
+        }
 
         JobSearchPage found;
         try
@@ -151,14 +160,15 @@ public sealed class JobSearchManager(
         }
         catch (JobSearchException e)
         {
+            // The service did not answer: the places are given back.
+            await ReleaseAsync(me, Day, 1);
+            await ReleaseAsync("all", Month, _options.Pages);
             logger.LogWarning("Job search failed: {Reason}", e.Message);
             // Older results are better than none when the service is down.
             if (kept is not null) return Kept(kept, await LeftTodayAsync(ct), number, skills);
             throw new AiUnavailableException("Job listings could not be fetched just now. Try again in a moment.");
         }
 
-        mine.Count++;
-        all.Count += _options.Pages;
         var row = await db.Set<JobSearchResult>().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
         if (row is null) db.Set<JobSearchResult>().Add(row = new JobSearchResult { QueryKey = key });
         row.ResultsJson = JsonSerializer.Serialize(found, Json);
@@ -174,7 +184,7 @@ public sealed class JobSearchManager(
         {
             // The same search by two people at once: the other one's results are as good.
         }
-        return new JobSearchDto(true, Rank(found.Listings, skills), false, Utc(Now), Math.Max(0, _options.DailySearchesPerAccount - mine.Count), number,
+        return new JobSearchDto(true, Rank(found.Listings, skills), false, Utc(Now), await LeftTodayAsync(ct), number,
             found.Next is not null && number < MaxPage, skills.Count);
     }
 
@@ -201,12 +211,20 @@ public sealed class JobSearchManager(
         if (kept is not null && kept.FetchedAt > Now.AddMinutes(-_options.CacheMinutes)) return Preview(ReadKept(kept.ResultsJson), true);
 
         const string more = "Create an account to search as often as you like, matched to your own skills: it is free.";
-        var mine = await UseAsync(currentUser.UserId.ToString("N"), Day, ct);
-        if (mine.Count >= _options.VisitorDailySearches) throw new AccountException(429, "search_limit_reached", $"That is all the job searches a free try has for today. {more}");
-        var visitors = await UseAsync("visitors", Month, ct);
-        var all = await UseAsync("all", Month, ct);
-        if (visitors.Count >= _options.VisitorMonthlySearches || all.Count + _options.Pages > _options.MonthlySearches)
+        var me = currentUser.UserId.ToString("N");
+        if (!await ReserveAsync(me, Day, 1, _options.VisitorDailySearches, ct))
+            throw new AccountException(429, "search_limit_reached", $"That is all the job searches a free try has for today. {more}");
+        if (!await ReserveAsync("visitors", Month, 1, _options.VisitorMonthlySearches, ct))
+        {
+            await ReleaseAsync(me, Day, 1);
             throw new AccountException(429, "search_limit_reached", $"The free job searches for this month have been used. {more}");
+        }
+        if (!await ReserveAsync("all", Month, _options.Pages, _options.MonthlySearches, ct))
+        {
+            await ReleaseAsync(me, Day, 1);
+            await ReleaseAsync("visitors", Month, 1);
+            throw new AccountException(429, "search_limit_reached", $"The free job searches for this month have been used. {more}");
+        }
 
         JobSearchPage found;
         try
@@ -215,13 +233,13 @@ public sealed class JobSearchManager(
         }
         catch (JobSearchException e)
         {
+            await ReleaseAsync(me, Day, 1);
+            await ReleaseAsync("visitors", Month, 1);
+            await ReleaseAsync("all", Month, _options.Pages);
             logger.LogWarning("Job search preview failed: {Reason}", e.Message);
             if (kept is not null) return Preview(ReadKept(kept.ResultsJson), true);
             throw new AiUnavailableException("Job listings could not be fetched just now. Try again in a moment.");
         }
-        mine.Count++;
-        visitors.Count++;
-        all.Count += _options.Pages;
         var row = await db.Set<JobSearchResult>().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
         if (row is null) db.Set<JobSearchResult>().Add(row = new JobSearchResult { QueryKey = key });
         row.ResultsJson = JsonSerializer.Serialize(found, Json);
@@ -255,12 +273,34 @@ public sealed class JobSearchManager(
         return Math.Max(0, _options.DailySearchesPerAccount - used);
     }
 
-    private async Task<JobSearchUse> UseAsync(string scope, string period, CancellationToken ct)
+    /// <summary>Takes places in a period's count if that many are left, in a single statement, so two requests cannot both take the last.</summary>
+    private async Task<bool> ReserveAsync(string scope, string period, int amount, int limit, CancellationToken ct)
     {
-        var use = await db.Set<JobSearchUse>().FirstOrDefaultAsync(u => u.Scope == scope && u.Period == period, ct);
-        if (use is null) db.Set<JobSearchUse>().Add(use = new JobSearchUse { Scope = scope, Period = period });
-        return use;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            if (await db.Set<JobSearchUse>().Where(u => u.Scope == scope && u.Period == period && u.Count + amount <= limit)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.Count, u => u.Count + amount), ct) == 1) return true;
+            if (amount > limit || await db.Set<JobSearchUse>().AnyAsync(u => u.Scope == scope && u.Period == period, ct)) return false;
+            var first = new JobSearchUse { Scope = scope, Period = period, Count = amount };
+            db.Set<JobSearchUse>().Add(first);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                db.Entry(first).State = EntityState.Detached;
+                return true;
+            }
+            catch (DbUpdateException)
+            {
+                // Two first searches of the period at the same moment: the other one made the row. Count on it instead.
+                db.Entry(first).State = EntityState.Detached;
+            }
+        }
+        return false;
     }
+
+    private Task ReleaseAsync(string scope, string period, int amount) =>
+        db.Set<JobSearchUse>().Where(u => u.Scope == scope && u.Period == period && u.Count >= amount)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Count, u => u.Count - amount), CancellationToken.None);
 
     private static JobSearchPage ReadKept(string json)
     {

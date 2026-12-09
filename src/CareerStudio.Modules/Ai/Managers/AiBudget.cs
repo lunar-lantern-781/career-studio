@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
+using CareerStudio.Modules.Ai.ExternalServices;
 namespace CareerStudio.Modules.Ai.Managers;
 
 public sealed class AiBudgetOptions
@@ -50,6 +51,28 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
             if (await db.Set<AiDailyUse>().Where(u => u.Day == day && guestIds.Contains(u.UserId)).SumAsync(u => u.Runs, ct) >= guests.DailyAiRuns) return GuestsTotalMessage;
         }
         else if (await accounts.NeedsVerificationAsync(user, ct)) return UnconfirmedMessage;
+        return await CountAsync(user, day, ct);
+    }
+
+    /// <summary>
+    /// Counts one run for an account that is not the caller: work done for someone while they are away, such as
+    /// reading an email that arrived for them. The same limits apply: a confirmed address, the account's daily
+    /// number and everyone's daily total. Returns whether the run may go ahead.
+    /// </summary>
+    public async Task<bool> TryUseForAsync(Guid user, CancellationToken ct) =>
+        !await accounts.NeedsVerificationAsync(user, ct) && await CountAsync(user, Today, ct) is null;
+
+    /// <summary>Gives back a run counted with <see cref="TryUseForAsync"/>, when the provider did not charge for the failure.</summary>
+    public Task RefundForAsync(Guid user, AiProviderException failure)
+    {
+        if (!failure.NotCharged) return Task.CompletedTask;
+        var day = Today;
+        return db.Set<AiDailyUse>().Where(u => u.UserId == user && u.Day == day && u.Runs > 0)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Runs, u => u.Runs - 1), CancellationToken.None);
+    }
+
+    private async Task<string?> CountAsync(Guid user, DateOnly day, CancellationToken ct)
+    {
         if (_options.DailyRunsTotal > 0 && await db.Set<AiDailyUse>().Where(u => u.Day == day).SumAsync(u => u.Runs, ct) >= _options.DailyRunsTotal)
         {
             logger.LogWarning("The total AI limit for {Day} is used up", day);
@@ -84,7 +107,14 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
         return false;
     }
 
-    /// <summary>Gives a run back when the AI provider failed, so an outage does not use up someone's day.</summary>
+    /// <summary>
+    /// Gives a run back after a failure, but only one the provider did not charge for (see
+    /// <see cref="AiProviderException.NotCharged"/>): an outage does not use up someone's day, and a request
+    /// made to fail does not become a free one.
+    /// </summary>
+    public Task RefundAsync(AiProviderException failure, CancellationToken ct) => failure.NotCharged ? RefundAsync(ct) : Task.CompletedTask;
+
+    /// <summary>Gives a run back. For a failure of the provider use the overload that looks at what failed.</summary>
     public async Task RefundAsync(CancellationToken ct)
     {
         var (user, day) = (currentUser.UserId, Today);

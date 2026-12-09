@@ -401,3 +401,30 @@ public class JobLatestTests(JobSearchFactory factory) : IClassFixture<JobSearchF
         await (await factory.CreateClient().GetAsync($"{Url}/latest")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
     }
 }
+
+/// <summary>On its own copy: this one uses the allowance up on purpose.</summary>
+public class JobSearchRaceTests(JobSearchFactory factory) : IClassFixture<JobSearchFactory>
+{
+    [Fact]
+    public async Task Searches_sent_at_the_same_moment_cannot_slip_past_the_days_number()
+    {
+        factory.Jobs.Fail = false;
+        factory.Jobs.IsConfigured = true;
+        var client = await factory.NewUserClientAsync();
+        var asked = factory.Jobs.Count;
+
+        // Three new searches a day for an account. Twelve different ones at once: three are made, nine are refused,
+        // and the service is asked three times. Counted after the answer, all twelve would have seen "none used yet".
+        var answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(i => client.GetAsync($"/api/v1/job-search?keywords=Race%20Engineer%20{i}")));
+
+        Assert.Equal(3, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(9, answers.Count(a => a.StatusCode == HttpStatusCode.TooManyRequests));
+        Assert.Equal(asked + 3, factory.Jobs.Count);
+        Assert.Equal(0, (await (await client.GetAsync("/api/v1/job-search/defaults")).ReadJsonAsync())["searchesLeftToday"]!.GetValue<int>());
+
+        // A search the service fails gives its place back; here there is none to give, so it stays refused.
+        factory.Jobs.Fail = true;
+        try { await (await client.GetAsync("/api/v1/job-search?keywords=Race%20Engineer%20x")).AssertProblemAsync(HttpStatusCode.TooManyRequests, "search_limit_reached"); }
+        finally { factory.Jobs.Fail = false; }
+    }
+}

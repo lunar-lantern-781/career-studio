@@ -50,6 +50,36 @@ email reached the application was by pasting it.
    too) and the morning email. The forwarding address is replaced, so the old one stops working. Jobs already
    added are the person's own and stay.
 
+## Later: a reply prepared, and left as a draft for the person to send
+The owner asked whether, when a requirement matches their top strengths, the application could tailor the
+resume and send the reply. Three ways were put to them: prepare everything and leave a draft in their Gmail;
+prepare only; or send unattended. They chose the first.
+- **Nothing is sent.** A reply sent unattended cannot be taken back: it could go to a phishing email or the
+  wrong person, or go out with a gap unfilled, under the person's name. The reply is left in the person's own
+  Gmail as a draft, in the recruiter's conversation (the same thread, answering their Message-ID), with the
+  resume attached. They read it there and press Send. The application has no code that sends mail from a mailbox.
+- **The permission.** Making a draft needs Google's `gmail.compose`, whose own wording is "manage drafts and
+  send emails": there is no narrower one for drafts alone. It is asked for beside read access, the page says
+  so in Google's words, and the person can leave it unticked on Google's page: then replies are prepared
+  without a draft (`GmailCanDraft`). Someone connected before this has to connect once more to allow it.
+- **Preparing** (`MailPrepManager`, `POST /mail/leads/{id}/prepare`) is the steps a person would take, in
+  order, each skipped when it already has a result: the requirement becomes a job; the job is compared with
+  the profile; the resume is tailored; the reply is written from the recruiter's email; the draft is made.
+- **Nothing new is said about the person without their answer** (the rule of ADR 0014 holds here too): only
+  the changes that reword, reorder or trim are used. A new point or a skill outside the profile is left out,
+  and the person is told how many wait on the job's Tailor tab. Gaps the reply needs from them are in
+  [square brackets] and listed beside the requirement as "before you send".
+- **Who the draft goes to**: where the sender asked replies to go, else the sender, else an address found in
+  the email; never the person's own address (an email they forwarded to themselves has them as its sender).
+  The recipient, subject and Message-ID come from someone else's email, so the message is built so that none
+  of them can start a header of its own (`DraftMime`).
+- **Automatically, by a rule the person sets**: "when it names at least N of my top strengths" (1 to 5), off
+  to begin with. On a check, the server names the new requirements that meet it (five at most) and the page
+  asks for each in turn, so that no request runs for minutes and each failure is reported. A reply costs
+  about three AI runs from the day's allowance.
+- Not done: a link straight to the one draft (it opens the drafts folder); replies in a format other than
+  plain text; drafts for mailboxes other than Gmail.
+
 ## Hosting (milestone 2, in part)
 - **The API is not reachable from the internet**, only from the web app. So the morning run's door needs no
   public address: a scheduled Container Apps job in the same environment calls `http://<api>/hooks/mail/run`.

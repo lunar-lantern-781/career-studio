@@ -323,9 +323,16 @@ export const api = {
   disconnectGmail() {
     return request<MailStatus>("DELETE", "/mail/gmail");
   },
-  /** Looks at the connected inbox now. A few a day. */
+  /** Looks at the connected inbox now. A few a day. `toPrepare` names the new requirements a reply should now be prepared for. */
   checkMail() {
-    return request<{ checked: number; found: number }>("POST", "/mail/check");
+    return request<{ checked: number; found: number; toPrepare?: string[] }>("POST", "/mail/check");
+  },
+  setMailAutoPrepare(body: { on: boolean; minTopStrengths: number }) {
+    return request<MailStatus>("PUT", "/mail/auto-prepare", { body });
+  },
+  /** Tailors the resume, writes the reply and leaves it in the person's Gmail as a draft. Slow: several AI runs. */
+  prepareJobLead(id: string) {
+    return request<JobLead>("POST", `/mail/leads/${id}/prepare`);
   },
   listJobLeads(signal?: AbortSignal) {
     return request<{ items: JobLead[] }>("GET", "/mail/leads", { signal });

@@ -168,14 +168,15 @@ public class RequirementRulesTests
     }
 
     [Fact]
-    public void Google_is_asked_for_read_only_access_and_a_lasting_permission()
+    public void Google_is_asked_to_read_and_to_make_drafts_and_for_a_lasting_permission()
     {
         var client = new GoogleGmailClient(new HttpClient(), Options.Create(new GmailOptions { ClientId = "client-1", ClientSecret = "shh" }), NullLogger<GoogleGmailClient>.Instance);
         Assert.True(client.IsConfigured);
         var url = new Uri(client.AuthUrl("state value", "https://app.example.test/api/v1/mail/gmail/callback"));
         Assert.Equal("accounts.google.com", url.Host);
         var query = System.Web.HttpUtility.ParseQueryString(url.Query);
-        Assert.Equal(("client-1", "https://www.googleapis.com/auth/gmail.readonly", "offline", "consent", "state value", "code"),
+        // Reading, and making drafts. Never sending: that permission is not asked for.
+        Assert.Equal(("client-1", "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose", "offline", "consent", "state value", "code"),
             (query["client_id"], query["scope"], query["access_type"], query["prompt"], query["state"], query["response_type"]));
         Assert.Equal("https://app.example.test/api/v1/mail/gmail/callback", query["redirect_uri"]);
         Assert.DoesNotContain("shh", url.ToString()); // the secret never goes to the browser
@@ -183,5 +184,38 @@ public class RequirementRulesTests
         // What hosting stores for a secret nobody has given yet is not a secret.
         Assert.False(new GoogleGmailClient(new HttpClient(), Options.Create(new GmailOptions { ClientId = "not-configured", ClientSecret = "not-configured" }), NullLogger<GoogleGmailClient>.Instance).IsConfigured);
         Assert.Equal(("", "", "abc"), (CareerStudio.Modules.Inbox.Managers.MailOptions.Given("not-configured"), CareerStudio.Modules.Inbox.Managers.MailOptions.Given(null), CareerStudio.Modules.Inbox.Managers.MailOptions.Given(" abc ")));
+    }
+
+    [Fact]
+    public void Html_is_read_the_same_way_whatever_shape_its_tags_are_in()
+    {
+        // Blocks end lines; other tags vanish; a closed style or script block goes whole, attributes and case notwithstanding.
+        Assert.Equal("One\nTwo\nThree\n", RequirementRules.TextOfHtml("<P class=\"a\">One</P><div>Two<BR/>Three</div >"));
+        Assert.Equal("Before   After", RequirementRules.TextOfHtml("Before <STYLE type=\"text/css\">p { color: red }</Style > After"));
+        Assert.Equal("a   b", RequirementRules.TextOfHtml("a <script>if (1 < 2) { x = \"</p>\"; }</script> b"));
+        // "header" is not "head", and "</styles>" does not close a style block.
+        Assert.Equal("Title text", RequirementRules.TextOfHtml("<header>Title</header> text"));
+        Assert.Equal("a   b", RequirementRules.TextOfHtml("a <style>x</styles> y</style> b"));
+        // A block that never closes loses only its tag, as before; an ordinary "<" stays.
+        Assert.Equal("a p{} b", RequirementRules.TextOfHtml("a <style>p{} b"));
+        Assert.Equal("1 < 2 is true", RequirementRules.TextOfHtml("1 < 2 is true"));
+        Assert.Equal("R&D <ok>", RequirementRules.TextOfHtml("R&amp;D &lt;ok&gt;"));
+    }
+
+    [Theory]
+    [InlineData("<style></x")]   // many openings, never closed
+    [InlineData("<")]            // a run of brackets
+    [InlineData("<script x='")]  // openings that never end
+    [InlineData("</style")]      // closings with nothing open
+    public void An_email_built_to_be_slow_to_read_is_read_quickly(string piece)
+    {
+        // The longest HTML taken (800,000 characters) made of one piece repeated: read in a moment, not in minutes.
+        var html = string.Concat(Enumerable.Repeat(piece, RequirementRules.MaxBody * 4 / piece.Length + 1));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var text = RequirementRules.TextOfHtml(html);
+        watch.Stop();
+
+        Assert.True(text.Length <= html.Length);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"took {watch.Elapsed}");
     }
 }

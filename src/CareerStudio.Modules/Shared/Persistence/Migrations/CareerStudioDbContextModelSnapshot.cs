@@ -327,6 +327,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<DateTime?>("DigestedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("DraftId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("FromAddress")
                         .IsRequired()
                         .HasMaxLength(320)
@@ -337,9 +341,17 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("GmailThreadId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<string>("Location")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("MessageIdHeader")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("MessageKey")
                         .IsRequired()
@@ -354,8 +366,18 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<Guid?>("PositionId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PrepNotesJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("PreparedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("ReceivedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("ReplyTo")
+                        .HasMaxLength(320)
+                        .HasColumnType("nvarchar(320)");
 
                     b.Property<string>("Source")
                         .IsRequired()
@@ -399,6 +421,14 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AutoPrepare")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("AutoPrepareMin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("ChecksToday")
                         .HasColumnType("int");
 
@@ -436,6 +466,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<string>("GmailAddress")
                         .HasMaxLength(320)
                         .HasColumnType("nvarchar(320)");
+
+                    b.Property<bool>("GmailCanDraft")
+                        .HasColumnType("bit");
 
                     b.Property<DateTime?>("GmailCheckedAt")
                         .HasColumnType("datetime2");

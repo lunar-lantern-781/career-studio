@@ -72,7 +72,8 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 ## Milestone 4 — Hardening and release (Sprint 4)
 - [ ] Accessibility pass: axe on every screen, manual keyboard walkthrough
 - [ ] Error states reviewed on every screen
-- [ ] Security review: ownership on downloads, headers, rate limits, renderer isolation, log hygiene
+- [x] Security review, first pass (2026-12-09, ADR 0040): three reviews by reading the code; ownership, secrets and logs found sound; ten fixes (Word preview script, Word file limits, content security policy, registration by emailed link only, confirmed address for paid services, allowances taken atomically, mail readings under the AI ceiling, charged AI failures counted, storage ceilings, linear HTML reading)
+- [ ] Security review, second pass: the items listed as not done in ADR 0040
 - [ ] Backup / restore and deletion procedures (`docs/operations.md`)
 - [ ] Full-stack Docker Compose profile; README reproducible from clean checkout
 - **Gate**: V1 definition of done (spec p.16).
@@ -104,7 +105,6 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [ ] L8: Azure modules, the twelve system design levels, case studies
 
 ## Open issues
-- Revision compaction policy (every changed autosave creates a revision).
 - Encryption at rest for artifacts and local drafts before any hosted deployment.
 - Accounts with email and password are in (ADR 0023). So are the daily AI allowance (ADR 0024) and
   email confirmation with password reset (ADR 0025). Before any non-local deployment: https hosting with

@@ -168,7 +168,7 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
 
     public async Task<ResumeExtraction> ExtractAsync(string resumeText, CancellationToken ct)
     {
-        if (!IsConfigured) throw new AiExtractionException("No AI provider is configured.");
+        if (!IsConfigured) throw new AiExtractionException("No AI provider is configured.") { NotCharged = true };
 
         var body = new JsonObject
         {
@@ -195,7 +195,7 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
             var started = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(request, timeout.Token);
             if (!response.IsSuccessStatusCode)
-                throw new AiExtractionException($"The AI provider answered {(int)response.StatusCode}.");
+                throw new AiExtractionException($"The AI provider answered {(int)response.StatusCode}.") { NotCharged = true };
 
             var reply = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token);
             usage?.Record("extraction", _options.ModelFor("extraction"), started.Elapsed, reply);
@@ -217,7 +217,7 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or FormatException)
         {
-            throw new AiExtractionException("The AI provider could not be reached or its answer could not be read.", e);
+            throw new AiExtractionException("The AI provider could not be reached or its answer could not be read.", e) { NotCharged = e is HttpRequestException };
         }
     }
 }

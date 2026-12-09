@@ -8494,3 +8494,34 @@ a.btn-danger:hover {
 .mail-sources ~ section.card h2 {
   margin: 0;
 }
+.lead-prepared {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning, #b45309);
+  border-radius: 10px;
+  background: var(--surface-2, var(--surface));
+}
+.lead-prepared.has-draft {
+  border-left-color: var(--success);
+  background: var(--success-soft);
+}
+.lead-prepared p,
+.lead-prepared ul {
+  margin: 0;
+}
+.lead-prepared ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+}
+.lead-prepared li + li {
+  margin-top: 0;
+}
+.lead-prepared-before {
+  font-weight: 600;
+}
+.mail-auto-min {
+  max-width: 460px;
+}

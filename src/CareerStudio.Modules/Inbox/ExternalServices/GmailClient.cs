@@ -15,10 +15,26 @@ public sealed class GmailOptions
     public string ClientSecret { get; set; } = "";
 }
 
-public sealed record GmailGrant(string RefreshToken, string Address);
+/// <param name="CanDraft">True when the person also allowed drafts to be made.</param>
+public sealed record GmailGrant(string RefreshToken, string Address, bool CanDraft = false);
 
 /// <summary>One email from the mailbox: the sender line as written, the subject, and its text.</summary>
-public sealed record GmailMessage(string Id, string From, string Subject, string Text, DateTime ReceivedAt);
+public sealed record GmailMessage(string Id, string From, string Subject, string Text, DateTime ReceivedAt)
+{
+    /// <summary>The conversation it belongs to in the mailbox.</summary>
+    public string? ThreadId { get; init; }
+    /// <summary>Its own Message-ID header, which a reply names so that mail programs keep the two together.</summary>
+    public string? MessageIdHeader { get; init; }
+    /// <summary>The Reply-To header, when the sender set one.</summary>
+    public string? ReplyTo { get; init; }
+}
+
+/// <summary>A reply to leave in the mailbox as a draft, for the person to read and send themselves.</summary>
+/// <param name="ThreadId">The conversation to put it in, if known.</param>
+/// <param name="InReplyTo">The Message-ID of the email it answers, if known.</param>
+public sealed record DraftEmail(string To, string Subject, string Body, string? ThreadId, string? InReplyTo, DraftAttachment? Attachment);
+
+public sealed record DraftAttachment(string FileName, string ContentType, byte[] Bytes);
 
 /// <param name="reconnect">True when Google no longer accepts the permission: the person has to connect again.</param>
 public sealed class GmailException(string message, bool reconnect = false) : Exception(message)
@@ -41,11 +57,16 @@ public interface IGmailClient
     Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct);
     /// <summary>Tells Google the permission is given up. Best effort.</summary>
     Task RevokeAsync(string refreshToken, CancellationToken ct);
+    /// <summary>Leaves a reply in the mailbox as a draft. It is not sent: only the person can do that, in Gmail. Returns the draft's id.</summary>
+    Task<string> CreateDraftAsync(string refreshToken, DraftEmail draft, CancellationToken ct);
 }
 
 public sealed class GoogleGmailClient(HttpClient http, IOptions<GmailOptions> options, ILogger<GoogleGmailClient> logger) : IGmailClient
 {
-    public const string Scope = "https://www.googleapis.com/auth/gmail.readonly";
+    public const string ReadScope = "https://www.googleapis.com/auth/gmail.readonly";
+    /// <summary>Lets a draft be made. It is asked for so that a prepared reply can wait in the person's own mailbox.</summary>
+    public const string DraftScope = "https://www.googleapis.com/auth/gmail.compose";
+    public const string Scope = ReadScope + " " + DraftScope;
     private const string TokenUrl = "https://oauth2.googleapis.com/token";
     private const string Api = "https://gmail.googleapis.com/gmail/v1/users/me/";
     private readonly GmailOptions _options = options.Value;
@@ -66,7 +87,9 @@ public sealed class GoogleGmailClient(HttpClient http, IOptions<GmailOptions> op
         var refresh = Text(token, "refresh_token");
         if (refresh.Length == 0) throw new GmailException("Google did not give a lasting permission. Try connecting again.");
         var profile = await GetAsync("profile", Text(token, "access_token"), ct);
-        return new GmailGrant(refresh, Text(profile, "emailAddress"));
+        // What was actually allowed: the person can untick the drafts permission on Google's page.
+        var allowed = Text(token, "scope").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return new GmailGrant(refresh, Text(profile, "emailAddress"), allowed.Contains(DraftScope));
     }
 
     public async Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct)
@@ -100,6 +123,30 @@ public sealed class GoogleGmailClient(HttpClient http, IOptions<GmailOptions> op
         }
     }
 
+    public async Task<string> CreateDraftAsync(string refreshToken, DraftEmail draft, CancellationToken ct)
+    {
+        var access = Text(await TokenAsync(new() { ["refresh_token"] = refreshToken, ["grant_type"] = "refresh_token" }, ct), "access_token");
+        var raw = Convert.ToBase64String(BusinessObjects.DraftMime.Build(draft)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        object message = draft.ThreadId is { Length: > 0 } thread ? new { raw, threadId = thread } : new { raw };
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, Api + "drafts") { Content = JsonContent.Create(new { message }) };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
+            using var response = await http.SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Gmail answered {Status} when a draft was made.", (int)response.StatusCode);
+                throw new GmailException("The draft could not be put in Gmail.", reconnect: (int)response.StatusCode is 401 or 403);
+            }
+            var id = Text(await response.Content.ReadFromJsonAsync<JsonElement>(ct), "id");
+            return id.Length > 0 ? id : throw new GmailException("Gmail did not say where the draft is.");
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            throw new GmailException("Gmail could not be reached.");
+        }
+    }
+
     /// <summary>One message as Gmail returns it, as an email to read. Null when it has no sender or no text.</summary>
     public static GmailMessage? Read(string id, JsonElement message)
     {
@@ -119,7 +166,8 @@ public sealed class GoogleGmailClient(HttpClient http, IOptions<GmailOptions> op
         var from = Header("From");
         if (from.Length == 0 || text.Trim().Length == 0) return null;
         var at = long.TryParse(Text(message, "internalDate"), out var ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : DateTime.UtcNow;
-        return new GmailMessage(id, from, Header("Subject"), text, at);
+        string? Or(string v) => v.Length > 0 ? v : null;
+        return new GmailMessage(id, from, Header("Subject"), text, at) { ThreadId = Or(Text(message, "threadId")), MessageIdHeader = Or(Header("Message-ID")), ReplyTo = Or(Header("Reply-To")) };
     }
 
     // The first part of the wanted kind, looking inside multipart messages. Gmail gives a body in URL-safe base64.

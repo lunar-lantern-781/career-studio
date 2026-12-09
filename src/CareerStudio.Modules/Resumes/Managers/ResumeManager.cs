@@ -24,6 +24,10 @@ public sealed class ResumeManager(
 {
     public const int MaxNameLength = 200;
     public const int MaxIdempotencyKeyLength = 100;
+    /// <summary>The most resumes one account may keep, archived ones included. Far more than anyone tailoring by hand reaches; it is there so one account cannot fill the database.</summary>
+    public const int MaxResumes = 300;
+    /// <summary>The most earlier versions kept for one resume. Saving as you type makes many; the oldest go first.</summary>
+    public const int MaxRevisions = 200;
     public const string DefaultName = "Untitled resume";
 
     private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
@@ -162,6 +166,14 @@ public sealed class ResumeManager(
             db.ResumeRevisions.Add(revision);
             resume.CurrentRevisionId = revision.Id;
             resume.CurrentRevision = revision;
+
+            // Only so many earlier versions are kept: the oldest go. One that something else still points at stays.
+            var oldest = revision.RevisionNo - MaxRevisions;
+            if (oldest > 0)
+                await db.ResumeRevisions
+                    .Where(v => v.ResumeId == resume.Id && v.RevisionNo <= oldest && v.Id != current.Id)
+                    .Where(v => !db.ExportJobs.Any(j => j.RevisionId == v.Id) && !db.ResumeSourceFiles.Any(f => f.RevisionId == v.Id))
+                    .ExecuteDeleteAsync(ct);
         }
 
         if (contentChanged || name != resume.Name)
@@ -294,6 +306,8 @@ public sealed class ResumeManager(
     /// <summary>Inserts resume + revision 1 atomically (two statements because of the mutual FK).</summary>
     private async Task<Resume> InsertResumeAsync(string name, string? targetRole, string contentJson, string designJson, string? idempotencyKey, CancellationToken ct)
     {
+        if (await Owned.CountAsync(ct) >= MaxResumes)
+            throw new StateConflictException("limit_reached", $"You can keep at most {MaxResumes} resumes. Delete some you no longer need.");
         var now = UtcNow;
         var resume = new Resume
         {

@@ -13,6 +13,7 @@ public static class MailEndpoints
     {
         var g = api.MapGroup("/mail");
         g.MapGet("/", async (MailManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)));
+        g.MapPut("/auto-prepare", async (SetAutoPrepareRequest? body, MailManager svc, CancellationToken ct) => Results.Ok(await svc.SetAutoPrepareAsync(body, ct)));
         g.MapPut("/digest", async (SetDigestRequest? body, MailManager svc, CancellationToken ct) => Results.Ok(await svc.SetDigestAsync(body, ct)));
         g.MapDelete("/", async (MailManager svc, CancellationToken ct) =>
         {
@@ -30,6 +31,9 @@ public static class MailEndpoints
         g.MapGet("/leads", async (MailManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.LeadsAsync(ct) }));
         g.MapGet("/leads/{id:guid}", async (Guid id, MailManager svc, CancellationToken ct) => Results.Ok(await svc.LeadAsync(id, ct)));
         g.MapPost("/leads/{id:guid}/add", async (Guid id, MailManager svc, CancellationToken ct) => Results.Ok(await svc.AddAsync(id, ct)));
+        // Tailors the resume, writes the reply and leaves it in the person's Gmail as a draft. Several AI runs: the tighter limit.
+        g.MapPost("/leads/{id:guid}/prepare", async (Guid id, MailPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PrepareAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
         g.MapPost("/leads/{id:guid}/dismiss", async (Guid id, MailManager svc, CancellationToken ct) => Results.Ok(await svc.DismissAsync(id, true, ct)));
         g.MapPost("/leads/{id:guid}/restore", async (Guid id, MailManager svc, CancellationToken ct) => Results.Ok(await svc.DismissAsync(id, false, ct)));
         return api;

@@ -26,6 +26,8 @@ public sealed class MailManager(
     public const string StatePurpose = "CareerStudio.Inbox.GmailState.v1";
     public const int StateMinutes = 15;
     public const int MaxLeads = 100;
+    /// <summary>How many replies one check may ask to be prepared: each takes several AI runs.</summary>
+    public const int MaxPreparedPerCheck = 5;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     // A morning email needs a way to send email, an address to link to, and something that starts the run each day.
@@ -36,6 +38,14 @@ public sealed class MailManager(
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to have job emails read for you: it is free.");
     }
 
+    /// <summary>For what reads mail or writes to the account's address: the address must be one the person has confirmed.</summary>
+    private async Task RequireConfirmedAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        if (!await intake.ConfirmedAsync(currentUser.UserId, ct))
+            throw new AccountException(403, "email_unconfirmed", "Confirm your email address first: open the link we emailed you.");
+    }
+
     public async Task<MailStatusDto> GetAsync(CancellationToken ct)
     {
         RequireAccount();
@@ -43,13 +53,14 @@ public sealed class MailManager(
         var fresh = await db.Set<JobLead>().CountAsync(l => l.UserId == s.UserId && l.Status == LeadStatus.New, ct);
         return new MailStatusDto(intake.ForwardAddressOf(s),
             s.ForwardConfirmAt is { } at ? new ForwardConfirmDto(s.ForwardConfirmCode, s.ForwardConfirmLink, Utc(at)) : null,
-            new GmailStatusDto(gmail.IsConfigured && intake.PublicUrl is not null, s.GmailToken is not null, s.GmailAddress, s.GmailCheckedAt is { } c ? Utc(c) : null, s.GmailProblem),
-            new DigestDto(s.DigestOn, s.DigestHour, s.TimeZone), CanEmail, fresh, model.IsConfigured);
+            new GmailStatusDto(gmail.IsConfigured && intake.PublicUrl is not null, s.GmailToken is not null, s.GmailAddress, s.GmailCheckedAt is { } c ? Utc(c) : null, s.GmailProblem, s.GmailToken is not null && s.GmailCanDraft),
+            new DigestDto(s.DigestOn, s.DigestHour, s.TimeZone), CanEmail, fresh, model.IsConfigured) { Auto = new AutoPrepareDto(s.AutoPrepare, s.AutoPrepareMin) };
     }
 
     public async Task<MailStatusDto> SetDigestAsync(SetDigestRequest? request, CancellationToken ct)
     {
-        RequireAccount();
+        if (request?.On == true) await RequireConfirmedAsync(ct);
+        else RequireAccount();
         var errors = new Dictionary<string, string[]>();
         if (request?.On is null) errors["on"] = ["Say whether the morning email is on or off."];
         if (request?.Hour is not (>= 0 and <= 23)) errors["hour"] = ["Choose an hour of the day."];
@@ -61,6 +72,20 @@ public sealed class MailManager(
 
         var s = await intake.SettingsAsync(currentUser.UserId, ct);
         (s.DigestOn, s.DigestHour, s.TimeZone) = (request.On!.Value, request.Hour!.Value, zone);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(ct);
+    }
+
+    /// <summary>Whether a reply is prepared, without being asked, for a requirement that names enough of the person's top strengths.</summary>
+    public async Task<MailStatusDto> SetAutoPrepareAsync(SetAutoPrepareRequest? request, CancellationToken ct)
+    {
+        RequireAccount();
+        var errors = new Dictionary<string, string[]>();
+        if (request?.On is null) errors["on"] = ["Say whether replies are prepared automatically."];
+        if (request?.MinTopStrengths is not (>= 1 and <= 5)) errors["minTopStrengths"] = ["Choose from 1 to 5 top strengths."];
+        if (errors.Count > 0) throw new ValidationFailedException(errors);
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        (s.AutoPrepare, s.AutoPrepareMin) = (request!.On!.Value, request.MinTopStrengths!.Value);
         await db.SaveChangesAsync(ct);
         return await GetAsync(ct);
     }
@@ -84,7 +109,7 @@ public sealed class MailManager(
     /// </summary>
     public async Task<string> GmailCallbackAsync(string? code, string? state, string? error, CancellationToken ct)
     {
-        RequireAccount();
+        await RequireConfirmedAsync(ct);
         if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state)) return "declined";
         try
         {
@@ -108,8 +133,8 @@ public sealed class MailManager(
             return "failed";
         }
         var s = await intake.SettingsAsync(currentUser.UserId, ct);
-        (s.GmailToken, s.GmailAddress, s.GmailConnectedAt, s.GmailCheckedAt, s.GmailProblem) =
-            (vault.Seal(grant.RefreshToken), grant.Address.Length > 0 ? grant.Address : null, Now, null, null);
+        (s.GmailToken, s.GmailAddress, s.GmailConnectedAt, s.GmailProblem, s.GmailCanDraft) =
+            (vault.Seal(grant.RefreshToken), grant.Address.Length > 0 ? grant.Address : null, Now, null, grant.CanDraft);
         await db.SaveChangesAsync(ct);
         return "connected";
     }
@@ -124,7 +149,7 @@ public sealed class MailManager(
             try { await gmail.RevokeAsync(vault.Open(kept), ct); }
             catch (CryptographicException) { }
         }
-        (s.GmailToken, s.GmailAddress, s.GmailConnectedAt, s.GmailCheckedAt, s.GmailProblem) = (null, null, null, null, null);
+        (s.GmailToken, s.GmailAddress, s.GmailConnectedAt, s.GmailCheckedAt, s.GmailProblem, s.GmailCanDraft) = (null, null, null, null, null, false);
         await db.SaveChangesAsync(ct);
         return await GetAsync(ct);
     }
@@ -132,7 +157,7 @@ public sealed class MailManager(
     /// <summary>A look at Gmail now, asked for by the person. A few a day, because each one reads mail with the AI.</summary>
     public async Task<MailCheckDto> CheckNowAsync(CancellationToken ct)
     {
-        RequireAccount();
+        await RequireConfirmedAsync(ct);
         var s = await intake.SettingsAsync(currentUser.UserId, ct);
         if (s.GmailToken is null) throw new AccountException(409, "gmail_not_connected", "Connect Gmail first.");
         var day = DateOnly.FromDateTime(Now);
@@ -140,10 +165,14 @@ public sealed class MailManager(
         if (s.ChecksToday >= options.Value.ManualChecksPerDay)
             throw new AccountException(429, "check_limit_reached", "That is all the checks for today. Your email is checked again in the morning.");
         s.ChecksToday++;
-        var result = await intake.CheckGmailAsync(s, ct);
+        var kept = new List<JobLead>();
+        var result = await intake.CheckGmailAsync(s, ct, kept);
         await db.SaveChangesAsync(ct);
         if (s.GmailProblem is { } problem) throw new AccountException(502, "gmail_failed", problem);
-        return result;
+        if (!s.AutoPrepare || kept.Count == 0) return result;
+        // Which of the new ones name enough of the person's top strengths: the page asks for a reply to each, one at a time.
+        var named = await intake.NamedAsync(s.UserId, kept, ct);
+        return result with { ToPrepare = kept.Where(l => named[l.Id].TopStrengths >= s.AutoPrepareMin).Select(l => l.Id).Take(MaxPreparedPerCheck).ToList() };
     }
 
     // ---- What was found ----
@@ -156,18 +185,19 @@ public sealed class MailManager(
         // New ones first, then the rest, newest first. The email's text is left out of the list.
         var leads = await Mine.AsNoTracking().OrderBy(l => l.Status == LeadStatus.New ? 0 : 1).ThenByDescending(l => l.ReceivedAt).Take(MaxLeads)
             .Select(l => new JobLead { Id = l.Id, UserId = l.UserId, Source = l.Source, FromName = l.FromName, FromAddress = l.FromAddress, Subject = l.Subject, ReceivedAt = l.ReceivedAt,
-                Title = l.Title, Company = l.Company, Location = l.Location, Terms = l.Terms, Status = l.Status, PositionId = l.PositionId, Method = l.Method, Description = l.Description })
+                Title = l.Title, Company = l.Company, Location = l.Location, Terms = l.Terms, Status = l.Status, PositionId = l.PositionId, Method = l.Method, Description = l.Description,
+                PreparedAt = l.PreparedAt, DraftId = l.DraftId, PrepNotesJson = l.PrepNotesJson })
             .ToListAsync(ct);
-        var skills = await intake.SkillsNamedAsync(currentUser.UserId, leads, ct);
-        return leads.Select(l => ToDto(l, skills[l.Id])).ToList();
+        var named = await intake.NamedAsync(currentUser.UserId, leads, ct);
+        return leads.Select(l => ToDto(l, named[l.Id])).ToList();
     }
 
     public async Task<JobLeadDto> LeadAsync(Guid id, CancellationToken ct)
     {
         RequireAccount();
         var lead = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
-        var skills = await intake.SkillsNamedAsync(currentUser.UserId, [lead], ct);
-        return ToDto(lead, skills[lead.Id]) with { Description = lead.Description };
+        var named = await intake.NamedAsync(currentUser.UserId, [lead], ct);
+        return ToDto(lead, named[lead.Id]) with { Description = lead.Description };
     }
 
     /// <summary>Makes the requirement one of the person's jobs: its title, company and text become the job. Asking twice gives the same job.</summary>
@@ -210,8 +240,11 @@ public sealed class MailManager(
         await db.SaveChangesAsync(ct);
     }
 
-    private static JobLeadDto ToDto(JobLead l, IReadOnlyList<string> skills) =>
-        new(l.Id, l.Source, l.FromName, l.FromAddress, l.Subject, Utc(l.ReceivedAt), l.Title, l.Company, l.Location, l.Terms, l.Status, l.PositionId, l.Method, skills);
+    private static JobLeadDto ToDto(JobLead l, (IReadOnlyList<string> Skills, int TopStrengths) named) =>
+        new(l.Id, l.Source, l.FromName, l.FromAddress, l.Subject, Utc(l.ReceivedAt), l.Title, l.Company, l.Location, l.Terms, l.Status, l.PositionId, l.Method, named.Skills)
+        {
+            TopStrengthsNamed = named.TopStrengths, PreparedAt = l.PreparedAt is { } at ? Utc(at) : null, HasDraft = l.DraftId is not null, PrepNotes = MailPrepManager.Notes(l.PrepNotesJson),
+        };
 
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 }

@@ -83,6 +83,9 @@ public sealed class EmailAccountsFactory : AccountsFactory
         ["RateLimit:AuthPerMinute"] = "100000",
         ["Email:PublicUrl"] = "https://careerstudio.example",
         ["Auth:OwnerEmail"] = OwnerEmail,
+        // These tests are about accounts made with a password and confirmed afterwards, as accounts were before the
+        // emailed link. With email set up that way in is closed unless asked for (see The_way_in_that_asks_for_no_proof...).
+        ["Auth:PasswordRegistration"] = "true",
         ["DataProtection:Database"] = "true",
     };
 
@@ -95,8 +98,13 @@ public sealed class EmailAccountsFactory : AccountsFactory
         {
             services.AddSingleton<IEmailSender>(Email);
             services.AddSingleton<CareerStudio.Modules.Ai.ExternalServices.IAgentModel>(Model);
+            services.AddSingleton<CareerStudio.Modules.Jobs.ExternalServices.IJobSearchProvider>(Jobs);
+            services.AddSingleton<CareerStudio.Modules.Learning.ExternalServices.ICodeRunner>(Runner);
         });
     }
+
+    public FakeJobSearch Jobs { get; } = new();
+    public FakeCodeRunner Runner { get; } = new();
 
     /// <summary>Lets the next email to this account go out at once, as if a minute had passed.</summary>
     public Task AMinuteLaterAsync(string email) => WithDbAsync(async db =>
@@ -106,6 +114,72 @@ public sealed class EmailAccountsFactory : AccountsFactory
             token.CreatedAt = token.CreatedAt.AddMinutes(-2);
         return await db.SaveChangesAsync();
     });
+}
+
+/// <summary>As hosted: email can be sent, and nothing else is set.</summary>
+public sealed class HostedAccountsFactory : AccountsFactory
+{
+    public FakeEmailSender Email { get; } = new();
+
+    protected override Dictionary<string, string?> ExtraSettings => new()
+    {
+        ["Auth:Mode"] = "Accounts",
+        ["RateLimit:AuthPerMinute"] = "100000",
+        ["Email:PublicUrl"] = "https://careerstudio.example",
+    };
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Email));
+    }
+}
+
+public class HostedAccountTests(HostedAccountsFactory factory) : IClassFixture<HostedAccountsFactory>
+{
+    [Fact]
+    public async Task The_way_in_that_asks_for_no_proof_of_the_address_is_closed_where_email_can_be_sent()
+    {
+        var client = factory.Browser();
+        var email = AccountsFactory.NewEmail();
+
+        // An address and a password alone make no account and give no session.
+        var refused = await client.PostAsJsonAsync("/api/v1/auth/register", new { email, password = AccountsFactory.Password });
+        await refused.AssertProblemAsync(HttpStatusCode.Forbidden, "signup_by_email");
+        Assert.False((await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["signedIn"]!.GetValue<bool>());
+        Assert.False(await factory.WithDbAsync(db => db.Users.AnyAsync(u => u.Email == email)));
+
+        // The emailed link is the way: it is offered, and it sends the link to the address.
+        Assert.True((await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["signupByEmail"]!.GetValue<bool>());
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("Avery"), "firstName" }, { new StringContent("Example"), "lastName" }, { new StringContent(email), "email" },
+        };
+        var started = await client.PostAsync("/api/v1/auth/sign-up", form);
+        Assert.True(started.IsSuccessStatusCode, $"sign-up answered {(int)started.StatusCode}");
+        Assert.NotNull(factory.Email.TokenFor(email));
+    }
+}
+
+public class UnconfirmedAccountTests(EmailAccountsFactory factory) : IClassFixture<EmailAccountsFactory>
+{
+    [Fact]
+    public async Task An_address_nobody_has_confirmed_cannot_spend_the_paid_searches_or_code_runs()
+    {
+        var (client, email) = await factory.RegisteredAsync();
+        var (searches, runs) = (factory.Jobs.Count, factory.Runner.Asked.Count);
+
+        await (await client.GetAsync("/api/v1/job-search?keywords=Backend%20Engineer")).AssertProblemAsync(HttpStatusCode.Forbidden, "email_unconfirmed");
+        await (await client.SendJsonAsync(HttpMethod.Post, "/api/v1/learning/run", new { language = "csharp", code = "System.Console.WriteLine(15);" }))
+            .AssertProblemAsync(HttpStatusCode.Forbidden, "email_unconfirmed");
+        Assert.Equal((searches, runs), (factory.Jobs.Count, factory.Runner.Asked.Count));
+
+        // Confirmed, the same account may.
+        await client.PostAsJsonAsync("/api/v1/auth/verify-email", new { token = factory.Email.TokenFor(email) });
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/job-search?keywords=Backend%20Engineer")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendJsonAsync(HttpMethod.Post, "/api/v1/learning/run", new { language = "csharp", code = "System.Console.WriteLine(15);" })).StatusCode);
+        Assert.Equal((searches + 1, runs + 1), (factory.Jobs.Count, factory.Runner.Asked.Count));
+    }
 }
 
 public sealed class ClosedAccountsFactory : AccountsFactory

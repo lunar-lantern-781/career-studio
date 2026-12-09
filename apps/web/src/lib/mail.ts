@@ -5,7 +5,9 @@ export interface MailStatus {
   forwardAddress: string | null;
   /** What Gmail sent to confirm the forwarding address, if it has. */
   forwardConfirm: { code: string | null; link: string | null; at: string } | null;
-  gmail: { available: boolean; connected: boolean; address: string | null; checkedAt: string | null; problem: string | null };
+  gmail: { available: boolean; connected: boolean; address: string | null; checkedAt: string | null; problem: string | null; /** A reply can be left in the mailbox as a draft. */ canDraft?: boolean };
+  /** Whether replies are prepared without being asked, and for how many top strengths named. */
+  auto?: { on: boolean; minTopStrengths: number };
   digest: { on: boolean; hour: number; timeZone: string };
   /** This copy can send email, so a morning email is possible. */
   canEmail: boolean;
@@ -31,7 +33,21 @@ export interface JobLead {
   matchedSkills: string[];
   /** The email's text; only when one requirement is asked for. */
   description?: string | null;
+  /** How many of the person's top strengths it names. */
+  topStrengthsNamed?: number;
+  /** When a reply was prepared for it. */
+  preparedAt?: string | null;
+  /** That reply is a draft in the person's Gmail, waiting for them to send it. */
+  hasDraft?: boolean;
+  /** What to look at before sending. */
+  prepNotes?: string[];
 }
+
+/** Where a person's drafts are in Gmail. Fixed: nothing from an email goes into this address. */
+export const GMAIL_DRAFTS_URL = "https://mail.google.com/mail/#drafts";
+
+/** "Preparing a reply 2 of 3…" */
+export const preparingLabel = (done: number, total: number): string => (total <= 1 ? "Preparing a reply…" : `Preparing a reply ${Math.min(done + 1, total)} of ${total}…`);
 
 /** "8:00 AM" for hour 8. */
 export function hourLabel(hour: number): string {

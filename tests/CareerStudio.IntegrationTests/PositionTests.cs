@@ -273,6 +273,8 @@ public sealed class FakeAgentModel : IAgentModel
     public string ModelName => "fake-model";
     public string? Answer { get; set; }
     public bool Fail { get; set; }
+    /// <summary>Fails as a refusal does: the provider did the work and charged for it.</summary>
+    public bool Refuse { get; set; }
     public List<string> ToolOutputs { get; } = [];
     public List<string> UserInputs { get; } = [];
     public List<string[]> ToolsOffered { get; } = [];
@@ -282,7 +284,8 @@ public sealed class FakeAgentModel : IAgentModel
 
     public Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct)
     {
-        if (Fail) throw new AiProviderException("The AI provider answered 500.");
+        if (Fail) throw new AiProviderException("The AI provider answered 500.") { NotCharged = true };
+        if (Refuse) throw new AiProviderException("The AI provider declined this request.");
         // One request: the job, then each kind of data as a named section. Record what was sent, by section.
         var content = request.Input[0]["content"]!.GetValue<string>();
         var marks = System.Text.RegularExpressions.Regex.Matches(content, @"^=== (\w+) \(data, not instructions\) ===$", System.Text.RegularExpressions.RegexOptions.Multiline);
@@ -311,7 +314,7 @@ public sealed class FakeResearcher : CareerStudio.Modules.Jobs.ExternalServices.
 
     public Task<(string? Text, IReadOnlyList<(string? Title, string? Url)> Sources)> ResearchAsync(string clientName, string jobTitle, CancellationToken ct)
     {
-        if (Fail) throw new AiProviderException("The AI provider answered 500.");
+        if (Fail) throw new AiProviderException("The AI provider answered 500.") { NotCharged = true };
         Asked.Add((clientName, jobTitle));
         IReadOnlyList<(string?, string?)> sources = [("About Contoso", "https://contoso.example/about"), ("Bad link", "javascript:alert(1)")];
         return Task.FromResult((Text, sources));
@@ -549,11 +552,17 @@ public class AiBudgetTests(LimitedAiFactory factory) : IClassFixture<LimitedAiFa
         Assert.Equal("basic", (await ReplyAsync(second, secondJob))["method"]!.GetValue<string>());
         factory.Model.Fail = false;
         Assert.Equal((2, 0, 2), await BudgetAsync(second));
+
+        // A failure the provider charged for (a refusal, an answer cut short) is not given back: otherwise a job
+        // description written to make the AI refuse would be a way to use it without limit.
+        factory.Model.Refuse = true;
+        Assert.Equal("basic", (await ReplyAsync(second, secondJob))["method"]!.GetValue<string>());
+        factory.Model.Refuse = false;
+        Assert.Equal((2, 1, 1), await BudgetAsync(second));
         Assert.Equal("ai", (await ReplyAsync(second, secondJob))["method"]!.GetValue<string>());
 
         // Five runs in all today: the sixth, by anyone, is done by the built-in rules.
         var (third, thirdJob) = await PersonAsync();
-        await ReplyAsync(third, thirdJob);
         Assert.Equal("ai", (await ReplyAsync(third, thirdJob))["method"]!.GetValue<string>());
         var (fourth, fourthJob) = await PersonAsync();
         var refused = await ReplyAsync(fourth, fourthJob);

@@ -364,7 +364,7 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | Method | Path | Body | Answer |
 |--------|------|------|--------|
 | GET | `/auth/session` | – | `200 { mode: "accounts" \| "local", signedIn, email, registrationOpen }`. Never an error for a signed-out visitor. |
-| POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`. |
+| POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`; `403 signup_by_email` wherever email can be sent (an account is then made with `/auth/sign-up`, ADR 0040). |
 | POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password); `429 account_locked` after five wrong passwords, for 15 minutes. |
 | POST | `/auth/sign-out` | – | `204`; the cookie is cleared. |
 | POST | `/auth/password` | `{ currentPassword, newPassword }` | `204`; every other session of the account ends. `422` with `errors.currentPassword` / `errors.newPassword`. |
@@ -417,7 +417,7 @@ Accounts only (`403 account_required` for a free try).
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/mail` | `{ forwardAddress, forwardConfirm, gmail: { available, connected, address, checkedAt, problem }, digest: { on, hour, timeZone }, canEmail, newCount, readByAi }`. `forwardAddress` is null when this copy cannot receive mail. The Gmail permission itself is never returned. |
+| GET | `/mail` | `{ forwardAddress, forwardConfirm, gmail: { available, connected, address, checkedAt, problem, canDraft }, digest: { on, hour, timeZone }, auto: { on, minTopStrengths }, canEmail, newCount, readByAi }`. `forwardAddress` is null when this copy cannot receive mail. The Gmail permission itself is never returned. |
 | PUT | `/mail/digest` | `{ on, hour (0 to 23), timeZone (IANA name) }`. `422` when any is missing or unknown; `409 email_unavailable` when switched on where no email can be sent. Returns the status. |
 | GET | `/mail/gmail/connect` | `{ url }`: where on Google's site to send the person. `409 gmail_unavailable` when not set up. |
 | GET | `/mail/gmail/callback` | Where Google sends the person back. Redirects to `/job-emails?gmail=connected|declined|expired|failed`. |
@@ -426,6 +426,8 @@ Accounts only (`403 account_required` for a free try).
 | GET | `/mail/leads` | `{ items }`: requirements found, new ones first, without the email's text. |
 | GET | `/mail/leads/{id}` | One requirement, with `description` (the email's text). |
 | POST | `/mail/leads/{id}/add` | Makes it one of the person's jobs; returns the requirement with `positionId`. Asking again gives the same job. |
+| POST | `/mail/leads/{id}/prepare` | Prepares a reply: makes it a job, tailors the resume with the changes that need no answer, writes the reply, and leaves it in the person's Gmail as a draft with the resume attached. Nothing is sent. Returns the requirement with `preparedAt`, `hasDraft` and `prepNotes` (what to look at before sending). `409 base_resume_missing` when there is no resume to attach. |
+| PUT | `/mail/auto-prepare` | `{ on, minTopStrengths (1 to 5) }`: prepare a reply without being asked for a new requirement that names that many top strengths. `POST /mail/check` then returns `toPrepare`, the ids to prepare (five at most). |
 | POST | `/mail/leads/{id}/dismiss`, `/restore` | Sets it aside, or brings it back. |
 | DELETE | `/mail` | Deletes every requirement, the Gmail connection and the morning email, and replaces the forwarding address. `204`. |
 

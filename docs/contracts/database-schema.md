@@ -338,4 +338,7 @@ A lesson written by AI. Not personal data: it belongs to the application, not to
 | JobLeads | FromName, FromAddress, Subject, ReceivedAt | | the email, as received |
 | JobLeads | Title, Company, Location, Terms, Description, Method | | what was read from it; `Description` is the email's own text |
 | JobLeads | Status, PositionId, DigestedAt | nvarchar(12), uniqueidentifier null, datetime2 null | `new`, `added` or `dismissed`; the job it became; when it was emailed |
+| JobLeads | GmailThreadId, MessageIdHeader, ReplyTo | nvarchar null | for mail read from Gmail: its conversation, its Message-ID and where replies were asked to go |
+| JobLeads | PreparedAt, DraftId, PrepNotesJson | datetime2 null, nvarchar(64) null, nvarchar(max) null | when a reply was prepared, the Gmail draft holding it, and what to look at before sending |
+| MailSettings | GmailCanDraft, AutoPrepare, AutoPrepareMin | bit, bit, int default 1 | whether drafts are allowed; the rule for preparing replies without being asked |
 

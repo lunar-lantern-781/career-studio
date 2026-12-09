@@ -7,12 +7,13 @@ const lead = (n: number, over: Record<string, unknown> = {}) => ({
   id: `00000000-0000-7000-8000-00000000e0${n.toString().padStart(2, "0")}`,
   source: "forward", fromName: "Dana Lee", fromAddress: "dana@fabrikam-staffing.example", subject: `Urgent requirement - Role ${n} | Austin, TX`,
   receivedAt: new Date().toISOString(), title: `Example role ${n}`, company: "Contoso Bank", location: "Austin, TX (hybrid)", terms: "Duration: 12 months",
-  status: "new", positionId: null, method: "ai", matchedSkills: n === 1 ? ["C#", "Azure"] : [], ...over,
+  status: "new", positionId: null, method: "ai", matchedSkills: n === 1 ? ["C#", "Azure"] : [], topStrengthsNamed: n === 1 ? 2 : 0, preparedAt: null, hasDraft: false, prepNotes: [], ...over,
 });
 
 const status = (over: Record<string, unknown> = {}) => ({
   forwardAddress: "abcdefghijklmnop@in.example.test", forwardConfirm: null,
-  gmail: { available: true, connected: false, address: null, checkedAt: null, problem: null },
+  gmail: { available: true, connected: false, address: null, checkedAt: null, problem: null, canDraft: false },
+  auto: { on: false, minTopStrengths: 1 },
   digest: { on: false, hour: 8, timeZone: "UTC" }, canEmail: true, newCount: 2, readByAi: true, ...over,
 });
 
@@ -32,6 +33,14 @@ async function serve(page: Page, state: { status: ReturnType<typeof status>; lea
     if (method === "POST" && one && path.endsWith("/dismiss")) return route.fulfill({ json: Object.assign(one, { status: "dismissed" }) });
     if (method === "POST" && one && path.endsWith("/restore")) return route.fulfill({ json: Object.assign(one, { status: "new" }) });
     if (method === "PUT" && path === "/digest") return route.fulfill({ json: Object.assign(state.status, { digest: request.postDataJSON() }) });
+    if (method === "PUT" && path === "/auto-prepare") return route.fulfill({ json: Object.assign(state.status, { auto: request.postDataJSON() }) });
+    if (method === "POST" && one && path.endsWith("/prepare"))
+      return route.fulfill({
+        json: Object.assign(one, {
+          status: "added", positionId: "00000000-0000-7000-8000-0000000000cc", preparedAt: new Date().toISOString(), hasDraft: state.status.gmail.canDraft === true,
+          prepNotes: ["Fill in before sending: your hourly rate. These are marked in [square brackets] in the reply."],
+        }),
+      });
     if (method === "DELETE" && path === "/gmail") return route.fulfill({ json: Object.assign(state.status, { gmail: { available: true, connected: false, address: null, checkedAt: null, problem: null } }) });
     if (method === "POST" && path === "/check") return route.fulfill({ json: { checked: 7, found: 1 } });
     if (method === "DELETE" && path === "/") {
@@ -124,7 +133,9 @@ test.describe("Job emails", () => {
 
     // Gmail: what is allowed is said first. The page only ever goes to Google's own sign-in address.
     const gmail = page.getByRole("region", { name: "Connect Gmail" });
-    await expect(gmail.getByText("Read-only: nothing can be sent, changed or deleted.")).toBeVisible();
+    await expect(gmail.getByText("It never sends, changes or deletes anything: you send from Gmail yourself.", { exact: false })).toBeVisible();
+    // Google's own words for the permission are said, so they are not a surprise on Google's page.
+    await expect(gmail.getByText("manage drafts and send emails", { exact: false })).toBeVisible();
     await page.route("**/api/v1/mail/gmail/connect", (route) => route.fulfill({ json: { url: "https://accounts.google.com.evil.example/auth" } }));
     await gmail.getByRole("button", { name: "Connect Gmail" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "The address to connect Gmail was not one of Google's, so it was not opened." })).toBeVisible();
@@ -207,6 +218,86 @@ test.describe("Job emails", () => {
     // The doors for the receiving service and the scheduler do not exist without their secrets.
     expect((await page.request.post("/hooks/mail/inbound", { data: {} })).status()).toBe(404);
     expect((await page.request.post("/hooks/mail/run")).status()).toBe(404);
+  });
+});
+
+test.describe("Preparing a reply", () => {
+  test("a reply is prepared on request and waits in Gmail as a draft; nothing is sent", async ({ page }) => {
+    const state = { status: status({ gmail: { available: true, connected: true, address: "avery@gmail.example", checkedAt: new Date().toISOString(), problem: null, canDraft: true } }), leads: [lead(1), lead(2)] };
+    const calls = await serve(page, state);
+    await page.goto("/job-emails");
+    const fresh = page.getByRole("list", { name: "New job requirements" }).getByRole("listitem");
+    await expect(fresh.nth(0)).toContainText("Names your skills: C#, Azure (2 of your top strengths)");
+    await fresh.nth(0).getByRole("button", { name: "Prepare a reply (Example role 1)" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "A reply is prepared for Example role 1. Nothing was sent." })).toBeVisible();
+
+    // It is now one of the jobs, and says where the reply is, what to look at first, and that it has not been sent.
+    await page.getByRole("button", { name: "Show the 1 already dealt with" }).click();
+    const prepared = page.getByRole("group", { name: "The reply prepared for Example role 1" });
+    await expect(prepared).toContainText("A draft is waiting in your Gmail");
+    await expect(prepared).toContainText("Nothing has been sent: read it in Gmail and press Send there.");
+    await expect(prepared).toContainText("Before you send:");
+    await expect(prepared.getByRole("listitem")).toHaveText(["Fill in before sending: your hourly rate. These are marked in [square brackets] in the reply."]);
+    const drafts = prepared.getByRole("link", { name: "Open my Gmail drafts" });
+    await expect(drafts).toHaveAttribute("href", "https://mail.google.com/mail/#drafts");
+    await expect(drafts).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(prepared.getByRole("link", { name: "See the reply (Example role 1)" })).toHaveAttribute("href", "/jobs/00000000-0000-7000-8000-0000000000cc#reply");
+    await expect(page.getByRole("button", { name: "Prepare the reply again (Example role 1)" })).toBeVisible();
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/job-emails-prepared.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+
+    // The server cannot prepare one (no resume yet): it says why, in the server's words.
+    await page.route("**/api/v1/mail/leads/*/prepare", (route) =>
+      route.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ status: 409, code: "base_resume_missing", title: "Conflict", detail: "Upload your resume on your profile first: a reply is prepared with your resume attached." }) }),
+    );
+    await page.getByRole("list", { name: "New job requirements" }).getByRole("listitem").nth(0).getByRole("button", { name: "Prepare a reply (Example role 2)" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Upload your resume on your profile first" })).toBeVisible();
+    expect(calls.filter((c) => c.path.endsWith("/prepare")).length).toBe(1);
+  });
+
+  test("with the rule on, checking email prepares a reply for each new requirement that names enough top strengths", async ({ page }) => {
+    const state = { status: status({ newCount: 0, gmail: { available: true, connected: true, address: "avery@gmail.example", checkedAt: null, problem: null, canDraft: true } }), leads: [] as ReturnType<typeof lead>[] };
+    const calls = await serve(page, state);
+    await page.goto("/job-emails");
+
+    // The rule: off to begin with; switched on for two top strengths.
+    const auto = page.getByRole("region", { name: "Prepare replies automatically" });
+    await expect(auto).toContainText("You read it and send it yourself: Career Studio never sends.");
+    await expect(auto.getByRole("checkbox", { name: "Prepare a reply automatically" })).not.toBeChecked();
+    await auto.getByRole("checkbox", { name: "Prepare a reply automatically" }).check();
+    await auto.getByLabel("When it names at least").selectOption({ label: "2 of my top strengths" });
+    await auto.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "a reply is prepared for each new requirement that names at least 2 of your top strengths" })).toBeVisible();
+    expect(calls.find((c) => c.path === "/auto-prepare")?.body).toEqual({ on: true, minTopStrengths: 2 });
+    await expectNoA11yViolations(page);
+
+    // A check finds two; the server names one to prepare; the page prepares it and says what happened.
+    await page.route("**/api/v1/mail/check", (route) => {
+      state.leads.push(lead(1), lead(2));
+      return route.fulfill({ json: { checked: 9, found: 2, toPrepare: [state.leads[0]!.id] } });
+    });
+    await page.getByRole("region", { name: "Connect Gmail" }).getByRole("button", { name: "Check my email now" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Found 2 new job requirements. A reply was prepared. Nothing was sent." })).toBeVisible();
+    expect(calls.filter((c) => c.path.endsWith("/prepare")).map((c) => c.path)).toEqual([`/leads/${state.leads[0]!.id}/prepare`]);
+    await expect(page.getByRole("list", { name: "New job requirements" }).getByRole("listitem")).toHaveCount(1); // the other still waits
+    await page.getByRole("button", { name: "Show the 1 already dealt with" }).click();
+    await expect(page.getByRole("group", { name: "The reply prepared for Example role 1" })).toContainText("A draft is waiting in your Gmail");
+  });
+
+  test("connected for reading only, the page offers to allow drafts, and a prepared reply says where it is", async ({ page }) => {
+    const state = { status: status({ gmail: { available: true, connected: true, address: "avery@gmail.example", checkedAt: null, problem: null, canDraft: false } }), leads: [lead(1)] };
+    await serve(page, state);
+    await page.goto("/job-emails");
+    const gmail = page.getByRole("region", { name: "Connect Gmail" });
+    await expect(gmail.getByText("Drafts are not allowed yet.")).toBeVisible();
+    await expect(gmail.getByRole("button", { name: "Connect again to allow drafts" })).toBeVisible();
+    await page.getByRole("button", { name: "Prepare a reply (Example role 1)" }).click();
+    await page.getByRole("button", { name: "Show the 1 already dealt with" }).click();
+    const prepared = page.getByRole("group", { name: "The reply prepared for Example role 1" });
+    await expect(prepared).toContainText("A reply is prepared");
+    await expect(prepared).toContainText("It was not put in Gmail. Read and copy it on the job's Reply tab.");
+    await expect(prepared.getByRole("link", { name: "Open my Gmail drafts" })).toHaveCount(0);
+    await expectNoA11yViolations(page);
   });
 });
 

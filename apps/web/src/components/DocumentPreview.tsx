@@ -36,7 +36,11 @@ export function DocumentPreview({ load, kind, label }: { load: () => Promise<Blo
           const { renderAsync } = await import("docx-preview");
           if (cancelled || !holder.current) return;
           holder.current.replaceChildren();
-          await renderAsync(blob, holder.current, undefined, { className: "docx", inWrapper: true, breakPages: true, renderComments: false });
+          // A Word file can carry a piece of HTML inside it ("altChunk"). The library would put that in a frame of
+          // this page's own origin, where a script in it would act as the signed-in person: it is never rendered.
+          await renderAsync(blob, holder.current, undefined, { className: "docx", inWrapper: true, breakPages: true, renderComments: false, renderAltChunks: false });
+          // Belt and braces: nothing a file brings may be a frame, an embedded object or a script.
+          for (const risky of holder.current.querySelectorAll("iframe, object, embed, script")) risky.remove();
           for (const link of holder.current.querySelectorAll("a")) {
             if (isSafePreviewLink(link.getAttribute("href"))) {
               link.setAttribute("target", "_blank");

@@ -80,6 +80,7 @@ public static class ModuleRegistration
         services.AddSingleton<Inbox.BusinessObjects.TokenVault>();
         services.AddScoped<Inbox.Managers.MailIntake>();
         services.AddScoped<Inbox.Managers.MailManager>();
+        services.AddScoped<Inbox.Managers.MailPrepManager>();
         return services;
     }
 }

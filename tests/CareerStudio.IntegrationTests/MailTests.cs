@@ -22,11 +22,22 @@ public sealed class FakeGmail : IGmailClient
     public GmailException? Fail { get; set; }
     public List<string> Revoked { get; } = [];
     public List<(string Token, DateTime Since)> Asked { get; } = [];
+    /// <summary>Whether the person allows drafts when they connect.</summary>
+    public bool AllowDrafts { get; set; } = true;
+    public List<(string Token, DraftEmail Draft)> Drafts { get; } = [];
+    public GmailException? FailDraft { get; set; }
 
     public string AuthUrl(string state, string redirectUri) => $"https://accounts.google.example/auth?state={Uri.EscapeDataString(state)}&redirect_uri={Uri.EscapeDataString(redirectUri)}";
 
     public Task<GmailGrant> ExchangeAsync(string code, string redirectUri, CancellationToken ct) =>
-        code == "good-code" ? Task.FromResult(new GmailGrant("refresh-token-1", "avery@gmail.example")) : throw new GmailException("Google did not accept the connection.");
+        code == "good-code" ? Task.FromResult(new GmailGrant("refresh-token-1", "avery@gmail.example", AllowDrafts)) : throw new GmailException("Google did not accept the connection.");
+
+    public Task<string> CreateDraftAsync(string refreshToken, DraftEmail draft, CancellationToken ct)
+    {
+        if (FailDraft is not null) throw FailDraft;
+        Drafts.Add((refreshToken, draft));
+        return Task.FromResult($"draft-{Drafts.Count}");
+    }
 
     public Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct)
     {
@@ -81,11 +92,20 @@ public class MailFactory : ApiFactory
         var email = $"{userId:N}@example.test";
         await using (var scope = Services.CreateAsyncScope())
             await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().EnsureUserAsync(userId, email, $"test:{userId:N}");
+        // Mail is only taken in for, and sent to, an address the person has confirmed.
+        await ConfirmAsync(userId);
         var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         client.DefaultRequestHeaders.Add(UserHeader, userId.ToString());
         client.DefaultRequestHeaders.Add("X-CareerStudio-Client", "web");
         return (client, userId, email);
     }
+
+    public Task ConfirmAsync(Guid userId, bool confirmed = true) => WithDbAsync(async db =>
+    {
+        var user = await db.Users.SingleAsync(u => u.Id == userId);
+        user.EmailVerifiedAt = confirmed ? DateTime.UtcNow : null;
+        return await db.SaveChangesAsync();
+    });
 
     public async Task<HttpResponseMessage> ForwardAsync(object email, string? secret = InboundSecret)
     {
@@ -130,6 +150,34 @@ internal static class MailSamples
 public class MailTests(MailFactory factory) : IClassFixture<MailFactory>
 {
     private const string Url = "/api/v1/mail";
+
+    [Fact]
+    public async Task Nothing_is_taken_in_for_or_sent_to_an_address_nobody_has_confirmed()
+    {
+        // Anyone could start an account with someone else's address; mail features must not then write to that person.
+        var (client, userId, _) = await factory.NewAccountAsync();
+        await factory.ConfirmAsync(userId, confirmed: false);
+        var address = (await (await client.GetAsync(Url)).ReadJsonAsync())["forwardAddress"]!.GetValue<string>();
+
+        // The door answers as it always does, but the email is dropped.
+        Assert.Equal(HttpStatusCode.Accepted, (await factory.ForwardAsync(MailSamples.Email(address, id: "<unconfirmed-1@x.example>"))).StatusCode);
+        Assert.Empty((await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]!.AsArray());
+
+        // The morning email cannot be switched on, and Gmail cannot be checked.
+        await (await client.PutAsJsonAsync($"{Url}/digest", new { on = true, hour = 0, timeZone = "America/Chicago" })).AssertProblemAsync(HttpStatusCode.Forbidden, "email_unconfirmed");
+        await (await client.PostAsync($"{Url}/check", null)).AssertProblemAsync(HttpStatusCode.Forbidden, "email_unconfirmed");
+        // Switching it off is always allowed.
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"{Url}/digest", new { on = false, hour = 0, timeZone = "America/Chicago" })).StatusCode);
+
+        // One that was switched on before, for an address since found unconfirmed, is passed over by the morning run.
+        await factory.ConfirmAsync(userId);
+        await client.PutAsJsonAsync($"{Url}/digest", new { on = true, hour = 0, timeZone = "America/Chicago" });
+        await factory.ForwardAsync(MailSamples.Email(address, id: "<unconfirmed-2@x.example>"));
+        await factory.ConfirmAsync(userId, confirmed: false);
+        var sentBefore = factory.Email.Sent.Count;
+        await factory.RunAsync();
+        Assert.Equal(sentBefore, factory.Email.Sent.Count);
+    }
 
     [Fact]
     public async Task Forwarded_job_emails_are_kept_as_requirements_and_everything_else_is_dropped()
@@ -389,6 +437,8 @@ public class MailWithAiTests(MailWithAiFactory factory) : IClassFixture<MailWith
         var lead = Assert.Single((await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]!.AsArray())!;
         Assert.Equal(("ai", "Senior .NET Developer", "Contoso Bank", "Austin, TX (hybrid)"), (lead["method"]!.GetValue<string>(), lead["title"]!.GetValue<string>(), lead["company"]!.GetValue<string>(), lead["location"]!.GetValue<string>()));
         var sent = factory.Model.UserInputs[asked];
+        // A reading is an AI run like any other: it shows in the account's allowance, and so counts towards everyone's daily total.
+        Assert.Equal(1, (await (await client.GetAsync("/api/v1/ai-budget")).ReadJsonAsync())["used"]!.GetValue<int>());
         Assert.Contains("From: Dana Lee", sent);
         Assert.DoesNotContain("dana@fabrikam-staffing.example", sent);
 
@@ -417,3 +467,161 @@ public class MailWithAiTests(MailWithAiFactory factory) : IClassFixture<MailWith
         Assert.Contains(all, l => l!["title"]!.GetValue<string>() == "Project Manager" && l["method"]!.GetValue<string>() == "rules");
     }
 }
+
+/// <summary>Preparing a reply: the job, the tailored resume, the reply, and the draft left in the person's own Gmail.</summary>
+public class MailPrepareTests(MailFactory factory) : IClassFixture<MailFactory>
+{
+    private const string Url = "/api/v1/mail";
+
+    private async Task<HttpClient> ConnectedAsync(bool drafts = true)
+    {
+        var (client, _, _) = await factory.NewAccountAsync();
+        factory.Gmail.AllowDrafts = drafts;
+        var state = System.Web.HttpUtility.ParseQueryString(new Uri((await (await client.GetAsync($"{Url}/gmail/connect")).ReadJsonAsync())["url"]!.GetValue<string>()).Query)["state"]!;
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync($"{Url}/gmail/callback?code=good-code&state={Uri.EscapeDataString(state)}")).StatusCode);
+        factory.Gmail.AllowDrafts = true;
+        return client;
+    }
+
+    private static GmailMessage Message(string id, string from = "Dana Lee <dana@fabrikam-staffing.example>") =>
+        new(id, from, "Urgent requirement - Senior .NET Developer | Austin, TX", MailSamples.Requirement, DateTime.UtcNow.AddMinutes(-30))
+            { ThreadId = "thread-" + id, MessageIdHeader = $"<{id}@fabrikam-staffing.example>", ReplyTo = "Recruiting <jobs@fabrikam-staffing.example>" };
+
+    [Fact]
+    public async Task A_reply_is_prepared_and_left_as_a_draft_in_the_recruiters_conversation_and_nothing_is_sent()
+    {
+        var client = await ConnectedAsync();
+        Assert.True((await (await client.GetAsync(Url)).ReadJsonAsync())["gmail"]!["canDraft"]!.GetValue<bool>());
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Inbox.Add(Message("p1"));
+        await client.PostAsync($"{Url}/check", null);
+        var id = (await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]![0]!["id"]!.GetValue<string>();
+
+        // Without a resume there is nothing to attach: it says what to do, and makes no draft.
+        var drafts = factory.Gmail.Drafts.Count;
+        await (await client.PostAsync($"{Url}/leads/{id}/prepare", null)).AssertProblemAsync(HttpStatusCode.Conflict, "base_resume_missing");
+        Assert.Equal(drafts, factory.Gmail.Drafts.Count);
+
+        await client.SetBaseResumeAsync();
+        var prepared = await (await client.PostAsync($"{Url}/leads/{id}/prepare", null)).ReadJsonAsync();
+        Assert.Equal(("added", true), (prepared["status"]!.GetValue<string>(), prepared["hasDraft"]!.GetValue<bool>()));
+        Assert.NotNull(prepared["preparedAt"]);
+        var positionId = prepared["positionId"]!.GetValue<string>();
+
+        // The draft: to where they asked replies to go, in their conversation, answering their message, with the resume attached.
+        var (token, draft) = factory.Gmail.Drafts[^1];
+        Assert.Equal(drafts + 1, factory.Gmail.Drafts.Count);
+        Assert.Equal("refresh-token-1", token);
+        Assert.Equal(("jobs@fabrikam-staffing.example", "Re: Urgent requirement - Senior .NET Developer | Austin, TX", "thread-p1", "<p1@fabrikam-staffing.example>"),
+            (draft.To, draft.Subject, draft.ThreadId, draft.InReplyTo));
+        Assert.NotNull(draft.Attachment);
+        Assert.EndsWith(".docx", draft.Attachment!.FileName);
+        Assert.True(draft.Attachment.Bytes.Length > 1_000);
+        Assert.Equal((byte)'P', draft.Attachment.Bytes[0]); // a Word file is a zip
+        // The reply is the one kept on the job, and the job has what was made for it.
+        var kept = await (await client.GetAsync($"/api/v1/positions/{positionId}/reply")).ReadJsonAsync();
+        Assert.Equal(kept["reply"]!["body"]!.GetValue<string>(), draft.Body);
+        var row = (await (await client.GetAsync("/api/v1/positions")).ReadJsonAsync())["items"]!.AsArray().Single()!;
+        Assert.True(row["hasReply"]!.GetValue<bool>());
+
+        // Asked again: the same job, the resume is not tailored a second time, and the draft is made afresh.
+        var tailored = row["tailoredCount"]!.GetValue<int>();
+        var again = await (await client.PostAsync($"{Url}/leads/{id}/prepare", null)).ReadJsonAsync();
+        Assert.Equal(positionId, again["positionId"]!.GetValue<string>());
+        Assert.Equal(tailored, (await (await client.GetAsync("/api/v1/positions")).ReadJsonAsync())["items"]!.AsArray().Single()!["tailoredCount"]!.GetValue<int>());
+
+        // Someone else cannot have it prepared.
+        var (other, _, _) = await factory.NewAccountAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"{Url}/leads/{id}/prepare", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Without_permission_for_drafts_or_when_gmail_refuses_the_reply_is_still_prepared_and_says_where_it_is()
+    {
+        // Connected for reading only: prepared, with no draft, and told how to allow drafts.
+        var readOnly = await ConnectedAsync(drafts: false);
+        Assert.False((await (await readOnly.GetAsync(Url)).ReadJsonAsync())["gmail"]!["canDraft"]!.GetValue<bool>());
+        await readOnly.SetBaseResumeAsync();
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Inbox.Add(Message("p2"));
+        await readOnly.PostAsync($"{Url}/check", null);
+        var id = (await (await readOnly.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]![0]!["id"]!.GetValue<string>();
+        var drafts = factory.Gmail.Drafts.Count;
+        var prepared = await (await readOnly.PostAsync($"{Url}/leads/{id}/prepare", null)).ReadJsonAsync();
+        Assert.False(prepared["hasDraft"]!.GetValue<bool>());
+        Assert.Equal(drafts, factory.Gmail.Drafts.Count);
+        Assert.Contains(prepared["prepNotes"]!.AsArray(), n => n!.GetValue<string>().Contains("Connect Gmail again and allow drafts"));
+        Assert.NotNull((await (await readOnly.GetAsync($"/api/v1/positions/{prepared["positionId"]!.GetValue<string>()}/reply")).ReadJsonAsync())["reply"]);
+
+        // Allowed, but Gmail refuses: the reply is kept and the person is told; the connection is marked to be made again.
+        var client = await ConnectedAsync();
+        await client.SetBaseResumeAsync();
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Inbox.Add(Message("p3"));
+        await client.PostAsync($"{Url}/check", null);
+        var second = (await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]![0]!["id"]!.GetValue<string>();
+        factory.Gmail.FailDraft = new GmailException("no", reconnect: true);
+        try
+        {
+            var failed = await (await client.PostAsync($"{Url}/leads/{second}/prepare", null)).ReadJsonAsync();
+            Assert.False(failed["hasDraft"]!.GetValue<bool>());
+            Assert.Contains(failed["prepNotes"]!.AsArray(), n => n!.GetValue<string>().Contains("could not be put in Gmail"));
+        }
+        finally
+        {
+            factory.Gmail.FailDraft = null;
+        }
+        var gmail = (await (await client.GetAsync(Url)).ReadJsonAsync())["gmail"]!;
+        Assert.Equal((false, true), (gmail["canDraft"]!.GetValue<bool>(), gmail["problem"]!.GetValue<string>().Contains("Connect Gmail again")));
+    }
+
+    [Fact]
+    public async Task A_draft_never_goes_to_the_person_themselves()
+    {
+        // An email the person forwarded to themselves by hand: the sender is them. The recruiter's address in the text is used.
+        var client = await ConnectedAsync();
+        await client.SetBaseResumeAsync();
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Inbox.Add(new GmailMessage("p4", "Avery <avery@gmail.example>", "Fwd: Opening: QA Lead | Remote",
+            MailSamples.Requirement.Replace("Senior .NET Developer", "QA Lead") + "\nReply to dana@fabrikam-staffing.example with your resume.", DateTime.UtcNow.AddMinutes(-20)));
+        await client.PostAsync($"{Url}/check", null);
+        var id = (await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]![0]!["id"]!.GetValue<string>();
+        var prepared = await (await client.PostAsync($"{Url}/leads/{id}/prepare", null)).ReadJsonAsync();
+        if (prepared["hasDraft"]!.GetValue<bool>()) Assert.Equal("dana@fabrikam-staffing.example", factory.Gmail.Drafts[^1].Draft.To);
+        else Assert.Contains(prepared["prepNotes"]!.AsArray(), n => n!.GetValue<string>().Contains("recruiter's address could not be found"));
+        Assert.DoesNotContain(factory.Gmail.Drafts, d => d.Draft.To == "avery@gmail.example");
+    }
+
+    [Fact]
+    public async Task With_the_rule_on_a_check_names_the_new_requirements_that_name_enough_top_strengths()
+    {
+        var client = await ConnectedAsync();
+        foreach (var bad in new object?[] { new { }, new { on = true }, new { on = true, minTopStrengths = 0 }, new { on = true, minTopStrengths = 6 }, new { minTopStrengths = 2 } })
+            await (await client.PutAsJsonAsync($"{Url}/auto-prepare", bad)).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        var etag = (await client.GetAsync("/api/v1/profile")).ETagOf();
+        static object Skill(string name, bool top) => new { name, level = "advanced", years = 5, topStrength = top };
+        var saved = await client.SendJsonAsync(HttpMethod.Put, "/api/v1/profile", new { fullName = "Avery Example", skills = new[] { Skill("C#", true), Skill("Azure", true), Skill("Kubernetes", true), Skill("SQL Server", false) } }, etag);
+        Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
+
+        // Off: a check finds requirements and asks for nothing to be prepared.
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Inbox.Add(Message("a1"));
+        var off = await (await client.PostAsync($"{Url}/check", null)).ReadJsonAsync();
+        Assert.Equal((1, 0), (off["found"]!.GetValue<int>(), off["toPrepare"]!.AsArray().Count));
+
+        // On, for two top strengths: the one that names C# and Azure is named; the one that names neither is not.
+        var set = await (await client.PutAsJsonAsync($"{Url}/auto-prepare", new { on = true, minTopStrengths = 2 })).ReadJsonAsync();
+        Assert.Equal((true, 2), (set["auto"]!["on"]!.GetValue<bool>(), set["auto"]!["minTopStrengths"]!.GetValue<int>()));
+        factory.Gmail.Inbox.Add(Message("a2") with { ReceivedAt = DateTime.UtcNow.AddSeconds(5) });
+        factory.Gmail.Inbox.Add(new GmailMessage("a3", "Lee <lee@x.example>", "Opening: Forklift Driver | Dallas, TX",
+            "We have an opening for a Forklift Driver with our client. Location: Dallas, TX. Duration: 6 months. Must have 2 years of experience in a warehouse. Please send your resume.", DateTime.UtcNow.AddSeconds(6)));
+        var on = await (await client.PostAsync($"{Url}/check", null)).ReadJsonAsync();
+        Assert.Equal(2, on["found"]!.GetValue<int>());
+        var leads = (await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]!.AsArray();
+        var match = leads.Single(l => l!["title"]!.GetValue<string>() == "Senior .NET Developer" && l["id"]!.GetValue<string>() == on["toPrepare"]![0]!.GetValue<string>())!;
+        Assert.Single(on["toPrepare"]!.AsArray());
+        Assert.Equal(2, match["topStrengthsNamed"]!.GetValue<int>());
+        Assert.Equal(0, leads.Single(l => l!["title"]!.GetValue<string>() == "Forklift Driver")!["topStrengthsNamed"]!.GetValue<int>());
+    }
+}
+

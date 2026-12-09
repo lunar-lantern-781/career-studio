@@ -255,6 +255,40 @@ public class ResumeCrudTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Only_so_many_earlier_versions_are_kept_and_the_oldest_go_first()
+    {
+        var client = await factory.NewUserClientAsync();
+        var (resume, etag) = await client.CreateResumeAsync();
+        const int extra = 5;
+        for (var i = 0; i < CareerStudio.Modules.Resumes.Managers.ResumeManager.MaxRevisions + extra; i++)
+        {
+            resume["content"]!["contact"]!["fullName"] = $"Avery Example {i}";
+            var saved = await client.PutResumeAsync(resume, etag);
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+            etag = saved.ETagOf();
+        }
+
+        var versions = (await (await client.GetAsync($"/api/v1/resumes/{resume["id"]}/revisions")).ReadJsonAsync())["items"]!.AsArray().Select(v => v!["revisionNo"]!.GetValue<int>()).ToList();
+        var newest = CareerStudio.Modules.Resumes.Managers.ResumeManager.MaxRevisions + extra + 1;
+        Assert.Equal(newest, versions[0]);
+        Assert.InRange(versions.Count, CareerStudio.Modules.Resumes.Managers.ResumeManager.MaxRevisions, CareerStudio.Modules.Resumes.Managers.ResumeManager.MaxRevisions + 1);
+        Assert.DoesNotContain(1, versions);
+        // The resume itself is as it was last saved.
+        Assert.Equal($"Avery Example {CareerStudio.Modules.Resumes.Managers.ResumeManager.MaxRevisions + extra - 1}",
+            (await (await client.GetAsync($"/api/v1/resumes/{resume["id"]}")).ReadJsonAsync())["content"]!["contact"]!["fullName"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_account_can_keep_only_so_many_resumes()
+    {
+        var client = await factory.NewUserClientAsync();
+        for (var i = 0; i < CareerStudio.Modules.Resumes.Managers.ResumeManager.MaxResumes; i++) await client.CreateResumeAsync($"Resume {i}");
+
+        var refused = await client.SendJsonAsync(HttpMethod.Post, "/api/v1/resumes", new { name = "One too many" });
+        await refused.AssertProblemAsync(HttpStatusCode.Conflict, "limit_reached");
+    }
+
+    [Fact]
     public async Task An_earlier_version_can_be_read_in_full_and_only_from_its_own_resume()
     {
         var client = await factory.NewUserClientAsync();

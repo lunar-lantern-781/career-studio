@@ -258,11 +258,12 @@ public class InterviewPrepAgentTests(AiEnabledFactory factory) : IClassFixture<A
         Assert.Equal(["SQL Server|refresh|", "Banking payments|strong|banking client", "Docker|learn|"],
             prep["topics"]!.AsArray().Select(t => $"{t!["topic"]!.GetValue<string>()}|{t["status"]!.GetValue<string>()}|{t["evidence"]!.GetValue<string>()}"));
 
-        // Nothing new is a failure that costs nothing.
+        // Nothing new is said so, but it is still a run: the AI did the work and was paid for it. If it were free,
+        // asking for more of a list that is already full would be a way to use the AI without limit.
         var used = (await (await client.GetAsync("/api/v1/ai-budget")).ReadJsonAsync())["used"]!.GetValue<int>();
         factory.Model.Answer = """{"topics":[{"topic":"Docker","priority":"low","profile_skill":null,"what_to_know":[],"evidence":""}]}""";
         await (await client.PostAsJsonAsync(more, new { what = "topics" })).AssertProblemAsync(HttpStatusCode.ServiceUnavailable, "ai_unavailable");
-        Assert.Equal(used, (await (await client.GetAsync("/api/v1/ai-budget")).ReadJsonAsync())["used"]!.GetValue<int>());
+        Assert.Equal(used + 1, (await (await client.GetAsync("/api/v1/ai-budget")).ReadJsonAsync())["used"]!.GetValue<int>());
 
         // Going deeper on an explained topic adds points under the writer's own headings; asking again without "more" spends nothing.
         var explain = $"{Url}/{id}/prep/explain";
