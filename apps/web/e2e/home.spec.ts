@@ -50,7 +50,7 @@ test.describe("Home and navigation", () => {
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
     // (On a wide screen Profile is in the person's own menu, not among the places.)
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "My jobs", "Learn", "Resumes"]);
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "My jobs", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
     // Every main page has a back arrow to Home; Home itself has none.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
@@ -122,6 +122,9 @@ test.describe("Home and navigation", () => {
       await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-signed-in.png` });
       await fresh.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-signed-in-2.png` });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-full.png`, fullPage: true });
     }
     await expectNoA11yViolations(page);
 
@@ -135,7 +138,7 @@ test.describe("Home and navigation", () => {
         return sameRow && inOrder.every((r, i) => i === 0 || r.left >= inOrder[i - 1]!.right - 1) && Math.max(...parts.map((r) => r.right)) <= window.innerWidth;
       });
     expect(await nameShown()).toEqual(["CAREER STUDIO"]);
-    for (const width of [761, 820, 960, 1100]) {
+    for (const width of [761, 820, 960, 1100, 1199, 1200, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       expect({ width, name: await nameShown(), fits: await barFits() }).toEqual({ width, name: ["CAREER STUDIO"], fits: true });
     }

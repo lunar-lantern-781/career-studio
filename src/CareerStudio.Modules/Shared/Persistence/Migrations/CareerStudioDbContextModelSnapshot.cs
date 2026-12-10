@@ -825,6 +825,48 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("LessonProgress", (string)null);
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Portfolios.DataObjects.Portfolio", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Design")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<bool>("Published")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("Searchable")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("Portfolios", (string)null);
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Profiles.DataObjects.Profile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1223,6 +1265,15 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Portfolios.DataObjects.Portfolio", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithOne()
+                        .HasForeignKey("CareerStudio.Modules.Portfolios.DataObjects.Portfolio", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

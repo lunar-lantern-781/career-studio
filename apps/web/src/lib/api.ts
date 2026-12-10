@@ -11,6 +11,7 @@ import type {
   Template, RevisionContent, RevisionSummary } from "./types";
 import type { ResumeLinks } from "./library";
 import type { InterviewPrep } from "./prep";
+import type { Portfolio, PortfolioContent } from "./portfolio";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
@@ -236,6 +237,23 @@ export const api = {
   },
   resetPassword(token: string, password: string) {
     return request<void>("POST", "/auth/reset-password", { body: { token, password } });
+  },
+  /** The person's portfolio, or one suggested from their resume when they have none yet. */
+  getPortfolio(signal?: AbortSignal) {
+    return request<Portfolio>("GET", "/portfolio", { signal });
+  },
+  /** What the resume and profile would make of a portfolio now. Saves nothing. */
+  portfolioFromResume() {
+    return request<PortfolioContent>("GET", "/portfolio/from-resume");
+  },
+  savePortfolio(body: { slug: string; design: string; searchable: boolean; content: PortfolioContent }) {
+    return request<Portfolio>("PUT", "/portfolio", { body });
+  },
+  publishPortfolio(published: boolean) {
+    return request<Portfolio>("POST", "/portfolio/publish", { body: { published } });
+  },
+  deletePortfolio() {
+    return request<void>("DELETE", "/portfolio");
   },
   /** Deletes the signed-in account and everything kept for it. It cannot be undone. */
   deleteAccount(password: string) {

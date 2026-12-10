@@ -342,3 +342,15 @@ A lesson written by AI. Not personal data: it belongs to the application, not to
 | JobLeads | PreparedAt, DraftId, PrepNotesJson | datetime2 null, nvarchar(64) null, nvarchar(max) null | when a reply was prepared, the Gmail draft holding it, and what to look at before sending |
 | MailSettings | GmailCanDraft, AutoPrepare, AutoPrepareMin | bit, bit, int default 1 | whether drafts are allowed; the rule for preparing replies without being asked |
 
+## Portfolios (ADR 0042)
+| Column | Type | Notes |
+|---|---|---|
+| UserId | uniqueidentifier, PK, FK → Users (cascade) | One portfolio an account. |
+| Slug | nvarchar(40), unique | The name in the public address. |
+| ContentJson | nvarchar(max) | What the page shows, cleaned and cut to size when saved. |
+| Design | nvarchar(20) | `modern`, `classic` or `minimal`. |
+| Published | bit | Only a published portfolio can be read by anyone else. |
+| Searchable | bit | Whether search engines may list the page. |
+| CreatedAt, UpdatedAt | datetime2 | |
+| PublishedAt | datetime2, null | |
+

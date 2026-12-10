@@ -22,6 +22,9 @@ describe("who may open what", () => {
     for (const path of ["/learn", "/learn/dsa", "/learn/project-management/pm-risk"]) expect(isPublicPage(path)).toBe(true);
     expect(isPublicPage("/find-jobs")).toBe(true); // a visitor is shown a preview there
     for (const path of ["/learn/studio", "/learning", "/find-jobs-now"]) expect(isPublicPage(path)).toBe(false);
+    // A published portfolio is for anyone with its address; the editor is the owner's.
+    for (const path of ["/p/avery-example", "/p/avery-example/"]) expect(isPublicPage(path)).toBe(true);
+    for (const path of ["/portfolio", "/p", "/p/", "/p/a/b", "/profile"]) expect(isPublicPage(path)).toBe(false);
     for (const path of ["/home", "/signin", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/complete-signup"]) expect(isPublicPage(path)).toBe(true);
     for (const path of ["/jobs", "/jobs/123", "/profile", "/resumes", "/settings", "/homepage"]) expect(isPublicPage(path)).toBe(false);
   });

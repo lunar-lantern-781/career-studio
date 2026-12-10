@@ -49,6 +49,23 @@ public static class PositionEndpoints
             return Results.NoContent();
         });
 
+        // A person's portfolio (ADR 0042): theirs to edit, and public only once they publish it.
+        api.MapGet("/portfolio", async (CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)));
+        api.MapGet("/portfolio/from-resume", async (CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) => Results.Ok(await svc.FromResumeAsync(ct)));
+        api.MapPut("/portfolio", async (CareerStudio.Modules.Portfolios.DataObjects.SavePortfolioRequest? body, CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SaveAsync(body, ct)));
+        api.MapPost("/portfolio/publish", async (CareerStudio.Modules.Portfolios.DataObjects.PublishPortfolioRequest? body, CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.PublishAsync(body?.Published ?? true, ct)));
+        api.MapDelete("/portfolio", async (CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+        {
+            await svc.DeleteAsync(ct);
+            return Results.NoContent();
+        });
+        // The one address anyone may read without signing in: a portfolio its owner has published. It says nothing
+        // of the account, and one that is not published answers exactly as one that does not exist.
+        api.MapGet("/public/portfolios/{slug}", async (string slug, CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.PublicAsync(slug, ct))).AllowAnonymous();
+
         // Running a learner's program on the code-running service (ADR 0031). Shares the tighter limit of the costlier operations.
         api.MapGet("/learning/run", async (CareerStudio.Modules.Learning.Managers.CodeRunManager svc, CancellationToken ct) => Results.Ok(await svc.StatusAsync(ct)));
         api.MapPost("/learning/run", async (CareerStudio.Modules.Learning.DataObjects.RunCodeRequest? body, CareerStudio.Modules.Learning.Managers.CodeRunManager svc, CancellationToken ct) =>

@@ -81,6 +81,17 @@ const PLACES = [
     ),
   },
   {
+    href: "/portfolio",
+    label: "Portfolio",
+    icon: icon(
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 9h18" />
+        <path d="M8 14h8" />
+      </>,
+    ),
+  },
+  {
     href: "/profile",
     label: "Profile",
     icon: icon(
@@ -93,7 +104,7 @@ const PLACES = [
 ];
 
 /** The pages one step below Home. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/profile", "/settings", "/job-emails"];
+const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/portfolio", "/profile", "/settings", "/job-emails"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
@@ -109,7 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // nothing in the bar answers a click with a demand to sign in. A free try keeps My jobs, where its one job is.
   const places =
     session?.mode === "accounts" && !hasAccount(session)
-      ? PLACES.filter((p) => p.href !== "/profile" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
+      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
       : PLACES;
   const current = (prefix: string) =>
     pathname.startsWith(prefix) ? ("page" as const) : undefined;
@@ -123,9 +134,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="brand">CAREER STUDIO</div>
           <nav className="shell-nav" aria-label="Primary">
             <ul>
+              {/* Only a wide screen's bar has room for Portfolio: on anything narrower it is reached from Profile. */}
               {/* On a wide screen Profile is not among the places: it is in the person's own menu at the right. */}
               {places.map((p) => (
-                <li key={p.href} className={p.href === "/profile" ? "is-aside" : undefined}>
+                <li key={p.href} className={p.href === "/profile" ? "is-aside" : p.href === "/portfolio" ? "is-wide-only" : undefined}>
                   <Link href={p.href} aria-current={current(p.href)} >
                     {p.icon}
                     <span>{p.label}</span>

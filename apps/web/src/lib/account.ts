@@ -37,10 +37,12 @@ export const isPublicPage = (pathname: string): boolean =>
   /^\/(home|find-jobs|signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname) ||
   // The lessons are open to everyone: reading one needs no account (its progress is then kept in the browser only).
   // Writing lessons is the owner's.
-  (/^\/learn(\/|$)/.test(pathname) && !/^\/learn\/studio(\/|$)/.test(pathname));
+  (/^\/learn(\/|$)/.test(pathname) && !/^\/learn\/studio(\/|$)/.test(pathname)) ||
+  // A portfolio someone has published is for anyone with its address.
+  /^\/p\/[^/]+\/?$/.test(pathname);
 
 /** Pages that are about an account's own things, which a free try does not have. */
-export const needsAccount = (pathname: string): boolean => /^\/(profile|resumes|settings|job-emails|learn\/studio)(\/|$)/.test(pathname);
+export const needsAccount = (pathname: string): boolean => /^\/(profile|resumes|settings|job-emails|portfolio|learn\/studio)(\/|$)/.test(pathname);
 
 /** The secret of an emailed link. It travels after "#", which the browser keeps to itself. */
 export function tokenFromHash(hash: string): string | null {

@@ -366,8 +366,8 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | GET | `/auth/session` | – | `200 { mode: "accounts" \| "local", signedIn, email, registrationOpen }`. Never an error for a signed-out visitor. |
 | POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`; `403 signup_by_email` wherever email can be sent (an account is then made with `/auth/sign-up`, ADR 0040). |
 | POST | `/auth/delete-account` | `{ password }` | `204`; the account and everything kept for it is removed and the session ends. `422 validation_failed` with `errors.password` for a wrong or missing password (wrong ones lock as at sign-in); `409 no_password` for a free try. |
-| POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password); `429 account_locked` after five wrong passwords, for 15 minutes. |
-| POST | `/auth/sign-out` | – | `204`; the cookie is cleared. |
+| POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password). A locked account answers the same `401` as a wrong password, right password or not (ADR 0040). |
+| POST | `/auth/sign-out` | – | `204`; the cookie is cleared and that session is ended on the server (a copy of its cookie is refused from then on). Other sessions of the account carry on. |
 | POST | `/auth/password` | `{ currentPassword, newPassword }` | `204`; every other session of the account ends. `422` with `errors.currentPassword` / `errors.newPassword`. |
 
 | POST | `/auth/verify-email` | `{ token }` | `204`; `400 invalid_token` when expired, used or unknown. Signed in or not. |
@@ -375,7 +375,7 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | POST | `/auth/forgot-password` | `{ email }` | `204` whether or not the address has an account. `422` for a malformed address; `503 email_unavailable` when no email service is set up. |
 | POST | `/auth/reset-password` | `{ token, password }` | `204`; every session of the account ends. `400 invalid_token`; `422` with `errors.password`. |
 
-| POST | `/auth/sign-up` | form: `firstName`, `lastName`, `email`, `location`?, `resume`? (file) | `204`; a link is emailed (ADR 0027). `422` with `errors.firstName` / `lastName` / `email` / `location` / `resume`; `409 email_taken`; `413`; `503 email_unavailable`. |
+| POST | `/auth/sign-up` | form: `firstName`, `lastName`, `email`, `location`?, `resume`? (file) | `204`; a link is emailed (ADR 0027). `422` with `errors.firstName` / `lastName` / `email` / `location` / `resume`; `413`; `503 email_unavailable`. The answer is the same for an address that already has an account (its owner is emailed instead) and for one already started (its link is sent again; what was first entered is kept). |
 | POST | `/auth/sign-up/resend` | `{ email }` | `204` whether or not an account was started. |
 | POST | `/auth/sign-up/check` | `{ token }` | `200 { firstName, email }`; `400 invalid_token`. |
 | POST | `/auth/sign-up/complete` | `{ token, password }` | `200` session, and the cookie. `400 invalid_token`; `422` with `errors.password`. |
@@ -435,4 +435,22 @@ Accounts only (`403 account_required` for a free try).
 Not under `/api`, and not for people; each needs its secret in `X-CareerStudio-Hook` (or `?key=`), and answers `404` without it:
 - `POST /hooks/mail/inbound` with `{ to, from, subject, text, html, messageId, date }`: an email handed over by the receiving service. Always `202`.
 - `POST /hooks/mail/run`: the morning run. `{ ran, sent }`.
+
+## Portfolio (ADR 0042)
+Accounts only (`403 account_required` for a free try), except the last, which anyone may call.
+- `GET /portfolio` → `{ exists, fromResume, slug, design, published, searchable, content, url, updatedAt, publishedAt, designs }`.
+  With none saved, `exists` is false and `content` is a suggestion made from the resume and profile.
+- `GET /portfolio/from-resume` → the `content` the resume and profile would make now. Saves nothing.
+- `PUT /portfolio` `{ slug, design, searchable?, content }` → the portfolio. `422` with `errors.slug` / `design` /
+  `content.name` / `content.email` / `content.links[i].url` / `content.projects[i].url`.
+- `POST /portfolio/publish` `{ published }` → the portfolio. `409 portfolio_missing` before the first save;
+  `403 email_unconfirmed` to publish with an unconfirmed address.
+- `DELETE /portfolio` → `204`.
+- `GET /public/portfolios/{slug}` (no sign-in) → `{ slug, design, searchable, content, updatedAt }` for a published
+  portfolio, with hidden items left out and `content.email` empty unless shown. `404` otherwise, the same for
+  one that is not published as for one that does not exist.
+
+`content`: `name, headline, location, about, email, showEmail, links[{ label, url }], skills[], projects[{ name,
+description, url, technologies[], shown }], experience[{ title, organisation, period, summary, points[], shown }],
+education[{ qualification, institution, period, shown }]`. Plain text throughout; `url` is http(s) or empty.
 

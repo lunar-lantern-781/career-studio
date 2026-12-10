@@ -19,6 +19,9 @@ async function audit(page: Page, path: string, ready: () => Promise<void>) {
         await page.setViewportSize({ width: size.width, height: size.height });
         await page.goto(path);
         await ready();
+        // Rows that arrive with the page's data fade in as they arrive: wait until nothing more is on its way, so
+        // what is measured is the page at rest and not a row half faded in.
+        await page.waitForLoadState("networkidle");
         await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
         expect(await page.locator("html").getAttribute("lang")).toBeTruthy();
         expect((await page.title()).trim().length).toBeGreaterThan(0);
@@ -36,7 +39,7 @@ const h1 = (page: Page) => async () => {
 };
 
 test.describe("Every screen for someone signed in", () => {
-  for (const path of ["/home", "/find-jobs", "/job-emails", "/jobs", "/learn", "/learn/system-design", "/learn/system-design/load-balancing", "/profile", "/resumes", "/resumes/new", "/settings"]) {
+  for (const path of ["/home", "/find-jobs", "/job-emails", "/jobs", "/learn", "/learn/system-design", "/learn/system-design/load-balancing", "/portfolio", "/profile", "/resumes", "/resumes/new", "/settings"]) {
     test(path, async ({ page }) => {
       test.slow();
       await audit(page, path, h1(page));

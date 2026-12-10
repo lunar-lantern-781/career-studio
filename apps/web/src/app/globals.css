@@ -8572,3 +8572,267 @@ a.btn-danger:hover {
     padding: 8px 7px;
   }
 }
+
+/* ---- Portfolio (ADR 0042): the public page and its three designs ---- */
+.pf-shell {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 28px 18px 56px;
+}
+.pf-shell-preview {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.pf {
+  color: var(--text);
+  line-height: 1.6;
+}
+.pf h1 {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.pf h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.pf h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.pf p {
+  margin: 0;
+}
+.pf-head {
+  padding: 34px 30px 26px;
+}
+.pf-headline {
+  margin-top: 8px !important;
+  font-size: 19px;
+}
+.pf-location {
+  margin-top: 4px !important;
+  color: var(--text-muted);
+}
+.pf-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-links a {
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+}
+.pf-links a:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pf-body {
+  display: grid;
+  gap: 34px;
+  padding: 8px 30px 34px;
+}
+.pf-text {
+  white-space: pre-line;
+}
+.pf-text + .pf-text {
+  margin-top: 12px;
+}
+.pf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-chips li {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  font-size: 14px;
+}
+.pf-projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-project {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.pf-project a {
+  font-weight: 600;
+}
+.pf-tech,
+.pf-period {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.pf-timeline {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-timeline > li {
+  display: grid;
+  gap: 4px;
+  padding-left: 16px;
+  border-left: 2px solid var(--border);
+}
+.pf-points {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+.pf-foot {
+  margin-top: 28px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+/* Modern: a coloured band behind the name. */
+.pf-modern .pf-head {
+  border-radius: 14px;
+  background: linear-gradient(125deg, var(--accent-soft), var(--surface) 75%);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+  margin-bottom: 26px;
+}
+.pf-modern .pf-timeline > li {
+  border-left-color: var(--accent);
+}
+/* Classic: centred, with serif headings, like a printed page. */
+.pf-classic .pf-head {
+  text-align: center;
+  border-bottom: 2px solid var(--text);
+  margin: 0 30px 26px;
+  padding-left: 0;
+  padding-right: 0;
+}
+.pf-classic h1,
+.pf-classic h3 {
+  font-family: Georgia, "Times New Roman", serif;
+}
+.pf-classic .pf-links {
+  justify-content: center;
+}
+.pf-classic .pf-project {
+  border-radius: 4px;
+}
+.pf-classic .pf-chips li {
+  border-radius: 4px;
+  background: none;
+}
+/* Minimal: text first, hardly any decoration. */
+.pf-minimal .pf-head {
+  padding-bottom: 8px;
+}
+.pf-minimal .pf-links a {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.pf-minimal .pf-chips li {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.pf-minimal .pf-chips li:not(:last-child)::after {
+  content: " ·";
+  color: var(--text-muted);
+}
+.pf-minimal .pf-projects {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pf-minimal .pf-project {
+  padding: 0 0 0 16px;
+  border: 0;
+  border-left: 2px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+@media (max-width: 760px) {
+  .pf-head {
+    padding: 24px 18px 20px;
+  }
+  .pf-body {
+    padding: 4px 18px 26px;
+    gap: 28px;
+  }
+  .pf-classic .pf-head {
+    margin: 0 18px 22px;
+  }
+}
+/* The editor. */
+.pf-status,
+.pf-preview {
+  margin-bottom: 14px;
+}
+.pf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pf-panes {
+  margin-bottom: 14px;
+}
+.pf-slug {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 460px;
+}
+.pf-slug > span {
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.pf-designs {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.pf-designs legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+/* The bar has room for a seventh place only on a wide screen. Below that, on a tablet's bar along the top or a
+   phone's along the bottom, Portfolio is reached from the Profile page. */
+@media (max-width: 1199px) {
+  .shell-nav li.is-wide-only {
+    display: none;
+  }
+}
