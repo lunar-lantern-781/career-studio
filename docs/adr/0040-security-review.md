@@ -52,24 +52,42 @@ run against the hosted site.
 10. **HTML in an email is read in one pass.** The patterns used before could be made to look again and again
     at the same text; an email of a few hundred kilobytes from a stranger could hold the server.
 
-## Not done yet (second pass)
-- Signing out clears the cookie but does not end the session on the server; there is no absolute session lifetime.
-- Some answers reveal whether an email address has an account (sign-up, and the lock after wrong passwords).
-- A started sign-up can be overwritten by anyone who knows the address.
-- The mail hook's secret is accepted in the query string; a malformed request is answered before the secret is checked.
-- Without `Mail:TokenKey` the Gmail permission is sealed with keys kept in the same database; it should refuse instead.
+## Decisions (second pass, 2026-12-09)
+11. **Signing out ends the session on the server.** Each session has an id of its own; signing out records it
+    as ended (in the table of link tokens, until the session would have run out anyway), and it is refused from
+    then on, in that browser and in any copy of its cookie. Other sessions of the account carry on.
+12. **No session outlives 30 days**, however much it is used; unused, 14 days as before. Sessions made before
+    this have no start time and end at once: everyone signs in again, one time.
+13. **A locked account answers exactly as a wrong password does** (401, the same words), right password or not.
+    The words say that several wrong tries lock an account for a while, without saying that this one is locked.
+14. **Starting an account answers the same whether or not the address has one.** The owner of an address that
+    already has an account gets an email saying someone tried, at most once an hour, with a link to sign in.
+15. **A sign-up already started keeps what was first entered.** Starting it again only sends the link again;
+    it no longer replaces the name and the resume, which let anyone who knew the address put in their own.
+16. **A free try's AI runs are taken in one statement**, as an account's are.
+17. **Reading a PDF has a time limit** (15 seconds). It bounds the wait, not the work: the library cannot be
+    stopped part-way, so a file built to be slow still occupies a thread until it finishes.
+18. **On a server a Gmail permission is never sealed without the key kept outside the database**
+    (`Mail:RequireTokenKey`, set in production). Without the key, connecting Gmail is refused.
+19. **The morning-run door takes its secret from a header only.** The inbound door still accepts it in the
+    address, for a receiving service that can only be given an address.
+
+## Not done yet
+- The inbound mail door answers a malformed request before it checks the secret.
 - The Gmail permission is not always given up at Google on disconnect, and the person is not told when it was not.
 - The OAuth state is not single use.
+- The mail feature's own counters (emails taken, readings, checks) are read-then-write; the AI spend behind
+  them is bounded by decision 7. A free try's "one job" is also read-then-write.
 - The database accepts connections from any Azure resource and the application signs in as its administrator.
-- PDF reading has no limit on what a page inflates to or how long it takes.
-- The mail feature's own counters (emails taken, readings, checks) are still read-then-write; the AI spend
-  behind them is now bounded by decision 7.
-- Limits for a free try are still read-then-write.
+  Changing either needs work on the hosted database itself.
 - Whether the hosted site sees each visitor's own address (which the free-try and sign-in limits depend on)
-  has still not been checked in the hosted logs.
+  has still not been checked: the hosted logs held no free try to look at.
+- A strict content security policy (see decision 3).
 
 ## Consequences
 - On the hosted site the old "email and password" registration is closed. Accounts made that way before keep working.
+- After the second pass is deployed, everyone signs in again once.
+- Someone locked out by wrong passwords is no longer told so outright, nor how many minutes are left.
 - A run the AI refused, cut short or timed out on now counts against the day's allowance.
 - An account at 300 resumes must delete some to make more. Versions older than the latest 200 of a resume are gone.
 - The browser tests clear the test account's old resumes at the start of each run.

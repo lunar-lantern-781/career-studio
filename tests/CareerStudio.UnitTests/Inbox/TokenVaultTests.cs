@@ -62,4 +62,21 @@ public class TokenVaultTests
         // A copy that has its own key still opens what was sealed before it had one.
         Assert.Equal("secret", new TokenVault(Options.Create(new MailOptions { TokenKey = Key }), protection).Open(sealedValue));
     }
+
+    [Fact]
+    public void On_a_server_nothing_is_sealed_without_a_key_of_its_own()
+    {
+        var protection = new EphemeralDataProtectionProvider();
+        // A developer's machine may use the ordinary keys; a server must not, and says so before sealing anything.
+        Assert.True(new TokenVault(Options.Create(new MailOptions()), protection).CanSeal);
+        foreach (var missing in new[] { "", "not-configured", "too-short" })
+        {
+            var vault = new TokenVault(Options.Create(new MailOptions { TokenKey = missing, RequireTokenKey = true }), protection);
+            Assert.False(vault.CanSeal);
+            Assert.Throws<System.Security.Cryptography.CryptographicException>(() => vault.Seal("secret"));
+        }
+        var keyed = new TokenVault(Options.Create(new MailOptions { TokenKey = new string('k', 48), RequireTokenKey = true }), protection);
+        Assert.True(keyed.CanSeal);
+        Assert.Equal("secret", keyed.Open(keyed.Seal("secret")));
+    }
 }

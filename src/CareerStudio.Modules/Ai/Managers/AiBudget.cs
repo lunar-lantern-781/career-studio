@@ -46,11 +46,15 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
         {
             // A free try has a small allowance of its own, and all free tries together a daily one.
             var guests = guestOptions.Value;
-            if (await db.Set<AiDailyUse>().Where(u => u.UserId == user).SumAsync(u => u.Runs, ct) >= guests.AiRunsPerGuest) return GuestLimitMessage;
+            // A free try lasts a day, which can cross midnight: what it used on the day before counts too.
+            var before = await db.Set<AiDailyUse>().Where(u => u.UserId == user && u.Day != day).SumAsync(u => u.Runs, ct);
+            if (before >= guests.AiRunsPerGuest) return GuestLimitMessage;
             var guestIds = db.Users.Where(u => u.AuthProviderId.StartsWith("guest:")).Select(u => u.Id);
             if (await db.Set<AiDailyUse>().Where(u => u.Day == day && guestIds.Contains(u.UserId)).SumAsync(u => u.Runs, ct) >= guests.DailyAiRuns) return GuestsTotalMessage;
+            // The free try's own number is taken in one statement, like an account's: runs sent together cannot all pass.
+            return await CountAsync(user, day, ct, guests.AiRunsPerGuest - before) is null ? null : GuestLimitMessage;
         }
-        else if (await accounts.NeedsVerificationAsync(user, ct)) return UnconfirmedMessage;
+        if (await accounts.NeedsVerificationAsync(user, ct)) return UnconfirmedMessage;
         return await CountAsync(user, day, ct);
     }
 
@@ -71,7 +75,8 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.Runs, u => u.Runs - 1), CancellationToken.None);
     }
 
-    private async Task<string?> CountAsync(Guid user, DateOnly day, CancellationToken ct)
+    /// <param name="atMost">A lower number of runs for the day than an account's, for a free try.</param>
+    private async Task<string?> CountAsync(Guid user, DateOnly day, CancellationToken ct, int? atMost = null)
     {
         if (_options.DailyRunsTotal > 0 && await db.Set<AiDailyUse>().Where(u => u.Day == day).SumAsync(u => u.Runs, ct) >= _options.DailyRunsTotal)
         {
@@ -80,6 +85,8 @@ public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser,
         }
 
         var limit = _options.DailyRunsPerAccount > 0 ? _options.DailyRunsPerAccount : int.MaxValue;
+        if (atMost is { } fewer) limit = Math.Min(limit, fewer);
+        if (limit < 1) return AccountLimitMessage;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             if (await db.Set<AiDailyUse>().Where(u => u.UserId == user && u.Day == day && u.Runs < limit)

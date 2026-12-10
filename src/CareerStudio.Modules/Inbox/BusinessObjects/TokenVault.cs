@@ -29,8 +29,12 @@ public sealed class TokenVault(IOptions<MailOptions> options, IDataProtectionPro
     /// <summary>True when a key from outside the database is in use.</summary>
     public bool HasOwnKey => _key is not null;
 
+    /// <summary>False when this copy must have a key of its own to seal with and has none: nothing may be sealed.</summary>
+    public bool CanSeal => _key is not null || !options.Value.RequireTokenKey;
+
     public string Seal(string value)
     {
+        if (!CanSeal) throw new CryptographicException("This copy must be given Mail:TokenKey before anything can be sealed.");
         if (_key is null) return Fallback + protection.CreateProtector(Purpose).Protect(value);
         var plain = Encoding.UTF8.GetBytes(value);
         var nonce = RandomNumberGenerator.GetBytes(NonceBytes);

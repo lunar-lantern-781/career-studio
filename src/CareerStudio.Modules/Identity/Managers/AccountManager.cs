@@ -137,7 +137,7 @@ public sealed class AccountManager(
     private const string BadLink = "This link has expired or was already used. Ask for a new one.";
     private static readonly TimeSpan BetweenEmails = TimeSpan.FromMinutes(1);
 
-    private const string WrongCredentials = "The email or password is not right.";
+    private const string WrongCredentials = "The email or password is not right. After several wrong tries an account is locked for a while: if you are sure of both, wait a few minutes and try again, or set a new password.";
     private static readonly PasswordHasher<User> Hasher = new();
     // Checked when the address is unknown, so that an unknown address takes as long to refuse as a wrong password.
     private static readonly string DecoyHash = Hasher.HashPassword(new User(), Guid.NewGuid().ToString());
@@ -169,10 +169,28 @@ public sealed class AccountManager(
     public Task<User?> FindAsync(Guid id, CancellationToken ct) => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct);
 
     /// <summary>Whether a session opened with this stamp is still good: the account exists and its password has not changed since.</summary>
-    public async Task<bool> IsCurrentAsync(Guid id, string? stamp, CancellationToken ct)
+    /// <summary>Kept for a session that was signed out, until the session would have ended anyway.</summary>
+    public const string EndedSession = "signed-out";
+    public const int EndedSessionDays = 31;
+
+    /// <summary>Ends one session: from now on its cookie is refused, in this browser and in any copy of it.</summary>
+    public async Task EndSessionAsync(Guid id, string session, CancellationToken ct)
     {
-        var user = await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => new { u.SecurityStamp, u.AuthProviderId, u.CreatedAt }).FirstOrDefaultAsync(ct);
-        if (user is null || string.IsNullOrEmpty(user.SecurityStamp) || user.SecurityStamp != stamp) return false;
+        var hash = Hash($"{EndedSession}:{id:N}:{session}");
+        if (await db.Set<AccountToken>().AnyAsync(t => t.TokenHash == hash, ct)) return;
+        // Those long past the longest life of a session are no longer needed.
+        await db.Set<AccountToken>().Where(t => t.Purpose == EndedSession && t.ExpiresAt < Now).ExecuteDeleteAsync(ct);
+        db.Set<AccountToken>().Add(new AccountToken { Id = Guid.CreateVersion7(), UserId = id, Purpose = EndedSession, TokenHash = hash, CreatedAt = Now, ExpiresAt = Now.AddDays(EndedSessionDays) });
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) { /* signed out twice at once, or the account has just been deleted: either way it is ended */ }
+    }
+
+    public async Task<bool> IsCurrentAsync(Guid id, string? stamp, string session, CancellationToken ct)
+    {
+        var ended = Hash($"{EndedSession}:{id:N}:{session}");
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == id)
+            .Select(u => new { u.SecurityStamp, u.AuthProviderId, u.CreatedAt, Ended = db.Set<AccountToken>().Any(t => t.TokenHash == ended) }).FirstOrDefaultAsync(ct);
+        if (user is null || user.Ended || string.IsNullOrEmpty(user.SecurityStamp) || user.SecurityStamp != stamp) return false;
         // A free try is over when its time is up, whether or not its work has been cleared away yet.
         return !user.AuthProviderId.StartsWith("guest:", StringComparison.Ordinal) || user.CreatedAt > Now.AddHours(-_guests.KeepHours);
     }
@@ -239,8 +257,13 @@ public sealed class AccountManager(
             throw new AccountException(401, "invalid_credentials", WrongCredentials);
         }
 
+        // While an account is locked every try is refused with the same words as a wrong password, right or wrong:
+        // a different answer would tell a stranger that the address has an account, and whether a guess was right.
         if (user.LockedUntil is { } until && until > Now)
-            throw new AccountException(429, "account_locked", $"Too many wrong passwords. Try again in {Math.Max(1, (int)Math.Ceiling((until - Now).TotalMinutes))} minutes.");
+        {
+            Hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+            throw new AccountException(401, "invalid_credentials", WrongCredentials);
+        }
 
         var result = Hasher.VerifyHashedPassword(user, user.PasswordHash, password);
         if (result == PasswordVerificationResult.Failed)
@@ -356,8 +379,8 @@ public sealed class AccountManager(
 
     /// <summary>
     /// Starts an account: keeps what the person entered and emails them a link. Nothing can be signed in to
-    /// until the link is opened and a password chosen. Asking again for the same address replaces what was
-    /// entered before.
+    /// until the link is opened and a password chosen. Asking again for the same address sends the link again
+    /// and keeps what was entered the first time. It answers the same for an address that already has an account.
     /// </summary>
     public async Task SignUpAsync(string? firstName, string? lastName, string? location, string? address, byte[]? resume, string? resumeName, CancellationToken ct)
     {
@@ -384,7 +407,22 @@ public sealed class AccountManager(
             .ExecuteDeleteAsync(ct);
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalized, ct);
-        if (user is not null && !IsPending(user)) throw Taken();
+        // The answer is the same whether or not the address already has an account: anything else would let a
+        // stranger find out who uses this application. The person who owns the address is told by email instead.
+        if (user is not null && !IsPending(user))
+        {
+            await NoticeExistingAccountAsync(user, ct);
+            return;
+        }
+        // An account already started for this address keeps what was first entered for it: only its link is sent
+        // again. Otherwise anyone who knew the address could put their own name and resume in its place before
+        // the person opened the link.
+        if (user is not null)
+        {
+            var kept = await db.Set<Signup>().AsNoTracking().Where(s => s.UserId == user.Id).Select(s => s.FirstName).FirstOrDefaultAsync(ct);
+            await SendLinkAsync(user, AccountToken.Signup, ct, kept ?? first);
+            return;
+        }
         if (user is null && _options.FirstAccountTakesLocalData)
             user = await db.Users.FirstOrDefaultAsync(u => u.Id == DatabaseInitializer.LocalUserId && u.PasswordHash == null, ct);
         if (user is null)
@@ -415,7 +453,8 @@ public sealed class AccountManager(
         }
         catch (DbUpdateException)
         {
-            throw Taken();
+            // The same address started twice at the same moment: the other one is the account, and it has its link.
+            return;
         }
 
         if (await SendLinkAsync(user, AccountToken.Signup, ct, first) == Sent.No)
@@ -579,6 +618,28 @@ public sealed class AccountManager(
             : purpose == AccountToken.Signup ? AccountEmails.Signup(user.Email, firstName, publicUrl, token)
             : AccountEmails.Verify(user.Email, publicUrl, token);
         return await email.SendAsync(message, ct) ? Sent.Yes : Sent.No;
+    }
+
+    private const string Notice = "notice";
+
+    /// <summary>
+    /// Tells the owner of an address, by email and at most once an hour, that someone tried to create an account
+    /// with it though it has one. To the person who tried, nothing is different.
+    /// </summary>
+    private async Task NoticeExistingAccountAsync(User user, CancellationToken ct)
+    {
+        if (!email.IsConfigured) return;
+        var recent = Now.AddHours(-1);
+        if (await db.Set<AccountToken>().AnyAsync(t => t.UserId == user.Id && t.Purpose == Notice && t.CreatedAt > recent, ct)) return;
+        await db.Set<AccountToken>().Where(t => t.UserId == user.Id && t.Purpose == Notice).ExecuteDeleteAsync(ct);
+        // Only a note of when the last one went: its "token" is random and opens nothing.
+        db.Set<AccountToken>().Add(new AccountToken
+        {
+            Id = Guid.CreateVersion7(), UserId = user.Id, Purpose = Notice, CreatedAt = Now, ExpiresAt = Now.AddHours(1), UsedAt = Now,
+            TokenHash = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
+        });
+        await db.SaveChangesAsync(ct);
+        await email.SendAsync(AccountEmails.AlreadyHaveAccount(user.Email, emailOptions.Value.PublicUrl), ct);
     }
 
     private enum Sent { Yes, No, TooSoon }

@@ -57,7 +57,8 @@ public static class MailEndpoints
 
         app.MapPost("/hooks/mail/run", async (HttpRequest http, MailIntake intake, IOptions<MailOptions> options, CancellationToken ct) =>
         {
-            if (!Allowed(http, options.Value.RunSecret)) return Results.NotFound();
+            // Only the scheduler calls this, and it sends a header: the secret is never taken from the address here.
+            if (!Allowed(http, options.Value.RunSecret, fromAddress: false)) return Results.NotFound();
             var (ran, sent) = await intake.RunDueAsync(ct);
             return Results.Ok(new { ran, sent });
         }).AllowAnonymous().DisableAntiforgery();
@@ -65,11 +66,11 @@ public static class MailEndpoints
     }
 
     // The secret comes in a header (or, for a service that can only be given an address, in the query string).
-    private static bool Allowed(HttpRequest http, string secret)
+    private static bool Allowed(HttpRequest http, string secret, bool fromAddress = true)
     {
         secret = MailOptions.Given(secret);
         if (secret.Length < 16) return false;
-        var given = http.Headers["X-CareerStudio-Hook"].FirstOrDefault() ?? http.Query["key"].FirstOrDefault() ?? "";
+        var given = http.Headers["X-CareerStudio-Hook"].FirstOrDefault() ?? (fromAddress ? http.Query["key"].FirstOrDefault() : null) ?? "";
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(secret));
     }
 }

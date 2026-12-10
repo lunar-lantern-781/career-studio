@@ -27,6 +27,12 @@ public sealed class MailOptions
     /// kept outside the database (in the key vault). Empty: the application's ordinary data-protection keys are used.
     /// </summary>
     public string TokenKey { get; set; } = "";
+    /// <summary>
+    /// When true (it is, on a server), a Gmail permission is never sealed without <see cref="TokenKey"/>: the
+    /// ordinary keys are kept in the same database as the permissions, so sealing with them would protect nothing
+    /// from someone holding a copy of it. Connecting Gmail is then refused until the key is given.
+    /// </summary>
+    public bool RequireTokenKey { get; set; }
     /// <summary>True when something starts the morning run each day. Without it there is no morning email to offer.</summary>
     public bool MorningRun { get; set; }
     /// <summary>Where the application is reached, for the address Google sends the person back to. Empty: the address emails link to.</summary>

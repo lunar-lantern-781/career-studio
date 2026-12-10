@@ -47,7 +47,7 @@ public static class ResumeTextReader
         string text;
         try
         {
-            text = kind == ResumeFileKind.Pdf ? ReadPdf(content) : ReadDocx(content);
+            text = kind == ResumeFileKind.Pdf ? ReadPdfWithin(content, PdfTimeLimit) : ReadDocx(content);
         }
         catch (AppException) { throw; }
         catch (Exception)
@@ -142,6 +142,27 @@ public static class ResumeTextReader
             }
             sb.Append('\n');
         }
+    }
+
+    /// <summary>How long reading one PDF may take. A resume reads in well under a second.</summary>
+    public static readonly TimeSpan PdfTimeLimit = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Reads a PDF's text, giving up after the time given. A PDF can be built so that a page's content takes
+    /// very long to unpack or work through, and the library that reads it has no limit of its own and cannot be
+    /// stopped part-way. So the person is answered in time; the reading itself runs out on a background thread.
+    /// This bounds the wait, not the work: it is a second line behind the limit on uploads a minute.
+    /// </summary>
+    public static string ReadPdfWithin(byte[] content, TimeSpan limit)
+    {
+        var reading = Task.Run(() => ReadPdf(content));
+        if (!reading.Wait(limit))
+        {
+            // Whatever it ends in later is nobody's concern now.
+            _ = reading.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            throw new UnreadableFileException("This PDF took too long to read. Save it again as a PDF, or upload the Word version instead.");
+        }
+        return reading.GetAwaiter().GetResult();
     }
 
     private static string ReadPdf(byte[] content)

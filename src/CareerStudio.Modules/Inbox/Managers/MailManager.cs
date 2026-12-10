@@ -98,7 +98,7 @@ public sealed class MailManager(
     public string GmailConnectUrl()
     {
         RequireAccount();
-        if (!gmail.IsConfigured || intake.PublicUrl is null) throw new AccountException(409, "gmail_unavailable", "Connecting Gmail is not set up on this copy of Career Studio. Forwarding still works.");
+        if (!gmail.IsConfigured || intake.PublicUrl is null || !vault.CanSeal) throw new AccountException(409, "gmail_unavailable", "Connecting Gmail is not set up on this copy of Career Studio. Forwarding still works.");
         var state = protection.CreateProtector(StatePurpose).Protect($"{currentUser.UserId:N}|{new DateTimeOffset(Now.AddMinutes(StateMinutes)).ToUnixTimeSeconds()}");
         return gmail.AuthUrl(state, RedirectUri);
     }

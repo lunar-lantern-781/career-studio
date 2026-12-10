@@ -106,4 +106,15 @@ public class DocxGuardTests
         Assert.Equal((5_000, 5_000), (found, total));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"took {watch.Elapsed}");
     }
+
+    [Fact]
+    public void A_pdf_that_takes_too_long_to_read_is_given_up_on_and_an_ordinary_one_is_read()
+    {
+        var pdf = ResumeFiles.Pdf(ResumeFiles.SampleLines);
+        Assert.Contains("AVERY EXAMPLE", ResumeTextReader.ReadPdfWithin(pdf, ResumeTextReader.PdfTimeLimit));
+
+        // The same file with no time at all to be read in stands in for one built to be slow.
+        var refused = Assert.Throws<UnreadableFileException>(() => ResumeTextReader.ReadPdfWithin(pdf, TimeSpan.Zero));
+        Assert.Contains("took too long", refused.Message);
+    }
 }

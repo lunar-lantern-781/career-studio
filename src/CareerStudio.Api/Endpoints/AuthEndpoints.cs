@@ -164,9 +164,17 @@ public static class AuthEndpoints
             return Results.Ok(new SessionDto("accounts", true, user.Email, svc.RegistrationOpen, user.EmailVerifiedAt is null && svc.VerificationRequired));
         }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
 
-        auth.MapPost("/sign-out", async (HttpContext http) =>
+        // Ends this session on the server as well as in this browser: a copy of its cookie stops working too.
+        auth.MapPost("/sign-out", async (HttpContext http, AccountManager svc, CancellationToken ct) =>
         {
-            if (accounts) await http.SignOutAsync(Accounts.Scheme);
+            if (accounts)
+            {
+                var signedIn = await http.AuthenticateAsync(Accounts.Scheme);
+                if (signedIn.Succeeded && Guid.TryParse(signedIn.Principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id)
+                    && signedIn.Principal.FindFirst(Accounts.SessionClaim)?.Value is { Length: > 0 } session)
+                    await svc.EndSessionAsync(id, session, ct);
+                await http.SignOutAsync(Accounts.Scheme);
+            }
             return Results.NoContent();
         }).AllowAnonymous();
 
