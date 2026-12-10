@@ -354,6 +354,10 @@ public sealed class ResumeManager(
     {
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { throw new StaleETagException(); }
+        // Two saves at the same moment can also meet at the database before the version check does its work: the
+        // later one's revision has the number the earlier one took (2601, 2627), or it is chosen to give way in a
+        // deadlock (1205). Either way it lost to a save made elsewhere, and is told exactly that.
+        catch (DbUpdateException e) when (e.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 or 1205 }) { throw new StaleETagException(); }
     }
 
     private async Task<Dictionary<Guid, LatestExportDto>> LatestExportsAsync(List<Guid> resumeIds, CancellationToken ct)
