@@ -11,10 +11,12 @@ import type {
   Template, RevisionContent, RevisionSummary } from "./types";
 import type { ResumeLinks } from "./library";
 import type { InterviewPrep } from "./prep";
+import type { Portfolio, PortfolioContent } from "./portfolio";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
-import type { JobSearch, JobSearchDefaults } from "./jobSearch";
+import type { JobLatest, JobSearch, JobSearchDefaults } from "./jobSearch";
+import type { JobLead, MailStatus } from "./mail";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
 import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
@@ -32,9 +34,28 @@ export interface PrepPreview {
 /** What a visitor is shown of a job search: a few listings and how many there were. */
 export interface JobPreview {
   configured: boolean;
-  items: { title: string; company: string | null; location: string | null; remote: boolean; postedAt: string | null; source: string | null; applyUrl: string | null; employmentType: string | null; salary: string | null }[];
+  /** `opened`: this visitor has opened it in full already, so opening it again does not count. */
+  items: { id: string; title: string; company: string | null; location: string | null; remote: boolean; postedAt: string | null; source: string | null; employmentType: string | null; salary: string | null; opened: boolean }[];
   total: number;
   fromKept: boolean;
+  /** How many more of the listings this visitor may open in full. */
+  opensLeft: number;
+}
+
+/** One listing a visitor opened: the whole of it. */
+export interface JobPreviewDetail {
+  id: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  remote: boolean;
+  postedAt: string | null;
+  source: string | null;
+  applyUrl: string | null;
+  description: string;
+  employmentType: string | null;
+  salary: string | null;
+  opensLeft: number;
 }
 
 export class ApiError extends Error {
@@ -161,6 +182,10 @@ export interface AiBudget {
 }
 
 export const api = {
+  /** The newest kept listings for the person's own opening search. Never costs a search. */
+  getLatestJobs(signal?: AbortSignal) {
+    return request<JobLatest>("GET", "/job-search/latest", { signal });
+  },
   getJobSearchDefaults(signal?: AbortSignal) {
     return request<JobSearchDefaults>("GET", "/job-search/defaults", { signal });
   },
@@ -174,7 +199,7 @@ export const api = {
   getSession(signal?: AbortSignal) {
     return request<Session>("GET", "/auth/session", { signal });
   },
-  /** Starts a free try: a temporary session that may make one tailored resume. */
+  /** Starts a free try: a temporary session that may make a couple of tailored resumes. */
   startGuest() {
     return request<void>("POST", "/auth/guest");
   },
@@ -231,6 +256,27 @@ export const api = {
   },
   resetPassword(token: string, password: string) {
     return request<void>("POST", "/auth/reset-password", { body: { token, password } });
+  },
+  /** The person's portfolio, or one suggested from their resume when they have none yet. */
+  getPortfolio(signal?: AbortSignal) {
+    return request<Portfolio>("GET", "/portfolio", { signal });
+  },
+  /** What the resume and profile would make of a portfolio now. Saves nothing. */
+  portfolioFromResume() {
+    return request<PortfolioContent>("GET", "/portfolio/from-resume");
+  },
+  savePortfolio(body: { slug: string; design: string; searchable: boolean; content: PortfolioContent }) {
+    return request<Portfolio>("PUT", "/portfolio", { body });
+  },
+  publishPortfolio(published: boolean) {
+    return request<Portfolio>("POST", "/portfolio/publish", { body: { published } });
+  },
+  deletePortfolio() {
+    return request<void>("DELETE", "/portfolio");
+  },
+  /** Deletes the signed-in account and everything kept for it. It cannot be undone. */
+  deleteAccount(password: string) {
+    return request<void>("POST", "/auth/delete-account", { body: { password } });
   },
   changePassword(currentPassword: string, newPassword: string) {
     return request<void>("POST", "/auth/password", { body: { currentPassword, newPassword } });
@@ -304,6 +350,48 @@ export const api = {
   saveLessonProgress(lesson: string, body: { step: number; done: boolean }) {
     return request<{ lesson: string; step: number; done: boolean }>("PUT", `/learning/progress/${encodeURIComponent(lesson)}`, { body });
   },
+  // ---- Job requirements from email (ADR 0039) ----
+  getMail(signal?: AbortSignal) {
+    return request<MailStatus>("GET", "/mail", { signal });
+  },
+  setMailDigest(body: { on: boolean; hour: number; timeZone: string }) {
+    return request<MailStatus>("PUT", "/mail/digest", { body });
+  },
+  /** Where on Google's site to send the person to allow read access. */
+  getGmailConnectUrl() {
+    return request<{ url: string }>("GET", "/mail/gmail/connect");
+  },
+  disconnectGmail() {
+    return request<MailStatus>("DELETE", "/mail/gmail");
+  },
+  /** Looks at the connected inbox now. A few a day. `toPrepare` names the new requirements a reply should now be prepared for. */
+  checkMail() {
+    return request<{ checked: number; found: number; toPrepare?: string[] }>("POST", "/mail/check");
+  },
+  setMailAutoPrepare(body: { on: boolean; minTopStrengths: number }) {
+    return request<MailStatus>("PUT", "/mail/auto-prepare", { body });
+  },
+  /** Tailors the resume, writes the reply and leaves it in the person's Gmail as a draft. Slow: several AI runs. */
+  prepareJobLead(id: string) {
+    return request<JobLead>("POST", `/mail/leads/${id}/prepare`);
+  },
+  listJobLeads(signal?: AbortSignal) {
+    return request<{ items: JobLead[] }>("GET", "/mail/leads", { signal });
+  },
+  getJobLead(id: string, signal?: AbortSignal) {
+    return request<JobLead>("GET", `/mail/leads/${id}`, { signal });
+  },
+  /** Makes the requirement one of the person's jobs. */
+  addJobLead(id: string) {
+    return request<JobLead>("POST", `/mail/leads/${id}/add`);
+  },
+  dismissJobLead(id: string, dismissed: boolean) {
+    return request<JobLead>("POST", `/mail/leads/${id}/${dismissed ? "dismiss" : "restore"}`);
+  },
+  /** Forgets everything kept about the account's email. */
+  deleteMail() {
+    return request<void>("DELETE", "/mail");
+  },
   /** Forgets all lesson progress for the signed-in person. */
   resetLearningProgress() {
     return request<void>("DELETE", "/learning/progress");
@@ -369,6 +457,11 @@ export const api = {
     const query = new URLSearchParams({ keywords, ...(location ? { location } : {}) });
     return request<JobPreview>("GET", `/job-search/preview?${query.toString()}`);
   },
+  /** One of the listings a preview showed, in full. A free try opens two different ones; it never costs a search. */
+  openPreviewJob(keywords: string, location: string, id: string) {
+    const query = new URLSearchParams({ keywords, ...(location ? { location } : {}), id });
+    return request<JobPreviewDetail>("GET", `/job-search/preview/listing?${query.toString()}`);
+  },
   /** A short preview of interview preparation for a visitor: from a job description, or from a role, skill or topic. */
   previewInterviewPrep(body: { description: string; topic: string }) {
     return request<PrepPreview>("POST", "/interview-prep/preview", { body });
@@ -431,6 +524,10 @@ export const api = {
     const form = new FormData();
     form.append("file", file, file.name);
     return request<Position>("POST", `/positions/${positionId}/base-resume`, { form });
+  },
+  /** Records where the person's application stands. */
+  setStage(positionId: string, stage: string) {
+    return request<Position>("PUT", `/positions/${positionId}/stage`, { body: { stage } });
   },
   /** Sets how many pages the tailored resume should be; null for the same as the resume it is tailored from. */
   setPageTarget(positionId: string, pages: number | null) {

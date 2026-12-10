@@ -54,6 +54,8 @@ public sealed class JobSearchOptions
     public int VisitorMonthlySearches { get; set; } = 10;
     /// <summary>How many listings a preview shows.</summary>
     public int VisitorResults { get; set; } = 6;
+    /// <summary>How many of the listings in previews one visitor may open in full (the description, the link to the posting).</summary>
+    public int VisitorOpens { get; set; } = 2;
     /// <summary>New searches all accounts together may make in a calendar month: the plan's allowance, with a margin.</summary>
     public int MonthlySearches { get; set; } = 190;
 }

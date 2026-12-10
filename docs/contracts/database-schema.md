@@ -278,6 +278,8 @@ Ownership: a profile is always looked up by the caller's `UserId`; there is no r
 | Positions | RecruiterEmail | nvarchar(max) null | the recruiter's email as the person pasted it (at most 8,000 characters) |
 | Positions | ReplyJson | nvarchar(max) null | the latest reply written for the position |
 | Positions | PrepJson | nvarchar(max) null | the latest interview preparation made for the position (ADR 0033) |
+| Positions | Stage | nvarchar(20) not null, default 'saved' | where the person's application stands: saved, applied, interviewing, offer, closed (ADR 0037) |
+| Positions | StageChangedAt | datetime2 null | when they last changed it |
 | Profiles | WorkAuthorization, Availability, LocationPreference | nvarchar(200) null | standing answers used in replies to recruiters |
 | Positions | BaseResumeId | uniqueidentifier null | a resume uploaded for this position, tailored from instead of the profile's base resume; not a foreign key (ADR 0018) |
 | PositionTailorings | KeywordMatchJson | nvarchar(max) null | keyword coverage before and after, with each term's status |
@@ -320,3 +322,35 @@ A lesson written by AI. Not personal data: it belongs to the application, not to
 | `Model` | nvarchar(80) | Which model wrote it. |
 | `CreatedByUserId` | uniqueidentifier | The owner's account. |
 | `CreatedAt`, `PublishedAt` | datetime2 | UTC. |
+
+## Job requirements from email (ADR 0039)
+| Table | Column | Type | Notes |
+|---|---|---|---|
+| MailSettings | UserId | uniqueidentifier, key | one row per account; deleted with it |
+| MailSettings | ForwardKey | nvarchar(32), unique | the private part of the forwarding address |
+| MailSettings | ForwardConfirmCode, ForwardConfirmLink, ForwardConfirmAt | nvarchar / datetime2 null | what Gmail sent to confirm the forwarding address |
+| MailSettings | GmailAddress, GmailToken, GmailConnectedAt, GmailCheckedAt, GmailProblem | null | the Gmail connection; `GmailToken` is Google's refresh token, encrypted |
+| MailSettings | DigestOn, DigestHour, TimeZone, DigestRanOn | bit, int, nvarchar(64), date null | the morning email, and the person's own date it last ran |
+| MailSettings | CountDay, ReadsToday, ReceivedToday, ChecksToday | date null, int | the day's counts for the limits |
+| JobLeads | Id, UserId | uniqueidentifier | deleted with the account |
+| JobLeads | Source | nvarchar(10) | `forward` or `gmail` |
+| JobLeads | MessageKey | nvarchar(64), unique with UserId | a hash naming the email, so it is not kept twice |
+| JobLeads | FromName, FromAddress, Subject, ReceivedAt | | the email, as received |
+| JobLeads | Title, Company, Location, Terms, Description, Method | | what was read from it; `Description` is the email's own text |
+| JobLeads | Status, PositionId, DigestedAt | nvarchar(12), uniqueidentifier null, datetime2 null | `new`, `added` or `dismissed`; the job it became; when it was emailed |
+| JobLeads | GmailThreadId, MessageIdHeader, ReplyTo | nvarchar null | for mail read from Gmail: its conversation, its Message-ID and where replies were asked to go |
+| JobLeads | PreparedAt, DraftId, PrepNotesJson | datetime2 null, nvarchar(64) null, nvarchar(max) null | when a reply was prepared, the Gmail draft holding it, and what to look at before sending |
+| MailSettings | GmailCanDraft, AutoPrepare, AutoPrepareMin | bit, bit, int default 1 | whether drafts are allowed; the rule for preparing replies without being asked |
+
+## Portfolios (ADR 0042)
+| Column | Type | Notes |
+|---|---|---|
+| UserId | uniqueidentifier, PK, FK → Users (cascade) | One portfolio an account. |
+| Slug | nvarchar(40), unique | The name in the public address. |
+| ContentJson | nvarchar(max) | What the page shows, cleaned and cut to size when saved. |
+| Design | nvarchar(20) | `modern`, `classic` or `minimal`. |
+| Published | bit | Only a published portfolio can be read by anyone else. |
+| Searchable | bit | Whether search engines may list the page. |
+| CreatedAt, UpdatedAt | datetime2 | |
+| PublishedAt | datetime2, null | |
+

@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { hasAccount, needsAccount } from "@/lib/account";
+import { AccountMenu } from "./AccountMenu";
 import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
-import { useSession, signOutAndLeave } from "./Session";
+import { useSession } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
 const icon = (path: ReactNode) => (
@@ -29,16 +30,6 @@ const icon = (path: ReactNode) => (
 /** The places in the app, in the order the work goes: start, describe a job, find the resume, keep the profile. */
 const PLACES = [
   {
-    href: "/home",
-    label: "Home",
-    icon: icon(
-      <>
-        <path d="M3 11l9-8 9 8" />
-        <path d="M5 10v10h14V10" />
-      </>,
-    ),
-  },
-  {
     href: "/find-jobs",
     label: "Find jobs",
     icon: icon(
@@ -50,7 +41,7 @@ const PLACES = [
   },
   {
     href: "/jobs",
-    label: "Jobs",
+    label: "My jobs",
     icon: icon(
       <>
         <rect x="3" y="7" width="18" height="13" rx="2" />
@@ -80,6 +71,17 @@ const PLACES = [
     ),
   },
   {
+    href: "/portfolio",
+    label: "Portfolio",
+    icon: icon(
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M3 9h18" />
+        <path d="M8 14h8" />
+      </>,
+    ),
+  },
+  {
     href: "/profile",
     label: "Profile",
     icon: icon(
@@ -92,19 +94,42 @@ const PLACES = [
 ];
 
 /** The pages one step below Home. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/profile", "/settings"];
+const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/portfolio", "/profile", "/settings", "/job-emails"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
  * On a phone the same list sits along the bottom of the window, within reach of a thumb.
  */
+/**
+ * The application's logo: a small mark and the name. As on most sites, clicking it leads to the start page
+ * from anywhere, which is why there is no separate "Home" among the places. It looks like a logo, not like a
+ * button or a link in a sentence; it is a link underneath, and says where it goes to a screen reader.
+ */
+function Logo({ current }: { current: boolean }) {
+  return (
+    <Link href="/home" className="logo" aria-current={current ? "page" : undefined}>
+      <span className="logo-mark" aria-hidden="true">
+        CS
+      </span>
+      <span className="brand">CAREER STUDIO</span>
+      {/* Said, not shown: where the logo leads. (Its name is what is on the screen, with this after it.) */}
+      <span className="sr-only"> (go to the start page)</span>
+    </Link>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const session = useSession();
   // A free try has no profile, library or settings of its own: those pages say what an account adds.
   const gated = session?.guest === true && needsAccount(pathname);
   // Profile is the signed-in person's own page: it is not offered to someone who is not signed in.
-  const places = session?.mode === "accounts" && !hasAccount(session) ? PLACES.filter((p) => p.href !== "/profile") : PLACES;
+  // Someone not signed in at all has no jobs or resumes of their own to go to: those places are left out, so that
+  // nothing in the bar answers a click with a demand to sign in. A free try keeps My jobs, where its one job is.
+  const places =
+    session?.mode === "accounts" && !hasAccount(session)
+      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
+      : PLACES;
   const current = (prefix: string) =>
     pathname.startsWith(prefix) ? ("page" as const) : undefined;
 
@@ -114,37 +139,31 @@ export function AppShell({ children }: { children: ReactNode }) {
           Skip to main content
         </a>
         <header className="sidebar">
-          <div className="brand">CAREER STUDIO</div>
+          {/* The name leads to the start page from anywhere, as a site's name usually does. */}
+          <Logo current={pathname === "/home"} />
           <nav className="shell-nav" aria-label="Primary">
             <ul>
-              {/* Profile sits apart from the places, at the right, as an icon: it is about you, not somewhere to work. */}
+              {/* Only a wide screen's bar has room for Portfolio: on anything narrower it is reached from Profile. */}
+              {/* On a wide screen Profile is not among the places: it is in the person's own menu at the right. */}
               {places.map((p) => (
-                <li key={p.href} className={p.href === "/profile" ? "is-aside" : undefined}>
-                  <Link href={p.href} aria-current={current(p.href)} title={p.href === "/profile" ? p.label : undefined}>
+                <li key={p.href} className={p.href === "/profile" ? "is-aside" : p.href === "/portfolio" ? "is-wide-only" : undefined}>
+                  <Link href={p.href} aria-current={current(p.href)} >
                     {p.icon}
-                    <span className={p.href === "/profile" ? "bar-label" : undefined}>{p.label}</span>
+                    <span>{p.label}</span>
                   </Link>
                 </li>
               ))}
             </ul>
           </nav>
-          {/* Who is signed in, and the way out, always in view (on a phone it is at the top of the Settings panel). */}
-          {session?.mode === "accounts" && hasAccount(session) && (
-            <div className="sidebar-account">
-              <span className="sidebar-avatar" aria-hidden="true">
-                {(session.email ?? "?").trim().charAt(0).toUpperCase()}
-              </span>
-              <span className="sidebar-who" title={session.email ?? undefined}>
-                <span className="sr-only">Signed in as </span>
-                {session.email}
-              </span>
-              <button type="button" className="btn btn-sm sidebar-signout" onClick={signOutAndLeave}>
-                Sign out
-              </button>
-            </div>
-          )}
+          {/* On a wide screen: the person's own menu (who they are, their profile, the way out). On a phone
+              Profile is one of the places along the bottom, and signing out is in Settings. */}
+          <AccountMenu />
           <SettingsMenu />
         </header>
+        {/* On a phone the bar is along the bottom and has no room for the name: it is shown in a strip at the top instead. */}
+        <div className="phone-brand">
+          <Logo current={pathname === "/home"} />
+        </div>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
           {/* The main pages lead back to Home. Pages below them carry their own arrow to the page above. */}

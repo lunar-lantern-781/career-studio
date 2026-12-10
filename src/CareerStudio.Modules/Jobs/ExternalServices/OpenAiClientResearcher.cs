@@ -32,7 +32,7 @@ public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptio
 
     public async Task<(string? Text, IReadOnlyList<(string? Title, string? Url)> Sources)> ResearchAsync(string clientName, string jobTitle, CancellationToken ct)
     {
-        if (!IsConfigured) throw new AiProviderException("No AI provider is configured.");
+        if (!IsConfigured) throw new AiProviderException("No AI provider is configured.") { NotCharged = true };
 
         var body = new JsonObject
         {
@@ -59,7 +59,7 @@ public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptio
         {
             var started = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(message, timeout.Token);
-            if (!response.IsSuccessStatusCode) throw new AiProviderException($"The AI provider answered {(int)response.StatusCode}.");
+            if (!response.IsSuccessStatusCode) throw new AiProviderException($"The AI provider answered {(int)response.StatusCode}.") { NotCharged = true };
             var reply = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token) ?? throw new AiProviderException("The AI provider returned no answer.");
             usage?.Record(AiTasks.Research, _options.ModelFor(AiTasks.Research), started.Elapsed, reply);
             return Read(reply);
@@ -71,7 +71,7 @@ public sealed class OpenAiClientResearcher(HttpClient http, IOptions<OpenAiOptio
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or FormatException)
         {
-            throw new AiProviderException("The AI provider could not be reached or its answer could not be read.", e);
+            throw new AiProviderException("The AI provider could not be reached or its answer could not be read.", e) { NotCharged = e is HttpRequestException };
         }
     }
 

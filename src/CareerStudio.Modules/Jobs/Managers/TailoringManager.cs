@@ -110,7 +110,7 @@ public sealed class TailoringManager(
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 logger.LogWarning("Tailoring agent failed, using basic tailoring instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available, so only basic tailoring was done: it reorders skills and cannot reword anything.");
             }

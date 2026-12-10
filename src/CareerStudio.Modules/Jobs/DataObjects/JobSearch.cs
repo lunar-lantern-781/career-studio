@@ -61,12 +61,29 @@ public sealed record JobListingDto(
 /// <param name="SkillsCompared">How many profile skills the listings were compared with. They come ordered by how many each names; the page re-orders them by date by default.</param>
 public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared);
 
-/// <summary>A listing as a visitor is shown it: enough to see that the jobs are real, without the description.</summary>
-public sealed record JobPreviewDto(string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source, string? ApplyUrl, string? EmploymentType, string? Salary);
+/// <summary>
+/// A listing as a visitor is shown it in the list: enough to see that the jobs are real, without the description
+/// or the link to the posting. Those come when the listing is opened, and a free try opens only a few.
+/// </summary>
+/// <param name="Opened">True when this visitor has opened it already: opening it again does not count.</param>
+public sealed record JobPreviewDto(string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source, string? EmploymentType, string? Salary, bool Opened);
 
 /// <summary>A few listings for someone who has no account yet.</summary>
 /// <param name="Total">How many listings the search found; an account sees them all, matched to its skills.</param>
-public sealed record JobSearchPreviewDto(bool Configured, IReadOnlyList<JobPreviewDto> Items, int Total, bool FromKept);
+/// <param name="OpensLeft">How many more of the listings this visitor may open in full.</param>
+public sealed record JobSearchPreviewDto(bool Configured, IReadOnlyList<JobPreviewDto> Items, int Total, bool FromKept, int OpensLeft);
+
+/// <summary>One listing opened by a visitor: the whole of it, as an account sees it, without anything matched to a profile.</summary>
+public sealed record JobPreviewDetailDto(
+    string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source,
+    string? ApplyUrl, string Description, string? EmploymentType, string? Salary, int OpensLeft);
+
+/// <summary>
+/// The newest listings for the person's own opening search, from what is already kept: asking for this never
+/// costs a search. Empty when nothing is kept; the page then offers to search.
+/// </summary>
+/// <param name="CanSearch">True when the profile has a role or skills to search by.</param>
+public sealed record JobLatestDto(bool Configured, bool CanSearch, IReadOnlyList<JobListingDto> Items, DateTime? FetchedAt, int SearchesLeftToday, int Total);
 
 /// <param name="Keywords">The job title to search for: the role in the profile.</param>
 /// <param name="SkillWords">The profile's leading skills, the top strengths first, with commas between them.</param>

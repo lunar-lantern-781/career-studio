@@ -95,7 +95,25 @@ RUNNER_EXTRA="$(secret_from_user_secrets 'CodeRunner:ExtraUrl')"
 put_secret coderunner-main-url "${RUNNER_URL:-not-configured}"
 put_secret coderunner-extra-url "${RUNNER_EXTRA:-not-configured}"
 [[ -n "$RUNNER" ]] || echo "    No CodeRunner:ApiKey in user-secrets: the hosted app will not run learners' code."
-unset SQL_PASSWORD OPENAI ZEPTO JOBS
+# Job requirements from email (ADR 0039). Google's registration comes from user-secrets, like the other keys.
+GMAIL_ID="$(secret_from_user_secrets 'Gmail:ClientId')"
+GMAIL_SECRET="$(secret_from_user_secrets 'Gmail:ClientSecret')"
+put_secret gmail-client-id "${GMAIL_ID:-not-configured}"
+put_secret gmail-client-secret "${GMAIL_SECRET:-not-configured}"
+[[ -n "$GMAIL_ID" && -n "$GMAIL_SECRET" ]] || echo "    No Gmail:ClientId and Gmail:ClientSecret in user-secrets: Gmail cannot be connected on the hosted app."
+# The two secrets for the doors that are not for people are made here once, and kept: nobody needs to know them
+# except the scheduler (which reads its own from the vault) and the service that receives forwarded mail.
+keep_or_make_secret() { # name
+  if ! az keyvault secret show --vault-name "$VAULT" --name "$1" --query id -o tsv >/dev/null 2>&1; then
+    put_secret "$1" "$(openssl rand -hex 24)"
+  fi
+}
+keep_or_make_secret mail-run-secret
+keep_or_make_secret mail-inbound-secret
+# The key that seals each person's Gmail permission before it is stored. Made once and never replaced by this
+# script: with a different key, what is already stored could not be opened and everyone would have to connect again.
+keep_or_make_secret mail-token-key
+unset SQL_PASSWORD OPENAI ZEPTO JOBS GMAIL_ID GMAIL_SECRET
 
 step "Building the images here (linux/amd64) and pushing them to the registry"
 # Built with local Docker rather than ACR Tasks (az acr build), which new and free-trial subscriptions don't allow.
@@ -105,8 +123,13 @@ docker buildx build --platform linux/amd64 -t "$LOGIN_SERVER/api:$TAG" -f "$ROOT
 docker buildx build --platform linux/amd64 -t "$LOGIN_SERVER/web:$TAG" --push "$ROOT/apps/web"
 
 step "Container apps"
+# A custom address attached to the web app (in the portal, with its certificate) is read from the running app and
+# passed back in: the template would otherwise deploy the app with none, which detaches it. Nothing is created here.
+DOMAINS="$(az containerapp show -n "$PREFIX-web" -g "$RG" --query "properties.configuration.ingress.customDomains" -o json 2>/dev/null || true)"
+if [[ -z "$DOMAINS" || "$DOMAINS" == "null" ]]; then DOMAINS='[]'; fi
+[[ "$DOMAINS" == "[]" ]] || echo "    Keeping the custom address: $(printf '%s' "$DOMAINS" | python3 -c 'import json,sys; print(", ".join(d["name"] for d in json.load(sys.stdin)))')"
 az deployment group create -g "$RG" -n careerstudio-apps --template-file "$ROOT/infra/main.bicep" \
-  --parameters "@$TMP/params.json" prefix="$PREFIX" deployApps=true ownerEmail="$OWNER_EMAIL" \
+  --parameters "@$TMP/params.json" prefix="$PREFIX" deployApps=true ownerEmail="$OWNER_EMAIL" webCustomDomains="$DOMAINS" mailInboundDomain="${MAIL_INBOUND_DOMAIN:-}" mailRunCron="${MAIL_RUN_CRON:-}" \
   sharedEnvironmentName="$SHARED_ENV" sharedEnvironmentResourceGroup="$SHARED_ENV_RG" \
   apiImage="$LOGIN_SERVER/api:$TAG" webImage="$LOGIN_SERVER/web:$TAG" --output none
 URL="$(az deployment group show -g "$RG" -n careerstudio-apps --query properties.outputs.webUrl.value -o tsv)"

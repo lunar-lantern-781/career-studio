@@ -18,6 +18,49 @@ export interface PositionSummary {
   lastTailoredAt?: string | null;
   /** Every resume that belongs to this job alone: the tailored ones and one uploaded for it. */
   resumeCount?: number;
+  /** Where the application stands, as the person recorded it. */
+  stage?: string;
+  /** A reply to the recruiter has been written for it. */
+  hasReply?: boolean;
+  /** Interview preparation has been made for it. */
+  hasPrep?: boolean;
+}
+
+/** How far an application has got, in the order it happens. The person sets it; nothing is sent to anyone. */
+export const STAGES = ["saved", "applied", "interviewing", "offer", "closed"] as const;
+export type Stage = (typeof STAGES)[number];
+export const STAGE_LABELS: Record<Stage, string> = { saved: "Saved", applied: "Applied", interviewing: "Interviewing", offer: "Offer", closed: "Closed" };
+
+/** The stage a job is at; anything unknown (an older server, a new stage) reads as saved. */
+export const stageOf = (p: Pick<PositionSummary, "stage">): Stage => (STAGES as readonly string[]).includes(p.stage ?? "") ? (p.stage as Stage) : "saved";
+
+/** How many jobs are at each stage. */
+export function stageCounts(items: Pick<PositionSummary, "stage">[]): Record<Stage, number> {
+  const counts: Record<Stage, number> = { saved: 0, applied: 0, interviewing: 0, offer: 0, closed: 0 };
+  for (const p of items) counts[stageOf(p)]++;
+  return counts;
+}
+
+export interface NextStep {
+  /** What to do, as a short instruction. */
+  text: string;
+  /** Where on the job's page it is done. */
+  href: string;
+}
+
+/**
+ * The one most useful thing to do next for a job, from what has been made for it and where the application
+ * stands. Null when there is nothing to do: the job is closed.
+ */
+export function nextStep(p: Pick<PositionSummary, "id" | "stage" | "tailoredCount" | "hasPrep" | "analysis">): NextStep | null {
+  const at = (tab: string) => `/jobs/${p.id}#${tab}`;
+  const stage = stageOf(p);
+  if (stage === "closed") return null;
+  if (stage === "offer") return { text: "You have an offer. Mark it closed when it is settled", href: at("match") };
+  if (stage === "interviewing") return p.hasPrep ? { text: "Go over your interview notes", href: at("prepare") } : { text: "Prepare for the interview", href: at("prepare") };
+  if ((p.tailoredCount ?? 0) === 0) return stage === "applied" ? { text: "Prepare for the interview", href: at("prepare") } : { text: "Tailor your resume for it", href: at("tailor") };
+  if (stage === "saved") return { text: "Send your resume, then mark it applied", href: at("reply") };
+  return p.hasPrep ? { text: "Go over your interview notes while you wait", href: at("prepare") } : { text: "Prepare for the interview", href: at("prepare") };
 }
 
 /** "3 versions, last Dec 2, 2:07 AM" for a job's row; says so when nothing has been tailored yet. */
@@ -68,6 +111,8 @@ export interface Position {
   keywords: string[];
   /** The person's notes on what to emphasise. */
   notes: string | null;
+  /** Where the application stands, as the person recorded it. */
+  stage?: string;
   /** The resume tailoring for this job starts from; null when there is none yet. */
   baseResume?: JobBaseResume | null;
   /** The number of pages chosen for the tailored resume; null means the same as the resume it is tailored from. */

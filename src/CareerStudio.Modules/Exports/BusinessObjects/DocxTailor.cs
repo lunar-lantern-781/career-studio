@@ -357,11 +357,30 @@ public static partial class DocxTailor
 
     private static string TextOf(Paragraph p) => string.Concat(p.Descendants<Text>().Select(t => t.Text));
 
+    // The paragraphs of one file by their key, worked out once for the list. Looking a wording up by scanning every
+    // paragraph, and working out each one's key again every time, is the number of points times the number of
+    // paragraphs: a file with very many of both could keep the server busy for minutes. Only paragraphs already
+    // taken (in `used`) are ever changed, and those are passed over, so what was worked out stays true.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<List<Paragraph>, Dictionary<string, List<Paragraph>>> ByKey = new();
+
     private static Paragraph? Find(List<Paragraph> paragraphs, HashSet<Paragraph> used, string wording)
     {
         var key = Key(wording);
         if (key.Length == 0) return null;
-        var found = paragraphs.FirstOrDefault(p => !used.Contains(p) && Key(TextOf(p)) == key);
+        var index = ByKey.GetValue(paragraphs, static list =>
+        {
+            var built = new Dictionary<string, List<Paragraph>>(StringComparer.Ordinal);
+            foreach (var p in list)
+            {
+                var k = Key(TextOf(p));
+                if (k.Length == 0) continue;
+                if (!built.TryGetValue(k, out var same)) built[k] = same = [];
+                same.Add(p);
+            }
+            return built;
+        });
+        // In the file's own order, as before: the first paragraph with this wording that is not yet taken.
+        var found = index.TryGetValue(key, out var candidates) ? candidates.FirstOrDefault(p => !used.Contains(p)) : null;
         if (found is not null) used.Add(found);
         return found;
     }

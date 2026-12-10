@@ -1,6 +1,7 @@
 import { audienceOf } from "./audience";
-import { LESSONS, courseOf, lessonPath, lessonsIn } from "./catalog";
-import { COURSES, MODULES, type StepLesson } from "./course";
+import { courseOf, lessonPath, lessonsIn } from "./catalog";
+import { COURSES, MODULES, type LessonInfo } from "./course";
+import { LESSON_INDEX as LESSONS } from "./lessonIndex";
 import { learnLinkFor } from "./skillLinks";
 
 /**
@@ -21,7 +22,7 @@ const words = (text: string) => text.toLowerCase().split(/[^a-z0-9#+.]+/).filter
 // Words that say nothing about what someone wants to learn.
 const NOISE = new Set(["the", "and", "for", "with", "how", "to", "of", "in", "a", "an", "learn", "learning", "course", "courses", "lesson", "lessons", "senior", "junior", "lead", "about"]);
 
-const lessonHit = (lesson: StepLesson): LearnHit => ({ href: lessonPath(lesson), title: lesson.title, kind: courseOf(lesson).title, about: lesson.summary, minutes: lesson.minutes });
+const lessonHit = (lesson: LessonInfo): LearnHit => ({ href: lessonPath(lesson), title: lesson.title, kind: courseOf(lesson).title, about: lesson.summary, minutes: lesson.minutes });
 
 export function searchLearning(query: string, most = 6): { courses: LearnHit[]; lessons: LearnHit[] } {
   const typed = query.trim();
@@ -54,7 +55,7 @@ export function searchLearning(query: string, most = 6): { courses: LearnHit[]; 
       const module = MODULES.find((m) => m.key === lesson.module);
       if (has(lesson.title, term)) bump(lessonScore, lesson.slug, 4);
       else if (has(lesson.summary, term) || (module && has(module.title, term))) bump(lessonScore, lesson.slug, 2);
-      else if (lesson.learn.some((g) => has(g.text, term))) bump(lessonScore, lesson.slug, 1);
+      else if (lesson.goals.some((g) => has(g, term))) bump(lessonScore, lesson.slug, 1);
     }
   }
 

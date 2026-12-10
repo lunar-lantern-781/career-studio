@@ -14,12 +14,17 @@ public static class PositionEndpoints
         api.MapGet("/ai-budget", async (CareerStudio.Modules.Ai.Managers.AiBudget budget, CancellationToken ct) => Results.Ok(await budget.GetAsync(ct)));
         // Job listings from the listings service (ADR 0029). Shares the tighter limit of the costlier operations.
         api.MapGet("/job-search/defaults", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DefaultsAsync(ct)));
+        // The newest kept listings for the person's opening search, for the start page. Never costs a search.
+        api.MapGet("/job-search/latest", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.LatestAsync(ct)));
         // A preview of interview preparation for a visitor (a free try session): from a job description, or a role, skill or topic.
         api.MapPost("/interview-prep/preview", async (PrepPreviewRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PreviewAsync(body, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
         // A few listings for a visitor trying the application without an account (a free try session), within small limits.
         api.MapGet("/job-search/preview", async (string? keywords, string? location, JobSearchManager svc, CancellationToken ct) =>
             Results.Ok(await svc.PreviewAsync(keywords, location, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        // One of those listings in full. A free try opens a small number of different ones; it never costs a search.
+        api.MapGet("/job-search/preview/listing", async (string? keywords, string? location, string? id, JobSearchManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.OpenPreviewAsync(keywords, location, id, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
         api.MapGet("/job-search", async (string? keywords, string? skills, string? location, bool? remote, string? posted, int? page, JobSearchManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
@@ -46,6 +51,23 @@ public static class PositionEndpoints
             await svc.ResetAsync(ct);
             return Results.NoContent();
         });
+
+        // A person's portfolio (ADR 0042): theirs to edit, and public only once they publish it.
+        api.MapGet("/portfolio", async (CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)));
+        api.MapGet("/portfolio/from-resume", async (CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) => Results.Ok(await svc.FromResumeAsync(ct)));
+        api.MapPut("/portfolio", async (CareerStudio.Modules.Portfolios.DataObjects.SavePortfolioRequest? body, CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SaveAsync(body, ct)));
+        api.MapPost("/portfolio/publish", async (CareerStudio.Modules.Portfolios.DataObjects.PublishPortfolioRequest? body, CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.PublishAsync(body?.Published ?? true, ct)));
+        api.MapDelete("/portfolio", async (CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+        {
+            await svc.DeleteAsync(ct);
+            return Results.NoContent();
+        });
+        // The one address anyone may read without signing in: a portfolio its owner has published. It says nothing
+        // of the account, and one that is not published answers exactly as one that does not exist.
+        api.MapGet("/public/portfolios/{slug}", async (string slug, CareerStudio.Modules.Portfolios.Managers.PortfolioManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.PublicAsync(slug, ct))).AllowAnonymous();
 
         // Running a learner's program on the code-running service (ADR 0031). Shares the tighter limit of the costlier operations.
         api.MapGet("/learning/run", async (CareerStudio.Modules.Learning.Managers.CodeRunManager svc, CancellationToken ct) => Results.Ok(await svc.StatusAsync(ct)));
@@ -146,6 +168,8 @@ public static class PositionEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(ResumeTextReader.MaxBytes + 64 * 1024))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Where the person's application stands. Their own record.
+        g.MapPut("/{id:guid}/stage", async (Guid id, SetStageRequest? body, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.SetStageAsync(id, body, ct)));
         g.MapPut("/{id:guid}/page-target", async (Guid id, SetPageTargetRequest body, JobResumeManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SetPageTargetAsync(id, body.Pages, ct)));
 

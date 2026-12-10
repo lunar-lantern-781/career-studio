@@ -28,6 +28,7 @@ public sealed class PositionManager(
     RuleBasedResumeExtractor reader,
     Resumes.Managers.ResumeManager resumes,
     Exports.Managers.SourceFileManager sourceFiles,
+    Microsoft.Extensions.Options.IOptions<Identity.Managers.GuestOptions> guestOptions,
     TimeProvider clock,
     ILogger<PositionManager> logger)
 {
@@ -43,7 +44,7 @@ public sealed class PositionManager(
     public async Task<IReadOnlyList<PositionSummaryDto>> ListAsync(CancellationToken ct)
     {
         var positions = await Owned.AsNoTracking().OrderByDescending(p => p.CreatedAt).Take(PositionLimits.MaxPositions)
-            .Select(p => new { p.Id, p.Title, p.ClientName, p.CreatedAt })
+            .Select(p => new { p.Id, p.Title, p.ClientName, p.CreatedAt, p.Stage, HasReply = p.ReplyJson != null, HasPrep = p.PrepJson != null })
             .ToListAsync(ct);
         var ids = positions.Select(p => p.Id).ToList();
         var analyses = await db.PositionAnalyses.AsNoTracking().Where(a => ids.Contains(a.PositionId))
@@ -60,7 +61,7 @@ public sealed class PositionManager(
             var tailored = mine[p.Id].Where(l => l.Kind == "tailored").ToList();
             return new PositionSummaryDto(p.Id, p.Title, p.ClientName, DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc),
                 latest.TryGetValue(p.Id, out var a) ? new AnalysisSummaryDto(a.MatchScore, a.Method, a.CreatedAt) : null,
-                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count());
+                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count(), p.Stage, p.HasReply, p.HasPrep);
         }).ToList();
     }
 
@@ -76,6 +77,21 @@ public sealed class PositionManager(
             catch (NotFoundException) { }
         }
         return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with { BaseResume = baseResume };
+    }
+
+    /// <summary>Records where the person's application stands. It is their own note: nothing is sent to anyone.</summary>
+    public async Task<PositionDto> SetStageAsync(Guid id, SetStageRequest? request, CancellationToken ct)
+    {
+        var stage = request?.Stage?.Trim().ToLowerInvariant();
+        if (stage is null || !PositionStages.All.Contains(stage)) throw ValidationFailedException.For("stage", "Choose a status from the list.");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        if (position.Stage != stage)
+        {
+            position.Stage = stage;
+            position.StageChangedAt = clock.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+        }
+        return await GetAsync(id, ct);
     }
 
     public async Task<PositionDto> CreateAsync(CreatePositionRequest request, CancellationToken ct)
@@ -100,9 +116,9 @@ public sealed class PositionManager(
         if (request.PageTarget is < 1 or > Exports.BusinessObjects.PageFit.MaxPages) errors.Add("pageTarget", "Choose 1, 2 or 3 pages.");
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
 
-        // Without an account a visitor may make one job, and so one tailored resume.
-        if (currentUser.IsGuest && await Owned.AnyAsync(ct))
-            throw new AccountException(403, "account_required", "You have made your free resume. Create an account to tailor more: it is free.");
+        // Without an account a visitor may make a small number of jobs, and so of tailored resumes.
+        if (currentUser.IsGuest && await Owned.CountAsync(ct) >= Math.Max(1, guestOptions.Value.JobsPerGuest))
+            throw new AccountException(403, "account_required", "You have made your free resumes. Create an account to tailor more: it is free.");
 
         if (await Owned.CountAsync(ct) >= PositionLimits.MaxPositions)
             throw new StateConflictException("limit_reached", $"You can keep at most {PositionLimits.MaxPositions} positions. Delete one you no longer need.");
@@ -127,7 +143,7 @@ public sealed class PositionManager(
     /// </summary>
     public async Task DeleteAsync(Guid id, CancellationToken ct, bool withResumes = false)
     {
-        // A free try is one job: it cannot be deleted to make room for another.
+        // A free try has a small number of jobs: one cannot be deleted to make room for another.
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to manage your jobs: it is free.");
         var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
         var resumeIds = withResumes ? (await ResumeLinksAsync(ct)).Links.Where(l => l.PositionId == id).Select(l => l.ResumeId).Distinct().ToList() : [];
@@ -186,7 +202,7 @@ public sealed class PositionManager(
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 // Our own message only: no job description, profile data, key or provider response is logged.
                 logger.LogWarning("Job analysis agent failed, using basic analysis instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available, so basic analysis was used. It only recognises named skills.");
@@ -336,7 +352,7 @@ public sealed class PositionManager(
         }
         catch (AiProviderException e)
         {
-            await aiBudget.RefundAsync(ct);
+            await aiBudget.RefundAsync(e, ct);
             logger.LogWarning("Client research failed: {Reason}", e.Message);
             throw new AiUnavailableException("The client could not be researched just now. Try again in a moment.");
         }
@@ -399,7 +415,7 @@ public sealed class PositionManager(
     }
 
     private static PositionDto ToDto(Position p, JobAnalysisDto? analysis) =>
-        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };
+        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, Stage = p.Stage, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };
 
     public static IReadOnlyList<string> Keywords(Position p) =>
         p.KeywordsJson is null ? [] : JsonSerializer.Deserialize<List<string>>(p.KeywordsJson, Json) ?? [];

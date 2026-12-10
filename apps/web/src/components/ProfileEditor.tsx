@@ -421,7 +421,7 @@ export function ProfileEditor() {
             </div>
           </div>
         ) : (
-          <div aria-busy="true" aria-label="Loading profile">
+          <div role="status" aria-busy="true" aria-label="Loading profile">
             <div className="skeleton" style={{ marginBottom: 10 }} />
             <div className="skeleton" />
           </div>
@@ -439,6 +439,9 @@ export function ProfileEditor() {
             <h1>Profile</h1>
             <p className="muted">What Career Studio knows about your skills. Resumes will start from this.</p>
           </div>
+          <Link className="btn" href="/portfolio">
+            Your portfolio
+          </Link>
           <button
             ref={editButtonRef}
             type="button"

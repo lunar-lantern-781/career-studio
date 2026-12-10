@@ -116,3 +116,28 @@ public class CodeRunRefusalTests(CodeRunFactory factory) : IClassFixture<CodeRun
         await (await factory.CreateClient().GetAsync(Url)).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
     }
 }
+
+/// <summary>On its own copy: this one uses the allowance up on purpose.</summary>
+public class CodeRunRaceTests(CodeRunFactory factory) : IClassFixture<CodeRunFactory>
+{
+    [Fact]
+    public async Task Runs_sent_at_the_same_moment_cannot_slip_past_the_days_number_and_a_failed_run_gives_its_place_back()
+    {
+        factory.Runner.Fail = false;
+        var client = await factory.NewUserClientAsync();
+        Task<HttpResponseMessage> Run() => client.SendJsonAsync(HttpMethod.Post, "/api/v1/learning/run", new { language = "csharp", code = "System.Console.WriteLine(15);" });
+
+        // A run the service fails is not counted.
+        factory.Runner.Fail = true;
+        try { Assert.Equal(HttpStatusCode.ServiceUnavailable, (await Run()).StatusCode); }
+        finally { factory.Runner.Fail = false; }
+        Assert.Equal(3, (await (await client.GetAsync("/api/v1/learning/run")).ReadJsonAsync())["runsLeftToday"]!.GetValue<int>());
+
+        // Three runs a day for an account. Ten at once: three run, seven are refused.
+        var asked = factory.Runner.Asked.Count;
+        var answers = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Run()));
+        Assert.Equal(3, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(7, answers.Count(a => a.StatusCode == HttpStatusCode.TooManyRequests));
+        Assert.Equal(asked + 3, factory.Runner.Asked.Count);
+    }
+}

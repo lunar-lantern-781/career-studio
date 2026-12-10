@@ -70,10 +70,14 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - **Gate**: export fixtures pass against the real renderer.
 
 ## Milestone 4 — Hardening and release (Sprint 4)
-- [ ] Accessibility pass: axe on every screen, manual keyboard walkthrough
-- [ ] Error states reviewed on every screen
-- [ ] Security review: ownership on downloads, headers, rate limits, renderer isolation, log hygiene
-- [ ] Backup / restore and deletion procedures (`docs/operations.md`)
+- [x] Accessibility pass (2026-12-09, ADR 0041): every screen audited in light, dark, wide and phone, and while loading; keyboard-only checks on the main screens; eleven loading placeholders given a role
+- [ ] A walkthrough by hand with a screen reader and at 200% zoom
+- [x] Error states (ADR 0041): own pages for an unknown address, a page that fails and a total failure; every screen tested with the server unreachable
+- [x] Security review, first pass (2026-12-09, ADR 0040): three reviews by reading the code; ownership, secrets and logs found sound; ten fixes (Word preview script, Word file limits, content security policy, registration by emailed link only, confirmed address for paid services, allowances taken atomically, mail readings under the AI ceiling, charged AI failures counted, storage ceilings, linear HTML reading)
+- [x] Security review, second pass (2026-12-09, ADR 0040 decisions 11 to 19): sign-out ends the session on the server, sessions end after 30 days, a locked account and a known address answer like any other, a started sign-up cannot be overwritten, free-try AI runs taken atomically, a time limit on reading PDFs, Gmail not connectable on a server without its sealing key, the run door's secret in a header only
+- [ ] Security, still open: the items listed as not done in ADR 0040 (mostly in the mail feature, and the database's firewall and sign-in)
+- [x] Backup / restore and deletion procedures (`docs/operations.md`, 2026-12-09): what holds data and what backs it up, point-in-time restore steps, secret recovery, deleting a person's data; "Delete my account" built (Settings, by password, every row checked by test); backup and restore rehearsed on the local database
+- [ ] Rehearse the hosted point-in-time restore (creates a second database: needs the owner's say); add delete locks on the database server and the vault
 - [ ] Full-stack Docker Compose profile; README reproducible from clean checkout
 - **Gate**: V1 definition of done (spec p.16).
 
@@ -103,8 +107,12 @@ _Download was built differently and more simply: see ADR 0015. The design panel,
 - [ ] L7: coding labs (sandboxed), AI tutor
 - [ ] L8: Azure modules, the twelve system design levels, case studies
 
+## Portfolio (ADR 0042)
+- [x] P1 (2026-12-09): one portfolio an account at `/p/{name}`; filled in from the resume and profile; edited with show / hide per item; three designs; saved privately, published on request (confirmed email), taken down, deleted; the public page drawn on the server; nothing typed treated as markup; search engines asked not to list unless allowed
+- [ ] P2: AI writing on request (introduction, project descriptions)
+- [ ] P3: a photo; downloading the page as a file; reporting a page
+
 ## Open issues
-- Revision compaction policy (every changed autosave creates a revision).
 - Encryption at rest for artifacts and local drafts before any hosted deployment.
 - Accounts with email and password are in (ADR 0023). So are the daily AI allowance (ADR 0024) and
   email confirmation with password reset (ADR 0025). Before any non-local deployment: https hosting with

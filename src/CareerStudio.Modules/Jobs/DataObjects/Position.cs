@@ -37,9 +37,20 @@ public sealed class Position
     public string? ReplyJson { get; set; }
     /// <summary>The latest interview preparation made for it (checked, as JSON), if one has been.</summary>
     public string? PrepJson { get; set; }
+    /// <summary>Where the person's application stands (see <see cref="PositionStages"/>). Their own record; nothing is sent anywhere.</summary>
+    public string Stage { get; set; } = PositionStages.Saved;
+    /// <summary>When they last changed it; null while it is as it was when the job was added.</summary>
+    public DateTime? StageChangedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
+}
+
+/// <summary>How far an application has got, as the person records it. The order is the order they happen in.</summary>
+public static class PositionStages
+{
+    public const string Saved = "saved";
+    public static readonly IReadOnlyList<string> All = [Saved, "applied", "interviewing", "offer", "closed"];
 }
 
 /// <summary>One analysis of a position against the profile as it was at that moment. Rows are inserted, never updated.</summary>
@@ -71,6 +82,7 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         e.Property(x => x.Description).IsRequired();
         e.Property(x => x.Notes).HasMaxLength(1000);
         e.Property(x => x.ClientBriefModel).HasMaxLength(100);
+        e.Property(x => x.Stage).HasMaxLength(20).IsRequired().HasDefaultValue(PositionStages.Saved);
         e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         e.HasIndex(x => new { x.UserId, x.CreatedAt });

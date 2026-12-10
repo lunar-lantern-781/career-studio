@@ -54,4 +54,13 @@ public sealed record AgentTurn(IReadOnlyList<JsonNode> OutputItems, IReadOnlyLis
 public sealed record AgentToolCall(string CallId, string Name, string ArgumentsJson);
 
 /// <summary>The provider failed or answered unusably. The message is ours and safe to log and show.</summary>
-public sealed class AiProviderException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class AiProviderException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>
+    /// True only when the provider did no work it charges for: it was not configured, could not be reached, or
+    /// turned the request away. A refusal, an answer cut short, an unusable answer and a request that ran out of
+    /// time have all been paid for, so they count against the allowance like any other run. Otherwise input built
+    /// to make the AI fail would be a way to use it without limit.
+    /// </summary>
+    public bool NotCharged { get; init; }
+}

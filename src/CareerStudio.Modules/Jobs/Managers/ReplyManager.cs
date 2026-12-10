@@ -102,7 +102,7 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 // Our own message only: nothing from the email, the job or the person is logged.
                 logger.LogWarning("Reply agent failed, using the basic reply instead: {Reason}", e.Message);
                 warnings.Add("The AI agent was not available, so this is a general note. It does not answer the recruiter's questions one by one.");

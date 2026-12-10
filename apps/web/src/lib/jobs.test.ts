@@ -36,6 +36,9 @@ import {
   claimsUnstatedSkill,
   listOf,
   type TailoringChange,
+  nextStep,
+  stageCounts,
+  stageOf,
 } from "./jobs";
 
 const description = "We need an engineer with C# and SQL Server experience for a banking client.";
@@ -372,5 +375,29 @@ describe("versionsLabel", () => {
     expect(versionsLabel({ tailoredCount: 1, lastTailoredAt: "T1" }, when)).toBe("1 version, last at T1");
     expect(versionsLabel({ tailoredCount: 3, lastTailoredAt: "T2" }, when)).toBe("3 versions, last at T2");
     expect(versionsLabel({ tailoredCount: 2, lastTailoredAt: null }, when)).toBe("2 versions");
+  });
+});
+
+describe("where an application stands", () => {
+  it("reads an unknown or missing stage as saved, and counts jobs at each stage", () => {
+    expect(stageOf({})).toBe("saved");
+    expect(stageOf({ stage: "hired" })).toBe("saved");
+    expect(stageOf({ stage: "offer" })).toBe("offer");
+    expect(stageCounts([{ stage: "applied" }, { stage: "applied" }, {}, { stage: "closed" }, { stage: "nonsense" }])).toEqual({ saved: 2, applied: 2, interviewing: 0, offer: 0, closed: 1 });
+  });
+
+  it("names the one next thing to do for a job, and where it is done", () => {
+    const a = (over: object) => nextStep({ id: "j1", analysis: null, ...over });
+    expect(a({ stage: "saved", tailoredCount: 0 })).toEqual({ text: "Tailor your resume for it", href: "/jobs/j1#tailor" });
+    expect(a({ tailoredCount: 0 })?.href).toBe("/jobs/j1#tailor"); // no stage yet is saved
+    expect(a({ stage: "saved", tailoredCount: 2 })).toEqual({ text: "Send your resume, then mark it applied", href: "/jobs/j1#reply" });
+    // Applied with a resume of their own, never tailored here: there is no point sending them back to tailor.
+    expect(a({ stage: "applied", tailoredCount: 0 })?.href).toBe("/jobs/j1#prepare");
+    expect(a({ stage: "applied", tailoredCount: 1 })?.text).toBe("Prepare for the interview");
+    expect(a({ stage: "applied", tailoredCount: 1, hasPrep: true })?.text).toBe("Go over your interview notes while you wait");
+    expect(a({ stage: "interviewing", tailoredCount: 0 })?.text).toBe("Prepare for the interview");
+    expect(a({ stage: "interviewing", hasPrep: true })).toEqual({ text: "Go over your interview notes", href: "/jobs/j1#prepare" });
+    expect(a({ stage: "offer" })?.text).toMatch(/^You have an offer/);
+    expect(a({ stage: "closed", tailoredCount: 0 })).toBeNull();
   });
 });

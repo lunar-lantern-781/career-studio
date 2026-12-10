@@ -30,6 +30,13 @@ public static class AccountEmails
         "Choose a password", SignupLink(publicUrl, token),
         $"The link works for {VerifyDays} days. If you did not ask for a Career Studio account, ignore this email: without the link no account is made and what was entered is deleted.");
 
+    /// <summary>To the owner of an address that already has an account, when someone tries to create one with it.</summary>
+    public static EmailMessage AlreadyHaveAccount(string to, string publicUrl) => Build(to,
+        "You already have a Career Studio account",
+        "Someone tried to create a Career Studio account with this email address, which already has one. If that was you, sign in instead.",
+        "Sign in", $"{publicUrl.TrimEnd('/')}/signin",
+        "If you have forgotten your password, choose \"Forgot your password?\" on that page. If this was not you, nothing has changed and you need do nothing.");
+
     public static EmailMessage Reset(string to, string publicUrl, string token) => Build(to,
         "Set a new Career Studio password",
         "Someone asked to set a new password for the Career Studio account with this email address.",

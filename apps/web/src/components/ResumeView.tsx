@@ -56,7 +56,7 @@ export function ResumeView() {
       <AppShell>
         <BackLink href="/resumes" to="Resumes" />
         {state.kind === "loading" && (
-          <div aria-busy="true" aria-label="Loading resume">
+          <div role="status" aria-busy="true" aria-label="Loading resume">
             <div className="skeleton" />
           </div>
         )}

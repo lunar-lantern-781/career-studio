@@ -18,8 +18,14 @@ public sealed record ConfirmExperienceRequest(List<string?>? Have);
 /// <param name="TailoredCount">How many resumes tailored for this position still exist (its versions).</param>
 /// <param name="LastTailoredAt">When the newest of them was created; null when there are none.</param>
 /// <param name="ResumeCount">Every resume that belongs to this position alone: the tailored ones and one uploaded for it.</param>
+/// <param name="Stage">Where the application stands: saved, applied, interviewing, offer or closed.</param>
+/// <param name="HasReply">True when a reply to the recruiter has been written for it.</param>
+/// <param name="HasPrep">True when interview preparation has been made for it.</param>
 public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientName, DateTime CreatedAt, AnalysisSummaryDto? Analysis,
-    int TailoredCount = 0, DateTime? LastTailoredAt = null, int ResumeCount = 0);
+    int TailoredCount = 0, DateTime? LastTailoredAt = null, int ResumeCount = 0, string Stage = PositionStages.Saved, bool HasReply = false, bool HasPrep = false);
+
+/// <param name="Stage">One of saved, applied, interviewing, offer, closed.</param>
+public sealed record SetStageRequest(string? Stage);
 
 public sealed record AnalysisSummaryDto(int MatchScore, string Method, DateTime CreatedAt);
 
@@ -27,6 +33,8 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
 {
     public IReadOnlyList<string> Keywords { get; init; } = [];
     public string? Notes { get; init; }
+    /// <summary>Where the application stands: saved, applied, interviewing, offer or closed.</summary>
+    public string Stage { get; init; } = PositionStages.Saved;
     /// <summary>The resume tailoring for this position starts from, or null when there is none yet.</summary>
     public PositionBaseResumeDto? BaseResume { get; init; }
     /// <summary>The number of pages chosen for the tailored resume, or null for "the same as the resume it is tailored from".</summary>

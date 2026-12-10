@@ -7,6 +7,7 @@ import { ACCOUNT_LIMITS, emailProblem, locationProblem, nameProblem, safeNext, t
 import { ApiError, api, describeError } from "@/lib/api";
 import { checkResumeFile } from "@/lib/profile";
 import { AuthForm } from "./AuthForm";
+import { AppShell } from "./AppShell";
 
 const RESUME = { maxBytes: 5 * 1024 * 1024, accepted: [".docx", ".pdf"] };
 type Field = "firstName" | "lastName" | "email" | "location" | "resume";
@@ -37,9 +38,11 @@ export function SignUp() {
 
   if (session === undefined)
     return (
-      <main className="auth-page" id="main">
+      <AppShell>
+      <div className="auth-page">
         <p className="hint">Loading…</p>
-      </main>
+      </div>
+    </AppShell>
     );
   return session?.signupByEmail && session.registrationOpen ? <SignUpByEmail /> : <AuthForm kind="signup" />;
 }
@@ -159,9 +162,9 @@ function SignUpByEmail() {
 
   if (sentTo)
     return (
-      <main className="auth-page" id="main">
+      <AppShell>
+      <div className="auth-page">
         <div className="auth-card card">
-          <div className="brand">CAREER STUDIO</div>
           <h1 ref={doneRef} tabIndex={-1}>
             Check your email
           </h1>
@@ -183,13 +186,14 @@ function SignUpByEmail() {
             {resent}
           </p>
         </div>
-      </main>
+      </div>
+    </AppShell>
     );
 
   return (
-    <main className="auth-page" id="main">
+    <AppShell>
+      <div className="auth-page">
       <div className="auth-card card signup-card">
-        <div className="brand">CAREER STUDIO</div>
         <h1>Create your account</h1>
         <p className="muted">
           Tell us who you are and we will email you a link. Your account is made, and these details saved, only when you open that link and choose a
@@ -247,6 +251,7 @@ function SignUpByEmail() {
           Already have an account? <Link href="/signin">Sign in</Link>
         </p>
       </div>
-    </main>
+    </div>
+    </AppShell>
   );
 }

@@ -52,6 +52,12 @@ export default defineConfig({
         CodeRunner__ApiKey: "",
         // Nor send real email.
         ZeptoMail__ApiKey: "",
+        // Nor reach Google with a developer's registration, or accept mail or a morning run from outside.
+        Gmail__ClientId: "",
+        Gmail__ClientSecret: "",
+        Mail__InboundSecret: "",
+        Mail__RunSecret: "",
+        Mail__TokenKey: "",
         RateLimit__ImportsPerMinute: "100000",
         RateLimit__AuthPerMinute: "100000",
         Auth__Mode: "Accounts",

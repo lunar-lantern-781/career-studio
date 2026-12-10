@@ -25,7 +25,7 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
 
     public async Task<AgentTurn> CreateAsync(AgentRequest request, CancellationToken ct)
     {
-        if (!IsConfigured) throw new AiProviderException("No AI provider is configured.");
+        if (!IsConfigured) throw new AiProviderException("No AI provider is configured.") { NotCharged = true };
 
         var body = new JsonObject
         {
@@ -69,7 +69,7 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
             var started = System.Diagnostics.Stopwatch.StartNew();
             using var response = await http.SendAsync(message, timeout.Token);
             if (!response.IsSuccessStatusCode)
-                throw new AiProviderException($"The AI provider answered {(int)response.StatusCode}.");
+                throw new AiProviderException($"The AI provider answered {(int)response.StatusCode}.") { NotCharged = true };
 
             var reply = await response.Content.ReadFromJsonAsync<JsonObject>(timeout.Token)
                 ?? throw new AiProviderException("The AI provider returned no answer.");
@@ -83,7 +83,7 @@ public sealed class OpenAiResponsesModel(HttpClient http, IOptions<OpenAiOptions
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException or FormatException)
         {
-            throw new AiProviderException("The AI provider could not be reached or its answer could not be read.", e);
+            throw new AiProviderException("The AI provider could not be reached or its answer could not be read.", e) { NotCharged = e is HttpRequestException };
         }
     }
 

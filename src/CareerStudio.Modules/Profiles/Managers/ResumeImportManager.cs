@@ -43,7 +43,7 @@ public sealed class ResumeImportManager(
             }
             catch (AiExtractionException e)
             {
-                if (aiBudget is not null) await aiBudget.RefundAsync(ct);
+                if (aiBudget is not null && e.NotCharged) await aiBudget.RefundAsync(ct);
                 // The message is ours (no resume text, no key); the provider's own response is not logged.
                 logger.LogWarning("AI resume extraction failed, using basic extraction instead: {Reason}", e.Message);
                 warnings.Add("The AI reader was not available, so basic reading was used. Check the results carefully.");

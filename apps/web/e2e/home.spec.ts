@@ -1,7 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { expectNoA11yViolations } from "./helpers";
 
+// Seven jobs across the stages: 1 saved and not tailored, 2 saved and tailored, 3 applied, 4 interviewing without
+// notes, 5 interviewing with notes, 6 offer, 7 closed.
+const STAGE_OF = ["saved", "saved", "applied", "interviewing", "interviewing", "offer", "closed"];
 const job = (n: number, score: number | null) => ({
+  stage: STAGE_OF[n - 1] ?? "saved",
+  tailoredCount: n === 1 ? 0 : 1,
+  hasPrep: n === 5,
+  hasReply: false,
   id: `00000000-0000-7000-8000-0000000000${n.toString().padStart(2, "0")}`,
   title: `Example role ${n}`,
   clientName: n % 2 ? "Contoso Bank" : null,
@@ -19,6 +26,22 @@ test.describe("Home and navigation", () => {
     await page.route("**/api/v1/positions", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [1, 2, 3, 4, 5, 6, 7].map((n) => job(n, n === 2 ? null : 80 + n)), aiEnabled: false }) }),
     );
+    // New jobs: nothing checked today at first; the search is offered, made once on request, and then shown.
+    const listing = (n: number) => ({
+      id: `l${n}`, title: `Backend Engineer ${n}`, company: "Fabrikam", location: "Austin, TX", remote: n === 2, postedAt: new Date().toISOString(), source: "LinkedIn", applyUrl: null,
+      description: "Build services in C# and run them on Azure. ".repeat(4), employmentType: null, salary: null, matchedSkills: n === 1 ? ["C#", "Azure"] : [], matchedTopStrengths: 0, sources: ["LinkedIn"], categories: [],
+    });
+    let checked = false;
+    const searches: string[] = [];
+    await page.route("**/api/v1/job-search/latest", (route) =>
+      route.fulfill({ json: checked ? { configured: true, canSearch: true, items: [listing(1), listing(2)], fetchedAt: new Date().toISOString(), searchesLeftToday: 14, total: 9 } : { configured: true, canSearch: true, items: [], fetchedAt: null, searchesLeftToday: 15, total: 0 } }),
+    );
+    await page.route("**/api/v1/job-search/defaults", (route) => route.fulfill({ json: { configured: true, keywords: "Backend Engineer", skillWords: "C#, Azure", location: "Austin, TX", searchesLeftToday: 15, skills: 4 } }));
+    await page.route("**/api/v1/job-search?**", (route) => {
+      searches.push(new URL(route.request().url()).search);
+      checked = true;
+      return route.fulfill({ json: { configured: true, items: [], fromKept: false, fetchedAt: new Date().toISOString(), searchesLeftToday: 14, page: 1, hasMore: false, skillsCompared: 4 } });
+    });
 
     await page.goto("/");
     await expect(page).toHaveURL(/\/home$/);
@@ -26,7 +49,8 @@ test.describe("Home and navigation", () => {
 
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "Jobs", "Learn", "Resumes", "Profile"]);
+    // (On a wide screen Profile is in the person's own menu, not among the places.)
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
     // Every main page has a back arrow to Home; Home itself has none.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
@@ -35,30 +59,108 @@ test.describe("Home and navigation", () => {
       await page.getByRole("link", { name: "Back to Home" }).click();
       await expect(page).toHaveURL(/\/home$/);
     }
-    await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    // There is no "Home" among the places: the logo goes there, as a site's logo does.
+    const home = page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i });
+    await expect(home).toHaveAttribute("aria-current", "page");
+    await page.goto("/learn");
+    await expect(home).not.toHaveAttribute("aria-current", "page");
+    await home.click();
+    await expect(page).toHaveURL(/\/home$/);
+    // It looks like a logo: a mark and the name, with no underline, no border and no surface of its own, and a pointer over it.
+    await expect(home).toContainText("CAREER STUDIO");
+    await expect(home.locator(".logo-mark")).toBeVisible();
+    expect(await home.evaluate((el) => { const c = getComputedStyle(el); return [c.textDecorationLine, c.borderTopStyle, c.backgroundColor, c.cursor]; })).toEqual(["none", "none", "rgba(0, 0, 0, 0)", "pointer"]);
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(1);
-    // Who is signed in, and the way out, are in the side bar where they can be seen: not inside the Settings panel.
+    // The person's own menu, under the icon at the right of the bar: who is signed in, their profile, and the way out.
     const side = page.getByRole("banner");
-    await expect(side.getByText(/^Signed in as .+@.+/)).toBeAttached();
+    const account = side.getByRole("button", { name: "Your account" });
+    await expect(account).toHaveAttribute("aria-expanded", "false");
+    await expect(side.getByRole("button", { name: "Sign out" })).toHaveCount(0); // not until it is opened
+    await account.click();
+    await expect(side.getByText("Signed in as")).toBeVisible();
+    await expect(side.getByText(/^[^@\s]+@[^@\s]+$/)).toBeVisible();
+    await expect(side.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/profile");
     await expect(side.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    // Escape closes it and gives the keyboard back to the button. Settings, beside it, does not repeat the way out.
+    await page.keyboard.press("Escape");
+    await expect(account).toBeFocused();
+    await expect(side.getByRole("link", { name: "My profile" })).toHaveCount(0);
     await page.getByRole("button", { name: "Settings" }).click();
-    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
     await page.keyboard.press("Escape");
     // The four places to go, as tiles.
     await expect(page.getByRole("navigation", { name: "Where to go" }).getByRole("link")).toHaveCount(4);
 
     await expect(page.getByRole("region", { name: "Your base resume" }).getByRole("link", { name: "Avery base" })).toHaveAttribute("href", /\/resumes\/.+\/edit$/);
-    const recent = page.getByRole("list", { name: "Recent jobs" }).getByRole("listitem");
-    await expect(recent).toHaveCount(5);
-    await expect(recent.nth(0)).toContainText("81% match");
-    await expect(recent.nth(1)).toContainText("Not analysed");
+    // Applications: how many jobs are at each stage, then the open ones, each with its status and the next thing to do.
+    const apps = page.getByRole("region", { name: "Your applications" });
+    await expect(apps.getByLabel("Jobs at each stage").getByRole("definition")).toHaveText(["2", "1", "2", "1", "1"]);
+    await expect(apps.getByLabel("Jobs at each stage").getByRole("term")).toHaveText(["Saved", "Applied", "Interviewing", "Offer", "Closed"]);
+    const open = apps.getByRole("list", { name: "Open applications" }).getByRole("listitem");
+    await expect(open).toHaveCount(5); // the closed one is not among them, and there is room for five
+    await expect(open.nth(0)).toContainText("81% match");
+    await expect(open.nth(0)).toContainText("Saved");
+    await expect(open.nth(0).getByRole("link", { name: "Next for Example role 1: Tailor your resume for it" })).toHaveAttribute("href", /\/jobs\/.+01#tailor$/);
+    await expect(open.nth(1).getByRole("link", { name: /Send your resume, then mark it applied/ })).toHaveAttribute("href", /#reply$/);
+    await expect(open.nth(2).getByRole("link", { name: /Prepare for the interview/ })).toHaveAttribute("href", /#prepare$/);
+    await expect(open.nth(3)).toContainText("Interviewing");
+    await expect(open.nth(4).getByRole("link", { name: /Go over your interview notes/ })).toHaveAttribute("href", /#prepare$/);
+    await expect(apps.getByRole("link", { name: "All my jobs" })).toHaveAttribute("href", "/jobs#history");
+
+    // New jobs: the page does not search by itself. Asked to, it makes the search Find jobs opens with, once.
+    // (Visiting Find jobs earlier in this test made its own opening search; start again from a day with none.)
+    checked = false;
+    searches.length = 0;
+    await page.reload();
+    const fresh = page.getByRole("region", { name: "New jobs for you" });
+    await expect(fresh.getByText("Today's jobs for your role have not been checked yet.")).toBeVisible();
+    await expect(fresh.getByText("Uses one of your 15 job searches left today.")).toBeVisible();
+    expect(searches).toEqual([]);
+    await fresh.getByRole("button", { name: "Check today's jobs" }).click();
+    const found = fresh.getByRole("list", { name: "New jobs for you" }).getByRole("listitem");
+    await expect(found).toHaveCount(2);
+    expect(searches).toEqual(["?keywords=Backend+Engineer&skills=C%23%2C+Azure&location=Austin%2C+TX&posted=today"]);
+    await expect(found.nth(0)).toContainText("Fabrikam · Austin, TX · Posted today");
+    await expect(found.nth(0)).toContainText("Names your skills: C#, Azure");
+    await expect(found.nth(1)).toContainText("Fabrikam · Remote");
+    await expect(fresh.getByRole("link", { name: "See all 9 in Find jobs" })).toHaveAttribute("href", "/find-jobs");
+    await expect(fresh.getByRole("button", { name: "Check today's jobs" })).toHaveCount(0);
+    if (process.env.LOOK_SHOTS) {
+      await page.waitForTimeout(1500); // let the entrance animations finish
+      await apps.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-signed-in.png` });
+      await fresh.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-signed-in-2.png` });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-full.png`, fullPage: true });
+    }
     await expectNoA11yViolations(page);
 
-    // On a phone the places sit along the bottom and nothing scrolls sideways.
+    // The application's name is on the page at every width, once, and nothing in the bar overlaps or runs off the edge.
+    const nameShown = () => page.locator(".brand").evaluateAll((els) => els.filter((e) => e.getClientRects().length > 0).map((e) => e.textContent));
+    const barFits = () =>
+      page.evaluate(() => {
+        const parts = [...document.querySelectorAll(".sidebar .brand, .sidebar .shell-nav a, .sidebar .menu-wrap > .btn")].filter((e) => e.getClientRects().length > 0).map((e) => e.getBoundingClientRect());
+        const inOrder = parts.slice().sort((a, b) => a.left - b.left);
+        const sameRow = inOrder.every((r) => Math.abs(r.top + r.height / 2 - (inOrder[0]!.top + inOrder[0]!.height / 2)) < 30);
+        return sameRow && inOrder.every((r, i) => i === 0 || r.left >= inOrder[i - 1]!.right - 1) && Math.max(...parts.map((r) => r.right)) <= window.innerWidth;
+      });
+    expect(await nameShown()).toEqual(["CAREER STUDIO"]);
+    for (const width of [761, 820, 960, 1100, 1199, 1200, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect({ width, name: await nameShown(), fits: await barFits() }).toEqual({ width, name: ["CAREER STUDIO"], fits: true });
+    }
+
+    // On a phone the places sit along the bottom and nothing scrolls sideways. The name has a strip of its own at the top.
     await page.setViewportSize({ width: 390, height: 800 });
-    await expect(nav.getByRole("link", { name: "Jobs", exact: true })).toBeInViewport();
-    // On a phone there is no side bar: the account and the way out head the Settings panel.
-    await expect(side.getByRole("button", { name: "Sign out" })).toHaveCount(0);
+    expect(await nameShown()).toEqual(["CAREER STUDIO"]);
+    await expect(page.locator(".phone-brand")).toBeInViewport();
+    await expect(nav.getByRole("link", { name: "My jobs", exact: true })).toBeInViewport();
+    // On a phone Profile is one of the places along the bottom, and the account and the way out head the Settings panel.
+    await expect(nav.getByRole("link", { name: "Profile" })).toBeVisible();
+    await expect(side.getByRole("button", { name: "Your account" })).toHaveCount(0);
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     await page.keyboard.press("Escape");
@@ -66,8 +168,14 @@ test.describe("Home and navigation", () => {
     await expectNoA11yViolations(page);
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    // The main button goes to the new-job form with the first field ready.
+    // A new job goes straight into the form for tailoring to it.
     await page.unroute("**/api/v1/positions");
+    await page.getByRole("button", { name: "Tailor to this job: Backend Engineer 1 at Fabrikam" }).click();
+    await expect(page).toHaveURL(/\/jobs#tailor$/);
+    await expect(page.getByLabel("Job title")).toHaveValue("Backend Engineer 1");
+    await page.goto("/home");
+
+    // The main button goes to the new-job form with the first field ready.
     await page.getByRole("link", { name: "Tailor a resume", exact: true }).click();
     await expect(page).toHaveURL(/\/jobs#tailor$/);
     await expect(page.getByLabel("Job title")).toBeFocused();
@@ -90,7 +198,7 @@ test.describe("Home and navigation", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "Welcome" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Upload your resume", exact: true })).toHaveAttribute("href", "/profile");
-    await expect(page.getByText("None yet. The jobs you tailor a resume to are listed here.")).toBeVisible();
+    await expect(page.getByText("None yet. Add a job you want to apply for and it is tracked here, with the next thing to do for it.")).toBeVisible();
 
     // A new account is shown its first steps, in order, with the next one marked.
     const started = page.getByRole("region", { name: "Get started" });

@@ -11,6 +11,8 @@ import { AppShell } from "../AppShell";
 import { BackLink } from "../BackLink";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
+import { CourseIcon, courseStyle } from "./courseLook";
+import { LessonSearch } from "./LessonSearch";
 import { useAudience } from "./useAudience";
 import { useLessons } from "./useLessons";
 import { useProgress } from "./useProgress";
@@ -30,14 +32,39 @@ export function LearnCatalog() {
   const { forYou, others } = coursesFor(open, audience);
   // Personal only when the profile says who they are and there is something for them: otherwise one list, as for anyone.
   const personal = known && audience !== null && forYou.length > 0 && others.length > 0;
+  // What there is in all, for the top of the page.
+  const everyLesson = open.flatMap((c) => lessonsIn(c.key, all));
+  const hours = Math.round(everyLesson.reduce((sum, l) => sum + l.minutes, 0) / 60);
+  const finishedInAll = doneCount(progress, everyLesson.map((l) => l.slug));
 
   return (
     <AppShell>
       <BackLink href="/home" to="Home" />
-      <div className="page-head">
-        <div>
+      {/* The top of the page: what Learn is, how much of it there is, and how far this person has got. */}
+      <div className="learn-hero">
+        <div className="learn-hero-text">
           <h1>Learn</h1>
-          <p className="muted">Choose a course. Each one is made of small lessons, about ten minutes each, told step by step with a picture that changes as you go.</p>
+          <p>Choose a course. Each one is made of small lessons, about ten minutes each, told step by step with a picture that changes as you go.</p>
+          <dl className="learn-hero-stats" aria-label="What there is to learn">
+            <div>
+              <dt>Courses</dt>
+              <dd>{open.length}</dd>
+            </div>
+            <div>
+              <dt>Lessons</dt>
+              <dd>{everyLesson.length}</dd>
+            </div>
+            <div>
+              <dt>Hours, about</dt>
+              <dd>{hours}</dd>
+            </div>
+            {begun && (
+              <div>
+                <dt>Finished by you</dt>
+                <dd>{finishedInAll}</dd>
+              </div>
+            )}
+          </dl>
         </div>
         <span className="learn-progress-actions">
           {/* Only the owner writes lessons; the server refuses anyone else whatever this page shows. */}
@@ -53,6 +80,7 @@ export function LearnCatalog() {
           )}
         </span>
       </div>
+      <LessonSearch />
       {problem && (
         <div className="notice error" role="alert">
           <div>{problem}</div>
@@ -92,13 +120,18 @@ export function LearnCatalog() {
               const next = lessons.find((l) => progress[l.slug] && !progress[l.slug]!.done) ?? lessons.find((l) => !progress[l.slug]?.done);
               const minutes = lessons.reduce((sum, l) => sum + l.minutes, 0);
               return (
-                <li key={c.key} className="card learn-course">
-                  <h3>
-                    <Link href={`/learn/${c.key}`}>{c.title}</Link>
-                  </h3>
+                <li key={c.key} className={`card learn-course${done === lessons.length ? " is-finished" : ""}`} style={courseStyle(c.key)}>
+                  <div className="learn-course-head">
+                    <CourseIcon course={c.key} />
+                    <h3>
+                      <Link href={`/learn/${c.key}`}>{c.title}</Link>
+                    </h3>
+                  </div>
                   <p>{c.about}</p>
-                  <p className="hint">
-                    {lessons.length} lessons · about {minutes} minutes · {c.modules.length} modules
+                  <p className="learn-course-meta">
+                    <span>{lessons.length} lessons</span>
+                    <span>about {minutes} minutes</span>
+                    <span>{c.modules.length} modules</span>
                   </p>
                   <div className="learn-course-progress">
                     <progress value={done} max={lessons.length} aria-label={`${c.title}: lessons finished`} />
@@ -107,14 +140,14 @@ export function LearnCatalog() {
                     </span>
                   </div>
                   <div className="learn-course-actions">
-                    <Link href={`/learn/${c.key}`} className="btn">
-                      See the lessons<span className="sr-only"> in {c.title}</span>
-                    </Link>
                     {next && (
                       <Link href={lessonPath(next)} className="btn btn-primary">
                         {started ? "Continue" : "Start"}: {next.title}
                       </Link>
                     )}
+                    <Link href={`/learn/${c.key}`} className="link-go">
+                      See the lessons<span className="sr-only"> in {c.title}</span>
+                    </Link>
                   </div>
                 </li>
               );
@@ -128,8 +161,11 @@ export function LearnCatalog() {
         <p className="muted">Not written yet. They are listed so you can see what is planned.</p>
         <ul className="learn-courses" aria-label="Coming courses">
           {coming.map((c) => (
-            <li key={c.key} className="card learn-course is-coming">
-              <h3>{c.title}</h3>
+            <li key={c.key} className="card learn-course is-coming" style={courseStyle(c.key)}>
+              <div className="learn-course-head">
+                <CourseIcon course={c.key} />
+                <h3>{c.title}</h3>
+              </div>
               <p>{c.about}</p>
               <p className="hint">Will cover: {c.topics.join(", ")}.</p>
               <span className="badge">Coming</span>

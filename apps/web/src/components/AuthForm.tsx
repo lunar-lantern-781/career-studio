@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { hasAccount } from "@/lib/account";
 import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
+import { AppShell } from "./AppShell";
 
 type Kind = "signin" | "signup";
 const nextFromAddress = () => safeNext(new URLSearchParams(window.location.search).get("next"));
@@ -96,9 +97,9 @@ export function AuthForm({ kind }: { kind: Kind }) {
     );
 
   return (
-    <main className="auth-page" id="main">
+    <AppShell>
+      <div className="auth-page">
       <div className="auth-card card">
-        <div className="brand">CAREER STUDIO</div>
         <h1>{signup ? "Create your account" : "Sign in"}</h1>
         <p className="muted">
           {signup ? "Your profile, jobs and resumes are kept under your own account. Nobody else can see them." : "Welcome back. Sign in to open your resumes and jobs."}
@@ -218,6 +219,7 @@ export function AuthForm({ kind }: { kind: Kind }) {
           )}
         </p>
       </div>
-    </main>
+    </div>
+    </AppShell>
   );
 }

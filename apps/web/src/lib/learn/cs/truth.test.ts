@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { lessonsIn } from "../catalog";
+import { LESSONS } from "../lessons";
 import { assemble, checkNames, compilerMessages, readRun } from "../remoteRun";
 
 /**
@@ -49,7 +50,7 @@ function run(code: string, setup = ""): { output: string[]; warnings: { line: nu
   return { output: errors.length > 0 ? [] : output, warnings, errors, errorMessages };
 }
 
-const lessons = lessonsIn("csharp");
+const lessons = lessonsIn("csharp", LESSONS);
 // Each distinct program is run once; every step that shows it is checked against that one run.
 const programs = new Map<string, ReturnType<typeof run>>();
 const resultOf = (code: string, setup?: string) => programs.get(code) ?? programs.set(code, run(code, setup)).get(code)!;

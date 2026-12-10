@@ -52,10 +52,10 @@ test.describe("Jobs", () => {
     });
 
     await page.goto("/resumes");
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Jobs", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Jobs", level: 1 })).toBeVisible();
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "My jobs", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "My jobs", level: 1 })).toBeVisible();
     // The form for a new job is shown first; the jobs already added are on their own tab.
-    const jobTabs = page.getByRole("tablist", { name: "Jobs" }).getByRole("tab");
+    const jobTabs = page.getByRole("tablist", { name: "My jobs" }).getByRole("tab");
     await expect(jobTabs).toHaveText([/^New job$/, /^History\d+$/]);
     await expect(jobTabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeHidden();
@@ -111,9 +111,29 @@ test.describe("Jobs", () => {
     await expectNoA11yViolations(page);
     expect(posts).toBe(1);
 
-    await page.getByRole("link", { name: "Back to Jobs" }).click();
+    // Where the application stands is the person's own record: set on the job's page, kept, and shown in the list.
+    const status = page.getByLabel("Status", { exact: true });
+    await expect(status).toHaveValue("saved");
+    await expect(status.getByRole("option")).toHaveText(["Saved", "Applied", "Interviewing", "Offer", "Closed"]);
+    const saved = page.waitForResponse((r) => r.url().endsWith("/stage") && r.request().method() === "PUT");
+    await status.selectOption("applied");
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await expect(page.getByLabel("Status", { exact: true })).toHaveValue("applied");
+    // A status the server will not keep is put back, and the page says so.
+    await page.route("**/api/v1/positions/*/stage", (route) => route.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ status: 503, code: "unavailable", title: "Unavailable", detail: "Try again in a moment." }) }));
+    await page.getByLabel("Status", { exact: true }).selectOption("offer");
+    await expect(page.getByRole("alert").filter({ hasText: "The status was not saved." })).toBeVisible();
+    await expect(page.getByLabel("Status", { exact: true })).toHaveValue("applied");
+    await page.unroute("**/api/v1/positions/*/stage");
+
+    await page.getByRole("link", { name: "Back to My jobs" }).click();
     const row = page.getByRole("list", { name: "Your positions" }).getByRole("listitem").filter({ hasText: title });
     await expect(row).toContainText("Contoso Bank");
+    await expect(row.getByLabel(`Status of ${title}`)).toHaveValue("applied");
+    await row.getByLabel(`Status of ${title}`).selectOption("interviewing");
+    await expect(row.getByLabel(`Status of ${title}`)).toHaveValue("interviewing");
+    await expectNoA11yViolations(page);
     await expect(row).toContainText("Not analysed");
 
     // Delete asks first.
@@ -619,7 +639,7 @@ test.describe("Jobs", () => {
   test("an unknown position says so", async ({ page }) => {
     await page.goto("/jobs/00000000-0000-7000-8000-0000000000ff");
     await expect(page.getByRole("heading", { name: "Position not found" })).toBeVisible();
-    await page.getByRole("link", { name: "Back to Jobs" }).click();
+    await page.getByRole("link", { name: "Back to My jobs" }).click();
     await expect(page).toHaveURL(/\/jobs#history$/);
   });
 

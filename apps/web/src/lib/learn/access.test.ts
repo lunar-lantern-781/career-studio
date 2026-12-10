@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VISITOR_STEPS, beyondPreview } from "./access";
-import { LESSONS } from "./catalog";
+import { LESSONS } from "./lessons";
 
 describe("what a visitor may read of a lesson", () => {
   it("the first steps, and no further; someone with an account, all of it", () => {

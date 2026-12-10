@@ -3,9 +3,11 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ACCOUNT_LIMITS, confirmProblem, newPasswordProblem } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
+import { clearAllDrafts } from "@/lib/editor/draft";
+import { Dialog } from "./Dialog";
 import { signOutAndLeave, useSession } from "./Session";
 
-/** The account in use: its email address, a way to change the password, and sign out. */
+/** The account in use: its email address, a way to change the password, sign out, and deleting the account for good. */
 export function AccountSettings() {
   const session = useSession();
   const [current, setCurrent] = useState("");
@@ -18,6 +20,33 @@ export function AccountSettings() {
   const [busy, setBusy] = useState(false);
   const currentRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLInputElement>(null);
+  // Deleting the account: asked for in a dialog of its own, with the password, so it cannot happen by a slip.
+  const [deleting, setDeleting] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteRef = useRef<HTMLInputElement>(null);
+
+  const deleteAccount = async (e: FormEvent) => {
+    e.preventDefault();
+    if (deleteBusy) return;
+    if (!deletePassword) {
+      setDeleteProblem("Enter your password.");
+      deleteRef.current?.focus();
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteProblem(null);
+    try {
+      await api.deleteAccount(deletePassword);
+      clearAllDrafts(window.localStorage);
+      window.location.assign("/home");
+    } catch (err) {
+      setDeleteProblem(err instanceof ApiError && err.status === 422 ? (Object.values(err.errors).flat()[0] ?? err.message) : describeError(err));
+      setDeleteBusy(false);
+      deleteRef.current?.focus();
+    }
+  };
 
   if (!session) return null;
   if (session.mode === "local")
@@ -163,6 +192,70 @@ export function AccountSettings() {
           </span>
         </div>
       </form>
+
+      <div className="account-delete">
+        <h3>Delete this account</h3>
+        <p className="muted">
+          Removes your profile, every resume and its versions, your jobs with their tailoring and replies, your lesson progress and anything
+          found in your email, for good. It cannot be undone.
+        </p>
+        <div>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => {
+              setDeletePassword("");
+              setDeleteProblem(null);
+              setDeleting(true);
+            }}
+          >
+            Delete my account…
+          </button>
+        </div>
+      </div>
+
+      <Dialog open={deleting} title="Delete your account?" onClose={() => setDeleting(false)} dismissible={!deleteBusy}>
+        <form onSubmit={deleteAccount} noValidate>
+          <div className="dialog-body">
+            <p>
+              Everything kept for <strong>{session.email}</strong> will be removed for good: your profile, resumes, jobs, lesson progress and
+              anything found in your email. This cannot be undone. Download any resume you want to keep first.
+            </p>
+            <div className="field">
+              <label htmlFor="account-delete-password">Your password, to confirm</label>
+              <input
+                ref={deleteRef}
+                id="account-delete-password"
+                className="input"
+                type="password"
+                autoComplete="current-password"
+                maxLength={ACCOUNT_LIMITS.maxPassword}
+                data-autofocus
+                value={deletePassword}
+                onChange={(e) => {
+                  setDeletePassword(e.target.value);
+                  setDeleteProblem(null);
+                }}
+                aria-invalid={deleteProblem ? true : undefined}
+                aria-describedby={deleteProblem ? "account-delete-error" : undefined}
+              />
+              {deleteProblem && (
+                <span id="account-delete-error" className="field-msg error" role="alert">
+                  <span className="tag">Error:</span> {deleteProblem}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="dialog-foot">
+            <button type="button" className="btn" disabled={deleteBusy} onClick={() => setDeleting(false)}>
+              Keep my account
+            </button>
+            <button type="submit" className="btn btn-danger" disabled={deleteBusy} aria-busy={deleteBusy}>
+              {deleteBusy ? "Deleting…" : "Delete account for good"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
     </section>
   );
 }

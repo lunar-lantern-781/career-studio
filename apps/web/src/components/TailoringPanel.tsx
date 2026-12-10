@@ -19,6 +19,7 @@ import {
 } from "@/lib/jobs";
 import { DownloadControl, FormatChoice } from "./DownloadControl";
 import { TailoringReview } from "./TailoringReview";
+import { Says } from "./Says";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 type Problem = { message: string; needsBase: boolean };
@@ -238,7 +239,9 @@ export function TailoringPanel({
         <div className="notice error" role="alert">
           <div>
             <strong>Tailoring could not be loaded.</strong>
-            <p>{load.message}</p>
+            <p>
+              <Says text={load.message} />
+            </p>
           </div>
           <div className="actions">
             <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
@@ -264,7 +267,9 @@ export function TailoringPanel({
             <div className="notice warning">
               <div>
                 {tailoring.warnings.map((w) => (
-                  <p key={w}>{w}</p>
+                  <p key={w}>
+                    <Says text={w} />
+                  </p>
                 ))}
               </div>
             </div>
@@ -334,7 +339,9 @@ export function TailoringPanel({
             <div className="notice error" role="alert">
               <div>
                 <strong>That did not work.</strong>
-                <p>{problem.message}</p>
+                <p>
+                  <Says text={problem.message} />
+                </p>
               </div>
               {problem.needsBase && (
                 <div className="actions">

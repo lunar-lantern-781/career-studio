@@ -14,6 +14,9 @@ export function useProgress(): { progress: Progress; reach: (slug: string, step:
   const session = useSession();
   const key = ownerKey(session?.email);
   const account = session?.signedIn === true && session.guest !== true;
+  // Until it is known who this is, nothing is recorded: a step reached in that moment would be kept under
+  // nobody's name, and lost to the person if they moved on before it was known. It is recorded as soon as it is.
+  const known = session !== null;
   const [progress, setProgress] = useState<Progress>({});
   const latest = useRef<Progress>({});
   const set = useCallback(
@@ -45,13 +48,14 @@ export function useProgress(): { progress: Progress; reach: (slug: string, step:
 
   const reach = useCallback(
     (slug: string, step: number, totalSteps: number) => {
+      if (!known) return;
       const next = reachStep(latest.current, slug, step, totalSteps);
       if (next === latest.current) return;
       set(next);
       // Without an account there is nowhere on the server to keep it: it stays in this browser.
       if (account) void api.saveLessonProgress(slug, next[slug]!).catch(() => undefined);
     },
-    [set, account],
+    [set, account, known],
   );
 
   /** Forgets everything, on the account first: if that fails nothing is forgotten here either. */

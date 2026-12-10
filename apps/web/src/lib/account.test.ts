@@ -20,12 +20,17 @@ describe("who may open what", () => {
   });
   it("lets anyone open the start page, the sign-in pages and the lessons, and nothing else", () => {
     for (const path of ["/learn", "/learn/dsa", "/learn/project-management/pm-risk"]) expect(isPublicPage(path)).toBe(true);
-    for (const path of ["/learn/studio", "/learning", "/find-jobs"]) expect(isPublicPage(path)).toBe(false);
+    expect(isPublicPage("/find-jobs")).toBe(true); // a visitor is shown a preview there
+    for (const path of ["/learn/studio", "/learning", "/find-jobs-now"]) expect(isPublicPage(path)).toBe(false);
+    // A published portfolio is for anyone with its address; the editor is the owner's.
+    for (const path of ["/p/avery-example", "/p/avery-example/"]) expect(isPublicPage(path)).toBe(true);
+    for (const path of ["/portfolio", "/p", "/p/", "/p/a/b", "/profile"]) expect(isPublicPage(path)).toBe(false);
     for (const path of ["/home", "/signin", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/complete-signup"]) expect(isPublicPage(path)).toBe(true);
     for (const path of ["/jobs", "/jobs/123", "/profile", "/resumes", "/settings", "/homepage"]) expect(isPublicPage(path)).toBe(false);
   });
   it("keeps a free try out of the pages about an account's own things", () => {
-    for (const path of ["/profile", "/resumes", "/resumes/abc", "/settings", "/find-jobs", "/learn/studio"]) expect(needsAccount(path)).toBe(true);
+    for (const path of ["/profile", "/resumes", "/resumes/abc", "/settings", "/job-emails", "/learn/studio"]) expect(needsAccount(path)).toBe(true);
+    expect(needsAccount("/find-jobs")).toBe(false);
     // The lessons are for everyone, a free try included.
     for (const path of ["/home", "/jobs", "/jobs/123", "/learn", "/learn/system-design/load-balancing"]) expect(needsAccount(path)).toBe(false);
   });

@@ -9,6 +9,7 @@ namespace CareerStudio.Api.Endpoints;
 
 public sealed record CredentialsRequest(string? Email, string? Password);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+public sealed record DeleteAccountRequest(string? Password);
 
 /// <param name="Mode">"accounts" when people sign in; "local" when the app runs for one person without a sign-in.</param>
 /// <param name="ConfirmEmail">True when this account still has to open the link emailed to it; AI features wait for that.</param>
@@ -16,7 +17,7 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewP
 /// <param name="SignupByEmail">True when an account is started with a name and an email address and finished from an emailed link.</param>
 /// <param name="SignupResume">The name of the resume uploaded when the account was started, while it waits to be read into the profile.</param>
 public sealed record SessionDto(string Mode, bool SignedIn, string? Email, bool RegistrationOpen, bool ConfirmEmail = false, bool Owner = false,
-    bool SignupByEmail = false, string? SignupResume = null, bool Guest = false, bool GuestUsed = false, bool GuestsAllowed = false, int? GuestKeepHours = null);
+    bool SignupByEmail = false, string? SignupResume = null, bool Guest = false, bool GuestUsed = false, bool GuestsAllowed = false, int? GuestKeepHours = null, int? GuestJobs = null);
 public sealed record EmailRequest(string? Email);
 public sealed record SignupLinkDto(string FirstName, string Email);
 public sealed record TokenRequest(string? Token);
@@ -39,13 +40,13 @@ public static class AuthEndpoints
             // A visitor trying the app has a session but no account: no email address, nothing to confirm.
             if (user is not null && AccountManager.IsGuest(user))
                 return Results.Ok(new SessionDto("accounts", true, null, svc.RegistrationOpen, SignupByEmail: svc.SignupByEmail,
-                    Guest: true, GuestUsed: await svc.GuestUsedAsync(user.Id, ct), GuestsAllowed: true, GuestKeepHours: svc.GuestKeepHours));
+                    Guest: true, GuestUsed: await svc.GuestUsedAsync(user.Id, ct), GuestsAllowed: true, GuestKeepHours: svc.GuestKeepHours, GuestJobs: svc.GuestJobs));
             return Results.Ok(new SessionDto("accounts", user is not null, user?.Email, svc.RegistrationOpen,
                 user is { EmailVerifiedAt: null } && svc.VerificationRequired, user is not null && await svc.IsOwnerAsync(user.Id, ct),
-                svc.SignupByEmail, user is null ? null : await svc.SignupResumeNameAsync(user.Id, ct), GuestsAllowed: svc.GuestsAllowed));
+                svc.SignupByEmail, user is null ? null : await svc.SignupResumeNameAsync(user.Id, ct), GuestsAllowed: svc.GuestsAllowed, GuestJobs: svc.GuestsAllowed ? svc.GuestJobs : null));
         }).AllowAnonymous();
 
-        // Trying the app without an account: a temporary session that may make one tailored resume (ADR 0028).
+        // Trying the app without an account: a temporary session that may make a couple of tailored resumes (ADR 0028, ADR 0044).
         auth.MapPost("/guest", async (HttpContext http, AccountManager svc, CancellationToken ct) =>
         {
             RequireAccounts(accounts);
@@ -163,11 +164,37 @@ public static class AuthEndpoints
             return Results.Ok(new SessionDto("accounts", true, user.Email, svc.RegistrationOpen, user.EmailVerifiedAt is null && svc.VerificationRequired));
         }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);
 
-        auth.MapPost("/sign-out", async (HttpContext http) =>
+        // Ends this session on the server as well as in this browser: a copy of its cookie stops working too.
+        auth.MapPost("/sign-out", async (HttpContext http, AccountManager svc, CancellationToken ct) =>
         {
-            if (accounts) await http.SignOutAsync(Accounts.Scheme);
+            if (accounts)
+            {
+                var signedIn = await http.AuthenticateAsync(Accounts.Scheme);
+                if (signedIn.Succeeded && Guid.TryParse(signedIn.Principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id)
+                    && signedIn.Principal.FindFirst(Accounts.SessionClaim)?.Value is { Length: > 0 } session)
+                    await svc.EndSessionAsync(id, session, ct);
+                await http.SignOutAsync(Accounts.Scheme);
+            }
             return Results.NoContent();
         }).AllowAnonymous();
+
+        // Deletes the account and everything kept for it. A Gmail permission is given up at Google first, while there
+        // is still an account to act for; if that fails the account is deleted all the same.
+        auth.MapPost("/delete-account", async (DeleteAccountRequest body, HttpContext http, AccountManager svc, ICurrentUser me,
+            CareerStudio.Modules.Inbox.Managers.MailManager mail, ILoggerFactory logs, CancellationToken ct) =>
+        {
+            RequireAccounts(accounts);
+            if (me.IsGuest) throw new AccountException(409, "no_password", "A free try has no account to delete: its work is removed on its own.");
+            await svc.CheckPasswordForDeletionAsync(me.UserId, body.Password, ct);
+            try { await mail.DeleteAllAsync(ct); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                logs.CreateLogger("CareerStudio.Account").LogWarning("Mail connections could not be given up before an account was deleted: {Reason}", e.GetType().Name);
+            }
+            await svc.DeleteAccountAsync(me.UserId, body.Password, ct);
+            await http.SignOutAsync(Accounts.Scheme);
+            return Results.NoContent();
+        }).RequireRateLimiting(RateLimitPolicy);
 
         // The session that changes the password stays signed in; every other one ends.
         auth.MapPost("/password", async (ChangePasswordRequest body, HttpContext http, AccountManager svc, ICurrentUser me, CancellationToken ct) =>

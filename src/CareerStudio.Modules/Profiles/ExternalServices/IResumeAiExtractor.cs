@@ -12,4 +12,8 @@ public interface IResumeAiExtractor
     Task<ResumeExtraction> ExtractAsync(string resumeText, CancellationToken ct);
 }
 
-public sealed class AiExtractionException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class AiExtractionException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>True only when the provider did no work it charges for (not configured, unreachable, or it turned the request away).</summary>
+    public bool NotCharged { get; init; }
+}

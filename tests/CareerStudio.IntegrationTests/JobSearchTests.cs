@@ -273,6 +273,7 @@ public sealed class VisitorSearchFactory : JobSearchFactory
         ["JobSearch:VisitorDailySearches"] = "2",
         ["JobSearch:VisitorMonthlySearches"] = "3",
         ["JobSearch:VisitorResults"] = "2",
+        ["JobSearch:VisitorOpens"] = "1",
     };
 
     public HttpClient Browser()
@@ -315,12 +316,34 @@ public class VisitorSearchTests(VisitorSearchFactory factory) : IClassFixture<Vi
             Assert.Equal((3, false, true), (first["total"]!.GetValue<int>(), first["fromKept"]!.GetValue<bool>(), first["configured"]!.GetValue<bool>()));
             Assert.Null(first["items"]![0]!["description"]);
             Assert.Null(first["items"]![0]!["matchedSkills"]);
-            Assert.Equal("https://jobs.example/2", first["items"]![0]!["applyUrl"]!.GetValue<string>());
+            // Nor the link to the posting: that comes with opening a listing, which a free try does for only a few.
+            Assert.Null(first["items"]![0]!["applyUrl"]);
+            Assert.Equal(("j2", false, 1), (first["items"]![0]!["id"]!.GetValue<string>(), first["items"]![0]!["opened"]!.GetValue<bool>(), first["opensLeft"]!.GetValue<int>()));
             Assert.Equal(("Project Manager", "Texas", "week"), (factory.Jobs.Asked.Last().Keywords, factory.Jobs.Asked.Last().Location, factory.Jobs.Asked.Last().Posted));
 
             // The same search again is answered from what was kept, and costs nothing.
             var again = await (await visitor.GetAsync($"{Url}?keywords=project%20manager&location=texas")).ReadJsonAsync();
             Assert.True(again["fromKept"]!.GetValue<bool>());
+            Assert.Equal(asked + 1, factory.Jobs.Count);
+
+            // One of the listings shown is opened in full: its description and where it was posted. It costs no search.
+            const string Open = Url + "/listing?keywords=project%20manager&location=texas";
+            await (await stranger.GetAsync($"{Open}&id=j2")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+            var opened = await (await visitor.GetAsync($"{Open}&id=j2")).ReadJsonAsync();
+            Assert.Equal(("Senior Project Manager", "Another description.", "https://jobs.example/2", 0),
+                (opened["title"]!.GetValue<string>(), opened["description"]!.GetValue<string>(), opened["applyUrl"]!.GetValue<string>(), opened["opensLeft"]!.GetValue<int>()));
+            // Opening it again does not count; a different one is over this copy's limit of one, and nothing of it is sent.
+            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{Open}&id=j2")).StatusCode);
+            var over = await visitor.GetAsync($"{Open}&id=j3");
+            await over.AssertProblemAsync(HttpStatusCode.TooManyRequests, "open_limit_reached");
+            Assert.DoesNotContain("A third.", await over.Content.ReadAsStringAsync());
+            // A listing the preview did not show, one that does not exist, and a search nobody made: not found.
+            await (await visitor.GetAsync($"{Open}&id=j1")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await visitor.GetAsync($"{Open}&id=nothing")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await visitor.GetAsync($"{Url}/listing?keywords=never%20searched&id=j2")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            // The list now says which one was opened, and that none are left.
+            var after = await (await visitor.GetAsync($"{Url}?keywords=project%20manager&location=texas")).ReadJsonAsync();
+            Assert.Equal((true, false, 0), (after["items"]![0]!["opened"]!.GetValue<bool>(), after["items"]![1]!["opened"]!.GetValue<bool>(), after["opensLeft"]!.GetValue<int>()));
             Assert.Equal(asked + 1, factory.Jobs.Count);
 
             // Two new searches a day for one visitor.
@@ -337,9 +360,98 @@ public class VisitorSearchTests(VisitorSearchFactory factory) : IClassFixture<Vi
             var refused = await second.GetAsync($"{Url}?keywords=Programme%20Manager");
             await refused.AssertProblemAsync(HttpStatusCode.TooManyRequests, "search_limit_reached");
             Assert.Contains("Create an account", (await refused.ReadJsonAsync())["detail"]!.GetValue<string>());
-            Assert.True((await (await second.GetAsync($"{Url}?keywords=Project%20Manager&location=Texas")).ReadJsonAsync())["fromKept"]!.GetValue<bool>());
+            var theirs = await (await second.GetAsync($"{Url}?keywords=Project%20Manager&location=Texas")).ReadJsonAsync();
+            Assert.True(theirs["fromKept"]!.GetValue<bool>());
+            // What one visitor opened is theirs alone: the next visitor has an opening of their own.
+            Assert.Equal((false, 1), (theirs["items"]![0]!["opened"]!.GetValue<bool>(), theirs["opensLeft"]!.GetValue<int>()));
+            Assert.Equal(HttpStatusCode.OK, (await second.GetAsync($"{Open}&id=j3")).StatusCode);
             Assert.Equal(asked + 3, factory.Jobs.Count);
         }
         finally { factory.Jobs.Listings = null; }
+    }
+}
+
+/// <summary>The start page's newest listings, on its own copy so that what other tests keep and count does not show here.</summary>
+public class JobLatestTests(JobSearchFactory factory) : IClassFixture<JobSearchFactory>
+{
+    private const string Url = "/api/v1/job-search";
+
+    [Fact]
+    public async Task The_start_page_is_given_the_newest_kept_listings_and_never_pays_for_a_search()
+    {
+        factory.Jobs.Fail = false;
+        factory.Jobs.IsConfigured = true;
+        var client = await factory.NewUserClientAsync();
+
+        // Nothing to search by: nothing is offered.
+        var blank = await (await client.GetAsync($"{Url}/latest")).ReadJsonAsync();
+        Assert.Equal((true, false, 0), (blank["configured"]!.GetValue<bool>(), blank["canSearch"]!.GetValue<bool>(), blank["items"]!.AsArray().Count));
+
+        var etag = (await client.GetAsync("/api/v1/profile")).ETagOf();
+        await client.SendJsonAsync(HttpMethod.Put, "/api/v1/profile",
+            new { fullName = "Avery Example", targetRole = "Backend Engineer", skills = new[] { new { name = "C#", level = "advanced", years = 5, category = "language", isTopStrength = true } } }, etag);
+        await client.SendJsonAsync(HttpMethod.Put, "/api/v1/reply-details", new { location = "Chicago, IL; open to remote" });
+
+        // A role, but nothing kept: it says a search is possible, and does not make one.
+        var asked = factory.Jobs.Count;
+        var none = await (await client.GetAsync($"{Url}/latest")).ReadJsonAsync();
+        Assert.Equal((true, 0, 3), (none["canSearch"]!.GetValue<bool>(), none["items"]!.AsArray().Count, none["searchesLeftToday"]!.GetValue<int>()));
+        Assert.Null(none["fetchedAt"]);
+        Assert.Equal(asked, factory.Jobs.Count);
+
+        // The search Find jobs opens with is made once, by the person; after it the start page has its listings.
+        static JobListing Listing(string id, DateTime? at, string description) => new(id, "Engineer " + id, "Contoso Mutual", "Chicago, IL, US", false, at, "LinkedIn", null, description, null, null);
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        factory.Jobs.Listings = [.. Enumerable.Range(1, 7).Select(i => Listing($"j{i}", i == 7 ? null : day.AddHours(i), i == 2 ? "Build services in C#." : "Keep the warehouse tidy."))];
+        try
+        {
+            var defaults = await (await client.GetAsync($"{Url}/defaults")).ReadJsonAsync();
+            var query = $"keywords={Uri.EscapeDataString(defaults["keywords"]!.GetValue<string>())}&skills={Uri.EscapeDataString(defaults["skillWords"]!.GetValue<string>())}" +
+                $"&location={Uri.EscapeDataString(defaults["location"]!.GetValue<string>())}&posted=today";
+            Assert.Equal(7, (await (await client.GetAsync($"{Url}?{query}")).ReadJsonAsync())["items"]!.AsArray().Count);
+            Assert.Equal(asked + 1, factory.Jobs.Count);
+
+            var latest = await (await client.GetAsync($"{Url}/latest")).ReadJsonAsync();
+            Assert.Equal(asked + 1, factory.Jobs.Count); // read from what is kept
+            Assert.Equal((7, 2), (latest["total"]!.GetValue<int>(), latest["searchesLeftToday"]!.GetValue<int>()));
+            Assert.NotNull(latest["fetchedAt"]);
+            // The five newest, newest first; one with no date comes last and so is left out. Each says which of the person's skills it names.
+            Assert.Equal(["Engineer j6", "Engineer j5", "Engineer j4", "Engineer j3", "Engineer j2"], latest["items"]!.AsArray().Select(j => j!["title"]!.GetValue<string>()));
+            Assert.Equal(["C#"], latest["items"]!.AsArray().Last()!["matchedSkills"]!.AsArray().Select(k => k!.GetValue<string>()));
+        }
+        finally
+        {
+            factory.Jobs.Listings = null;
+        }
+
+        // It belongs to accounts, like the search itself.
+        await (await factory.CreateClient().GetAsync($"{Url}/latest")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+    }
+}
+
+/// <summary>On its own copy: this one uses the allowance up on purpose.</summary>
+public class JobSearchRaceTests(JobSearchFactory factory) : IClassFixture<JobSearchFactory>
+{
+    [Fact]
+    public async Task Searches_sent_at_the_same_moment_cannot_slip_past_the_days_number()
+    {
+        factory.Jobs.Fail = false;
+        factory.Jobs.IsConfigured = true;
+        var client = await factory.NewUserClientAsync();
+        var asked = factory.Jobs.Count;
+
+        // Three new searches a day for an account. Twelve different ones at once: three are made, nine are refused,
+        // and the service is asked three times. Counted after the answer, all twelve would have seen "none used yet".
+        var answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(i => client.GetAsync($"/api/v1/job-search?keywords=Race%20Engineer%20{i}")));
+
+        Assert.Equal(3, answers.Count(a => a.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(9, answers.Count(a => a.StatusCode == HttpStatusCode.TooManyRequests));
+        Assert.Equal(asked + 3, factory.Jobs.Count);
+        Assert.Equal(0, (await (await client.GetAsync("/api/v1/job-search/defaults")).ReadJsonAsync())["searchesLeftToday"]!.GetValue<int>());
+
+        // A search the service fails gives its place back; here there is none to give, so it stays refused.
+        factory.Jobs.Fail = true;
+        try { await (await client.GetAsync("/api/v1/job-search?keywords=Race%20Engineer%20x")).AssertProblemAsync(HttpStatusCode.TooManyRequests, "search_limit_reached"); }
+        finally { factory.Jobs.Fail = false; }
     }
 }

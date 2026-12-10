@@ -83,6 +83,60 @@ The owner preferred a bar along the top to the one down the left side.
 - It is styling only: the header's markup, its order for the keyboard and its names for screen readers are
   the same. This supersedes the side bar of ADR 0021 for wide screens.
 
+## Round six: the person's own menu
+- Signed in, the round icon at the right opens a menu: who is signed in, My profile, and Sign out. The pill
+  that showed the email and Sign out in the bar is gone, and Sign out is no longer repeated in Settings on a
+  wide screen. On a phone Profile stays among the places along the bottom, and Sign out heads Settings.
+- A message that asks for an account ("The free try has already been used…") is followed by both ways forward
+  as links, create an account or sign in, wherever it can reach someone who is not signed in (`Says`). Where
+  those two are already buttons directly under the message, they are not repeated.
+
+## Round seven: the Learn pages
+The owner asked for the course pages to be looked at and redone if needed. They were plain beside Home: a
+heading, flat cards told apart only by a coloured line, two buttons of equal weight on each, and a progress strip.
+- **A dark banner tops both pages**, the same stage as Home's. On the list of courses it says how many courses,
+  lessons and hours there are (and how many this person has finished). On a course it carries the course's
+  picture, what there is in it, the person's progress with a bar, and the one way in.
+- **Each course has a picture and a colour of its own** (`courseLook.tsx`), the same on its card and its page.
+  The colour used to depend on where the card fell in the list, so it changed when the order followed the profile.
+- **A course card has one main button** (start or continue) and a quieter link to the list of lessons.
+- **A lesson in a course shows its state**: an empty ring for new, a dashed one for begun, a tick for done; the
+  one to take next is outlined. A module with nothing written yet steps back and is marked Coming.
+- **A correction**: a course told someone without an account that progress was "Saved to your account". It now
+  says it is kept in this browser, and that an account keeps it everywhere.
+
+## Round eight: a stage with depth for every lesson's picture
+The owner asked how lessons could keep up with sites that show a request travelling from the user to the
+server in 3D, and to see what those sites do. Read on 2026-12-08: samwho.dev (load balancing, memory),
+ciechanow.ski, VisuAlgo, the DNSimple comics, ByteByteGo, Josh Comeau's 3D button and the react-three-fiber
+introduction. What they show: the best-known explainers of request flow are flat animated diagrams made
+interactive; true 3D appears where space itself is the subject; and a convincing "3D" look is often made with
+ordinary styling. Three ways were put to the owner (a drawn stage with depth; a real 3D engine; flat with more
+interaction), and the first was chosen.
+- **The picture for a step is now a stage** (`Scene.tsx`, the `.scene-stage` styles): dark in every theme like
+  the stage for algorithms, a floor grid that recedes, the picture leaning away, each part a block with a top,
+  a side and a shadow in the colour of its kind, lines that glow on the floor, and what travels drawn as a lit
+  packet with a tail that turns to face where it is going. An overloaded part throbs; one just added arrives
+  with a ring.
+- **No 3D engine.** It is the same drawing from the same data, so nothing more is downloaded, it works on a
+  phone, the words for screen readers are unchanged, and people who ask for less motion get it still.
+  A scene the learner can turn round would need one (about half a megabyte, and each scene built by hand).
+- **Two older faults on a phone were found while looking and fixed**: a lesson's words were squeezed into a
+  strip 26px wide beside the picture (a wide-screen rule written after the narrow one), and the page scrolled
+  sideways (words kept for screen readers in the row of steps were not clipped by it).
+- Also fixed in this round: a link drawn as a filled button lost its text on hover (it took the link colour).
+
+## Round nine: the name leads home, and the sign-in pages have the bar
+- The application has a logo, a small mark ("CS") beside the name, in the bar and in the strip that carries it on
+  a phone. Clicking it leads to the start page from anywhere, as a site's logo does, so "Home" is no longer
+  among the places. The owner tried it as a link and as a button first and asked for neither: it has no
+  border, no surface and no underline, only a pointer and a slight fade when pointed at. (It is a link
+  underneath, since it goes somewhere, and says where to a screen reader.)
+- The sign-in, sign-up and password pages sit inside the same shell as every other page, so they have the bar
+  (for a visitor: Home, Find jobs, Learn and the theme button). They had been bare cards with no way on for
+  someone who decided not to sign in. The card's own copy of the name, and a "Back to Home" arrow that was
+  added to it first, are gone: the bar does both.
+
 ## Not done (candidates for the next rounds)
 - Page headers with an icon and a short summary strip; empty states with a picture and one clear action.
 - The job page and the profile, which are the densest pages, restyled section by section.

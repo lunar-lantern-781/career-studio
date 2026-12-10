@@ -145,10 +145,15 @@ test.describe("Find jobs", () => {
 test.describe("Find jobs without an account", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("belongs to accounts: a free try is asked to create one", async ({ page }) => {
+  test("a free try is shown a preview there; the full search stays with accounts", async ({ page }) => {
     expect((await page.request.post("/api/v1/auth/guest", { headers: { "X-CareerStudio-Client": "web" } })).status()).toBe(204);
     await page.goto("/find-jobs");
-    await expect(page.getByRole("heading", { level: 1, name: "Create an account to use this page" })).toBeVisible();
+    // Not turned away: the same preview as on the start page, and what an account adds.
+    await expect(page.getByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Look at real jobs, no account needed" }).getByRole("button", { name: "Show me jobs" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "What an account adds" })).toBeVisible();
+    // The full search itself is refused by the server, whatever the page shows.
     expect((await page.request.get("/api/v1/job-search?keywords=Backend%20Engineer")).status()).toBe(403);
   });
+
 });

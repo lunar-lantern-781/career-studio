@@ -228,6 +228,7 @@ Positions are owner-scoped: another user's id is a 404.
 | Method | Path | Notes |
 |--------|------|-------|
 | POST | `/positions/{id}/base-resume` | Multipart `file` (.docx or .pdf, ≤ 5 MB). Reads it with the AI reader, saves it as a new resume, keeps the file with it and makes it the resume this position is tailored from. Returns the Position. 503 `ai_unavailable` without the AI reader; 409 `resume_unreadable` if no work history could be read; 413/415 as for other uploads. Own rate limit. Discards a proposal still waiting. |
+| PUT | `/positions/{id}/stage` | `{ "stage": "saved" | "applied" | "interviewing" | "offer" | "closed" }`: where the person's application stands (ADR 0037). Their own record; nothing is sent anywhere. Returns the Position (which carries `stage`). `422` for anything else. The list of positions carries `stage`, `hasReply` and `hasPrep` for each. |
 | PUT | `/positions/{id}/page-target` | `{ "pages": 1 | 2 | 3 | null }`: how many pages the tailored resume should be; null means as many as the resume it is tailored from. Returns the Position. 422 for another number. Discards a proposal still waiting. |
 | PUT | `/positions/{id}/experiences` | `{ "experiences": [{ title, employer, client?, location?, start: "2022-03", end?: "2024-06", current: bool, notes? }] }` (at most 3; replaces the list): positions the person adds for this job only. Returns the Position, which carries `experiences`. 422 with field errors. Discards a proposal still waiting. |
 | DELETE | `/positions/{id}/base-resume` | Back to the profile's base resume. Returns the Position. The uploaded resume stays in the library. |
@@ -337,6 +338,7 @@ archived first (409 `not_archived`). The web app sends the flag only after the p
 
 ## Job search (ADR 0029)
 Accounts only (`403 account_required` for a free try).
+- `GET /job-search/latest` → `{ configured, canSearch, items, fetchedAt, searchesLeftToday, total }`: the five newest listings from what the person's opening search (role, leading skills, place, the past day) kept in the last 24 hours, for the start page (ADR 0037). It never asks the listings service and costs nothing; `items` is empty when nothing is kept, and `canSearch` is false when the profile has no role or skills. Accounts only.
 - `GET /job-search/defaults` → `{ configured, keywords, skillWords, location, searchesLeftToday, skills }` from the profile:
   `keywords` is the job title: the target role (or current title). `skillWords` is the three leading skills (top strengths first), comma-separated; `skills` is how many skills the profile has.
 - `GET /job-search?keywords=&skills=&location=&remote=&posted=&page=` → `{ configured, items, fromKept, fetchedAt,
@@ -362,9 +364,10 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | Method | Path | Body | Answer |
 |--------|------|------|--------|
 | GET | `/auth/session` | – | `200 { mode: "accounts" \| "local", signedIn, email, registrationOpen }`. Never an error for a signed-out visitor. |
-| POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`. |
-| POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password); `429 account_locked` after five wrong passwords, for 15 minutes. |
-| POST | `/auth/sign-out` | – | `204`; the cookie is cleared. |
+| POST | `/auth/register` | `{ email, password }` | `200` session, and the cookie. `422 validation_failed` with `errors.email` / `errors.password`; `409 email_taken`; `403 registration_closed`; `403 signup_by_email` wherever email can be sent (an account is then made with `/auth/sign-up`, ADR 0040). |
+| POST | `/auth/delete-account` | `{ password }` | `204`; the account and everything kept for it is removed and the session ends. `422 validation_failed` with `errors.password` for a wrong or missing password (wrong ones lock as at sign-in); `409 no_password` for a free try. |
+| POST | `/auth/sign-in` | `{ email, password }` | `200` session, and the cookie. `401 invalid_credentials` (same message for an unknown address and a wrong password). A locked account answers the same `401` as a wrong password, right password or not (ADR 0040). |
+| POST | `/auth/sign-out` | – | `204`; the cookie is cleared and that session is ended on the server (a copy of its cookie is refused from then on). Other sessions of the account carry on. |
 | POST | `/auth/password` | `{ currentPassword, newPassword }` | `204`; every other session of the account ends. `422` with `errors.currentPassword` / `errors.newPassword`. |
 
 | POST | `/auth/verify-email` | `{ token }` | `204`; `400 invalid_token` when expired, used or unknown. Signed in or not. |
@@ -372,7 +375,7 @@ outside development). Unsafe methods need the `X-CareerStudio-Client` header as 
 | POST | `/auth/forgot-password` | `{ email }` | `204` whether or not the address has an account. `422` for a malformed address; `503 email_unavailable` when no email service is set up. |
 | POST | `/auth/reset-password` | `{ token, password }` | `204`; every session of the account ends. `400 invalid_token`; `422` with `errors.password`. |
 
-| POST | `/auth/sign-up` | form: `firstName`, `lastName`, `email`, `location`?, `resume`? (file) | `204`; a link is emailed (ADR 0027). `422` with `errors.firstName` / `lastName` / `email` / `location` / `resume`; `409 email_taken`; `413`; `503 email_unavailable`. |
+| POST | `/auth/sign-up` | form: `firstName`, `lastName`, `email`, `location`?, `resume`? (file) | `204`; a link is emailed (ADR 0027). `422` with `errors.firstName` / `lastName` / `email` / `location` / `resume`; `413`; `503 email_unavailable`. The answer is the same for an address that already has an account (its owner is emailed instead) and for one already started (its link is sent again; what was first entered is kept). |
 | POST | `/auth/sign-up/resend` | `{ email }` | `204` whether or not an account was started. |
 | POST | `/auth/sign-up/check` | `{ token }` | `200 { firstName, email }`; `400 invalid_token`. |
 | POST | `/auth/sign-up/complete` | `{ token, password }` | `200` session, and the cookie. `400 invalid_token`; `422` with `errors.password`. |
@@ -409,3 +412,45 @@ Accounts only (`403 account_required` for a free try).
     twice; `409 too_many_drafts`; `429 ai_limit_reached`; `503 ai_unavailable`.
   - `POST /learning/lessons/{id}/publish`, `POST /learning/lessons/{id}/unpublish` → the lesson.
   - `DELETE /learning/lessons/{id}` → `204`.
+
+## Job requirements from email (ADR 0039)
+Accounts only (`403 account_required` for a free try).
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/mail` | `{ forwardAddress, forwardConfirm, gmail: { available, connected, address, checkedAt, problem, canDraft }, digest: { on, hour, timeZone }, auto: { on, minTopStrengths }, canEmail, newCount, readByAi }`. `forwardAddress` is null when this copy cannot receive mail. The Gmail permission itself is never returned. |
+| PUT | `/mail/digest` | `{ on, hour (0 to 23), timeZone (IANA name) }`. `422` when any is missing or unknown; `409 email_unavailable` when switched on where no email can be sent. Returns the status. |
+| GET | `/mail/gmail/connect` | `{ url }`: where on Google's site to send the person. `409 gmail_unavailable` when not set up. |
+| GET | `/mail/gmail/callback` | Where Google sends the person back. Redirects to `/job-emails?gmail=connected|declined|expired|failed`. |
+| DELETE | `/mail/gmail` | Forgets the connection and gives the permission up at Google. Returns the status. |
+| POST | `/mail/check` | Looks at the connected inbox now: `{ checked, found }`. `409 gmail_not_connected`, `429 check_limit_reached`, `502 gmail_failed`. |
+| GET | `/mail/leads` | `{ items }`: requirements found, new ones first, without the email's text. |
+| GET | `/mail/leads/{id}` | One requirement, with `description` (the email's text). |
+| POST | `/mail/leads/{id}/add` | Makes it one of the person's jobs; returns the requirement with `positionId`. Asking again gives the same job. |
+| POST | `/mail/leads/{id}/prepare` | Prepares a reply: makes it a job, tailors the resume with the changes that need no answer, writes the reply, and leaves it in the person's Gmail as a draft with the resume attached. Nothing is sent. Returns the requirement with `preparedAt`, `hasDraft` and `prepNotes` (what to look at before sending). `409 base_resume_missing` when there is no resume to attach. |
+| PUT | `/mail/auto-prepare` | `{ on, minTopStrengths (1 to 5) }`: prepare a reply without being asked for a new requirement that names that many top strengths. `POST /mail/check` then returns `toPrepare`, the ids to prepare (five at most). |
+| POST | `/mail/leads/{id}/dismiss`, `/restore` | Sets it aside, or brings it back. |
+| DELETE | `/mail` | Deletes every requirement, the Gmail connection and the morning email, and replaces the forwarding address. `204`. |
+
+Not under `/api`, and not for people; each needs its secret in `X-CareerStudio-Hook` (or `?key=`), and answers `404` without it:
+- `POST /hooks/mail/inbound` with `{ to, from, subject, text, html, messageId, date }`: an email handed over by the receiving service. Always `202`.
+- `POST /hooks/mail/run`: the morning run. `{ ran, sent }`.
+
+## Portfolio (ADR 0042)
+Accounts only (`403 account_required` for a free try), except the last, which anyone may call.
+- `GET /portfolio` → `{ exists, fromResume, slug, design, published, searchable, content, url, updatedAt, publishedAt, designs }`.
+  With none saved, `exists` is false and `content` is a suggestion made from the resume and profile.
+- `GET /portfolio/from-resume` → the `content` the resume and profile would make now. Saves nothing.
+- `PUT /portfolio` `{ slug, design, searchable?, content }` → the portfolio. `422` with `errors.slug` / `design` /
+  `content.name` / `content.email` / `content.links[i].url` / `content.projects[i].url`.
+- `POST /portfolio/publish` `{ published }` → the portfolio. `409 portfolio_missing` before the first save;
+  `403 email_unconfirmed` to publish with an unconfirmed address.
+- `DELETE /portfolio` → `204`.
+- `GET /public/portfolios/{slug}` (no sign-in) → `{ slug, design, searchable, content, updatedAt }` for a published
+  portfolio, with hidden items left out and `content.email` empty unless shown. `404` otherwise, the same for
+  one that is not published as for one that does not exist.
+
+`content`: `name, headline, location, about, email, showEmail, links[{ label, url }], skills[], projects[{ name,
+description, url, technologies[], shown }], experience[{ title, organisation, period, summary, points[], shown }],
+education[{ qualification, institution, period, shown }]`. Plain text throughout; `url` is http(s) or empty.
+

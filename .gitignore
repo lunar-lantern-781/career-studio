@@ -483,3 +483,7 @@ $RECYCLE.BIN/
 
 # Career Studio local data
 .data/
+
+# Career Studio on a machine of your own: its secrets and its database backups stay on that machine.
+infra/home/.env
+infra/home/backups/

@@ -39,14 +39,18 @@ export function row(page: Page, name: string) {
   return page.getByRole("listitem").filter({ hasText: name });
 }
 
-/** A minimal Word document (stored, uncompressed zip) with one paragraph per line. Fictional content only. */
-export function docx(lines: string[]): Buffer {
+/**
+ * A minimal Word document (stored, uncompressed zip) with one paragraph per line. Fictional content only.
+ * `embeddedHtml` adds a piece of HTML inside the file the way Word's "altChunk" does: what a hostile file would
+ * use to get its own markup, and script, shown by whatever displays the document.
+ */
+export function docx(lines: string[], embeddedHtml?: string): Buffer {
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const ns = "http://schemas.openxmlformats.org";
   const files: [string, string][] = [
     [
       "[Content_Types].xml",
-      `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+      `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${embeddedHtml ? '<Default Extension="html" ContentType="text/html"/>' : ""}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
     ],
     [
       "_rels/.rels",
@@ -54,11 +58,19 @@ export function docx(lines: string[]): Buffer {
     ],
     [
       "word/document.xml",
-      `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${ns}/wordprocessingml/2006/main"><w:body>${lines
+      `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="${ns}/wordprocessingml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><w:body>${lines
         .map((l) => `<w:p><w:r><w:t xml:space="preserve">${esc(l)}</w:t></w:r></w:p>`)
-        .join("")}</w:body></w:document>`,
+        .join("")}${embeddedHtml ? '<w:altChunk r:id="rIdAlt"/>' : ""}</w:body></w:document>`,
     ],
   ];
+  if (embeddedHtml)
+    files.push(
+      [
+        "word/_rels/document.xml.rels",
+        `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rIdAlt" Type="${ns}/officeDocument/2006/relationships/aFChunk" Target="chunk.html"/></Relationships>`,
+      ],
+      ["word/chunk.html", embeddedHtml],
+    );
 
   const parts: Buffer[] = [];
   const central: Buffer[] = [];

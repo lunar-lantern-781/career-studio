@@ -137,7 +137,7 @@ export function FindJobs() {
         <div className="notice">
           <div>
             <strong>Job search is not set up on this copy</strong>
-            <p className="muted">It needs a key for the job listings service. You can still paste any job description on the Jobs page.</p>
+            <p className="muted">It needs a key for the job listings service. You can still paste any job description under My jobs.</p>
           </div>
         </div>
       ) : (
@@ -258,7 +258,7 @@ export function FindJobs() {
             </div>
           )}
           {busy && (
-            <div aria-busy="true" aria-label="Searching jobs">
+            <div role="status" aria-busy="true" aria-label="Searching jobs">
               <div className="skeleton" />
               <div className="skeleton" />
             </div>

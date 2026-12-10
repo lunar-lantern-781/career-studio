@@ -7,7 +7,18 @@ import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
 import { HomePage } from "./HomePage";
 import { HomeScene } from "./HomeScene";
-import { LandingSearch } from "./LandingSearch";
+
+/** The questions a first-time visitor asks, answered as the application really behaves. */
+const FAQ = [
+  { q: "Is it free?", a: "Yes. Trying it once needs no account, and an account is free with no card asked for. There are daily limits on the AI features so that the service stays free for everyone." },
+  { q: "Will it invent experience I do not have?", a: "No. A tailored resume is made from what your own resume says. Where a suggestion would add something your resume does not say today, it is set apart and waits for your yes or no; nothing is added without it." },
+  { q: "Does it apply for jobs or contact recruiters for me?", a: "No. It prepares your resume, a reply and your interview notes. You send them yourself, from your own email, when you are ready." },
+  { q: "What happens to my resume?", a: "It is kept in your account so that it can be tailored to each job, and you can delete it. When the AI rewords it, the text is sent without your name or contact details. A free try's work is deleted after a day." },
+  { q: "What kind of file can I upload?", a: "A Word document or a PDF. A Word document keeps its own layout in the tailored copy; a PDF is rebuilt in a clean standard layout." },
+  { q: "Which jobs does the job search cover?", a: "Listings gathered from the public job sites, such as LinkedIn, Indeed and Dice, for the United States. You can also paste any job description from anywhere." },
+  { q: "Who are the lessons for?", a: "So far: software developers (system design, JavaScript, TypeScript, C#, data structures and algorithms) and project managers. More lines of work are being added." },
+  { q: "Is the AI always right?", a: "No. It is a helper, and it can be wrong. That is why every change to your resume is shown to you first, and why explanations and answers for interviews carry a note to check anything you rely on." },
+] as const;
 
 /** What an account gives, as the introduction lists it. */
 const FEATURES = [
@@ -19,6 +30,7 @@ const FEATURES = [
   { title: "Courses with moving pictures", text: "Short lessons chosen for your line of work: software, algorithms, project management.", tone: "b", icon: "M3 9l9-4 9 4-9 4-9-4ZM7 11v5c2 2 8 2 10 0v-5" },
 ] as const;
 import { useSession } from "./Session";
+import { Says } from "./Says";
 
 /** The start page: the usual one for an account, and an introduction with a free try for everyone else. */
 export function HomeEntry() {
@@ -33,6 +45,7 @@ function Landing() {
   const [refused, setRefused] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const used = session.guest === true && session.guestUsed === true;
+  const many = (session.guestJobs ?? 1) > 1;
   const canTry = session.guest === true || session.guestsAllowed === true;
 
   const start = async () => {
@@ -65,9 +78,9 @@ function Landing() {
             <>
               <div className="notice" role="status">
                 <div>
-                  <strong>You have made your free resume</strong>
+                  <strong>You have made your free {many ? "resumes" : "resume"}</strong>
                   <p>
-                    It can be opened and downloaded for {keptFor(session.guestKeepHours)} from when you started, then it is deleted. Create an account
+                    {many ? "They" : "It"} can be opened and downloaded for {keptFor(session.guestKeepHours)} from when you started, then {many ? "they are" : "it is"} deleted. Create an account
                     to tailor more jobs and keep your resumes: it is free.
                   </p>
                 </div>
@@ -77,7 +90,7 @@ function Landing() {
                   Create an account
                 </Link>
                 <Link className="btn" href="/jobs#history">
-                  Open my resume
+                  Open my {many ? "resumes" : "resume"}
                 </Link>
                 <Link className="btn" href="/signin">
                   Sign in
@@ -90,6 +103,7 @@ function Landing() {
                 <div className="notice warning" role="alert">
                   <div>
                     <strong>The free try is not available</strong>
+                    {/* The two ways forward are the buttons just below, so they are not repeated in the sentence. */}
                     <p>{refused}</p>
                   </div>
                 </div>
@@ -109,7 +123,9 @@ function Landing() {
                 <div className="notice error" role="alert">
                   <div>
                     <strong>That did not work.</strong>
-                    <p>{problem}</p>
+                    <p>
+                      <Says text={problem} />
+                    </p>
                   </div>
                 </div>
               )}
@@ -124,15 +140,31 @@ function Landing() {
                   Create an account
                 </Link>
               </div>
-              <p className="hint">Your first tailored resume is free and needs no account. To tailor more, and keep them, create an account: that is free too.</p>
+              <p className="hint">{many ? "Your first two tailored resumes are free and need" : "Your first tailored resume is free and needs"} no account. To tailor more, and keep them, create an account: that is free too.</p>
             </>
           )}
           </div>
           <HomeScene match={null} />
         </section>
 
-        {/* Something to use before signing up: lessons at once, and a look at real jobs. */}
-        <LandingSearch />
+        {/* How it works, straight after the promise: three steps, in the order they happen. */}
+        <section className="landing-steps" aria-label="How it works">
+          <div className="card">
+            <span className="landing-step-number" aria-hidden="true">1</span>
+            <h2>1. Paste the job</h2>
+            <p className="muted">The title and the full description, as the employer wrote them.</p>
+          </div>
+          <div className="card">
+            <span className="landing-step-number" aria-hidden="true">2</span>
+            <h2>2. Upload your resume</h2>
+            <p className="muted">A Word document or a PDF. A Word file keeps its own look.</p>
+          </div>
+          <div className="card">
+            <span className="landing-step-number" aria-hidden="true">3</span>
+            <h2>3. Download it tailored</h2>
+            <p className="muted">Reworded and reordered for that job, with every change shown to you.</p>
+          </div>
+        </section>
 
         {/* Everything an account gives, so nobody thinks this is only a resume tool. */}
         <section className="landing-features" aria-labelledby="landing-features-heading">
@@ -152,18 +184,122 @@ function Landing() {
           </ul>
         </section>
 
-        <section className="landing-steps" aria-label="How it works">
-          <div className="card">
-            <h2>1. Paste the job</h2>
-            <p className="muted">The title and the full description, as the employer wrote them.</p>
+        {/* Two things to look at before deciding anything, each on its own page. */}
+        <section className="landing-look" aria-labelledby="landing-look-heading">
+          <h2 id="landing-look-heading">Look around before you sign up</h2>
+          <div className="landing-look-cards">
+            <Link href="/find-jobs" className="card landing-look-card">
+              <strong>See real jobs for your role</strong>
+              <span className="muted">Type a job title or a skill and see the newest listings from the public job sites. You can also get a start on preparing for an interview.</span>
+              <span className="link-go">Open Find jobs</span>
+            </Link>
+            <Link href="/learn" className="card landing-look-card">
+              <strong>Read a lesson</strong>
+              <span className="muted">Short lessons told step by step with pictures that move: software, algorithms, project management. The first steps of every lesson are open.</span>
+              <span className="link-go">Open Learn</span>
+            </Link>
           </div>
-          <div className="card">
-            <h2>2. Upload your resume</h2>
-            <p className="muted">A Word document or a PDF. A Word file keeps its own look.</p>
+        </section>
+
+        {/* What the application does and does not do with a person's resume, said plainly. Every line is how it works. */}
+        <section className="card landing-control" aria-labelledby="landing-control-heading">
+          <h2 id="landing-control-heading">You stay in control</h2>
+          <ul className="landing-promises">
+            <li>
+              <strong>Nothing is made up.</strong>
+              <span>A tailored resume rewords and reorders what your own resume says. Anything that would say something new about you waits for your yes or no.</span>
+            </li>
+            <li>
+              <strong>You see every change first.</strong>
+              <span>Each change is shown beside what your resume says now. The file is made only after you have looked.</span>
+            </li>
+            <li>
+              <strong>Your own resume is never changed.</strong>
+              <span>Every tailored resume is a new copy. The one you uploaded stays as it is.</span>
+            </li>
+            <li>
+              <strong>Your name stays out of the AI.</strong>
+              <span>When the AI rewords your resume it is sent the text without your name or contact details.</span>
+            </li>
+            <li>
+              <strong>Nothing is sent to employers.</strong>
+              <span>Career Studio never applies for a job or emails a recruiter. It writes; you decide what to send.</span>
+            </li>
+            <li>
+              <strong>A free try does not linger.</strong>
+              <span>
+                Work made without an account can be opened for {keptFor(session.guestKeepHours)} and is then deleted.
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        {/* What is free without an account, and what an account adds. The numbers are the real limits. */}
+        <section className="card landing-compare" aria-labelledby="landing-compare-heading">
+          <h2 id="landing-compare-heading">What you get, with and without an account</h2>
+          <p className="muted">An account is free. No card is asked for.</p>
+          <div className="table-scroll" tabIndex={0} role="group" aria-label="Comparison, scrolls sideways on a narrow screen">
+            <table className="data-table landing-table">
+              <thead>
+                <tr>
+                  <th scope="col">&nbsp;</th>
+                  <th scope="col">Without an account</th>
+                  <th scope="col">With a free account</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Tailored resumes</th>
+                  <td>{many ? "Two, to try it" : "One, to try it"}</td>
+                  <td>For every job you apply to, kept in your library</td>
+                </tr>
+                <tr>
+                  <th scope="row">Job search</th>
+                  <td>The newest few listings, two searches a day, {many ? "two" : "one"} of them opened in full</td>
+                  <td>Every listing, ordered by how well it fits your skills</td>
+                </tr>
+                <tr>
+                  <th scope="row">Interview preparation</th>
+                  <td>A short preview, twice</td>
+                  <td>The whole of it for each job, against your own profile, with full answers on request</td>
+                </tr>
+                <tr>
+                  <th scope="row">Lessons</th>
+                  <td>The first four steps of any lesson</td>
+                  <td>Every lesson in full, with exercises, and your progress kept</td>
+                </tr>
+                <tr>
+                  <th scope="row">Match and replies</th>
+                  <td>{many ? "For your two jobs" : "For your one job"}</td>
+                  <td>For every job: what it asks for against your profile, and a reply to the recruiter</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div className="card">
-            <h2>3. Download it tailored</h2>
-            <p className="muted">Reworded and reordered for that job, with every change shown to you.</p>
+        </section>
+
+        <section className="landing-faq" aria-labelledby="landing-faq-heading">
+          <h2 id="landing-faq-heading">Questions people ask</h2>
+          {FAQ.map((f) => (
+            <details key={f.q} className="card landing-question">
+              <summary>{f.q}</summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </section>
+
+        <section className="home-hero landing-close" aria-labelledby="landing-close-heading">
+          <div className="home-hero-text">
+            <h2 id="landing-close-heading">Start with one job</h2>
+            <p>Paste a job you want, upload your resume, and see what a version written for that job looks like. It takes a few minutes.</p>
+            <div className="reply-actions">
+              <Link className="btn btn-primary btn-lg" href="/signup">
+                Create your free account
+              </Link>
+              <Link className="btn" href="/find-jobs">
+                Look at jobs first
+              </Link>
+            </div>
           </div>
         </section>
       </div>

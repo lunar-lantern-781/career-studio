@@ -82,7 +82,7 @@ public sealed class LessonWriterManager(
             }
             catch (AiProviderException e)
             {
-                await aiBudget.RefundAsync(ct);
+                await aiBudget.RefundAsync(e, ct);
                 logger.LogWarning("Lesson writing failed: {Reason}", e.Message);
                 throw new AiUnavailableException("The lesson could not be written just now. Try again in a moment.");
             }

@@ -148,6 +148,8 @@ test.describe("Learning Studio", () => {
     await page.route("**/api/v1/learning/progress/**", (route) => route.abort());
     await page.goto("/learn/system-design/caching?step=3");
     await expect(page.getByRole("region", { name: "First time: a miss" })).toBeVisible();
+    // A step is recorded once it is known who is reading; the account button appears at that moment.
+    await expect(page.getByRole("banner").getByRole("button", { name: "Your account" })).toBeVisible();
     await page.unroute("**/api/v1/learning/progress/**");
     await page.goto("/learn/system-design");
     await expect(page.getByRole("list", { name: "Caching lessons" })).toContainText("Step 3 of 8");
@@ -756,6 +758,9 @@ test.describe("Learning Studio", () => {
     await expect(next).toContainText("Project management");
     await expect(next).toContainText("For project and delivery management");
     await expect(next.getByRole("link", { name: "Start the lesson" })).toHaveAttribute("href", "/learn/project-management/pm-scope-time-cost");
+    // ...and says how far through the course they are.
+    await expect(next.getByRole("progressbar", { name: "Lessons finished in Project management" })).toHaveAttribute("max", "5");
+    await expect(next).toContainText("0 of 5 in this course");
     await expectNoA11yViolations(page);
 
     // A lesson of that course: a plan drawn as tasks in order, with the ones that set the date marked.
