@@ -45,8 +45,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # The two test projects are built by name, and each builds the application it tests. (The solution file also
+      # lists a browser-test project that is not in the repository, so the solution as a whole cannot be built here.)
       - name: Build
-        run: dotnet build CareerStudio.slnx --configuration Release
+        run: |
+          dotnet build tests/CareerStudio.UnitTests --configuration Release
+          dotnet build tests/CareerStudio.IntegrationTests --configuration Release
       - name: Unit tests
         run: dotnet test tests/CareerStudio.UnitTests --configuration Release --no-build
       - name: Integration tests
