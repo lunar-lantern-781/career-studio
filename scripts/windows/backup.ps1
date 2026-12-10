@@ -10,7 +10,9 @@ try {
     $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
     $file = "CareerStudio-$stamp.bak"
     $sql = "BACKUP DATABASE [CareerStudio] TO DISK = N'/backups/$file' WITH INIT, CHECKSUM"
-    docker compose exec -T sql sh -c "/opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -P `"`$MSSQL_SA_PASSWORD`" -Q `"$sql`""
+    # The statement is piped in, and the password handed over inside the container, so that the command has no
+    # quotation marks within it: Windows PowerShell drops those on the way to a program, which broke the statement.
+    "$sql`r`nGO" | docker compose exec -T sql sh -c 'SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa'
     if ($LASTEXITCODE -ne 0) { throw "The database could not be backed up." }
 
     $dir = (Select-String -Path ".env" -Pattern "^BACKUP_DIR=(.+)$" | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() } | Select-Object -First 1)
