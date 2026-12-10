@@ -969,11 +969,14 @@ public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync($"{Auth}/guest", null)).StatusCode);
         Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.AuthProviderId.StartsWith("guest:"))));
 
-        // One job, and so one tailored resume; it cannot be deleted to make room for another.
+        // Two jobs, and so two tailored resumes; one cannot be deleted to make room for another.
+        Assert.Equal(2, session["guestJobs"]!.GetValue<int>());
         await visitor.SetBaseResumeAsync();
         var job = (await visitor.CreatePositionAsync())["id"]!.GetValue<string>();
+        Assert.False((await SessionAsync(visitor))["guestUsed"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.Created, (await visitor.PostAsJsonAsync(PositionHelpers.Url, new { title = "Another role", description = new string('x', 200) })).StatusCode);
         Assert.True((await SessionAsync(visitor))["guestUsed"]!.GetValue<bool>());
-        var second = await visitor.PostAsJsonAsync(PositionHelpers.Url, new { title = "Another role", description = new string('x', 200) });
+        var second = await visitor.PostAsJsonAsync(PositionHelpers.Url, new { title = "A third role", description = new string('x', 200) });
         await second.AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
         await (await visitor.DeleteAsync($"{PositionHelpers.Url}/{job}")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
 
@@ -1013,7 +1016,7 @@ public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
         Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{PositionHelpers.Url}/{job}")).StatusCode);
         await StartedAsync(TimeSpan.FromHours(24.1));
         await (await visitor.GetAsync($"{PositionHelpers.Url}/{job}")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
-        Assert.Equal(2, await factory.WithDbAsync(db => db.Positions.CountAsync())); // not cleared away yet, but out of reach
+        Assert.Equal(3, await factory.WithDbAsync(db => db.Positions.CountAsync())); // not cleared away yet, but out of reach
         var third = factory.Browser();
         Assert.Equal(HttpStatusCode.NoContent, (await third.PostAsync($"{Auth}/guest", null)).StatusCode);
         Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.AuthProviderId.StartsWith("guest:"))));

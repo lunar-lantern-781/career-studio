@@ -39,6 +39,8 @@ type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { ki
 
 const EMPTY: PositionForm = { title: "", clientName: "", description: "", keywords: "", notes: "" };
 
+const countWord = (n: number) => ["no", "one", "two", "three"][n] ?? String(n);
+
 /** Jobs: describe a position, and the app compares it with the profile and proposes a tailored resume for it. */
 export function JobsList() {
   const router = useRouter();
@@ -79,13 +81,14 @@ export function JobsList() {
   };
   const formRef = useRef<HTMLFormElement>(null);
   const [resumeChoice, setResumeChoice] = useState<ResumeChoice>("base");
-  // A free try has no base resume: the resume is always uploaded, and one job is all it may make.
+  // A free try has no base resume: the resume is always uploaded, and it may make only a couple of jobs.
   const session = useSession();
   const guest = session?.guest === true;
   useEffect(() => {
     if (guest) setResumeChoice("upload");
   }, [guest]);
-  const guestUsed = guest && !saving && state.kind === "ready" && state.items.length > 0;
+  const guestJobs = Math.max(1, session?.guestJobs ?? 1);
+  const guestUsed = guest && !saving && state.kind === "ready" && state.items.length >= guestJobs;
   const [resumeFile, setResumeFile] = useState<File | null>(null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   const [pageTarget, setPageTarget] = useState("");
@@ -304,7 +307,7 @@ export function JobsList() {
           <h2 id="add-position-heading">Tailor a resume to a job</h2>
           <p className="muted">
             {guest
-              ? `Paste the job and upload your resume. The more exactly the job is described, the closer the resume can match it. This first one is free and needs no account. Download it within ${keptFor(session?.guestKeepHours)}: without an account it is not kept longer.`
+              ? `Paste the job and upload your resume. The more exactly the job is described, the closer the resume can match it. ${guestJobs === 1 ? "This first one is free and needs" : `Your first ${countWord(guestJobs)} are free and need`} no account. Download ${guestJobs === 1 ? "it" : "each"} within ${keptFor(session?.guestKeepHours)}: without an account ${guestJobs === 1 ? "it is" : "they are"} not kept longer.`
               : "Paste the job and choose your resume. The more exactly the job is described, the closer the resume can match it. Your base resume is never changed."}
           </p>
           {fromListing && !saving && (
@@ -319,10 +322,10 @@ export function JobsList() {
             <div className="guest-used">
               <div className="notice" role="status">
                 <div>
-                  <strong>You have made your free resume</strong>
+                  <strong>You have made your free {guestJobs === 1 ? "resume" : "resumes"}</strong>
                   <p>
-                    It is under History, ready to open and download for {keptFor(session?.guestKeepHours)} from when you started; after that it is
-                    deleted. Create an account to tailor more jobs and keep your resumes: it is free.
+                    {guestJobs === 1 ? "It is" : "They are"} under History, ready to open and download for {keptFor(session?.guestKeepHours)} from when you started; after that{" "}
+                    {guestJobs === 1 ? "it is" : "they are"} deleted. Create an account to tailor more jobs and keep your resumes: it is free.
                   </p>
                 </div>
               </div>
@@ -331,7 +334,7 @@ export function JobsList() {
                   Create an account
                 </Link>
                 <button type="button" className="btn" onClick={() => choose("history", true)}>
-                  Open my resume
+                  Open my {guestJobs === 1 ? "resume" : "resumes"}
                 </button>
                 <Link className="btn" href="/signin">
                   Sign in

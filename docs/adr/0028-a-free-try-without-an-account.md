@@ -2,6 +2,8 @@
 
 Status: accepted · 2026-12-02
 
+Amended by ADR 0044: a free try now makes two jobs (not one) and has twelve AI runs (not six).
+
 ## Context
 The owner wants a visitor to be able to make and download one tailored resume without signing in or
 creating an account, and to be asked for an account the next time. Owner's choices: the free resume uses

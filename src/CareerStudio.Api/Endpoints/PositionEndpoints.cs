@@ -22,6 +22,9 @@ public static class PositionEndpoints
         // A few listings for a visitor trying the application without an account (a free try session), within small limits.
         api.MapGet("/job-search/preview", async (string? keywords, string? location, JobSearchManager svc, CancellationToken ct) =>
             Results.Ok(await svc.PreviewAsync(keywords, location, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        // One of those listings in full. A free try opens a small number of different ones; it never costs a search.
+        api.MapGet("/job-search/preview/listing", async (string? keywords, string? location, string? id, JobSearchManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.OpenPreviewAsync(keywords, location, id, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
         api.MapGet("/job-search", async (string? keywords, string? skills, string? location, bool? remote, string? posted, int? page, JobSearchManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);

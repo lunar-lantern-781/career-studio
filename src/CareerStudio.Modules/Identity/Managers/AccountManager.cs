@@ -46,8 +46,10 @@ public sealed class GuestOptions
     public bool Enabled { get; set; } = true;
     /// <summary>Free tries that may start from one network address in a day.</summary>
     public int PerAddressPerDay { get; set; } = 1;
-    /// <summary>AI runs one free try may use in all: enough to read a resume, analyse a job, research the client and tailor, with a retry.</summary>
-    public int AiRunsPerGuest { get; set; } = 6;
+    /// <summary>Jobs one free try may make, and so tailored resumes.</summary>
+    public int JobsPerGuest { get; set; } = 2;
+    /// <summary>AI runs one free try may use in all: enough for each of its jobs to read a resume, analyse the job, research the client and tailor, with a retry.</summary>
+    public int AiRunsPerGuest { get; set; } = 12;
     /// <summary>AI runs all free tries together may use in a day.</summary>
     public int DailyAiRuns { get; set; } = 30;
     /// <summary>
@@ -70,8 +72,11 @@ public sealed class AccountManager(
     /// <summary>Whether a visitor may try the app without an account on this copy.</summary>
     public bool GuestsAllowed => _guests.Enabled && _options.Mode == "Accounts";
 
-    /// <summary>Whether a free try has made its one job already.</summary>
-    public Task<bool> GuestUsedAsync(Guid id, CancellationToken ct) => db.Positions.AnyAsync(p => p.UserId == id, ct);
+    /// <summary>How many jobs a free try may make.</summary>
+    public int GuestJobs => Math.Max(1, _guests.JobsPerGuest);
+
+    /// <summary>Whether a free try has made all the jobs it may.</summary>
+    public async Task<bool> GuestUsedAsync(Guid id, CancellationToken ct) => await db.Positions.CountAsync(p => p.UserId == id, ct) >= GuestJobs;
 
     /// <summary>
     /// Starts a free try: a temporary user with no email address and no password, known only by its session.

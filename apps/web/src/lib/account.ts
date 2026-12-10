@@ -12,10 +12,12 @@ export interface Session {
   signupByEmail?: boolean;
   /** The name of the resume uploaded when the account was started, while it waits to be read into the profile. */
   signupResume?: string | null;
-  /** A visitor trying the app without an account: one job, one tailored resume. */
+  /** A visitor trying the app without an account: a couple of jobs, a tailored resume for each. */
   guest?: boolean;
-  /** The free try has made its one job. */
+  /** The free try has made all the jobs it may. */
   guestUsed?: boolean;
+  /** How many jobs a free try may make. */
+  guestJobs?: number | null;
   /** This copy lets a visitor try the app without an account. */
   guestsAllowed?: boolean;
   /** How long a free try and its work last. */

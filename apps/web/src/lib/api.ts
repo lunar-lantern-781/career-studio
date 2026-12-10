@@ -34,9 +34,28 @@ export interface PrepPreview {
 /** What a visitor is shown of a job search: a few listings and how many there were. */
 export interface JobPreview {
   configured: boolean;
-  items: { title: string; company: string | null; location: string | null; remote: boolean; postedAt: string | null; source: string | null; applyUrl: string | null; employmentType: string | null; salary: string | null }[];
+  /** `opened`: this visitor has opened it in full already, so opening it again does not count. */
+  items: { id: string; title: string; company: string | null; location: string | null; remote: boolean; postedAt: string | null; source: string | null; employmentType: string | null; salary: string | null; opened: boolean }[];
   total: number;
   fromKept: boolean;
+  /** How many more of the listings this visitor may open in full. */
+  opensLeft: number;
+}
+
+/** One listing a visitor opened: the whole of it. */
+export interface JobPreviewDetail {
+  id: string;
+  title: string;
+  company: string | null;
+  location: string | null;
+  remote: boolean;
+  postedAt: string | null;
+  source: string | null;
+  applyUrl: string | null;
+  description: string;
+  employmentType: string | null;
+  salary: string | null;
+  opensLeft: number;
 }
 
 export class ApiError extends Error {
@@ -180,7 +199,7 @@ export const api = {
   getSession(signal?: AbortSignal) {
     return request<Session>("GET", "/auth/session", { signal });
   },
-  /** Starts a free try: a temporary session that may make one tailored resume. */
+  /** Starts a free try: a temporary session that may make a couple of tailored resumes. */
   startGuest() {
     return request<void>("POST", "/auth/guest");
   },
@@ -437,6 +456,11 @@ export const api = {
   previewJobs(keywords: string, location: string) {
     const query = new URLSearchParams({ keywords, ...(location ? { location } : {}) });
     return request<JobPreview>("GET", `/job-search/preview?${query.toString()}`);
+  },
+  /** One of the listings a preview showed, in full. A free try opens two different ones; it never costs a search. */
+  openPreviewJob(keywords: string, location: string, id: string) {
+    const query = new URLSearchParams({ keywords, ...(location ? { location } : {}), id });
+    return request<JobPreviewDetail>("GET", `/job-search/preview/listing?${query.toString()}`);
   },
   /** A short preview of interview preparation for a visitor: from a job description, or from a role, skill or topic. */
   previewInterviewPrep(body: { description: string; topic: string }) {

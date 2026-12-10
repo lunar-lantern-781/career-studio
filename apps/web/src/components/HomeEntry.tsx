@@ -45,6 +45,7 @@ function Landing() {
   const [refused, setRefused] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const used = session.guest === true && session.guestUsed === true;
+  const many = (session.guestJobs ?? 1) > 1;
   const canTry = session.guest === true || session.guestsAllowed === true;
 
   const start = async () => {
@@ -77,9 +78,9 @@ function Landing() {
             <>
               <div className="notice" role="status">
                 <div>
-                  <strong>You have made your free resume</strong>
+                  <strong>You have made your free {many ? "resumes" : "resume"}</strong>
                   <p>
-                    It can be opened and downloaded for {keptFor(session.guestKeepHours)} from when you started, then it is deleted. Create an account
+                    {many ? "They" : "It"} can be opened and downloaded for {keptFor(session.guestKeepHours)} from when you started, then {many ? "they are" : "it is"} deleted. Create an account
                     to tailor more jobs and keep your resumes: it is free.
                   </p>
                 </div>
@@ -89,7 +90,7 @@ function Landing() {
                   Create an account
                 </Link>
                 <Link className="btn" href="/jobs#history">
-                  Open my resume
+                  Open my {many ? "resumes" : "resume"}
                 </Link>
                 <Link className="btn" href="/signin">
                   Sign in
@@ -139,7 +140,7 @@ function Landing() {
                   Create an account
                 </Link>
               </div>
-              <p className="hint">Your first tailored resume is free and needs no account. To tailor more, and keep them, create an account: that is free too.</p>
+              <p className="hint">{many ? "Your first two tailored resumes are free and need" : "Your first tailored resume is free and needs"} no account. To tailor more, and keep them, create an account: that is free too.</p>
             </>
           )}
           </div>
@@ -249,12 +250,12 @@ function Landing() {
               <tbody>
                 <tr>
                   <th scope="row">Tailored resumes</th>
-                  <td>One, to try it</td>
+                  <td>{many ? "Two, to try it" : "One, to try it"}</td>
                   <td>For every job you apply to, kept in your library</td>
                 </tr>
                 <tr>
                   <th scope="row">Job search</th>
-                  <td>The newest few listings, two searches a day</td>
+                  <td>The newest few listings, two searches a day, {many ? "two" : "one"} of them opened in full</td>
                   <td>Every listing, ordered by how well it fits your skills</td>
                 </tr>
                 <tr>
@@ -269,7 +270,7 @@ function Landing() {
                 </tr>
                 <tr>
                   <th scope="row">Match and replies</th>
-                  <td>For your one job</td>
+                  <td>{many ? "For your two jobs" : "For your one job"}</td>
                   <td>For every job: what it asks for against your profile, and a reply to the recruiter</td>
                 </tr>
               </tbody>

@@ -11,9 +11,8 @@ import { useSession } from "./Session";
  * have one, otherwise from the role, skill or topic given. A short preview; an account gets the whole of it,
  * set against their own profile. It starts a free try, which has two of these.
  */
-export function PrepPreview({ topic }: { topic: string }) {
+export function PrepPreview({ topic, description, onDescription }: { topic: string; description: string; onDescription: (text: string) => void }) {
   const session = useSession();
-  const [description, setDescription] = useState("");
   const [prep, setPrep] = useState<Preview | null>(null);
   const [prepBusy, setPrepBusy] = useState(false);
   const [prepProblem, setPrepProblem] = useState<string | null>(null);
@@ -39,7 +38,7 @@ export function PrepPreview({ topic }: { topic: string }) {
   if (!canTry) return null;
   return (
     <section aria-labelledby="landing-prep-heading" className="card landing-prep">
-      <h3 id="landing-prep-heading">Prepare for an interview</h3>
+      <h2 id="landing-prep-heading">Prepare for an interview</h2>
       <p className="muted">
         Paste the job description if you have one. If you do not, it is prepared from the job title or skill you typed above
         {typed.length >= 2 ? ` (“${typed}”)` : ""}.
@@ -55,7 +54,7 @@ export function PrepPreview({ topic }: { topic: string }) {
           maxLength={20000}
           value={description}
           placeholder="Paste the job description here"
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => onDescription(e.target.value)}
         />
       </div>
       <div className="landing-jobs-form">
@@ -79,7 +78,7 @@ export function PrepPreview({ topic }: { topic: string }) {
           {prep.roleFocus && <p className="prep-focus">{prep.roleFocus}</p>}
           {prep.expectations.length > 0 && (
             <div>
-              <h4>What they expect</h4>
+              <h3>What they expect</h3>
               <ul className="prep-points" aria-label="What they expect">
                 {prep.expectations.map((e) => (
                   <li key={e.area}>
@@ -91,7 +90,7 @@ export function PrepPreview({ topic }: { topic: string }) {
           )}
           {prep.topics.length > 0 && (
             <div>
-              <h4>What to prepare</h4>
+              <h3>What to prepare</h3>
               <ul className="landing-hits" aria-label="Topics to prepare">
                 {prep.topics.map((t) => (
                   <li key={t.topic} className="landing-job">
@@ -110,7 +109,7 @@ export function PrepPreview({ topic }: { topic: string }) {
           )}
           {prep.questions.length > 0 && (
             <div>
-              <h4>Questions you may be asked</h4>
+              <h3>Questions you may be asked</h3>
               <ol className="prep-points" aria-label="Likely questions">
                 {prep.questions.map((q) => (
                   <li key={q.question}>{q.question}</li>

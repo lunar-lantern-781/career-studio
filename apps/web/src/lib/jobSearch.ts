@@ -182,7 +182,7 @@ export function sortListings(items: JobListing[], order: ListingOrder): JobListi
   return [...items].sort((a, b) => (order === "recent" ? byTime(a, b) || bySkills(a, b) : bySkills(a, b) || byTime(a, b)));
 }
 
-export const toHandoff = (job: JobListing): JobHandoff => ({
+export const toHandoff = (job: Pick<JobListing, "title" | "company" | "description">): JobHandoff => ({
   title: job.title.slice(0, POSITION_LIMITS.maxTitle),
   clientName: (job.company ?? "").slice(0, POSITION_LIMITS.maxClient),
   description: job.description.slice(0, POSITION_LIMITS.maxDescription),
@@ -191,7 +191,7 @@ export const toHandoff = (job: JobListing): JobHandoff => ({
 const HANDOFF_KEY = "careerstudio.job-handoff";
 
 /** Leaves a listing for the Jobs page to pick up. It stays in this browser tab only, and only until it is taken. */
-export function leaveHandoff(job: JobListing, storage: Pick<Storage, "setItem"> = window.sessionStorage) {
+export function leaveHandoff(job: Pick<JobListing, "title" | "company" | "description">, storage: Pick<Storage, "setItem"> = window.sessionStorage) {
   storage.setItem(HANDOFF_KEY, JSON.stringify(toHandoff(job)));
 }
 

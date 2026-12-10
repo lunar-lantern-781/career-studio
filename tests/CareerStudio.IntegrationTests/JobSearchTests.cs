@@ -273,6 +273,7 @@ public sealed class VisitorSearchFactory : JobSearchFactory
         ["JobSearch:VisitorDailySearches"] = "2",
         ["JobSearch:VisitorMonthlySearches"] = "3",
         ["JobSearch:VisitorResults"] = "2",
+        ["JobSearch:VisitorOpens"] = "1",
     };
 
     public HttpClient Browser()
@@ -315,12 +316,34 @@ public class VisitorSearchTests(VisitorSearchFactory factory) : IClassFixture<Vi
             Assert.Equal((3, false, true), (first["total"]!.GetValue<int>(), first["fromKept"]!.GetValue<bool>(), first["configured"]!.GetValue<bool>()));
             Assert.Null(first["items"]![0]!["description"]);
             Assert.Null(first["items"]![0]!["matchedSkills"]);
-            Assert.Equal("https://jobs.example/2", first["items"]![0]!["applyUrl"]!.GetValue<string>());
+            // Nor the link to the posting: that comes with opening a listing, which a free try does for only a few.
+            Assert.Null(first["items"]![0]!["applyUrl"]);
+            Assert.Equal(("j2", false, 1), (first["items"]![0]!["id"]!.GetValue<string>(), first["items"]![0]!["opened"]!.GetValue<bool>(), first["opensLeft"]!.GetValue<int>()));
             Assert.Equal(("Project Manager", "Texas", "week"), (factory.Jobs.Asked.Last().Keywords, factory.Jobs.Asked.Last().Location, factory.Jobs.Asked.Last().Posted));
 
             // The same search again is answered from what was kept, and costs nothing.
             var again = await (await visitor.GetAsync($"{Url}?keywords=project%20manager&location=texas")).ReadJsonAsync();
             Assert.True(again["fromKept"]!.GetValue<bool>());
+            Assert.Equal(asked + 1, factory.Jobs.Count);
+
+            // One of the listings shown is opened in full: its description and where it was posted. It costs no search.
+            const string Open = Url + "/listing?keywords=project%20manager&location=texas";
+            await (await stranger.GetAsync($"{Open}&id=j2")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+            var opened = await (await visitor.GetAsync($"{Open}&id=j2")).ReadJsonAsync();
+            Assert.Equal(("Senior Project Manager", "Another description.", "https://jobs.example/2", 0),
+                (opened["title"]!.GetValue<string>(), opened["description"]!.GetValue<string>(), opened["applyUrl"]!.GetValue<string>(), opened["opensLeft"]!.GetValue<int>()));
+            // Opening it again does not count; a different one is over this copy's limit of one, and nothing of it is sent.
+            Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{Open}&id=j2")).StatusCode);
+            var over = await visitor.GetAsync($"{Open}&id=j3");
+            await over.AssertProblemAsync(HttpStatusCode.TooManyRequests, "open_limit_reached");
+            Assert.DoesNotContain("A third.", await over.Content.ReadAsStringAsync());
+            // A listing the preview did not show, one that does not exist, and a search nobody made: not found.
+            await (await visitor.GetAsync($"{Open}&id=j1")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await visitor.GetAsync($"{Open}&id=nothing")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            await (await visitor.GetAsync($"{Url}/listing?keywords=never%20searched&id=j2")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+            // The list now says which one was opened, and that none are left.
+            var after = await (await visitor.GetAsync($"{Url}?keywords=project%20manager&location=texas")).ReadJsonAsync();
+            Assert.Equal((true, false, 0), (after["items"]![0]!["opened"]!.GetValue<bool>(), after["items"]![1]!["opened"]!.GetValue<bool>(), after["opensLeft"]!.GetValue<int>()));
             Assert.Equal(asked + 1, factory.Jobs.Count);
 
             // Two new searches a day for one visitor.
@@ -337,7 +360,11 @@ public class VisitorSearchTests(VisitorSearchFactory factory) : IClassFixture<Vi
             var refused = await second.GetAsync($"{Url}?keywords=Programme%20Manager");
             await refused.AssertProblemAsync(HttpStatusCode.TooManyRequests, "search_limit_reached");
             Assert.Contains("Create an account", (await refused.ReadJsonAsync())["detail"]!.GetValue<string>());
-            Assert.True((await (await second.GetAsync($"{Url}?keywords=Project%20Manager&location=Texas")).ReadJsonAsync())["fromKept"]!.GetValue<bool>());
+            var theirs = await (await second.GetAsync($"{Url}?keywords=Project%20Manager&location=Texas")).ReadJsonAsync();
+            Assert.True(theirs["fromKept"]!.GetValue<bool>());
+            // What one visitor opened is theirs alone: the next visitor has an opening of their own.
+            Assert.Equal((false, 1), (theirs["items"]![0]!["opened"]!.GetValue<bool>(), theirs["opensLeft"]!.GetValue<int>()));
+            Assert.Equal(HttpStatusCode.OK, (await second.GetAsync($"{Open}&id=j3")).StatusCode);
             Assert.Equal(asked + 3, factory.Jobs.Count);
         }
         finally { factory.Jobs.Listings = null; }

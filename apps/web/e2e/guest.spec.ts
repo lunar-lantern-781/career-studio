@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectNoA11yViolations, unique } from "./helpers";
 
-// Trying the app without an account: one job, one tailored resume, then an account is asked for.
+// Trying the app without an account: two jobs, a tailored resume for each, then an account is asked for.
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const headers = { "X-CareerStudio-Client": "web" };
@@ -18,7 +18,7 @@ test.describe("A free try without an account", () => {
     await expect(page.getByRole("region", { name: "Everything for the job hunt, in one place" })).toContainText("Interview preparation");
     await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
     if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/landing.png`, fullPage: true });
-    await expect(page.getByText("Your first tailored resume is free and needs no account.")).toBeVisible();
+    await expect(page.getByText("Your first two tailored resumes are free and need no account.")).toBeVisible();
     await expectNoA11yViolations(page);
 
     await page.getByRole("button", { name: "Tailor a resume" }).click();
@@ -28,7 +28,7 @@ test.describe("A free try without an account", () => {
     // There is no base resume to choose: the resume is uploaded, and asked for by name.
     await expect(page.getByText("My base resume")).toBeHidden();
     await expect(page.getByLabel("Your resume")).toBeVisible();
-    await expect(page.getByText("This first one is free and needs no account.")).toBeVisible();
+    await expect(page.getByText("Your first two are free and need no account.")).toBeVisible();
     await expectNoA11yViolations(page);
     await page.getByLabel("Job title").fill("Senior Backend Engineer");
     await page.getByLabel("Job description").fill(DESCRIPTION);
@@ -57,29 +57,35 @@ test.describe("A free try without an account", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Create your account" })).toBeVisible();
   });
 
-  test("after its one job, the next asks for an account, and the job stays to be opened", async ({ page }) => {
+  test("after its two jobs, the next asks for an account, and the jobs stay to be opened", async ({ page }) => {
     await page.goto("/home");
     await page.getByRole("button", { name: "Tailor a resume" }).click();
     await expect(page).toHaveURL(/\/jobs#tailor$/);
     const title = unique("Free try job");
     expect((await page.request.post("/api/v1/positions", { headers, data: { title, description: DESCRIPTION } })).status()).toBe(201);
 
-    // A second job is refused by the server, whatever the page shows.
+    // With one made, the form is still offered for the second.
+    await page.goto("/jobs");
+    await expect(page.getByLabel("Job title")).toBeVisible();
+    await expect(page.getByText("You have made your free resumes")).toHaveCount(0);
+    expect((await page.request.post("/api/v1/positions", { headers, data: { title: unique("Second free job"), description: DESCRIPTION } })).status()).toBe(201);
+
+    // A third job is refused by the server, whatever the page shows.
     const second = await page.request.post("/api/v1/positions", { headers, data: { title: "Another", description: DESCRIPTION } });
     expect(second.status()).toBe(403);
     expect(((await second.json()) as { code: string }).code).toBe("account_required");
 
     await page.goto("/jobs");
-    await expect(page.getByText("You have made your free resume")).toBeVisible();
+    await expect(page.getByText("You have made your free resumes")).toBeVisible();
     await expect(page.getByLabel("Job title")).toBeHidden();
     await expectNoA11yViolations(page);
-    await page.getByRole("button", { name: "Open my resume" }).click();
+    await page.getByRole("button", { name: "Open my resumes" }).click();
     const row = page.getByRole("listitem").filter({ hasText: title });
     await expect(row).toBeVisible();
     await expect(row.getByRole("button", { name: /Delete/ })).toHaveCount(0);
 
     await page.goto("/home");
-    await expect(page.getByText("You have made your free resume")).toBeVisible();
+    await expect(page.getByText("You have made your free resumes")).toBeVisible();
     await expect(page.getByRole("button", { name: "Tailor a resume" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Create an account" })).toBeVisible();
   });
@@ -206,27 +212,27 @@ test.describe("A free try without an account", () => {
       sent.push(new URL(route.request().url()).search);
       return route.fulfill({
         json: {
-          configured: true, total: 14, fromKept: false,
+          configured: true, total: 14, fromKept: false, opensLeft: 2,
           items: [
-            { title: "Senior Project Manager", company: "Fabrikam", location: "Austin, TX", remote: false, postedAt: new Date().toISOString(), source: "LinkedIn", applyUrl: "https://jobs.example/2", employmentType: "FULLTIME", salary: "$110,000 a year" },
-            { title: "Delivery Manager", company: "Tailspin", location: null, remote: true, postedAt: null, source: null, applyUrl: null, employmentType: null, salary: null },
+            { id: "a", title: "Senior Project Manager", company: "Fabrikam", location: "Austin, TX", remote: false, postedAt: new Date().toISOString(), source: "LinkedIn", employmentType: "FULLTIME", salary: "$110,000 a year", opened: false },
+            { id: "b", title: "Delivery Manager", company: "Tailspin", location: null, remote: true, postedAt: null, source: null, employmentType: null, salary: null, opened: false },
           ],
         },
       });
     });
     await page.goto("/find-jobs");
     const jobsCard = page.getByRole("region", { name: "Look at real jobs, no account needed" });
-    await jobsCard.getByLabel("Job title or skill").fill("Project manager");
+    await page.getByLabel("Job title or skill").fill("Project manager");
     await jobsCard.getByLabel(/^Where/).fill("Texas");
     await jobsCard.getByRole("button", { name: "Show me jobs" }).click();
     const jobs = jobsCard.getByRole("list", { name: "Jobs found" }).getByRole("listitem");
     await expect(jobs).toHaveCount(2);
     await expect(jobs.first()).toContainText("Fabrikam · Austin, TX");
     await expect(jobs.nth(1)).toContainText("Tailspin · Remote");
-    await expect(jobsCard.getByText("Showing 2 of 14 posted in the past week for “Project manager”.")).toBeVisible();
+    await expect(jobsCard.getByText(/Showing 2 of 14 posted in the past week for “Project manager”\. Choose any two to open in full/)).toBeVisible();
     expect(sent).toEqual(["?keywords=Project+manager&location=Texas"]);
 
-    // Interview preparation, beside the jobs: from the job title typed, or from a job description if they have one.
+    // Interview preparation, in the tab beside the jobs: from the job title typed, or from a job description if they have one.
     let asked: unknown = null;
     await page.route("**/api/v1/interview-prep/preview", (route) => {
       asked = route.request().postDataJSON();
@@ -239,6 +245,7 @@ test.describe("A free try without an account", () => {
         },
       });
     });
+    await page.getByRole("tab", { name: "Prepare for an interview" }).click();
     const prep = page.getByRole("region", { name: "Prepare for an interview" });
     await expect(prep.getByText(/prepared from the job title or skill you typed above \(“Project manager”\)/)).toBeVisible();
     await prep.getByLabel(/^Job description/).fill("Senior Project Manager for a banking client. You will plan releases and manage risk.");
@@ -274,7 +281,21 @@ test.describe("A free try without an account", () => {
     // Find jobs is not one of them: a visitor is shown a preview there, not a demand to sign in. The bar offers a
     // visitor only places that answer: no jobs or resumes of their own, and no profile.
     await page.route("**/api/v1/job-search/preview**", (route) =>
-      route.fulfill({ json: { configured: true, total: 9, fromKept: true, items: [{ title: "Backend Developer", company: "Contoso", location: "Austin, TX", remote: false, postedAt: null, source: "Dice", applyUrl: null, employmentType: null, salary: null }] } }),
+      route.fulfill({
+        json: {
+          configured: true, total: 9, fromKept: true, opensLeft: 1,
+          items: [
+            { id: "j1", title: "Backend Developer", company: "Contoso", location: "Austin, TX", remote: false, postedAt: null, source: "Dice", employmentType: null, salary: null, opened: false },
+            { id: "j2", title: "Platform Engineer", company: "Fabrikam", location: null, remote: true, postedAt: null, source: "Indeed", employmentType: null, salary: null, opened: false },
+          ],
+        },
+      }),
+    );
+    // Opening a listing: the first is given in full and uses the visitor's last opening, so the second is refused.
+    await page.route("**/api/v1/job-search/preview/listing**", (route) =>
+      new URL(route.request().url()).searchParams.get("id") === "j1"
+        ? route.fulfill({ json: { id: "j1", title: "Backend Developer", company: "Contoso", location: "Austin, TX", remote: false, postedAt: null, source: "Dice", applyUrl: "https://jobs.example/backend", description: `Contoso needs a backend developer.\n${DESCRIPTION}`, employmentType: null, salary: null, opensLeft: 0 } })
+        : route.fulfill({ status: 429, contentType: "application/problem+json", json: { status: 429, code: "open_limit_reached", title: "Too many", detail: "A free try opens two of these jobs. Create an account to open every job the search finds: it is free." } }),
     );
     await page.goto("/home");
     const nav = page.getByRole("navigation", { name: "Primary" });
@@ -285,14 +306,57 @@ test.describe("A free try without an account", () => {
     const preview = page.getByRole("region", { name: "Look at real jobs, no account needed" });
     await preview.getByRole("button", { name: "Show me jobs" }).click();
     await expect(preview.getByRole("alert")).toHaveText("Type a job title or a skill first.");
-    await preview.getByLabel("Job title or skill").fill("Backend developer");
+    // Jobs and interview preparation are two tabs at the top, so that neither is under the other and missed.
+    const tabs = page.getByRole("tablist", { name: "What to do" });
+    await expect(tabs.getByRole("tab")).toHaveText(["Look at jobs", "Prepare for an interview"]);
+    await expect(tabs.getByRole("tab", { name: "Look at jobs" })).toHaveAttribute("aria-selected", "true");
+    await page.getByLabel("Job title or skill").fill("Backend developer");
     await preview.getByRole("button", { name: "Show me jobs" }).click();
-    await expect(preview.getByRole("list", { name: "Jobs found" }).getByRole("listitem")).toHaveText([/Backend Developer.*Contoso · Austin, TX/]);
-    await expect(preview.getByText("Showing 1 of 9 posted in the past week for “Backend developer”.")).toBeVisible();
+    const found = preview.getByRole("list", { name: "Jobs found" }).getByRole("listitem");
+    await expect(found).toHaveText([/Backend Developer.*Contoso · Austin, TX/, /Platform Engineer.*Fabrikam · Remote/]);
+    await expect(preview.getByText(/Showing 2 of 9 posted in the past week for “Backend developer”\. Choose any one to open in full/)).toBeVisible();
     await expect(page.getByRole("region", { name: "What an account adds" }).getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
     await expect(page).toHaveURL(/\/find-jobs$/); // still here
     await expectNoA11yViolations(page);
-    // Now on a free try (the preview started one), My jobs is offered, since that is where its one job will be.
+
+    // A listing opens in place: its description, the posting it came from, and what can be done with it.
+    const first = found.nth(0);
+    await first.getByRole("button", { name: /Backend Developer/ }).click();
+    await expect(first.getByRole("button", { name: /Backend Developer/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(first.getByRole("group", { name: "Description of Backend Developer" })).toContainText("Contoso needs a backend developer.");
+    await expect(first.getByRole("link", { name: /See the original posting/ })).toHaveAttribute("href", "https://jobs.example/backend");
+    await expect(first.getByRole("link", { name: /See the original posting/ })).toHaveAttribute("target", "_blank");
+    await expectNoA11yViolations(page);
+    // That was the last one a free try opens: the other says how to open it, and is not a control any more.
+    await expect(preview.getByText(/You have opened the jobs a free try includes/)).toBeVisible();
+    await expect(found.nth(1).getByRole("button")).toHaveCount(0);
+    await expect(found.nth(1).getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup");
+    // Closing and opening it again asks for nothing more.
+    await first.getByRole("button", { name: /Backend Developer/ }).click();
+    await expect(first.getByRole("group", { name: "Description of Backend Developer" })).toBeHidden();
+    await first.getByRole("button", { name: /Backend Developer/ }).click();
+
+    // From the listing to preparing for its interview: the other tab opens with the description filled in.
+    await first.getByRole("button", { name: "Prepare me for this interview" }).click();
+    await expect(tabs.getByRole("tab", { name: "Prepare for an interview" })).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.getByRole("tab", { name: "Prepare for an interview" })).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: "The description of “Backend Developer” is filled in" })).toBeVisible();
+    await expect(page.getByLabel(/^Job description/)).toHaveValue(/Contoso needs a backend developer\./);
+    await expect(preview).toBeHidden();
+    await expectNoA11yViolations(page);
+    // The tabs answer the arrow keys.
+    await page.keyboard.press("ArrowLeft");
+    await expect(tabs.getByRole("tab", { name: "Look at jobs" })).toBeFocused();
+    await expect(preview).toBeVisible();
+
+    // From the listing to a tailored resume: the job is filled in on My jobs, with the resume still to upload.
+    await first.getByRole("button", { name: "Tailor my resume to this job" }).click();
+    await expect(page).toHaveURL(/\/jobs#tailor$/);
+    await expect(page.getByText("The job is filled in from the listing")).toBeVisible();
+    await expect(page.getByLabel("Job title")).toHaveValue("Backend Developer");
+    await expect(page.getByLabel("Job description")).toHaveValue(/Contoso needs a backend developer\./);
+    await page.goto("/find-jobs");
+    // Now on a free try (the preview started one), My jobs is offered, since that is where its jobs will be.
     await page.reload();
     await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn", "Resumes"]);
 
