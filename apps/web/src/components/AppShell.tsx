@@ -30,16 +30,6 @@ const icon = (path: ReactNode) => (
 /** The places in the app, in the order the work goes: start, describe a job, find the resume, keep the profile. */
 const PLACES = [
   {
-    href: "/home",
-    label: "Home",
-    icon: icon(
-      <>
-        <path d="M3 11l9-8 9 8" />
-        <path d="M5 10v10h14V10" />
-      </>,
-    ),
-  },
-  {
     href: "/find-jobs",
     label: "Find jobs",
     icon: icon(
@@ -110,6 +100,24 @@ const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/portfoli
  * Frame for every library-level screen: the places down the left side with settings at the foot.
  * On a phone the same list sits along the bottom of the window, within reach of a thumb.
  */
+/**
+ * The application's logo: a small mark and the name. As on most sites, clicking it leads to the start page
+ * from anywhere, which is why there is no separate "Home" among the places. It looks like a logo, not like a
+ * button or a link in a sentence; it is a link underneath, and says where it goes to a screen reader.
+ */
+function Logo({ current }: { current: boolean }) {
+  return (
+    <Link href="/home" className="logo" aria-current={current ? "page" : undefined}>
+      <span className="logo-mark" aria-hidden="true">
+        CS
+      </span>
+      <span className="brand">CAREER STUDIO</span>
+      {/* Said, not shown: where the logo leads. (Its name is what is on the screen, with this after it.) */}
+      <span className="sr-only"> (go to the start page)</span>
+    </Link>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const session = useSession();
@@ -131,7 +139,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           Skip to main content
         </a>
         <header className="sidebar">
-          <div className="brand">CAREER STUDIO</div>
+          {/* The name leads to the start page from anywhere, as a site's name usually does. */}
+          <Logo current={pathname === "/home"} />
           <nav className="shell-nav" aria-label="Primary">
             <ul>
               {/* Only a wide screen's bar has room for Portfolio: on anything narrower it is reached from Profile. */}
@@ -153,7 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         {/* On a phone the bar is along the bottom and has no room for the name: it is shown in a strip at the top instead. */}
         <div className="phone-brand">
-          <span className="brand">CAREER STUDIO</span>
+          <Logo current={pathname === "/home"} />
         </div>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />

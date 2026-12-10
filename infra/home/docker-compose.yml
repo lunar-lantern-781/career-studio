@@ -1,0 +1,80 @@
+# Career Studio on a machine of your own (ADR 0043): the database, the API and the web app, each in a container.
+# Only the web app is reachable from the machine itself, on one local port, for the Cloudflare Tunnel to point at.
+# The database and the API are not published at all.
+#
+# From this folder, with a filled-in .env beside this file (copy .env.example):
+#   docker compose up -d --build
+name: careerstudio-home
+
+services:
+  sql:
+    # Express is the edition that is free to run a live site on (Developer, used for development, is not).
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD:?Set SA_PASSWORD in .env}
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+    volumes:
+      - sqldata:/var/opt/mssql
+      # Backups are written here by scripts/windows/backup.ps1, so they are on the machine's own disk.
+      - ${BACKUP_DIR:-./backups}:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../..
+      dockerfile: src/CareerStudio.Api/Dockerfile
+    environment:
+      ConnectionStrings__CareerStudio: "Server=sql,1433;Database=CareerStudio;User ID=sa;Password=${SA_PASSWORD};Encrypt=True;TrustServerCertificate=True;Connection Timeout=60;ConnectRetryCount=4;ConnectRetryInterval=10;"
+      # Uploaded and generated files, on a volume so they outlive the container.
+      Storage__RootPath: /data
+      # The address people open: links in emails, and where Google sends someone back to.
+      Email__PublicUrl: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      Auth__OwnerEmail: ${OWNER_EMAIL:-}
+      Auth__RegistrationOpen: ${REGISTRATION_OPEN:-true}
+      # Keys. One left empty switches its feature off; the application says so on the page.
+      OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+      ZeptoMail__ApiKey: ${ZEPTOMAIL_API_KEY:-}
+      JobSearch__ApiKey: ${JOBSEARCH_API_KEY:-}
+      CodeRunner__ApiKey: ${CODERUNNER_API_KEY:-}
+      CodeRunner__MainUrl: ${CODERUNNER_MAIN_URL:-}
+      CodeRunner__ExtraUrl: ${CODERUNNER_EXTRA_URL:-}
+      Gmail__ClientId: ${GMAIL_CLIENT_ID:-}
+      Gmail__ClientSecret: ${GMAIL_CLIENT_SECRET:-}
+      # Seals each person's Gmail permission before it is stored. Never change it once people have connected.
+      Mail__TokenKey: ${MAIL_TOKEN_KEY:?Set MAIL_TOKEN_KEY in .env}
+      Mail__RunSecret: ${MAIL_RUN_SECRET:-}
+      Mail__MorningRun: ${MAIL_MORNING_RUN:-false}
+      Mail__InboundDomain: ${MAIL_INBOUND_DOMAIN:-}
+      Mail__InboundSecret: ${MAIL_INBOUND_SECRET:-}
+    volumes:
+      - appdata:/data
+    depends_on:
+      sql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../../apps/web
+      args:
+        # Where the web app forwards /api/*: the API's name on this compose network. Fixed when the image is built.
+        CAREERSTUDIO_API_URL: http://api:8080
+    ports:
+      # This machine only. The tunnel, running on the same machine, points at it; nothing else can reach it.
+      - "127.0.0.1:${WEB_PORT:-4100}:3000"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  sqldata:
+  appdata:

@@ -4,16 +4,18 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, tokenFromHash } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
+import { AppShell } from "./AppShell";
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="auth-page" id="main">
+    <AppShell>
+      <div className="auth-page">
       <div className="auth-card card">
-        <div className="brand">CAREER STUDIO</div>
         <h1>{title}</h1>
         {children}
       </div>
-    </main>
+    </div>
+    </AppShell>
   );
 }
 

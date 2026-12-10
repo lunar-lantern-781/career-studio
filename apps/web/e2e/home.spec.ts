@@ -50,7 +50,7 @@ test.describe("Home and navigation", () => {
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
     // (On a wide screen Profile is in the person's own menu, not among the places.)
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "My jobs", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
     // Every main page has a back arrow to Home; Home itself has none.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
@@ -59,7 +59,17 @@ test.describe("Home and navigation", () => {
       await page.getByRole("link", { name: "Back to Home" }).click();
       await expect(page).toHaveURL(/\/home$/);
     }
-    await expect(nav.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    // There is no "Home" among the places: the logo goes there, as a site's logo does.
+    const home = page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i });
+    await expect(home).toHaveAttribute("aria-current", "page");
+    await page.goto("/learn");
+    await expect(home).not.toHaveAttribute("aria-current", "page");
+    await home.click();
+    await expect(page).toHaveURL(/\/home$/);
+    // It looks like a logo: a mark and the name, with no underline, no border and no surface of its own, and a pointer over it.
+    await expect(home).toContainText("CAREER STUDIO");
+    await expect(home.locator(".logo-mark")).toBeVisible();
+    expect(await home.evaluate((el) => { const c = getComputedStyle(el); return [c.textDecorationLine, c.borderTopStyle, c.backgroundColor, c.cursor]; })).toEqual(["none", "none", "rgba(0, 0, 0, 0)", "pointer"]);
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(1);
     // The person's own menu, under the icon at the right of the bar: who is signed in, their profile, and the way out.
     const side = page.getByRole("banner");

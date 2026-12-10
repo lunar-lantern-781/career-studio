@@ -1,0 +1,99 @@
+# Checks every change, and puts what reaches main on the home server (ADR 0043, addendum).
+#
+#   Every push and pull request:  the server's tests and the web app's checks run on GitHub's own machines.
+#   A push to main, if both pass: the home server backs up, fetches that code, rebuilds and restarts.
+#
+# The deploy job runs on a "self-hosted runner": a small GitHub program on the home server itself, which calls
+# out to GitHub and waits for work. Nothing on the home server is opened to the internet for this. It is only
+# safe because the repository is private: on a public one, a stranger's pull request could run on that machine.
+name: Check and deploy
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# What the jobs may do with the repository: read it, nothing more.
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2025-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          # A throwaway database that exists only for this run. Not a secret: it protects nothing.
+          MSSQL_SA_PASSWORD: Checks_only_Passw0rd_1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Checks_only_Passw0rd_1 -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s --health-timeout 5s --health-retries 30 --health-start-period 30s
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      # Where the tests make their own throwaway databases.
+      CAREERSTUDIO_TEST_SQL: "Server=localhost,1433;User Id=sa;Password=Checks_only_Passw0rd_1;TrustServerCertificate=True;Encrypt=True"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build CareerStudio.slnx --configuration Release
+      - name: Unit tests
+        run: dotnet test tests/CareerStudio.UnitTests --configuration Release --no-build
+      - name: Integration tests
+        run: dotnet test tests/CareerStudio.IntegrationTests --configuration Release --no-build
+
+  web:
+    name: Web app checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+
+  deploy:
+    name: Deploy to the home server
+    # Only what is pushed to main, and only when both sets of checks passed. Never for a pull request.
+    needs: [server, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, careerstudio]
+    timeout-minutes: 45
+    # One deploy at a time; a second push waits for the first to finish, it does not cut it short.
+    concurrency:
+      group: deploy-home
+      cancel-in-progress: false
+    steps:
+      # The code is not checked out here: the server has its own copy, beside its settings and its data. The
+      # update script backs the database up, brings that copy to this exact commit, rebuilds and restarts.
+      - name: Update and restart
+        shell: powershell
+        env:
+          # Where Career Studio lives on the server. Set the repository variable CAREERSTUDIO_HOME if it is elsewhere.
+          CAREERSTUDIO_HOME: ${{ vars.CAREERSTUDIO_HOME || 'C:\CareerStudio' }}
+          DEPLOY_COMMIT: ${{ github.sha }}
+        run: |
+          $script = Join-Path $env:CAREERSTUDIO_HOME "scripts\windows\update.ps1"
+          if (-not (Test-Path $script)) { throw "Career Studio was not found at $env:CAREERSTUDIO_HOME. Set the repository variable CAREERSTUDIO_HOME." }
+          & powershell -ExecutionPolicy Bypass -File $script -Branch main -Commit $env:DEPLOY_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw "The update did not succeed." }

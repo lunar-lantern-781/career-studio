@@ -126,6 +126,17 @@ interaction), and the first was chosen.
   sideways (words kept for screen readers in the row of steps were not clipped by it).
 - Also fixed in this round: a link drawn as a filled button lost its text on hover (it took the link colour).
 
+## Round nine: the name leads home, and the sign-in pages have the bar
+- The application has a logo, a small mark ("CS") beside the name, in the bar and in the strip that carries it on
+  a phone. Clicking it leads to the start page from anywhere, as a site's logo does, so "Home" is no longer
+  among the places. The owner tried it as a link and as a button first and asked for neither: it has no
+  border, no surface and no underline, only a pointer and a slight fade when pointed at. (It is a link
+  underneath, since it goes somewhere, and says where to a screen reader.)
+- The sign-in, sign-up and password pages sit inside the same shell as every other page, so they have the bar
+  (for a visitor: Home, Find jobs, Learn and the theme button). They had been bare cards with no way on for
+  someone who decided not to sign in. The card's own copy of the name, and a "Back to Home" arrow that was
+  added to it first, are gone: the bar does both.
+
 ## Not done (candidates for the next rounds)
 - Page headers with an icon and a short summary strip; empty states with a picture and one clear action.
 - The job page and the profile, which are the densest pages, restyled section by section.

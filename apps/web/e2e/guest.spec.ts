@@ -278,7 +278,7 @@ test.describe("A free try without an account", () => {
     );
     await page.goto("/home");
     const nav = page.getByRole("navigation", { name: "Primary" });
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "Learn"]);
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "Learn"]);
     await nav.getByRole("link", { name: "Find jobs" }).click();
     await expect(page).toHaveURL(/\/find-jobs$/);
     await expect(page.getByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
@@ -294,7 +294,7 @@ test.describe("A free try without an account", () => {
     await expectNoA11yViolations(page);
     // Now on a free try (the preview started one), My jobs is offered, since that is where its one job will be.
     await page.reload();
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Find jobs", "My jobs", "Learn", "Resumes"]);
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn", "Resumes"]);
 
     // The limit on a lesson is on the step, not on how it was reached: by Next, by its address, by the keyboard, or by Back.
     const gate = page.getByRole("region", { name: "Create an account to carry on" });
