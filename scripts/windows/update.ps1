@@ -15,7 +15,9 @@ if ($Commit -and $Commit -notmatch '^[0-9a-f]{7,40}$') { throw "That is not a co
 
 # If the application has never been started here there is nothing to back up yet.
 Push-Location (Join-Path $root "infra\home")
-try { $running = [bool](docker compose ps -q sql 2>$null) } finally { Pop-Location }
+# Its warnings are let through rather than hidden: in Windows PowerShell, hiding them (2>$null) under "Stop"
+# turns any warning Docker prints into a failure of the whole update.
+try { $running = [bool](docker compose ps -q sql) } finally { Pop-Location }
 if ($running) {
     & (Join-Path $PSScriptRoot "backup.ps1")
     if ($LASTEXITCODE -ne 0) { throw "The backup did not succeed, so nothing was updated." }

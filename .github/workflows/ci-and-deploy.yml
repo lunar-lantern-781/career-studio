@@ -91,13 +91,21 @@ jobs:
       # The code is not checked out here: the server has its own copy, beside its settings and its data. The
       # update script backs the database up, brings that copy to this exact commit, rebuilds and restarts.
       - name: Update and restart
-        shell: powershell
+        # Through cmd, not PowerShell: Windows does not let a script the runner writes be loaded unless the
+        # machine's execution policy is loosened, and this way nothing on the server has to be changed. The
+        # update script itself is run with the policy set aside for that one process.
+        shell: cmd
         env:
           # Where Career Studio lives on the server. Set the repository variable CAREERSTUDIO_HOME if it is elsewhere.
           CAREERSTUDIO_HOME: ${{ vars.CAREERSTUDIO_HOME || 'C:\CareerStudio' }}
           DEPLOY_COMMIT: ${{ github.sha }}
         run: |
-          $script = Join-Path $env:CAREERSTUDIO_HOME "scripts\windows\update.ps1"
-          if (-not (Test-Path $script)) { throw "Career Studio was not found at $env:CAREERSTUDIO_HOME. Set the repository variable CAREERSTUDIO_HOME." }
-          & powershell -ExecutionPolicy Bypass -File $script -Branch main -Commit $env:DEPLOY_COMMIT
-          if ($LASTEXITCODE -ne 0) { throw "The update did not succeed." }
+          if not exist "%CAREERSTUDIO_HOME%\scripts\windows\update.ps1" (
+            echo Career Studio was not found at %CAREERSTUDIO_HOME%. Set the repository variable CAREERSTUDIO_HOME.
+            exit /b 1
+          )
+          powershell -NoProfile -ExecutionPolicy Bypass -File "%CAREERSTUDIO_HOME%\scripts\windows\update.ps1" -Branch main -Commit %DEPLOY_COMMIT%
+          if errorlevel 1 (
+            echo The update did not succeed.
+            exit /b 1
+          )
