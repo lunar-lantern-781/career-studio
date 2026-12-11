@@ -3,6 +3,9 @@ import { expectNoA11yViolations } from "./helpers";
 
 const headers = { "X-CareerStudio-Client": "web" };
 
+// An account has one portfolio and these tests share one account, so the whole file takes turns.
+test.describe.configure({ mode: "serial" });
+
 test.describe("Portfolio", () => {
   // Both tests use the one shared test account's portfolio, so they take turns.
   test.describe.configure({ mode: "serial" });
@@ -137,6 +140,99 @@ test.describe("Portfolio", () => {
     expect(await visitor.evaluate(() => (window as unknown as { hostileRan?: boolean }).hostileRan ?? false)).toBe(false);
     await context.close();
     void page;
+  });
+});
+
+test.describe("Portfolio, the interactive design", () => {
+  test.describe.configure({ mode: "serial" });
+  const content = {
+    name: "Avery Example", headline: "Senior backend engineer", location: "Austin, Texas", email: "avery@example.com", showEmail: true,
+    about: "I build payment systems.\n\nMost recently a ledger that settles in seconds.",
+    links: [{ label: "GitHub", url: "https://github.com/example" }, { label: "Bad", url: "javascript:alert(1)" }],
+    skills: ["C#", "SQL Server", "Azure"],
+    projects: [
+      { name: "Ledger", description: "Rebuilt the payments ledger.", url: "https://example.com/ledger", technologies: ["C#"], shown: true },
+      { name: "Secret", description: "Not for strangers.", url: "", technologies: [], shown: false },
+    ],
+    experience: [{ title: "Senior Engineer", organisation: "Northwind Bank", period: "2021 – now", summary: "", points: ["Cut settlement time"], shown: true }],
+    education: [{ qualification: "BSc Computer Science", institution: "University of Texas", period: "2013 – 2017", shown: true }],
+  };
+
+  test("is a website of its own that follows the pointer, and is whole without scripts, motion or a mouse", async ({ page, request, browser }) => {
+    await request.delete("/api/v1/portfolio", { headers });
+    const slug = `site-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    // A link that is not a web address is refused when saving, as in every design.
+    expect((await request.put("/api/v1/portfolio", { headers, data: { slug, design: "interactive", content } })).status()).toBe(422);
+    const clean = { ...content, links: content.links.slice(0, 1) };
+    expect((await request.put("/api/v1/portfolio", { headers, data: { slug, design: "interactive", content: clean } })).ok()).toBeTruthy();
+    expect((await request.post("/api/v1/portfolio/publish", { headers, data: { published: true } })).ok()).toBeTruthy();
+
+    // The editor offers it by name, and previews it inside its box.
+    await page.goto("/portfolio");
+    await expect(page.getByRole("radio", { name: /^Interactive/ })).toBeChecked();
+
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
+    const visitor = await context.newPage();
+    await visitor.goto(`/p/${slug}`);
+    await expect(visitor.getByRole("heading", { level: 1, name: "Avery Example" })).toBeVisible();
+    const menu = visitor.getByRole("navigation", { name: "Sections of this page" });
+    await expect(menu.getByRole("listitem")).toHaveText(["About", "Skills", "Projects", "Experience", "Education", "Contact"]);
+    // What is hidden is not on the page; the email is, because it was chosen to be.
+    await expect(visitor.getByText("Not for strangers.")).toHaveCount(0);
+    await expect(visitor.getByRole("list", { name: "Contact and links" }).getByRole("link", { name: "Email me" })).toHaveAttribute("href", "mailto:avery@example.com");
+    await expect(visitor.getByRole("list", { name: "Contact and links" }).getByRole("link", { name: /GitHub/ })).toHaveAttribute("rel", /noopener noreferrer nofollow/);
+    await expectNoA11yViolations(visitor);
+
+    // The page follows the pointer: a light under it, a ring that trails it, and a card that leans towards it.
+    const site = visitor.locator(".pfx");
+    await visitor.mouse.move(600, 300);
+    await expect(site).toHaveAttribute("data-pointer", "on");
+    await expect(visitor.locator(".pfx-ring")).toHaveCSS("opacity", "0.55");
+    await menu.getByRole("link", { name: "Projects" }).click();
+    await expect(visitor).toHaveURL(/#pfx-projects$/);
+    await expect(menu.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "location");
+    const card = visitor.locator(".pfx-card").first();
+    await expect(card).toBeVisible();
+    const box = (await card.boundingBox())!;
+    await visitor.mouse.move(box.x + box.width * 0.85, box.y + box.height * 0.2);
+    await expect.poll(() => card.evaluate((el) => el.style.getPropertyValue("--pfx-ry"))).toMatch(/^\d/);
+    await visitor.mouse.move(5, 300);
+    await expect.poll(() => card.evaluate((el) => el.style.getPropertyValue("--pfx-ry"))).toBe("");
+    // How far down the reader is shows in the menu.
+    expect(Number(await site.evaluate((el) => el.style.getPropertyValue("--pfx-progress")))).toBeGreaterThan(0);
+    await visitor.keyboard.press("End");
+    await expect(visitor.getByRole("heading", { level: 2, name: "Get in touch" })).toBeVisible();
+    await expectNoA11yViolations(visitor);
+    await context.close();
+
+    // Asked for less motion: nothing waits to glide in, and nothing follows the pointer.
+    const calm = await browser.newContext({ storageState: { cookies: [], origins: [] }, reducedMotion: "reduce" });
+    const still = await calm.newPage();
+    await still.goto(`/p/${slug}`);
+    await still.mouse.move(400, 300);
+    await expect(still.getByRole("heading", { level: 1, name: "Avery Example" })).toBeVisible();
+    await expect(still.locator(".pfx")).not.toHaveAttribute("data-motion", "on");
+    await expect(still.locator(".pfx")).not.toHaveAttribute("data-pointer", "on");
+    await expect(still.getByRole("heading", { level: 3, name: "Ledger" })).toHaveCSS("opacity", "1");
+    await calm.close();
+
+    // Without scripts the whole page is still there to read, and on a phone nothing runs off the side.
+    const plain = await browser.newContext({ storageState: { cookies: [], origins: [] }, javaScriptEnabled: false, viewport: { width: 390, height: 800 } });
+    const bare = await plain.newPage();
+    await bare.goto(`/p/${slug}`);
+    await expect(bare.getByRole("heading", { level: 1, name: "Avery Example" })).toBeVisible();
+    await expect(bare.getByRole("heading", { level: 3, name: "Senior Engineer" })).toBeVisible();
+    await expect(bare.getByText("BSc Computer Science")).toBeVisible();
+    await plain.close();
+    const phone = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+    const small = await phone.newPage();
+    await small.goto(`/p/${slug}`);
+    await expect(small.getByRole("heading", { level: 1, name: "Avery Example" })).toBeVisible();
+    expect(await small.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await expectNoA11yViolations(small);
+    await phone.close();
+
+    await request.delete("/api/v1/portfolio", { headers });
   });
 });
 

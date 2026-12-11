@@ -40,8 +40,8 @@ export default async function Page({ params }: Props) {
   const portfolio = await load((await params).slug);
   if (!portfolio) notFound();
   return (
-    <main id="main" className="pf-shell">
-      <PortfolioPage content={portfolio.content} design={portfolio.design} />
+    <main id="main" className={portfolio.design === "interactive" ? "pf-shell pf-shell-site" : "pf-shell"}>
+      <PortfolioPage content={portfolio.content} design={portfolio.design} live />
       <footer className="pf-foot">
         <p>
           Made with <Link href="/home">Career Studio</Link>

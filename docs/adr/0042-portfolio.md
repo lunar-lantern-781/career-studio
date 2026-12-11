@@ -32,7 +32,7 @@ first thing strangers can read, so most of what is decided here is about that.
    nofollow`). Every text and list has a length limit.
 7. **Search engines are asked not to list the page unless the person says they may** (`searchable`, off by
    default). The page is still open to anyone who has its address.
-8. **Three designs** (modern, classic, minimal), chosen by the person, in the site's own colours so they work
+8. **Three designs** (modern, classic, minimal; a fourth, interactive, was added by ADR 0045), chosen by the person, in the site's own colours so they work
    in light and dark. The page is drawn on the server, so a link preview and a reader without scripts see it.
 9. **What strangers can learn**: only the page. The public answer carries no account id, no email unless
    shown, and nothing about whether an unpublished portfolio exists.
