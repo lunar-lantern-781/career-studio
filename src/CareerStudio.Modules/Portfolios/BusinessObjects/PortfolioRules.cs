@@ -34,7 +34,7 @@ public static partial class PortfolioRules
     public const int MaxPoint = 300;
     public const int MaxTechnologies = 10;
 
-    public static readonly IReadOnlyList<string> Designs = ["classic", "modern", "minimal"];
+    public static readonly IReadOnlyList<string> Designs = ["classic", "modern", "minimal", "interactive"];
     public const string DefaultDesign = "modern";
 
     /// <summary>Names an address may not have: parts of the application's own addresses, and words that would mislead.</summary>

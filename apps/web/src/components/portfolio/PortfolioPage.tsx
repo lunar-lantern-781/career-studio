@@ -1,11 +1,14 @@
 import { isWebAddress, type PortfolioContent, type PortfolioDesign } from "@/lib/portfolio";
+import { PortfolioSite } from "./PortfolioSite";
 
 /**
  * A portfolio as it is read: the page strangers see, and the preview the person sees while editing. Everything
  * in it is somebody's own words and is shown as text, never as markup. A link is made only from an ordinary web
  * address, opens in a new tab, and tells the other site nothing about where the visitor came from.
  */
-export function PortfolioPage({ content, design }: { content: PortfolioContent; design: PortfolioDesign }) {
+export function PortfolioPage({ content, design, live = false }: { content: PortfolioContent; design: PortfolioDesign; live?: boolean }) {
+  // The interactive design is a small website of its own, with its own structure (ADR 0045).
+  if (design === "interactive") return <PortfolioSite content={content} live={live} />;
   const links = content.links.filter((l) => isWebAddress(l.url));
   const paragraphs = content.about.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const outside = { target: "_blank", rel: "noopener noreferrer nofollow ugc" } as const;

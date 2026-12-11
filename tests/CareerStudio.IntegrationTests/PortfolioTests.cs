@@ -33,7 +33,7 @@ public class PortfolioTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Null(start["url"]);
         Assert.Contains("C#", start["content"]!["skills"]!.AsArray().Select(s => s!.GetValue<string>()));
         Assert.False(start["content"]!["showEmail"]!.GetValue<bool>());
-        Assert.Equal(["classic", "modern", "minimal"], start["designs"]!.AsArray().Select(d => d!.GetValue<string>()));
+        Assert.Equal(["classic", "modern", "minimal", "interactive"], start["designs"]!.AsArray().Select(d => d!.GetValue<string>()));
 
         var slug = Slug();
         var saved = await (await client.PutAsJsonAsync(Url, new { slug, design = "modern", content = Content() })).ReadJsonAsync();
