@@ -8992,3 +8992,177 @@ a.btn-danger:hover {
     place-items: start center;
   }
 }
+
+/* ---- The tailored resume before it is downloaded: what to change on one side, how it reads on the other ---- */
+.shell-main:has(.tp-layout) {
+  max-width: 1360px;
+}
+.tp {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.tp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.tp-bar h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.tp-bar .hint {
+  margin: 2px 0 0;
+}
+.tp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tp-download .download-control {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.tp-download .format-choice {
+  margin: 0;
+}
+.tp-download .format-choice > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tp-download .download-control > .hint,
+.tp-download .download-control > .field-msg {
+  flex-basis: 100%;
+  margin: 0;
+}
+.tp-panes {
+  display: flex;
+  gap: 6px;
+}
+.tp-panes [aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.tp-layout[data-pane="preview"] .tp-edit,
+.tp-layout[data-pane="edit"] .tp-sheet {
+  display: none;
+}
+.tp-edit {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.tp-edit > .hint {
+  margin: 0;
+}
+.tp-section {
+  display: grid;
+  gap: 6px;
+}
+.tp-section h4 {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.tp-group {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.tp-group:hover,
+.tp-group[open] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.tp-group[open] {
+  box-shadow: var(--shadow-lift);
+}
+.tp-group > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+.tp-group-title {
+  font-weight: 600;
+}
+.tp-group > summary .tab-note {
+  margin-left: auto;
+}
+.tp-group > :not(summary) {
+  margin: 0 12px 12px;
+}
+.tp-points {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.tp-points li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+}
+.tp-points li + li {
+  margin-top: 0;
+}
+.tp-edit .textarea {
+  width: 100%;
+  font-size: 14px;
+}
+.tp-sheet {
+  min-width: 0;
+  border-radius: 12px;
+}
+.tp-sheet .resume-sheet {
+  margin: 0;
+}
+@media (min-width: 1000px) {
+  .tp-panes {
+    display: none;
+  }
+  .tp-layout {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    align-items: start;
+  }
+  .tp-layout[data-pane] .tp-edit {
+    display: grid;
+  }
+  .tp-layout[data-pane] .tp-sheet {
+    display: block;
+  }
+  /* Each side scrolls on its own, so the part being changed and the place it shows stay on the screen together. */
+  .tp-edit,
+  .tp-sheet {
+    position: sticky;
+    top: calc(var(--bar, 0px) + 12px);
+    max-height: calc(100vh - var(--bar, 0px) - 24px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-group {
+    transition: none;
+  }
+}

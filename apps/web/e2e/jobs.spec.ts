@@ -792,16 +792,22 @@ test.describe("Jobs", () => {
       const second = panel.getByRole("checkbox", { name: /Reordered skills/ });
       await first.uncheck();
       await second.uncheck();
-      await expect(panel.getByRole("button", { name: "Create and download Word" })).toBeDisabled();
+      await expect(panel.getByRole("button", { name: "Create and preview" })).toBeDisabled();
       await first.check();
       await expect(panel.locator(".apply-bar").getByText("1 of 2 selected")).toBeVisible();
 
-      // The format is asked for here, and Word is the answer unless changed.
-      const formats = panel.getByRole("group", { name: "Download the tailored resume as" });
+      // Creating it downloads nothing. The format is asked for beside the preview, and Word is the answer unless changed.
+      let downloaded = false;
+      page.on("download", () => (downloaded = true));
+      await panel.getByRole("button", { name: "Create and preview" }).click();
+      const formats = panel.getByRole("group", { name: "Download as" });
       await expect(formats.getByRole("radio", { name: /Word/ })).toBeChecked();
       await expect(formats.getByRole("radio", { name: /PDF/ })).not.toBeChecked();
+      // This resume exists only in this test's answers, so it cannot be shown: the page says so and still offers the file.
+      await expect(panel.getByRole("status").filter({ hasText: "The preview could not be shown." })).toContainText("You can still download the resume above.");
+      expect(downloaded).toBe(false);
       const download = page.waitForEvent("download");
-      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      await panel.getByRole("button", { name: "Download Word" }).click();
       expect((await download).suggestedFilename()).toBe("Tailored role - Contoso Bank.docx");
       expect(downloadUrl).toContain("/resumes/00000000-0000-7000-8000-00000000c001/download?format=docx");
 
@@ -934,9 +940,10 @@ test.describe("Jobs", () => {
       await expectNoA11yViolations(page);
 
       // Choose PDF instead of the default.
-      await panel.getByRole("group", { name: "Download the tailored resume as" }).getByRole("radio", { name: /PDF/ }).check();
+      await panel.getByRole("button", { name: "Create and preview" }).click();
+      await panel.getByRole("group", { name: "Download as" }).getByRole("radio", { name: /PDF/ }).check();
       const download = page.waitForEvent("download");
-      await panel.getByRole("button", { name: "Create and download PDF" }).click();
+      await panel.getByRole("button", { name: "Download PDF" }).click();
       expect((await download).suggestedFilename()).toBe("Generated role.pdf");
       expect(format).toBe("pdf");
       await expect(panel.getByRole("group", { name: "Keyword match" })).toContainText("60% in the tailored resume");
@@ -1009,7 +1016,7 @@ test.describe("Jobs", () => {
       const point = confirm.getByRole("list", { name: "New points for Lead Engineer · Northwind" }).getByRole("listitem");
       await expect(point).toContainText("Reviewed designs with the payments team.");
       await expect(confirm.getByText("1 still to answer")).toBeVisible();
-      const create = panel.getByRole("button", { name: "Create and download Word" });
+      const create = panel.getByRole("button", { name: "Create and preview" });
       await expect(create).toBeDisabled();
       await expect(panel.getByRole("link", { name: "1 new point needs your answer before the resume can be made" })).toBeVisible();
       await expect(point.getByRole("button", { name: "Yes, add it" })).toHaveAttribute("aria-pressed", "false");
@@ -1027,8 +1034,10 @@ test.describe("Jobs", () => {
       await expect(point.getByRole("button", { name: "Yes, add it" })).toHaveAttribute("aria-pressed", "true");
       await expect(panel.locator(".apply-bar").getByText("3 of 4 selected")).toBeVisible();
 
-      const download = page.waitForEvent("download");
+      // Creating it shows it; the file comes when it is asked for.
       await create.click();
+      const download = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Download Word" }).click();
       expect((await download).suggestedFilename()).toBe("Quick role.docx");
       expect(format).toBe("docx");
       // What the person agreed to: the rewording, and the point they said yes to. The skill outside the profile was never ticked.
@@ -1049,10 +1058,8 @@ test.describe("Jobs", () => {
       await page.goto(`/jobs/${id}`);
       const panel = page.getByRole("region", { name: "Tailored resume" });
 
-      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      await panel.getByRole("button", { name: "Create and preview" }).click();
 
-      await expect(panel.getByRole("alert")).toContainText("The file could not be downloaded.");
-      await expect(panel.getByRole("alert")).toContainText("The resume was created; download it below.");
       await expect(panel.getByRole("link", { name: "Download fails" })).toBeVisible();
       await panel.getByRole("button", { name: "Download Word" }).click();
       await expect(panel.getByText("Error: The file could not be downloaded. Resume was not found.")).toBeVisible();
@@ -1085,7 +1092,7 @@ test.describe("Jobs", () => {
       await page.route(`**/api/v1/positions/${id}/tailoring/*/apply`, (route) =>
         route.fulfill(problem("proposal_stale", "Your base resume has changed since these changes were proposed. Propose changes again.")),
       );
-      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      await panel.getByRole("button", { name: "Create and preview" }).click();
       await expect(panel.getByRole("alert")).toContainText("Your base resume has changed since these changes were proposed.");
       await expect(panel.getByRole("alert").getByRole("link")).toHaveCount(0);
       await expect(panel.getByRole("checkbox")).toHaveCount(2); // the choices are still there
@@ -1104,7 +1111,7 @@ test.describe("Jobs", () => {
       await page.goto(`/jobs/${id}`);
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await expect(panel.getByText("No changes were proposed", { exact: false })).toBeVisible();
-      await expect(panel.getByRole("button", { name: /Create and download/ })).toHaveCount(0);
+      await expect(panel.getByRole("button", { name: "Create and preview" })).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Propose again" })).toBeVisible();
     });
   });

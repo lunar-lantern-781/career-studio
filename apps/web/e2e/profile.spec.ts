@@ -819,10 +819,25 @@ test.describe("Profile", () => {
       await expect(change).toContainText("ProposedC#, SQL Server, Kubernetes, Docker");
       await expect(panel.getByText(/Basic tailoring \(skill order only\)/)).toBeVisible();
 
-      // Creating it also downloads it, as a real Word file unless PDF is chosen.
+      // Creating it shows it first, beside the few things people change at this point. Nothing is downloaded yet.
+      await panel.getByRole("button", { name: "Create and preview" }).click();
+      const sheet = panel.getByRole("region", { name: "Preview of the tailored resume" });
+      await expect(sheet.getByText("C#, SQL Server, Kubernetes, Docker")).toBeVisible();
+      await expect(panel.getByText("This is the resume as it will be downloaded.")).toBeVisible();
+      await expectNoA11yViolations(page);
+      // A skill is added there, and the preview follows what is typed.
+      const edit = panel.getByRole("region", { name: "Change something" });
+      await edit.locator("summary").filter({ hasText: "Skills" }).click();
+      await edit.getByLabel("Technologies").fill("C#, SQL Server, Kubernetes, Docker, Terraform");
+      await expect(sheet.getByText("C#, SQL Server, Kubernetes, Docker, Terraform")).toBeVisible();
+      await expect(panel.getByText("You have changes that are not saved yet. Downloading saves them first.")).toBeVisible();
+      if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/tailored-preview.png`, fullPage: true });
+      await expectNoA11yViolations(page);
+      // Downloading saves the change, then gives a real Word file.
       const word = page.waitForEvent("download");
-      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      await panel.getByRole("button", { name: "Download Word" }).click();
       const wordFile = await word;
+      await expect(panel.getByText("This is the resume as it will be downloaded.")).toBeVisible();
       expect(wordFile.suggestedFilename()).toBe("Platform Engineer tailoring.docx");
       const wordBytes = readFileSync(await wordFile.path());
       expect(wordBytes.subarray(0, 2).toString("latin1")).toBe("PK"); // a .docx is a zip archive
@@ -841,7 +856,7 @@ test.describe("Profile", () => {
 
       // The new resume has the new order...
       await expect(page.getByRole("heading", { name: "Platform Engineer (tailoring)", level: 1 })).toBeVisible();
-      await expect(page.getByRole("article", { name: "Resume content" }).getByText("C#, SQL Server, Kubernetes, Docker")).toBeVisible();
+      await expect(page.getByRole("article", { name: "Resume content" }).getByText("C#, SQL Server, Kubernetes, Docker, Terraform")).toBeVisible();
       // ...and the base resume still has the old one.
       await page.goto(`/resumes/${baseId}/edit`);
       await expect(page.getByRole("article", { name: "Resume content" }).getByText("Docker, C#, SQL Server, Kubernetes")).toBeVisible();
@@ -921,8 +936,11 @@ test.describe("Profile", () => {
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await panel.getByRole("button", { name: "Propose changes" }).click();
       await expect(panel.getByRole("list", { name: "Wording changes for Skills · Technologies" }).getByRole("listitem")).toHaveCount(1);
+      await panel.getByRole("button", { name: "Create and preview" }).click();
+      // It says what saving a change here would cost; with nothing changed, the download is their own file.
+      await expect(panel.getByText("This resume keeps the formatting of your own Word file.")).toBeVisible();
       const word = page.waitForEvent("download");
-      await panel.getByRole("button", { name: "Create and download Word" }).click();
+      await panel.getByRole("button", { name: "Download Word" }).click();
       expect(docxParagraphs(readFileSync(await (await word).path()))).toEqual([own[0], "My skills: C#, SQL Server, Kubernetes, Docker", own[2], own[3]]);
       await expect(panel.getByText("The Word file keeps the formatting of the resume you uploaded.")).toBeVisible();
       await expect(panel.getByText("Word keeps the formatting of your own file. PDF uses the standard layout.")).toBeVisible();

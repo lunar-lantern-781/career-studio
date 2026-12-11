@@ -25,8 +25,12 @@ export function FormatChoice({ value, onChange, disabled, legend = "File format"
   );
 }
 
-/** Choose a format and download one resume. Failures are shown next to the button and announced. */
-export function DownloadControl({ resumeId, announce }: { resumeId: string; announce?: (message: string) => void }) {
+/**
+ * Choose a format and download one resume. Failures are shown next to the button and announced.
+ * `before` runs first (saving what was typed, say) and the download goes ahead only if it answers true.
+ * `revision` changes when the resume was saved, so that what is said about its own file is asked for again.
+ */
+export function DownloadControl({ resumeId, announce, before, revision = 0 }: { resumeId: string; announce?: (message: string) => void; before?: () => Promise<boolean>; revision?: number }) {
   const [format, setFormat] = useState<DownloadFormat>(DEFAULT_FORMAT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,13 +45,14 @@ export function DownloadControl({ resumeId, announce }: { resumeId: string; anno
       .then((r) => setSource(r.data.sourceFile))
       .catch(() => undefined);
     return () => controller.abort();
-  }, [resumeId]);
+  }, [resumeId, revision]);
 
   const download = async () => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
+      if (before && !(await before())) return;
       const name = await downloadResume(resumeId, format);
       announce?.(`Downloaded ${name}.`);
     } catch (e) {
