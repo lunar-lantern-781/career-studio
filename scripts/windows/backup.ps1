@@ -23,6 +23,9 @@ try {
     $sql = "BACKUP DATABASE [CareerStudio] TO DISK = N'$inside/$file' WITH INIT, CHECKSUM"
     # The statement is piped in, and the password handed over inside the container, so that the command has no
     # quotation marks within it: Windows PowerShell drops those on the way to a program, which broke the statement.
+    # Plain bytes, with no mark in front: started by a service rather than from a window, PowerShell otherwise
+    # puts a byte-order mark before the text, and the database reads that as part of the statement.
+    $OutputEncoding = New-Object System.Text.UTF8Encoding $false
     "$sql`r`nGO" | docker compose exec -T sql sh -c 'SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa'
     $ok = $LASTEXITCODE -eq 0
     if ($ok) {
