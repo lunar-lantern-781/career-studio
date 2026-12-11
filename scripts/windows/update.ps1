@@ -13,16 +13,6 @@ $root = Join-Path $PSScriptRoot "..\.." | Resolve-Path
 if ($Branch -notmatch '^[A-Za-z0-9._/-]+$') { throw "That is not a branch name." }
 if ($Commit -and $Commit -notmatch '^[0-9a-f]{7,40}$') { throw "That is not a commit." }
 
-# If the application has never been started here there is nothing to back up yet.
-Push-Location (Join-Path $root "infra\home")
-# Its warnings are let through rather than hidden: in Windows PowerShell, hiding them (2>$null) under "Stop"
-# turns any warning Docker prints into a failure of the whole update.
-try { $running = [bool](docker compose ps -q sql) } finally { Pop-Location }
-if ($running) {
-    & (Join-Path $PSScriptRoot "backup.ps1")
-    if ($LASTEXITCODE -ne 0) { throw "The backup did not succeed, so nothing was updated." }
-}
-
 Push-Location $root
 try {
     # Anything changed by hand on this machine would be silently built into the site: refuse, and say what.
@@ -38,6 +28,18 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "git could not move $Branch forward to $target." }
     Write-Host "Now at $(git log -1 --format='%h %s')"
 } finally { Pop-Location }
+
+# The backup comes after the code is brought up to date and before anything is restarted: the database is
+# only changed by the restart, and this way the backup is made by the newest backup script, so a fault in that
+# script can be mended by a deploy. If the application has never been started here there is nothing to back up yet.
+Push-Location (Join-Path $root "infra\home")
+# Its warnings are let through rather than hidden: in Windows PowerShell, hiding them (2>$null) under "Stop"
+# turns any warning Docker prints into a failure of the whole update.
+try { $running = [bool](docker compose ps -q sql) } finally { Pop-Location }
+if ($running) {
+    & (Join-Path $PSScriptRoot "backup.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "The backup did not succeed, so nothing was updated." }
+}
 
 & (Join-Path $PSScriptRoot "start.ps1")
 if ($LASTEXITCODE -ne 0) { throw "The application did not start after the update." }
