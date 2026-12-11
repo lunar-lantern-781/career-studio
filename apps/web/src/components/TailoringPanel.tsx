@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { DEFAULT_FORMAT, downloadResume, formatName, originalFormatNote, type DownloadFormat } from "@/lib/download";
+import { originalFormatNote } from "@/lib/download";
 import {
   droppedLabel,
   followNewPoints,
@@ -17,7 +17,7 @@ import {
   initialAnswered,
   unanswered,
 } from "@/lib/jobs";
-import { DownloadControl, FormatChoice } from "./DownloadControl";
+import { TailoredPreview } from "./TailoredPreview";
 import { TailoringReview } from "./TailoringReview";
 import { Says } from "./Says";
 
@@ -105,8 +105,6 @@ export function TailoringPanel({
   // The new points the person has said yes or no to. The resume is not made until all of them are here.
   const [answered, setAnswered] = useState<string[]>([]);
   const [busy, setBusy] = useState<"propose" | "apply" | null>(null);
-  const [format, setFormat] = useState<DownloadFormat>(DEFAULT_FORMAT);
-  const [downloadProblem, setDownloadProblem] = useState<string | null>(null);
   const autoStarted = useRef(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   // Room-making removals the person has ticked or unticked themselves: these no longer follow the new points.
@@ -175,23 +173,12 @@ export function TailoringPanel({
     if (busy || !tailoring || selected.length === 0 || unanswered(tailoring, answered).length > 0) return;
     setBusy("apply");
     setProblem(null);
-    setDownloadProblem(null);
     try {
       const r = await api.applyTailoring(positionId, tailoring.id, selected);
       focusHeading.current = true;
       setTailoring(r.data);
-      // The resume now exists whatever happens to the download, so a failed download is reported on its own.
-      if (r.data.tailoredResume) {
-        try {
-          const name = await downloadResume(r.data.tailoredResume.id, format);
-          announce(`Tailored resume created and downloaded as ${name}.`);
-        } catch (e) {
-          setDownloadProblem(describeError(e));
-          announce(`Tailored resume created, but the ${formatName(format)} file could not be downloaded. ${describeError(e)}`);
-        }
-      } else {
-        announce("Tailored resume created.");
-      }
+      // Nothing is downloaded yet: the resume is shown first, to be checked and changed (ADR 0046).
+      announce(r.data.tailoredResume ? "Tailored resume created. Check the preview, change anything you want, then download it." : "Tailored resume created.");
     } catch (e) {
       fail(e, "The tailored resume could not be created.");
     } finally {
@@ -308,15 +295,7 @@ export function TailoringPanel({
             </div>
           )}
 
-          {applied?.tailoredResume && downloadProblem && (
-            <div className="notice error" role="alert">
-              <div>
-                <strong>The file could not be downloaded.</strong>
-                <p>{downloadProblem} The resume was created; download it below.</p>
-              </div>
-            </div>
-          )}
-          {applied?.tailoredResume && <DownloadControl resumeId={applied.tailoredResume.id} announce={announce} />}
+          {applied?.tailoredResume && <TailoredPreview key={applied.tailoredResume.id} resumeId={applied.tailoredResume.id} announce={announce} />}
 
           {tailoring && (
             <p className="hint">
@@ -365,7 +344,6 @@ export function TailoringPanel({
                     {waiting.length} new {waiting.length === 1 ? "point needs" : "points need"} your answer before the resume can be made
                   </a>
                 )}
-                <FormatChoice value={format} onChange={setFormat} disabled={busy !== null} legend="Download the tailored resume as" />
               </>
             )}
             <span className="apply-buttons">
@@ -374,7 +352,7 @@ export function TailoringPanel({
               </button>
               {proposed && proposed.changes.length > 0 && (
                 <button type="button" className="btn btn-primary" onClick={apply} disabled={busy !== null || selected.length === 0 || waiting.length > 0} aria-busy={busy === "apply"} aria-describedby={waiting.length > 0 ? "apply-waiting-why" : undefined}>
-                  {busy === "apply" ? "Creating…" : `Create and download ${formatName(format)}`}
+                  {busy === "apply" ? "Creating…" : "Create and preview"}
                 </button>
               )}
             </span>
