@@ -131,14 +131,17 @@ Never run `docker compose down -v`: the `-v` deletes the database and the stored
 
 ## Restoring a backup
 Run from `C:\CareerStudio\infra\home`. Stop the application, copy the backup onto the database's own disk,
-restore it there, and start the application again. (The statement is piped in: Windows PowerShell drops
-quotation marks nested in a command.)
+restore it there, and start the application again. (The statement goes in as a small file: Windows PowerShell
+drops quotation marks nested in a command.)
 ```powershell
 docker compose stop api web
 docker compose exec -T sql mkdir -p /var/opt/mssql/backups
 docker compose cp .\backups\<file>.bak sql:/var/opt/mssql/backups/restore.bak
 docker compose exec -T -u root sql chown mssql /var/opt/mssql/backups/restore.bak
-"RESTORE DATABASE [CareerStudio] FROM DISK = N'/var/opt/mssql/backups/restore.bak' WITH REPLACE`r`nGO" | docker compose exec -T sql sh -c 'SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa'
-docker compose exec -T sql rm -f /var/opt/mssql/backups/restore.bak
+[System.IO.File]::WriteAllText("$PWD\restore.sql", "RESTORE DATABASE [CareerStudio] FROM DISK = N'/var/opt/mssql/backups/restore.bak' WITH REPLACE`r`n", (New-Object System.Text.UTF8Encoding $false))
+docker compose cp .\restore.sql sql:/var/opt/mssql/backups/restore.sql
+docker compose exec -T sql sh -c 'SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -i /var/opt/mssql/backups/restore.sql'
+docker compose exec -T sql rm -f /var/opt/mssql/backups/restore.bak /var/opt/mssql/backups/restore.sql
+Remove-Item .\restore.sql
 docker compose up -d
 ```

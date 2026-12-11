@@ -21,19 +21,24 @@ try {
     docker compose exec -T sql mkdir -p $inside
     if ($LASTEXITCODE -ne 0) { throw "The database container could not be reached." }
     $sql = "BACKUP DATABASE [CareerStudio] TO DISK = N'$inside/$file' WITH INIT, CHECKSUM"
-    # The statement is piped in, and the password handed over inside the container, so that the command has no
-    # quotation marks within it: Windows PowerShell drops those on the way to a program, which broke the statement.
-    # Plain bytes, with no mark in front: started by a service rather than from a window, PowerShell otherwise
-    # puts a byte-order mark before the text, and the database reads that as part of the statement.
-    $OutputEncoding = New-Object System.Text.UTF8Encoding $false
-    "$sql`r`nGO" | docker compose exec -T sql sh -c 'SQLCMDPASSWORD=$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa'
+    # The statement goes in as a small file, and the password is handed over inside the container, so that
+    # nothing depends on how this PowerShell passes text to a program: it drops quotation marks nested in a
+    # command, and when started by a service it puts a byte-order mark in front of text that is piped.
+    $statement = Join-Path (Resolve-Path $dir) "backup-$stamp.sql"
+    [System.IO.File]::WriteAllText($statement, "$sql`r`n", (New-Object System.Text.UTF8Encoding $false))
+    docker compose cp $statement "sql:$inside/backup-$stamp.sql"
     $ok = $LASTEXITCODE -eq 0
+    Remove-Item $statement
+    if ($ok) {
+        docker compose exec -T sql sh -c "SQLCMDPASSWORD=`$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -i $inside/backup-$stamp.sql"
+        $ok = $LASTEXITCODE -eq 0
+    }
     if ($ok) {
         docker compose cp "sql:$inside/$file" $made
         $ok = $LASTEXITCODE -eq 0
     }
     # Whether it worked or not, nothing is left behind on the database's disk.
-    docker compose exec -T sql rm -f "$inside/$file"
+    docker compose exec -T sql rm -f "$inside/$file" "$inside/backup-$stamp.sql"
     if (-not $ok) { throw "The database could not be backed up." }
     if (-not (Test-Path $made)) { throw "The backup was reported as made, but $made is not there." }
     Write-Host ("Backed up to {0} ({1:N1} MB)" -f $made, ((Get-Item $made).Length / 1MB)) -ForegroundColor Green
