@@ -14,7 +14,7 @@ type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { ki
  * (set against the person's own profile, with a lesson where the Learning Studio has one), the questions
  * likely to be asked, and which of their own work to have ready. Made when asked for, kept with the job.
  */
-export function InterviewPrep({ positionId, title, announce }: { positionId: string; title: string; announce: (message: string) => void }) {
+export function InterviewPrep({ positionId, title, announce, autoStart = false }: { positionId: string; title: string; announce: (message: string) => void; autoStart?: boolean }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [prep, setPrep] = useState<Prep | null>(null);
@@ -24,6 +24,7 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
   /** The topic being explained now, the one just explained (shown open), and what went wrong for a topic, if anything. */
   const [explaining, setExplaining] = useState<string | null>(null);
   const [justExplained, setJustExplained] = useState<string | null>(null);
+  const started = useRef(false);
   const [explainProblem, setExplainProblem] = useState<{ topic: string; message: string } | null>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
@@ -71,6 +72,15 @@ export function InterviewPrep({ positionId, title, announce }: { positionId: str
   };
 
   /** The question being answered now, and what went wrong for a question, if anything. */
+  // Arriving from "Prepare for the interview" on a listing: it is made straight away, once, and only if there
+  // is none yet. A preparation that exists is shown as it is and never made again unasked.
+  useEffect(() => {
+    if (!autoStart || started.current || load.kind !== "ready") return;
+    started.current = true;
+    if (!prep) void prepare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, load.kind]);
+
   const [answering, setAnswering] = useState<string | null>(null);
   const [answerProblem, setAnswerProblem] = useState<{ question: string; message: string } | null>(null);
 

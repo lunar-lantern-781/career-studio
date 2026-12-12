@@ -168,6 +168,35 @@ export interface AiCall {
   cost: number | null;
 }
 
+export interface EmployerBoard {
+  id: string;
+  name: string;
+  ats: string;
+  boardId: string;
+  /** The page a person opens to see the board. */
+  boardAddress: string;
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  activeJobs: number;
+}
+
+/** The employers' job boards Career Studio reads (ADR 0048), for the owner. */
+export interface JobInventory {
+  /** Whether Find jobs shows these jobs: a setting of the server's. */
+  shown: boolean;
+  running: boolean;
+  done: number;
+  total: number;
+  activeJobs: number;
+  addedToday: number;
+  employers: number;
+  enabledEmployers: number;
+  items: EmployerBoard[];
+  systems: string[];
+}
+
 export interface AiUsage {
   calls: AiCall[];
   totals: { task: string; model: string; calls: number; averageSeconds: number; inputTokens: number; outputTokens: number; cost: number | null }[];
@@ -532,6 +561,25 @@ export const api = {
   /** Sets how many pages the tailored resume should be; null for the same as the resume it is tailored from. */
   setPageTarget(positionId: string, pages: number | null) {
     return request<Position>("PUT", `/positions/${positionId}/page-target`, { body: { pages } });
+  },
+  /** The owner's: the employers' job boards that are read, and how the reading stands. */
+  getJobInventory(signal?: AbortSignal) {
+    return request<JobInventory>("GET", "/job-inventory", { signal });
+  },
+  /** Adds the boards proposed to start with, each switched off. */
+  seedJobInventory() {
+    return request<JobInventory>("POST", "/job-inventory/seed");
+  },
+  addEmployer(body: { name: string; ats: string; boardId: string }) {
+    return request<JobInventory>("POST", "/job-inventory/employers", { body });
+  },
+  /** Switches one board on or off, or every board when no id is given. */
+  enableEmployer(id: string | null, enabled: boolean) {
+    return request<JobInventory>("PUT", id ? `/job-inventory/employers/${id}` : "/job-inventory/employers", { body: { enabled } });
+  },
+  /** Asks for the boards switched on to be read (or one). Answers at once; ask getJobInventory to follow it. */
+  readJobBoards(employerId: string | null = null) {
+    return request<JobInventory>("POST", "/job-inventory/run", { body: { employerId } });
   },
   /** Temporary: time and tokens for recent AI calls, to compare models. */
   getAiUsage(signal?: AbortSignal) {

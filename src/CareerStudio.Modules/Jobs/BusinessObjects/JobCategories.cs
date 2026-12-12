@@ -14,6 +14,8 @@ public static class JobCategories
     public const string Indeed = "indeed";
     public const string Dice = "dice";
     public const string Monster = "monster";
+    /// <summary>Read from the employer's own job board, not found by a listings service (ADR 0048).</summary>
+    public const string Employer = "employer";
     /// <summary>Staffing firms and prime vendors, which fill positions at their clients.</summary>
     public const string Vendor = "vendor";
     /// <summary>State, city, county and other public bodies.</summary>

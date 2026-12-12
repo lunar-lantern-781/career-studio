@@ -99,9 +99,11 @@ export function PositionDetail() {
   // How "Tailor and download" on the new-job form ended, when it brought the person here.
   const quick = useRef(params.get("quick")).current;
   const confirmRecent = useRef(params.get("recent") === "1").current;
+  // Arriving from "Prepare for the interview" on a listing: the preparation is made on arrival if there is none.
+  const autoPrepare = useRef(params.get("prepare") === "1").current;
   // Arriving to tailor (from the new-job form) opens Tailor; otherwise Match, until it is known that changes
   // were already proposed, when Tailor is shown unless the person has chosen a tab themselves.
-  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : "match");
+  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : autoPrepare ? "prepare" : "match");
   const tabChosen = useRef(false);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const choose = (next: TabId, focus = false) => {
@@ -501,7 +503,7 @@ export function PositionDetail() {
       </div>
 
       <div className="profile tab-panel" role="tabpanel" id="panel-prepare" aria-labelledby="tab-prepare" hidden={tab !== "prepare"}>
-        <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} />
+        <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={autoPrepare} />
       </div>
 
       <div className="profile tab-panel" role="tabpanel" id="panel-description" aria-labelledby="tab-description" hidden={tab !== "description"}>

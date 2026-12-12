@@ -52,14 +52,15 @@ internal sealed class JobSearchUseConfiguration : IEntityTypeConfiguration<JobSe
 public sealed record JobListingDto(
     string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source,
     string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string> MatchedSkills, int MatchedTopStrengths,
-    IReadOnlyList<string> Sources, IReadOnlyList<string> Categories);
+    IReadOnlyList<string> Sources, IReadOnlyList<string> Categories, bool FromEmployer = false);
 
 /// <param name="Configured">False when this copy has no listings service: there is nothing to search.</param>
 /// <param name="FromKept">True when the listings were kept from an earlier, identical search.</param>
 /// <param name="SearchesLeftToday">New searches this account may still make today.</param>
 /// <param name="HasMore">True when the service has results after these: the next page can be asked for.</param>
 /// <param name="SkillsCompared">How many profile skills the listings were compared with. They come ordered by how many each names; the page re-orders them by date by default.</param>
-public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared);
+/// <param name="EmployerJobsOpen">How many open jobs from employers' own boards fit this search whenever they were posted (ADR 0048): more than are shown when the search is for a short period.</param>
+public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared, int EmployerJobsOpen = 0);
 
 /// <summary>
 /// A listing as a visitor is shown it in the list: enough to see that the jobs are real, without the description

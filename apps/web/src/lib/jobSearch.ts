@@ -17,6 +17,8 @@ export interface JobListing {
   matchedSkills: string[];
   /** How many of those are top strengths in the profile. */
   matchedTopStrengths: number;
+  /** True when it was read from the employer's own job board: its address is the employer's own application page. */
+  fromEmployer?: boolean;
   /** Every site the listing was found on, the main one first. */
   sources: string[];
   /** The groups it belongs to: boards it is on, and the kind of employer. */
@@ -48,6 +50,8 @@ export interface JobSearch {
   hasMore: boolean;
   /** How many profile skills the listings were compared with. */
   skillsCompared: number;
+  /** How many open jobs from employers' own sites fit this search whenever they were posted: more than are shown for a short period. */
+  employerJobsOpen?: number;
 }
 
 export interface JobSearchDefaults {
@@ -149,6 +153,7 @@ export interface JobHandoff {
 /** The tabs of the results, in the order shown. "all" is everything that came back. */
 export const JOB_TABS = [
   { value: "all", label: "All" },
+  { value: "employer", label: "Employers' own sites" },
   { value: "linkedin", label: "LinkedIn" },
   { value: "indeed", label: "Indeed" },
   { value: "dice", label: "Dice" },
@@ -187,6 +192,17 @@ export const toHandoff = (job: Pick<JobListing, "title" | "company" | "descripti
   clientName: (job.company ?? "").slice(0, POSITION_LIMITS.maxClient),
   description: job.description.slice(0, POSITION_LIMITS.maxDescription),
 });
+
+/**
+ * The job already kept under My jobs that this listing became, if there is one: the same title and the same
+ * employer, however they are capitalised. A kept job does not record which listing it came from, and a title
+ * with its employer is what the person themselves would know it by.
+ */
+export function savedJobFor<T extends { title: string; clientName: string | null }>(job: Pick<JobListing, "title" | "company" | "description">, saved: readonly T[]): T | null {
+  const key = (title: string, client: string | null) => `${title.trim().toLowerCase()}|${(client ?? "").trim().toLowerCase()}`;
+  const wanted = toHandoff(job);
+  return saved.find((p) => key(p.title, p.clientName) === key(wanted.title, wanted.clientName)) ?? null;
+}
 
 const HANDOFF_KEY = "careerstudio.job-handoff";
 

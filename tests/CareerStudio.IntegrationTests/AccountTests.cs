@@ -732,6 +732,11 @@ public class OwnerTests(EmailAccountsFactory factory) : IClassFixture<EmailAccou
         var (other, _) = await factory.RegisteredAsync();
         Assert.False(await IsOwnerAsync(other));
         await (await other.GetAsync("/api/v1/ai-usage")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        // The registry of job boards and the reading of them are the owner's too: to anyone else they are not there.
+        await (await other.GetAsync("/api/v1/job-inventory")).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await other.PostAsync("/api/v1/job-inventory/seed", null)).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await other.PostAsJsonAsync("/api/v1/job-inventory/run", new { })).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
+        await (await other.PutAsJsonAsync("/api/v1/job-inventory/employers", new { enabled = true })).AssertProblemAsync(HttpStatusCode.NotFound, "not_found");
 
         // Registering with the owner's address is not enough: the address has to be confirmed.
         var owner = factory.Browser();

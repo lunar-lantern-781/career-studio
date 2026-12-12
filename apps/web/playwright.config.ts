@@ -49,6 +49,9 @@ export default defineConfig({
         // Browser tests must never call the real AI provider, even when a developer key is in user secrets.
         OpenAI__ApiKey: "",
         JobSearch__ApiKey: "",
+        // Jobs read from employers' boards are off here, whatever the development settings say: nothing in these
+        // tests may depend on what a real board happened to list.
+        JobInventory__Enabled: "false",
         CodeRunner__ApiKey: "",
         // Nor send real email.
         ZeptoMail__ApiKey: "",

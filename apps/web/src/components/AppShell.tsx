@@ -50,6 +50,16 @@ const PLACES = [
     ),
   },
   {
+    href: "/interview-prep",
+    label: "Interview prep",
+    icon: icon(
+      <>
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+        <path d="M9 11l2 2 4-4" />
+      </>,
+    ),
+  },
+  {
     href: "/learn",
     label: "Learn",
     icon: icon(
@@ -94,7 +104,7 @@ const PLACES = [
 ];
 
 /** The pages one step below Home. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/resumes", "/resumes/new", "/portfolio", "/profile", "/settings", "/job-emails"];
+const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/resumes", "/resumes/new", "/portfolio", "/profile", "/settings", "/job-emails"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
@@ -126,9 +136,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Profile is the signed-in person's own page: it is not offered to someone who is not signed in.
   // Someone not signed in at all has no jobs or resumes of their own to go to: those places are left out, so that
   // nothing in the bar answers a click with a demand to sign in. A free try keeps My jobs, where its one job is.
+  // Interview prep is kept jobs' preparation: without an account the preview on Find jobs is the place for it.
   const places =
     session?.mode === "accounts" && !hasAccount(session)
-      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
+      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && p.href !== "/interview-prep" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
       : PLACES;
   const current = (prefix: string) =>
     pathname.startsWith(prefix) ? ("page" as const) : undefined;

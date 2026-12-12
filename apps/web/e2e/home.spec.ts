@@ -50,7 +50,7 @@ test.describe("Home and navigation", () => {
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
     // (On a wide screen Profile is in the person's own menu, not among the places.)
-    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Interview prep", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
     // Every main page has a back arrow to Home; Home itself has none.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);

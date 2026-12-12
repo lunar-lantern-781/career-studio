@@ -29,6 +29,19 @@ public static class PositionEndpoints
             Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
+        // Jobs read from employers' own boards (ADR 0048): the registry and the reading are for the owner only,
+        // who is the one to say a board may be read. Anyone else is answered as if these did not exist.
+        var boards = api.MapGroup("/job-inventory");
+        boards.MapGet("", async (JobInventoryManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)));
+        boards.MapPost("/seed", async (JobInventoryManager svc, CancellationToken ct) => Results.Ok(await svc.SeedAsync(ct)));
+        boards.MapPost("/employers", async (AddEmployerRequest? body, JobInventoryManager svc, CancellationToken ct) => Results.Ok(await svc.AddAsync(body, ct)));
+        boards.MapPut("/employers/{id:guid}", async (Guid id, EnableEmployerRequest? body, JobInventoryManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.EnableAsync(id, body?.Enabled == true, ct)));
+        boards.MapPut("/employers", async (EnableEmployerRequest? body, JobInventoryManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.EnableAsync(null, body?.Enabled == true, ct)));
+        boards.MapPost("/run", async (RunInventoryRequest? body, JobInventoryManager svc, CancellationToken ct) => Results.Accepted(value: await svc.RunAsync(body?.EmployerId, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         // App-wide figures (what every account's AI work cost): for the owner only.
         api.MapGet("/ai-usage", async (CareerStudio.Modules.Ai.BusinessObjects.AiUsageLog log, CareerStudio.Modules.Identity.Managers.AccountManager accounts,
             CareerStudio.Modules.Identity.Managers.ICurrentUser me, CancellationToken ct) =>

@@ -2459,7 +2459,15 @@ html {
   gap: 4px;
   margin: 4px 0 14px;
   border-bottom: 1px solid var(--border);
+  /* Slides sideways when the tabs do not fit, but shows no scrollbar, and never scrolls up and down (each tab
+     overlaps the line under the row by a pixel, which would otherwise give the row a small vertical scroll). */
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.job-tabs::-webkit-scrollbar,
+.find-tabs::-webkit-scrollbar {
+  display: none;
 }
 .job-tabs [role="tab"] {
   display: inline-flex;
@@ -3088,6 +3096,8 @@ html {
   margin-bottom: 12px;
   max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
 .find-tabs .tabs {
   white-space: nowrap;
@@ -8653,8 +8663,13 @@ a.btn-danger:hover {
     gap: 8px;
     padding: 0 10px;
   }
+  /* Seven places: each word sits closer to its icon and its neighbours, so all fit in one row. */
+  .shell-nav ul {
+    gap: 0;
+  }
   .shell-nav a {
-    padding: 8px 7px;
+    gap: 4px;
+    padding: 8px 5px;
   }
 }
 
@@ -9772,4 +9787,77 @@ a.btn-danger:hover {
   .tp-group {
     transition: none;
   }
+}
+
+/* ---- Jobs read from employers' own boards (ADR 0048): the mark on a listing, and the owner's registry ---- */
+.find-direct {
+  justify-self: start;
+  width: fit-content;
+  margin: 0;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.find-applied {
+  margin-top: 4px;
+}
+.job-sources {
+  gap: 14px;
+}
+.job-sources-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.job-sources-figures > div {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.job-sources-figures dt {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.job-sources-figures dd {
+  margin: 2px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+.job-sources-add {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+.job-sources-add h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.job-sources-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.job-sources-fields .field {
+  flex: 1 1 170px;
+  margin: 0;
+}
+
+/* ---- Settings: the account and its allowance side by side, the owner's parts under tabs ---- */
+.settings-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.settings-pair > .card {
+  margin: 0;
+  max-width: none;
 }

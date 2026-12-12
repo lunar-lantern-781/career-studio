@@ -35,8 +35,8 @@ export const hasAccount = (session: Session | null | undefined): boolean => sess
 
 /** Pages anyone may open without signing in. Everything else sends a signed-out visitor to sign in. */
 export const isPublicPage = (pathname: string): boolean =>
-  // Find jobs shows a visitor a preview in place of the full search.
-  /^\/(home|find-jobs|signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname) ||
+  // Find jobs shows a visitor a preview in place of the full search, and Interview prep sends a visitor there.
+  /^\/(home|find-jobs|interview-prep|signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname) ||
   // The lessons are open to everyone: reading one needs no account (its progress is then kept in the browser only).
   // Writing lessons is the owner's.
   (/^\/learn(\/|$)/.test(pathname) && !/^\/learn\/studio(\/|$)/.test(pathname)) ||
