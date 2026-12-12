@@ -65,7 +65,7 @@ test.describe("Find jobs", () => {
     await tabs.getByRole("button", { name: /^Dice 1$/ }).click();
     await expect(page.getByRole("list", { name: "Jobs found" }).getByRole("heading", { level: 3 })).toHaveText(["Senior Backend Engineer"]);
     await tabs.getByRole("button", { name: /^All 2$/ }).click();
-    const link = first.getByRole("link", { name: /Open listing/ });
+    const link = first.getByRole("link", { name: /^Apply for/ });
     await expect(link).toHaveAttribute("href", "https://jobs.example/apply/1");
     await expect(link).toHaveAttribute("rel", /noopener/);
     await expect(link).toHaveAttribute("target", "_blank");
@@ -97,6 +97,59 @@ test.describe("Find jobs", () => {
     // It was a one-time hand-off: opening Jobs again starts with an empty form.
     await page.goto("/jobs");
     await expect(page.getByLabel("Job title")).toHaveValue("");
+  });
+
+  test("a listing leads to interview preparation: made once on arrival, and only shown when it already exists", async ({ page, request }) => {
+    const headers = { "X-CareerStudio-Client": "web" };
+    const title = `Prep from a listing ${Date.now().toString(36)}`;
+    await standIn(page, [job("p1", { title }), job("p2", { title: "Says too little", description: "Build things." })]);
+    const made: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && /\/api\/v1\/positions\/[0-9a-f-]{36}\/prep$/.test(new URL(r.url()).pathname)) made.push(r.url());
+    });
+    await page.goto("/find-jobs");
+    const listing = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: title });
+    await expect(listing.getByRole("button", { name: /^Prepare for the interview/ })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // A listing with hardly a description cannot be prepared from: it says so, and keeps nothing.
+    const thin = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: "Says too little" });
+    await thin.getByRole("button", { name: /^Prepare for the interview/ }).click();
+    await expect(thin.getByRole("alert")).toContainText("says too little to prepare from");
+    await expect(page).toHaveURL(/\/find-jobs$/);
+
+    // The job is kept, its page opens on Interview prep, and the preparation is made without another press: once.
+    await listing.getByRole("button", { name: /^Prepare for the interview/ }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    try {
+      await expect(page.getByRole("tab", { name: "Interview prep" })).toHaveAttribute("aria-selected", "true");
+      const panel = page.getByRole("region", { name: "Prepare for the interview" });
+      await expect(panel.getByRole("heading", { name: "Your preparation" }).or(panel.getByRole("alert"))).toBeVisible();
+      expect(made).toHaveLength(1);
+      const done = await panel.getByRole("heading", { name: "Your preparation" }).isVisible();
+
+      // Back on Find jobs the same listing is that kept job. With a preparation it says so and only shows it:
+      // nothing is made again, on arrival or on a reload.
+      await page.goto("/find-jobs");
+      const again = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: title });
+      if (done) {
+        await again.getByRole("button", { name: /^See my interview preparation/ }).click();
+        await expect(page).toHaveURL(new RegExp(`/jobs/${id}#prepare$`));
+        await expect(page.getByRole("region", { name: "Prepare for the interview" }).getByRole("heading", { name: "Your preparation" })).toBeVisible();
+        await page.goto(`/jobs/${id}?prepare=1#prepare`);
+        await expect(page.getByRole("region", { name: "Prepare for the interview" }).getByRole("heading", { name: "Your preparation" })).toBeVisible();
+        expect(made).toHaveLength(1);
+      } else {
+        // The test account's profile could not be prepared from: the kept job is still the one used, not a second.
+        await again.getByRole("button", { name: /^Prepare for the interview/ }).click();
+        await expect(page).toHaveURL(new RegExp(`/jobs/${id}\\?prepare=1#prepare$`));
+      }
+      const kept = ((await (await request.get("/api/v1/positions", { headers })).json()) as { items: { title: string }[] }).items.filter((p) => p.title === title);
+      expect(kept).toHaveLength(1);
+    } finally {
+      await request.delete(`/api/v1/positions/${id}`, { headers });
+    }
   });
 
   test("a search of one's own is checked, sent, and says when nothing or a limit comes back", async ({ page }) => {

@@ -21,6 +21,7 @@ describe("who may open what", () => {
   it("lets anyone open the start page, the sign-in pages and the lessons, and nothing else", () => {
     for (const path of ["/learn", "/learn/dsa", "/learn/project-management/pm-risk"]) expect(isPublicPage(path)).toBe(true);
     expect(isPublicPage("/find-jobs")).toBe(true); // a visitor is shown a preview there
+    expect(isPublicPage("/interview-prep")).toBe(true); // a visitor is sent on to that preview
     for (const path of ["/learn/studio", "/learning", "/find-jobs-now"]) expect(isPublicPage(path)).toBe(false);
     // A published portfolio is for anyone with its address; the editor is the owner's.
     for (const path of ["/p/avery-example", "/p/avery-example/"]) expect(isPublicPage(path)).toBe(true);

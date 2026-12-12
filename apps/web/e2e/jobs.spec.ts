@@ -44,6 +44,58 @@ const mockAnalysis = (page: Page, status: number, body: unknown) =>
   );
 
 test.describe("Jobs", () => {
+  test("Interview prep is a place of its own: a pasted job is kept, its preparation starts, and it is listed afterwards", async ({ page }) => {
+    const title = unique("Prepare from My jobs");
+    const made: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && /\/api\/v1\/positions\/[0-9a-f-]{36}\/prep$/.test(new URL(r.url()).pathname)) made.push(r.url());
+    });
+    // My jobs points to it, and it is in the bar.
+    await page.goto("/jobs");
+    await page.getByRole("main").getByRole("link", { name: "Prepare for an interview" }).click();
+    await expect(page).toHaveURL(/\/interview-prep$/);
+    await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Interview prep" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Interview prep", level: 1 })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "New preparation" })).toHaveAttribute("aria-selected", "true");
+    const panel = page.getByRole("region", { name: "Prepare for an interview" });
+    await expectNoA11yViolations(page);
+
+    // Nothing typed: the errors are shown in place and nothing is kept.
+    await panel.getByRole("button", { name: "Prepare me" }).click();
+    await expect(panel.getByText("Enter the job title.")).toBeVisible();
+    await expect(panel.getByLabel("Job title")).toBeFocused();
+    expect(made).toHaveLength(0);
+
+    // What was typed survives a look at another tab.
+    await panel.getByLabel("Job title").fill(title);
+    await panel.getByLabel(/^Job description/).fill(DESCRIPTION);
+    await page.getByRole("tab", { name: /My preparations/ }).click();
+    await expect(page).toHaveURL(/\/interview-prep#mine$/);
+    await expectNoA11yViolations(page);
+    await page.getByRole("tab", { name: "New preparation" }).click();
+    await expect(panel.getByLabel("Job title")).toHaveValue(title);
+
+    await panel.getByRole("button", { name: "Prepare me" }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    created.push(new URL(page.url()).pathname.split("/").pop()!);
+    await expect(page.getByRole("tab", { name: "Interview prep" })).toHaveAttribute("aria-selected", "true");
+    const prep = page.getByRole("region", { name: "Prepare for the interview" });
+    await expect(prep.getByRole("heading", { name: "Your preparation" }).or(prep.getByRole("alert"))).toBeVisible();
+    expect(made).toHaveLength(1);
+    const done = await prep.getByRole("heading", { name: "Your preparation" }).isVisible();
+
+    // The job is under History on My jobs, and, once prepared, under My preparations, which opens it on its preparation.
+    await page.goto("/jobs#history");
+    await expect(page.getByRole("list", { name: "Your positions" }).getByRole("listitem").filter({ hasText: title })).toBeVisible();
+    if (done) {
+      await page.goto("/interview-prep#mine");
+      const mine = page.getByRole("list", { name: "Your preparations" }).getByRole("listitem").filter({ hasText: title });
+      await mine.getByRole("link", { name: title, exact: true }).click();
+      await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}#prepare$/);
+      expect(made).toHaveLength(1); // shown, not made again
+    }
+  });
+
   test("a position is validated, saved, listed and can be deleted", async ({ page }) => {
     const title = unique("Backend Engineer");
     let posts = 0;
@@ -56,7 +108,7 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { name: "My jobs", level: 1 })).toBeVisible();
     // The form for a new job is shown first; the jobs already added are on their own tab.
     const jobTabs = page.getByRole("tablist", { name: "My jobs" }).getByRole("tab");
-    await expect(jobTabs).toHaveText([/^New job$/, /^History\d+$/]);
+    await expect(jobTabs).toHaveText([/^Tailor a resume$/, /^History\d+$/]);
     await expect(jobTabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeHidden();
     await jobTabs.nth(0).focus();
@@ -147,6 +199,36 @@ test.describe("Jobs", () => {
     await dialog.getByRole("button", { name: "Delete position" }).click();
     await expect(page).toHaveURL(/\/jobs#history$/);
     await expect(page.getByRole("list", { name: "Your positions" }).getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
+  });
+
+  test("an account that has given no resume is asked to upload one before tailoring, and can still save the job without", async ({ page }) => {
+    await page.route("**/api/v1/resume-links", (route) => route.fulfill({ json: { baseResumeId: null, links: [] } }));
+    await page.goto("/jobs");
+    // There is no base resume to choose, so the choice is not offered: the resume is asked for, and why is said.
+    await expect(page.getByText("Upload your resume to tailor it")).toBeVisible();
+    await expect(page.getByText("My base resume")).toBeHidden();
+    await expect(page.getByLabel("Your resume")).toBeVisible();
+    const title = unique("No resume yet");
+    await page.getByLabel("Job title").fill(title);
+    await page.getByLabel("Job description").fill(DESCRIPTION);
+
+    // Tailoring without one is stopped here, before anything is saved, and the file box is where the reader is put.
+    let saved = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/v1/positions")) saved++;
+    });
+    await page.getByRole("button", { name: "Tailor my resume" }).click();
+    await expect(page.getByText("Upload your resume: one is needed to tailor it to this job.")).toBeVisible();
+    await expect(page.getByLabel("Your resume")).toBeFocused();
+    await expect(page.getByLabel("Your resume")).toHaveAttribute("aria-invalid", "true");
+    expect(saved).toBe(0);
+    await expectNoA11yViolations(page);
+
+    // Keeping the job for later needs no resume.
+    await page.getByRole("button", { name: "Save only" }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}/);
+    created.push(new URL(page.url()).pathname.split("/").pop()!);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   });
 
   test("the history shows when each job was added and its versions, and a job can be deleted with its resumes", async ({ page }) => {

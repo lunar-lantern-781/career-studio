@@ -34,7 +34,7 @@ export function AiUsage() {
   if (!owner) return null;
 
   return (
-    <section className="card" aria-labelledby="ai-usage-heading" style={{ marginTop: 16 }}>
+    <section className="card" aria-labelledby="ai-usage-heading">
       <h2 id="ai-usage-heading">AI usage (temporary check)</h2>
       <p className="hint">
         Time and tokens for each call to OpenAI, recorded to compare models. Nothing that was sent or received is kept. Cost is an estimate from

@@ -84,9 +84,25 @@ export function JobsList() {
   // A free try has no base resume: the resume is always uploaded, and it may make only a couple of jobs.
   const session = useSession();
   const guest = session?.guest === true;
+  // An account that has never given a resume has nothing to tailor from: it is asked for one here, as a free
+  // try is. Unknown (null) until the server has said; if it cannot say, the server still refuses to tailor
+  // from nothing, so nothing is lost by offering the usual choice.
+  const [hasBase, setHasBase] = useState<boolean | null>(null);
+  const known = session !== null;
   useEffect(() => {
-    if (guest) setResumeChoice("upload");
-  }, [guest]);
+    if (!known || guest) return;
+    const controller = new AbortController();
+    api
+      .resumeLinks(controller.signal)
+      .then((r) => setHasBase(r.data.baseResumeId !== null))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [known, guest]);
+  const noBase = !guest && hasBase === false;
+  const mustUpload = guest || noBase;
+  useEffect(() => {
+    if (mustUpload) setResumeChoice("upload");
+  }, [mustUpload]);
   const guestJobs = Math.max(1, session?.guestJobs ?? 1);
   const guestUsed = guest && !saving && state.kind === "ready" && state.items.length >= guestJobs;
   const [resumeFile, setResumeFile] = useState<File | null>(null);
@@ -113,17 +129,21 @@ export function JobsList() {
 
   // Two parts, one shown at a time: the form for a new job, and the jobs already added. The address says which
   // (#history), so a link, a reload or Back lands on the right one.
-  const [tab, setTab] = useState<"new" | "history">("new");
-  const tabRefs = useRef<{ new?: HTMLButtonElement | null; history?: HTMLButtonElement | null }>({});
-  const choose = (next: "new" | "history", focus = false) => {
+  type JobTab = "new" | "history";
+  const [tab, setTab] = useState<JobTab>("new");
+  const tabs: JobTab[] = ["new", "history"];
+  const tabRefs = useRef<Partial<Record<JobTab, HTMLButtonElement | null>>>({});
+  const choose = (next: JobTab, focus = false) => {
     setTab(next);
-    window.history.replaceState(null, "", next === "history" ? "#history" : window.location.pathname);
+    window.history.replaceState(null, "", next === "new" ? window.location.pathname : `#${next}`);
     if (focus) tabRefs.current[next]?.focus();
   };
   const onTabKey = (e: KeyboardEvent) => {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    choose(e.key === "Home" ? "new" : e.key === "End" ? "history" : tab === "new" ? "history" : "new", true);
+    const at = Math.max(0, tabs.indexOf(tab));
+    const to = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (at + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    choose(tabs[to] ?? "new", true);
   };
   useEffect(() => {
     if (window.location.hash === "#history") setTab("history");
@@ -153,8 +173,17 @@ export function JobsList() {
     const local = validatePosition(form);
     setErrors(local);
     setFormError(null);
+    // With no resume of theirs here at all, one is needed to tailor, but a job can still be saved without it.
     const fileProblem =
-      resumeChoice !== "upload" ? null : !resumeFile ? (guest ? "Choose your resume file." : "Choose the resume file to use for this job, or use your base resume.") : checkResumeFile(resumeFile, JOB_RESUME_LIMITS);
+      resumeChoice !== "upload" || (noBase && mode === "save" && !resumeFile)
+        ? null
+        : !resumeFile
+          ? guest
+            ? "Choose your resume file."
+            : noBase
+              ? "Upload your resume: one is needed to tailor it to this job."
+              : "Choose the resume file to use for this job, or use your base resume."
+          : checkResumeFile(resumeFile, JOB_RESUME_LIMITS);
     setResumeError(fileProblem);
     if (Object.keys(local).length > 0 || fileProblem) {
       // A field with a problem may be inside Options: open it so the field can be seen and focused.
@@ -274,6 +303,9 @@ export function JobsList() {
         </div>
         {!guest && (
           <div className="head-actions">
+            <Link href="/interview-prep" className="btn">
+              Prepare for an interview
+            </Link>
             <Link href="/job-emails" className="btn">
               From your email
             </Link>
@@ -282,7 +314,7 @@ export function JobsList() {
       </div>
 
       <div className="job-tabs" role="tablist" aria-label="My jobs" onKeyDown={onTabKey}>
-        {(["new", "history"] as const).map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             ref={(el) => {
@@ -296,7 +328,7 @@ export function JobsList() {
             tabIndex={tab === t ? 0 : -1}
             onClick={() => choose(t)}
           >
-            {t === "new" ? "New job" : "History"}
+            {t === "new" ? "Tailor a resume" : "History"}
             {t === "history" && state.kind === "ready" && <span className="tab-note">{state.items.length}</span>}
           </button>
         ))}
@@ -427,7 +459,18 @@ export function JobsList() {
               )}
               {error("description")}
             </div>
-            <fieldset className="choice-group" hidden={guest}>
+            {noBase && (
+              <div className="notice" role="status">
+                <div>
+                  <strong>Upload your resume to tailor it</strong>
+                  <p>
+                    You have not given a resume yet, so there is nothing to tailor from. Upload one below for this job. To use the same one for every job, add it once on
+                    your <Link href="/profile">Profile</Link>.
+                  </p>
+                </div>
+              </div>
+            )}
+            <fieldset className="choice-group" hidden={mustUpload}>
               <legend>Resume to tailor</legend>
               <label className="choice">
                 <input type="radio" name="resume-choice" checked={resumeChoice === "base"} onChange={() => { setResumeChoice("base"); setResumeError(null); }} />
@@ -440,7 +483,7 @@ export function JobsList() {
             </fieldset>
             {resumeChoice === "upload" && (
               <div className="field">
-                <label htmlFor="position-resume">{guest ? "Your resume" : "Resume file"}</label>
+                <label htmlFor="position-resume">{mustUpload ? "Your resume" : "Resume file"}</label>
                 <input
                   id="position-resume"
                   type="file"
@@ -455,7 +498,7 @@ export function JobsList() {
                 {!resumeError && (
                   <span id="position-resume-hint" className="hint">
                     Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI.{" "}
-                    {guest ? "A Word file keeps its own look in the tailored copy." : "It is used for this job only; your base resume is not changed."}
+                    {mustUpload ? "A Word file keeps its own look in the tailored copy." : "It is used for this job only; your base resume is not changed."}
                   </span>
                 )}
                 {resumeError && (
@@ -617,9 +660,9 @@ export function JobsList() {
               {state.items.length === 0 ? (
                 <div className="empty">
                   <h3>No positions yet</h3>
-                  <p className="muted">Add one under New job to see how it matches your skills and get a tailored resume.</p>
+                  <p className="muted">Add one under Tailor a resume to see how it matches your skills and get a tailored resume.</p>
                   <button type="button" className="btn" onClick={() => choose("new", true)}>
-                    New job
+                    Tailor a resume
                   </button>
                 </div>
               ) : (

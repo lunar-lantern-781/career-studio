@@ -44,6 +44,8 @@ services:
       OpenAI__ApiKey: ${OPENAI_API_KEY:-}
       ZeptoMail__ApiKey: ${ZEPTOMAIL_API_KEY:-}
       JobSearch__ApiKey: ${JOBSEARCH_API_KEY:-}
+      # Whether Find jobs shows the jobs read from employers' own boards (ADR 0048). Off unless set to true.
+      JobInventory__Enabled: ${JOB_INVENTORY:-false}
       CodeRunner__ApiKey: ${CODERUNNER_API_KEY:-}
       CodeRunner__MainUrl: ${CODERUNNER_MAIN_URL:-}
       CodeRunner__ExtraUrl: ${CODERUNNER_EXTRA_URL:-}

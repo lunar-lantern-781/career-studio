@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
-import { POSTED, SEARCH_LIMITS, employmentLabel, leaveHandoff, postedAgo, searchProblems, searchQuery, sortListings, tabCounts, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm } from "@/lib/jobSearch";
+import { POSTED, SEARCH_LIMITS, employmentLabel, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm } from "@/lib/jobSearch";
+import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 
 type State =
@@ -38,6 +39,21 @@ export function FindJobs() {
   const [order, setOrder] = useState<ListingOrder>("recent");
   const [tab, setTab] = useState<JobTab>("all");
   const [said, setSaid] = useState("");
+  // The jobs already kept, so a listing that is one of them leads to its own preparation and is not kept twice.
+  const [saved, setSaved] = useState<PositionSummary[]>([]);
+  const [preparing, setPreparing] = useState<string | null>(null);
+  const [prepProblem, setPrepProblem] = useState<{ id: string; text: string } | null>(null);
+  // Applying happens on the employer's page, in another tab. Coming back, the person is asked whether they did,
+  // so that the job can be kept as applied for: asked: the listing; done: the job it became under My jobs.
+  const [applied, setApplied] = useState<{ id: string; state: "asked" | "saving" | "done" | "failed"; job?: string; text?: string } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .listPositions(controller.signal)
+      .then((r) => setSaved(r.data.items))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
   const keywordsRef = useRef<HTMLInputElement>(null);
   const skillsRef = useRef<HTMLInputElement>(null);
   const locationRef = useRef<HTMLInputElement>(null);
@@ -117,6 +133,47 @@ export function FindJobs() {
       // The browser will not keep it: the Jobs page opens empty and the description can be pasted there.
     }
     router.push("/jobs#tailor");
+  };
+
+  /**
+   * Interview preparation belongs to a job that is kept. A listing that is already one of the person's jobs goes
+   * to that job: to the preparation it has, or to make one if it has none. Any other listing is kept first.
+   */
+  const prepareFor = async (job: JobListing) => {
+    if (preparing) return;
+    setPrepProblem(null);
+    const kept = savedJobFor(job, saved);
+    if (kept) return router.push(`/jobs/${kept.id}${kept.hasPrep ? "" : "?prepare=1"}#prepare`);
+    const listing = toHandoff(job);
+    if (listing.description.trim().length < POSITION_LIMITS.minDescription)
+      return setPrepProblem({ id: job.id, text: "This listing says too little to prepare from. Open the listing, and paste its full description on My jobs." });
+    setPreparing(job.id);
+    try {
+      const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description: listing.description.trim(), keywords: [], notes: null });
+      router.push(`/jobs/${r.data.id}?prepare=1#prepare`);
+    } catch (e) {
+      setPrepProblem({ id: job.id, text: `The job could not be kept, so nothing was prepared. ${describeError(e)}` });
+      setPreparing(null);
+    }
+  };
+
+  const markApplied = async (job: JobListing) => {
+    setApplied({ id: job.id, state: "saving" });
+    try {
+      let kept = savedJobFor(job, saved);
+      if (!kept) {
+        const listing = toHandoff(job);
+        // A job is kept with its description; a listing that hardly has one is kept with what it does say.
+        const description = listing.description.trim().length >= POSITION_LIMITS.minDescription ? listing.description.trim() : `${listing.title} at ${listing.clientName || "the employer"}. ${listing.description.trim()} The listing gave no fuller description.`;
+        const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description, keywords: [], notes: job.applyUrl ? `Applied at ${job.applyUrl}` : null });
+        kept = { ...r.data, analysis: null } as unknown as PositionSummary;
+        setSaved((s) => [...s, kept!]);
+      }
+      await api.setStage(kept.id, "applied");
+      setApplied({ id: job.id, state: "done", job: kept.id });
+    } catch (e) {
+      setApplied({ id: job.id, state: "failed", text: describeError(e) });
+    }
   };
 
   const results = state.kind === "results" ? state.found : null;
@@ -284,6 +341,40 @@ export function FindJobs() {
                   {left !== null && `${left} new ${left === 1 ? "search" : "searches"} left today.`}
                 </p>
               </div>
+              {(() => {
+                // An employer's job stays open for weeks, so a search for the past day shows few of them. Say how
+                // many are open in all, and offer them in one press.
+                const open = results.employerJobsOpen ?? 0;
+                const seen = results.items.filter((j) => j.fromEmployer).length;
+                if (results.page !== 1 || form.posted === "all" || open <= seen) return null;
+                const period = POSTED.find((p) => p.value === form.posted)?.label.toLowerCase() ?? "this period";
+                return (
+                  <div className="notice find-more-open" role="note">
+                    <div>
+                      <strong>
+                        {open.toLocaleString("en-US")} open {open === 1 ? "job" : "jobs"} like this on employers’ own sites
+                      </strong>
+                      <p>
+                        {seen === 0 ? "None of them was" : `Only ${seen} ${seen === 1 ? "was" : "were"}`} posted in the {period}. Employers leave a job up for weeks while it is still open.
+                      </p>
+                    </div>
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={busy}
+                        onClick={() => {
+                          const wider = { ...form, posted: "all" as const };
+                          setForm(wider);
+                          void run(wider, 1, true);
+                        }}
+                      >
+                        {open > 100 ? "Show the newest 100" : `Show all ${open}`}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
               {results.items.length > 0 && counts && (
                 <div className="find-tabs">
                   <div className="tabs" role="group" aria-label="Show jobs from">
@@ -310,6 +401,7 @@ export function FindJobs() {
                     return (
                       <li key={job.id} className="card find-job">
                         <h3>{job.title}</h3>
+                        {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
                         {facts.length > 0 && <p className="find-facts">{facts.join(" · ")}</p>}
                         <p className="hint">
                           {when ? `Posted ${when}` : "Posting date not given"}
@@ -344,12 +436,55 @@ export function FindJobs() {
                           <button type="button" className="btn btn-primary" onClick={() => tailor(job)}>
                             Tailor my resume<span className="sr-only"> for {job.title}</span>
                           </button>
+                          <button type="button" className="btn" onClick={() => void prepareFor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
+                            {preparing === job.id ? "Keeping the job…" : savedJobFor(job, saved)?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
+                            <span className="sr-only"> for {job.title}</span>
+                          </button>
                           {job.applyUrl && (
-                            <a className="btn" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow">
-                              Open listing<span className="sr-only"> for {job.title} (opens in a new tab)</span>
+                            <a className="btn" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" onClick={() => setApplied({ id: job.id, state: "asked" })}>
+                              {job.fromEmployer ? "Apply on the employer’s site" : "Apply"}
+                              <span className="sr-only"> for {job.title} (opens in a new tab)</span>
                             </a>
                           )}
                         </div>
+                        {applied?.id === job.id && (
+                          <div className="notice find-applied" role="status">
+                            {applied.state === "done" ? (
+                              <div>
+                                <strong>Kept as applied for</strong>
+                                <p>
+                                  It is under <Link href={`/jobs/${applied.job}`}>My jobs</Link>, where you can prepare for the interview and write to the recruiter.
+                                </p>
+                              </div>
+                            ) : (
+                              <>
+                                <div>
+                                  <strong>Did you apply for {job.title}?</strong>
+                                  <p>
+                                    {applied.state === "failed"
+                                      ? `It could not be kept. ${applied.text}`
+                                      : "The application is on the employer’s page, which opened in another tab. Say so here and the job is kept under My jobs as applied for."}
+                                  </p>
+                                </div>
+                                <div className="actions">
+                                  <button type="button" className="btn btn-sm btn-primary" disabled={applied.state === "saving"} aria-busy={applied.state === "saving"} onClick={() => void markApplied(job)}>
+                                    {applied.state === "saving" ? "Keeping it…" : "Yes, I applied"}
+                                  </button>
+                                  <button type="button" className="btn btn-sm" disabled={applied.state === "saving"} onClick={() => setApplied(null)}>
+                                    Not yet
+                                  </button>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {prepProblem?.id === job.id && (
+                          <div className="notice warning" role="alert">
+                            <div>
+                              <p>{prepProblem.text}</p>
+                            </div>
+                          </div>
+                        )}
                       </li>
                     );
                   })}

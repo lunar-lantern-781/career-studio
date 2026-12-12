@@ -18,7 +18,7 @@ export function AiAllowance() {
 
   if (!budget || budget.limit === null) return null;
   return (
-    <section className="card account-card" aria-labelledby="allowance-heading" style={{ marginTop: 14 }}>
+    <section className="card account-card" aria-labelledby="allowance-heading">
       <h2 id="allowance-heading">AI allowance</h2>
       <p>
         <strong>

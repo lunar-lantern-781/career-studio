@@ -7,9 +7,10 @@ namespace CareerStudio.Modules.Jobs.ExternalServices;
 
 /// <summary>One job as a listings service gives it, cleaned: plain text only, and a link that is a web address or nothing.</summary>
 /// <param name="Sources">Every site the listing was found on (a job is often on several), the main one first. Null in results kept from before this was read.</param>
+/// <param name="Direct">True when it was read from the employer's own job board (ADR 0048), not found by a listings service.</param>
 public sealed record JobListing(
     string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source,
-    string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string>? Sources = null);
+    string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string>? Sources = null, bool Direct = false);
 
 /// <param name="Posted">all, today, 3days, week or month.</param>
 /// <param name="Cursor">Where the service said the next results start; nothing for the first ones.</param>

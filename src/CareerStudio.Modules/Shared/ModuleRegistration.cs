@@ -68,6 +68,11 @@ public static class ModuleRegistration
         services.AddScoped<InterviewPrepManager>();
         services.Configure<JobSearchOptions>(configuration.GetSection("JobSearch"));
         services.AddHttpClient<IJobSearchProvider, JSearchProvider>();
+        services.Configure<JobInventoryOptions>(configuration.GetSection("JobInventory"));
+        services.AddHttpClient<IJobBoardReader, JobBoardReader>(client => client.Timeout = TimeSpan.FromSeconds(90));
+        services.AddSingleton<JobIngestionQueue>();
+        services.AddHostedService<JobIngestionService>();
+        services.AddScoped<JobInventoryManager>();
         services.AddScoped<JobSearchManager>();
         services.AddScoped<Portfolios.Managers.PortfolioManager>();
         services.AddScoped<Learning.Managers.LearningManager>();

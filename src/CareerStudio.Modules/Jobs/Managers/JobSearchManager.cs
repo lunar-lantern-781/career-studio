@@ -22,7 +22,7 @@ namespace CareerStudio.Modules.Jobs.Managers;
 /// </summary>
 public sealed class JobSearchManager(
     CareerStudioDbContext db, ICurrentUser currentUser, IJobSearchProvider provider, IOptions<JobSearchOptions> options,
-    RuleBasedResumeExtractor reader, RelatedSkills related, AccountManager accounts, TimeProvider clock, ILogger<JobSearchManager> logger)
+    RuleBasedResumeExtractor reader, RelatedSkills related, AccountManager accounts, JobInventoryManager inventory, TimeProvider clock, ILogger<JobSearchManager> logger)
 {
     public const int MaxKeywords = 120;
     public const int MaxSkills = 120;
@@ -61,7 +61,7 @@ public sealed class JobSearchManager(
         }
         // The location answer is free text for recruiters ("Chicago, IL; open to remote"): its first part is the place.
         var place = profile?.LocationPreference?.Split([';', '(', '|'], 2)[0].Trim();
-        return new JobSearchDefaultsDto(provider.IsConfigured, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count);
+        return new JobSearchDefaultsDto(provider.IsConfigured || inventory.Shown, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count);
     }
 
     /// <summary>How many of the newest listings the start page is given.</summary>
@@ -112,8 +112,45 @@ public sealed class JobSearchManager(
         if (!PostedChoices.Contains(when)) errors["posted"] = ["Choose when the job was posted from the list."];
         if (number is < 1 or > MaxPage) errors["page"] = [$"Choose a page from 1 to {MaxPage}."];
         if (errors.Count > 0) throw new ValidationFailedException(errors);
-        if (!provider.IsConfigured) return new JobSearchDto(false, [], false, null, 0, number, false, 0);
         var skills = await SkillsAsync(ct);
+
+        // Jobs read from employers' own boards come first and cost nothing to show (ADR 0048). They are on the
+        // first page only, and are still shown when the listings service is not set up, has no searches left
+        // or does not answer: only when there are none does the person hear about that.
+        var (direct, open) = number == 1 ? await inventory.FindAsync(title, where, remote, when, ct) : ([], 0);
+        if (direct.Count == 0)
+        {
+            // With employers' boards being read there is a search, whether or not a listings service is set up; and
+            // when none of their jobs is in the period asked for, the page is told how many a longer one would show.
+            JobSearchDto only;
+            try
+            {
+                only = await FromServiceAsync(what, where, remote, when, number, skills, ct);
+            }
+            catch (AppException e) when (open > 0 && (e is AiUnavailableException || e.Code is "search_limit_reached" or "email_unconfirmed"))
+            {
+                only = new JobSearchDto(true, [], true, null, await LeftTodayAsync(ct), number, false, skills.Count);
+            }
+            return (inventory.Shown && !only.Configured ? only with { Configured = true } : only) with { EmployerJobsOpen = open };
+        }
+        JobSearchDto found;
+        try
+        {
+            found = await FromServiceAsync(what, where, remote, when, number, skills, ct);
+        }
+        catch (AppException e) when (e is AiUnavailableException || e.Code is "search_limit_reached" or "email_unconfirmed")
+        {
+            found = new JobSearchDto(true, [], true, null, await LeftTodayAsync(ct), number, false, skills.Count);
+        }
+        // A job the employer lists itself is shown once, from the employer.
+        static string Same(string title, string? company) => $"{title.Trim().ToLowerInvariant()}|{company?.Trim().ToLowerInvariant()}";
+        var theirs = direct.Select(j => Same(j.Title, j.Company)).ToHashSet(StringComparer.Ordinal);
+        return found with { Configured = true, EmployerJobsOpen = open, Items = [.. Rank(direct, skills), .. found.Items.Where(j => !theirs.Contains(Same(j.Title, j.Company)))] };
+    }
+
+    private async Task<JobSearchDto> FromServiceAsync(string what, string? where, bool remote, string when, int number, IReadOnlyList<Skill> skills, CancellationToken ct)
+    {
+        if (!provider.IsConfigured) return new JobSearchDto(false, [], false, null, 0, number, false, 0);
 
         string KeyFor(int n) => Key(what, where, remote, when, n);
         var key = KeyFor(number);
@@ -416,7 +453,7 @@ public sealed class JobSearchManager(
 
     private static JobListingDto ToDto(JobListing j, IReadOnlyList<string> matched, int top) =>
         new(j.Id, j.Title, j.Company, j.Location, j.Remote, j.PostedAt is { } at ? Utc(at) : null, j.Source, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, matched, top,
-            j.Sources ?? (j.Source is null ? [] : [j.Source]), JobCategories.For(j));
+            j.Sources ?? (j.Source is null ? [] : [j.Source]), j.Direct ? [.. JobCategories.For(j), JobCategories.Employer] : JobCategories.For(j), j.Direct);
 
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 

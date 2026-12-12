@@ -66,7 +66,7 @@ describe("tabs", () => {
   it("counts each listing in every tab it belongs to, and all of them under All", () => {
     const vendor = { ...job, id: "v", categories: ["dice", "vendor"] };
     const plain = { ...job, id: "p", categories: [] };
-    expect(tabCounts([job, vendor, plain])).toEqual({ all: 3, linkedin: 1, indeed: 0, dice: 1, monster: 0, vendor: 1, government: 0, direct: 1 });
+    expect(tabCounts([job, vendor, plain])).toEqual({ all: 3, employer: 0, linkedin: 1, indeed: 0, dice: 1, monster: 0, vendor: 1, government: 0, direct: 1 });
     expect(inTab(plain, "all")).toBe(true);
     expect(inTab(plain, "vendor")).toBe(false);
   });
@@ -125,5 +125,20 @@ describe("handing a listing to the job form", () => {
       expect(takeHandoff(s)).toBeNull();
       expect(s.kept.size).toBe(0);
     }
+  });
+});
+
+describe("savedJobFor", () => {
+  it("finds the kept job a listing became by its title and employer, however they are capitalised", async () => {
+    const { savedJobFor } = await import("./jobSearch");
+    const saved = [
+      { id: "1", title: "Backend Engineer", clientName: "Contoso" },
+      { id: "2", title: "Backend Engineer", clientName: null },
+    ];
+    const listing = (title: string, company: string | null) => ({ title, company, description: "x" });
+    expect(savedJobFor(listing("  backend engineer ", "CONTOSO"), saved)?.id).toBe("1");
+    expect(savedJobFor(listing("Backend Engineer", null), saved)?.id).toBe("2");
+    expect(savedJobFor(listing("Backend Engineer", "Fabrikam"), saved)).toBeNull();
+    expect(savedJobFor(listing("Frontend Engineer", "Contoso"), saved)).toBeNull();
   });
 });
