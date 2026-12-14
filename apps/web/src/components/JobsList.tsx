@@ -114,6 +114,8 @@ export function JobsList() {
   // The person's say, before anything is written, that the job's skills may be shown in their most recent position.
   const [recentSkills, setRecentSkills] = useState(false);
   const [fromListing, setFromListing] = useState(false);
+  // The posting a listing came with, kept with the job so its page can offer "Apply".
+  const [posting, setPosting] = useState<{ applyUrl: string | null; source: string | null }>({ applyUrl: null, source: null });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -151,6 +153,7 @@ export function JobsList() {
     const listing = takeHandoff();
     if (listing) {
       setForm((f) => ({ ...f, title: listing.title, clientName: listing.clientName, description: listing.description }));
+      setPosting({ applyUrl: listing.applyUrl ?? null, source: listing.source ?? null });
       setFromListing(true);
     }
     // Arriving from "Tailor a resume" on the start page: go straight to the first field.
@@ -211,7 +214,7 @@ export function JobsList() {
     let createdId: string;
     try {
       at("save", "Saving the job…");
-      createdId = (await api.createPosition({ ...toCreateBody(form), pageTarget: pageTarget === "" ? null : Number(pageTarget) })).data.id;
+      createdId = (await api.createPosition({ ...toCreateBody(form), pageTarget: pageTarget === "" ? null : Number(pageTarget), ...posting })).data.id;
     } catch (err) {
       setStep("");
       setCurrent(null);

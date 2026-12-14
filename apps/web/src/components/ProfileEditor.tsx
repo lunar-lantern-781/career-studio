@@ -53,6 +53,16 @@ const COLLAPSED_TECH = 24;
 const newKey = () => crypto.randomUUID();
 
 /** Profile — what the system knows about your skills. Later features (imports, tailoring) read from here. */
+/** The parts of the form, one at a time, so that nothing is below the rest and missed. */
+const PARTS = [
+  { id: "resume", label: "Resume" },
+  { id: "about", label: "About you" },
+  { id: "role", label: "Target role" },
+  { id: "suggest", label: "Suggestions" },
+  { id: "skills", label: "Skills" },
+] as const;
+type Part = (typeof PARTS)[number]["id"];
+
 export function ProfileEditor() {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
@@ -60,6 +70,9 @@ export function ProfileEditor() {
   const [saved, setSaved] = useState<ProfileDraft | null>(null);
   // A saved profile is shown as plain labels; "Edit profile" switches to the form.
   const [mode, setMode] = useState<"view" | "edit">("edit");
+  // A new profile starts on the resume, which can fill in everything else at once.
+  const [part, setPart] = useState<Part>("about");
+  const partRefs = useRef<Partial<Record<Part, HTMLButtonElement | null>>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [related, setRelated] = useState<RelatedSkill[]>([]);
   const [baseResume, setBaseResume] = useState<BaseResume | null>(null);
@@ -101,6 +114,7 @@ export function ProfileEditor() {
         setSaved(next);
         setBaseResume(r.data.baseResume);
         setMode(isEmptyProfile(next) ? "edit" : "view");
+        setPart(isEmptyProfile(next) ? "resume" : "about");
         setSavedSnapshot(snapshot(next));
         setEtag(r.etag);
         setErrors(NO_ERRORS);
@@ -204,7 +218,7 @@ export function ProfileEditor() {
     setRoleMatches(null);
     setRoleOpen(false);
     setActiveRole(-1);
-    setAnnouncement(`Showing skill suggestions for ${match.title}.`);
+    setAnnouncement(`Skill suggestions for ${match.title} are on the Suggestions tab.`);
   };
 
   const roleListOpen = roleOpen && roleQuery !== null && roleQuery.trim().length >= 2;
@@ -354,6 +368,28 @@ export function ProfileEditor() {
     switchMode("view");
   };
 
+  // The first field with a problem may be on another tab: that tab is opened, then the field is focused.
+  const revealFirstProblem = () =>
+    setTimeout(() => {
+      const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const panel = field?.closest('[role="tabpanel"]')?.id.replace("profile-panel-", "");
+      if (panel && PARTS.some((p) => p.id === panel)) setPart(panel as Part);
+      requestAnimationFrame(() => field?.focus());
+    }, 0);
+  const choosePart = (next: Part, focus = false) => {
+    setPart(next);
+    if (focus) partRefs.current[next]?.focus();
+  };
+  const onPartKey = (e: KeyboardEvent) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const ids = PARTS.map((p) => p.id);
+    const at = ids.indexOf(part);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length;
+    choosePart(ids[to] ?? "about", true);
+  };
+  const panel = (id: Part) => ({ role: "tabpanel" as const, id: `profile-panel-${id}`, "aria-labelledby": `profile-tab-${id}`, hidden: part !== id });
+
   // ---- Save ----
   const save = async () => {
     if (!draft || !etag || saving) return;
@@ -362,7 +398,7 @@ export function ProfileEditor() {
     setFormMessages([]);
     if (local.count > 0) {
       setAnnouncement(`Not saved. Fix ${local.count} ${local.count === 1 ? "problem" : "problems"} first.`);
-      queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      revealFirstProblem();
       return;
     }
 
@@ -386,6 +422,7 @@ export function ProfileEditor() {
         const mapped = applyServerErrors(draft, e.errors);
         setErrors(mapped.errors);
         setFormMessages(mapped.other.length > 0 || mapped.errors.count > 0 ? mapped.other : [e.message]);
+        if (mapped.errors.count > 0) revealFirstProblem();
         setAnnouncement("Not saved. Some values were rejected.");
       } else {
         setFormMessages([`Not saved. ${describeError(e)}`]);
@@ -455,14 +492,16 @@ export function ProfileEditor() {
           </button>
         </div>
 
-        <div className="profile">
-          {justSaved && (
-            <div className="notice success">
-              <div>
-                <strong>Profile saved.</strong>
-              </div>
+        {justSaved && (
+          <div className="notice success profile-saved">
+            <div>
+              <strong>Profile saved.</strong>
             </div>
-          )}
+          </div>
+        )}
+        {/* Side by side on a wide screen: the short facts on the left, the skills on the right. */}
+        <div className="profile-view">
+        <div className="profile">
           <section className="card" aria-labelledby="view-about-heading">
             <h2 id="view-about-heading">About you</h2>
             <dl className="facts">
@@ -474,8 +513,6 @@ export function ProfileEditor() {
               ))}
             </dl>
           </section>
-
-          <RecruiterDetails />
 
           <section className="card" aria-labelledby="view-base-heading">
             <h2 id="view-base-heading">Base resume</h2>
@@ -512,6 +549,9 @@ export function ProfileEditor() {
             </dl>
           </section>
 
+        </div>
+
+        <div className="profile">
           <section className="card" aria-labelledby="view-skills-heading">
             <h2 id="view-skills-heading">Skills</h2>
             {groups.some((g) => g.skills.some((s) => learnLinkFor(s.name))) && (
@@ -551,6 +591,8 @@ export function ProfileEditor() {
               ))
             )}
           </section>
+          <RecruiterDetails />
+        </div>
         </div>
 
         <div className="sr-only" role="status" aria-live="polite">
@@ -578,6 +620,28 @@ export function ProfileEditor() {
       </div>
 
       <div ref={formRef} className="profile">
+        <div className="job-tabs" role="tablist" aria-label="Parts of your profile" onKeyDown={onPartKey}>
+          {PARTS.map((p) => (
+            <button
+              key={p.id}
+              ref={(el) => {
+                partRefs.current[p.id] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`profile-tab-${p.id}`}
+              aria-selected={part === p.id}
+              aria-controls={`profile-panel-${p.id}`}
+              tabIndex={part === p.id ? 0 : -1}
+              onClick={() => choosePart(p.id)}
+            >
+              {p.label}
+              {p.id === "skills" && <span className="tab-note">{draft.skills.length}</span>}
+            </button>
+          ))}
+        </div>
+
+        <div {...panel("resume")}>
         <ResumeImportCard
           draft={draft}
           announce={setAnnouncement}
@@ -592,7 +656,10 @@ export function ProfileEditor() {
           }}
         />
 
+        </div>
+
         {/* ---- About you ---- */}
+        <div {...panel("about")}>
         <section className="card" aria-labelledby="about-heading">
           <h2 id="about-heading">About you</h2>
           <div className="field-row three">
@@ -626,8 +693,10 @@ export function ProfileEditor() {
             ))}
           </div>
         </section>
+        </div>
 
         {/* ---- Role ---- */}
+        <div {...panel("role")}>
         <section className="card" aria-labelledby="role-heading">
           <h2 id="role-heading">Target role</h2>
           <p className="hint">The position you are aiming for. It can differ from your current one.</p>
@@ -669,7 +738,7 @@ export function ProfileEditor() {
                   ) : roleMatches === null ? (
                     <p className="combo-note">Searching roles…</p>
                   ) : roleMatches.length === 0 ? (
-                    <p className="combo-note">No matching role. You can keep your own title and add skills by hand below.</p>
+                    <p className="combo-note">No matching role. You can keep your own title and add skills by hand on the Skills tab.</p>
                   ) : (
                     <p className="combo-head" aria-hidden="true">
                       Matching roles
@@ -740,108 +809,19 @@ export function ProfileEditor() {
               <span>
                 Suggestions are for <strong>{draft.roleTitle ?? "the selected role"}</strong>.
               </span>
+              <button type="button" className="btn btn-sm" onClick={() => choosePart("suggest", true)}>
+                See the suggested skills
+              </button>
               <button type="button" className="btn btn-sm" onClick={clearRole}>
                 Clear role
               </button>
             </p>
           )}
         </section>
-
-        {/* ---- Suggested skills: what is selected first, then what could be added ---- */}
-        {(draft.skills.length > 0 || related.length > 0 || draft.roleCode) && (
-          <section className="card" aria-labelledby="suggest-heading">
-            <h2 id="suggest-heading" tabIndex={-1}>
-              Suggested skills
-            </h2>
-
-            {draft.skills.length > 0 && (
-              <fieldset id="sg-selected" className="plain chip-group">
-                <legend>Selected ({draft.skills.length})</legend>
-                <p className="hint">These are in your skills. Select one again to take it out.</p>
-                <div className="chips">
-                  {draft.skills.map((s) => (
-                    <button key={s.key} type="button" className="chip" aria-pressed={true} onClick={() => deselect(s)}>
-                      <span aria-hidden="true">✓</span> {s.name.trim() || "new skill"}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-
-            {related.length > 0 && (
-              <fieldset id="sg-related" className="plain chip-group">
-                <legend>Goes with your skills</legend>
-                <p className="hint">Often used together with what you have selected. Add only the ones you really know.</p>
-                <div className="chips">
-                  {related.map((r) => (
-                    <button key={r.name} type="button" className="chip" aria-pressed={false} onClick={() => addRelated(r)}>
-                      <span aria-hidden="true">+</span> {r.name}
-                      <span className="chip-flag">{becauseLabel(r.because)}</span>
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-
-            {draft.roleCode && suggestions.kind === "loading" && <p className="hint">Loading suggestions for the role…</p>}
-            {draft.roleCode && suggestions.kind === "error" && (
-              <div className="notice error" role="alert">
-                <div>
-                  <strong>Suggestions for the role could not be loaded.</strong>
-                  <p>{suggestions.message}</p>
-                </div>
-                <div className="actions">
-                  <button type="button" className="btn btn-sm" onClick={() => setSuggestionToken((n) => n + 1)}>
-                    Try again
-                  </button>
-                </div>
-              </div>
-            )}
-            {draft.roleCode && grouped && suggestions.kind === "ready" && (
-              <>
-                <h3 className="sub-heading">Common for {suggestions.data.title}</h3>
-                <p className="hint">Common for the role, not a statement about you. You can rename a skill after adding it.</p>
-                {grouped.map((g) => {
-                  const isTech = g.kind === "technology";
-                  const open = g.items.filter((s) => !hasSkill(draft.skills, s.name));
-                  const visible = isTech && !showAllTech ? open.slice(0, COLLAPSED_TECH) : open;
-                  if (open.length === 0) return null;
-                  return (
-                    <fieldset key={g.kind} id={`sg-role-${g.kind}`} className="plain chip-group">
-                      <legend>{KIND_LABELS[g.kind]}</legend>
-                      <div className="chips">
-                        {visible.map((s) => (
-                          <button key={s.name} type="button" className="chip" aria-pressed={false} onClick={() => addSuggestion(s)}>
-                            <span aria-hidden="true">+</span> {s.name}
-                            {s.inDemand && <span className="chip-flag">in demand</span>}
-                          </button>
-                        ))}
-                      </div>
-                      {isTech && open.length > COLLAPSED_TECH && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-ghost"
-                          aria-expanded={showAllTech}
-                          onClick={() => setShowAllTech((v) => !v)}
-                        >
-                          {showAllTech ? "Show fewer" : `Show all ${open.length}`}
-                        </button>
-                      )}
-                    </fieldset>
-                  );
-                })}
-                <p className="hint attribution">
-                  Role suggestions include information from the {suggestions.data.source} Database by the U.S. Department
-                  of Labor, Employment and Training Administration (USDOL/ETA), used under the CC BY 4.0 license. O*NET®
-                  is a trademark of USDOL/ETA. Career Studio has modified this information; USDOL/ETA has not approved,
-                  endorsed, or tested these modifications.
-                </p>
-              </>
-            )}
-          </section>
-        )}
+        </div>
 
         {/* ---- Your skills ---- */}
+        <div {...panel("skills")}>
         <section className="card" aria-labelledby="skills-heading">
           <h2 id="skills-heading">Your skills</h2>
           <p className="hint" id="skills-summary">
@@ -853,7 +833,7 @@ export function ProfileEditor() {
           {draft.skills.length === 0 ? (
             <div className="empty">
               <h3>No skills yet</h3>
-              <p className="muted">Pick a role above for suggestions, or add your skills one at a time.</p>
+              <p className="muted">Choose a role on the Target role tab for suggestions, or add your skills one at a time.</p>
             </div>
           ) : (
             <>
@@ -982,6 +962,112 @@ export function ProfileEditor() {
             )}
           </form>
         </section>
+
+        </div>
+
+        {/* ---- Suggested skills, a tab of their own: what is selected first, then what could be added ---- */}
+        <div {...panel("suggest")}>
+        {(draft.skills.length > 0 || related.length > 0 || draft.roleCode) && (
+          <section className="card" aria-labelledby="suggest-heading">
+            <h2 id="suggest-heading" tabIndex={-1}>
+              Suggested skills
+            </h2>
+
+            {draft.skills.length > 0 && (
+              <fieldset id="sg-selected" className="plain chip-group">
+                <legend>Selected ({draft.skills.length})</legend>
+                <p className="hint">These are in your skills. Select one again to take it out.</p>
+                <div className="chips">
+                  {draft.skills.map((s) => (
+                    <button key={s.key} type="button" className="chip" aria-pressed={true} onClick={() => deselect(s)}>
+                      <span aria-hidden="true">✓</span> {s.name.trim() || "new skill"}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {related.length > 0 && (
+              <fieldset id="sg-related" className="plain chip-group">
+                <legend>Goes with your skills</legend>
+                <p className="hint">Often used together with what you have selected. Add only the ones you really know.</p>
+                <div className="chips">
+                  {related.map((r) => (
+                    <button key={r.name} type="button" className="chip" aria-pressed={false} onClick={() => addRelated(r)}>
+                      <span aria-hidden="true">+</span> {r.name}
+                      <span className="chip-flag">{becauseLabel(r.because)}</span>
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {draft.roleCode && suggestions.kind === "loading" && <p className="hint">Loading suggestions for the role…</p>}
+            {draft.roleCode && suggestions.kind === "error" && (
+              <div className="notice error" role="alert">
+                <div>
+                  <strong>Suggestions for the role could not be loaded.</strong>
+                  <p>{suggestions.message}</p>
+                </div>
+                <div className="actions">
+                  <button type="button" className="btn btn-sm" onClick={() => setSuggestionToken((n) => n + 1)}>
+                    Try again
+                  </button>
+                </div>
+              </div>
+            )}
+            {draft.roleCode && grouped && suggestions.kind === "ready" && (
+              <>
+                <h3 className="sub-heading">Common for {suggestions.data.title}</h3>
+                <p className="hint">Common for the role, not a statement about you. You can rename a skill after adding it.</p>
+                {grouped.map((g) => {
+                  const isTech = g.kind === "technology";
+                  const open = g.items.filter((s) => !hasSkill(draft.skills, s.name));
+                  const visible = isTech && !showAllTech ? open.slice(0, COLLAPSED_TECH) : open;
+                  if (open.length === 0) return null;
+                  return (
+                    <fieldset key={g.kind} id={`sg-role-${g.kind}`} className="plain chip-group">
+                      <legend>{KIND_LABELS[g.kind]}</legend>
+                      <div className="chips">
+                        {visible.map((s) => (
+                          <button key={s.name} type="button" className="chip" aria-pressed={false} onClick={() => addSuggestion(s)}>
+                            <span aria-hidden="true">+</span> {s.name}
+                            {s.inDemand && <span className="chip-flag">in demand</span>}
+                          </button>
+                        ))}
+                      </div>
+                      {isTech && open.length > COLLAPSED_TECH && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          aria-expanded={showAllTech}
+                          onClick={() => setShowAllTech((v) => !v)}
+                        >
+                          {showAllTech ? "Show fewer" : `Show all ${open.length}`}
+                        </button>
+                      )}
+                    </fieldset>
+                  );
+                })}
+                <p className="hint attribution">
+                  Role suggestions include information from the {suggestions.data.source} Database by the U.S. Department
+                  of Labor, Employment and Training Administration (USDOL/ETA), used under the CC BY 4.0 license. O*NET®
+                  is a trademark of USDOL/ETA. Career Studio has modified this information; USDOL/ETA has not approved,
+                  endorsed, or tested these modifications.
+                </p>
+              </>
+            )}
+          </section>
+        )}
+        {!(draft.skills.length > 0 || related.length > 0 || draft.roleCode) && (
+          <section className="card" aria-labelledby="suggest-empty-heading">
+            <h2 id="suggest-empty-heading">Suggested skills</h2>
+            <p className="muted">
+              Choose a role on the Target role tab, or add a skill on the Skills tab, and the skills that usually go with it are suggested here.
+            </p>
+          </section>
+        )}
+        </div>
 
         {/* ---- Save ---- */}
         <div className="save-bar">

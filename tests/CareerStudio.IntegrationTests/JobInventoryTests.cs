@@ -51,13 +51,20 @@ public class JobInventoryTests(JobInventoryFactory factory) : IClassFixture<JobI
         new(id, null, title, place, country, remote, "Engineering", "Full-time", null, description, $"https://boards.example/contoso/{id}/apply", $"https://boards.example/contoso/{id}", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(int.Parse(id)));
 
     /// <summary>Asks for a reading and waits for it to finish, as the owner's page does by asking again.</summary>
-    private static async Task<JsonObject> ReadAsync(HttpClient owner, object? body = null)
+    private static async Task<JsonObject> ReadAsync(HttpClient owner, string? employerId = null)
     {
-        Assert.Equal(HttpStatusCode.Accepted, (await owner.PostAsJsonAsync($"{Url}/run", body ?? new { })).StatusCode);
-        for (var i = 0; i < 200; i++)
+        // "Not running" alone could be the state before this reading was picked up: it is finished when every board
+        // it was asked for shows a newer reading than before.
+        static Dictionary<string, string?> LastRuns(JsonObject state) => state["items"]!.AsArray()
+            .Where(e => e!["enabled"]!.GetValue<bool>()).ToDictionary(e => e!["id"]!.GetValue<string>(), e => e!["lastRunAt"]?.ToJsonString());
+        var before = LastRuns(await (await owner.GetAsync(Url)).ReadJsonAsync());
+        var asked = employerId is null ? before.Keys.ToList() : [employerId];
+        Assert.Equal(HttpStatusCode.Accepted, (await owner.PostAsJsonAsync<object>($"{Url}/run", employerId is null ? new { } : new { employerId })).StatusCode);
+        for (var i = 0; i < 400; i++)
         {
             var now = await (await owner.GetAsync(Url)).ReadJsonAsync();
-            if (!now["running"]!.GetValue<bool>()) return now;
+            var runs = LastRuns(now);
+            if (!now["running"]!.GetValue<bool>() && asked.All(id => runs.TryGetValue(id, out var at) && at is not null && at != before.GetValueOrDefault(id))) return now;
             await Task.Delay(25);
         }
         throw new TimeoutException("The reading did not finish.");
@@ -131,7 +138,7 @@ public class JobInventoryTests(JobInventoryFactory factory) : IClassFixture<JobI
 
         // The next reading follows the board: a changed job is updated, one it no longer lists is closed.
         factory.Boards.Boards["greenhouse/contoso-test"] = [Job("1", "Staff Backend Engineer"), Job("3", "Account Executive"), Job("6", "Backend Engineer, Payments")];
-        var second = await ReadAsync(owner, new { employerId = id });
+        var second = await ReadAsync(owner, id);
         Assert.Equal(3, second["activeJobs"]!.GetValue<int>());
         Assert.Equal(["Staff Backend Engineer", "Backend Engineer, Payments"], (await SearchAsync(worker, "keywords=Backend%20Engineer&posted=all&remote=false&location=Chicago")).Where(j => j["fromEmployer"]!.GetValue<bool>()).Select(j => j["title"]!.GetValue<string>()).Order().Reverse());
         Assert.Equal((6, 3), await factory.WithDbAsync(async db =>

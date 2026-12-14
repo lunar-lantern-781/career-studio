@@ -65,6 +65,33 @@ public class PositionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_job_from_a_listing_keeps_its_posting_address_and_where_it_was_found()
+    {
+        var client = await factory.NewUserClientAsync();
+
+        var created = await (await client.PostAsJsonAsync(Url, new { title = "Backend Engineer", description = PositionHelpers.Description, applyUrl = " https://jobs.example.com/apply/42 ", source = " LinkedIn " })).ReadJsonAsync();
+        var fetched = await (await client.GetAsync($"{Url}/{created["id"]!.GetValue<string>()}")).ReadJsonAsync();
+        Assert.Equal("https://jobs.example.com/apply/42", fetched["applyUrl"]!.GetValue<string>());
+        Assert.Equal("LinkedIn", fetched["source"]!.GetValue<string>());
+
+        // A job typed in by hand has neither.
+        var typed = await client.CreatePositionAsync("Typed in");
+        Assert.Null(typed["applyUrl"]);
+        Assert.Null(typed["source"]);
+
+        // Only an ordinary web address is kept: it is shown as a link to open.
+        foreach (var bad in new[] { "javascript:alert(1)", "data:text/html,hi", "ftp://jobs.example.com/1", "jobs.example.com/apply", "https://", "https://jobs.example.com/" + new string('a', 2_000) })
+        {
+            var refused = await client.PostAsJsonAsync(Url, new { title = "Backend Engineer", description = PositionHelpers.Description, applyUrl = bad });
+            await refused.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+            Assert.Equal(["applyUrl"], (await refused.ReadJsonAsync())["errors"]!.AsObject().Select(e => e.Key));
+        }
+        var longSource = await client.PostAsJsonAsync(Url, new { title = "Backend Engineer", description = PositionHelpers.Description, source = new string('s', 101) });
+        await longSource.AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        Assert.Equal(2, (await (await client.GetAsync(Url)).ReadJsonAsync())["items"]!.AsArray().Count);
+    }
+
+    [Fact]
     public async Task Invalid_positions_are_rejected_with_field_errors()
     {
         var client = await factory.NewUserClientAsync();

@@ -1,6 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoA11yViolations } from "./helpers";
 
+/** Opens one part of the page: Found in your email, Connect, Automatic, or What is kept. */
+const part = (page: Page, name: "Found in your email" | "Connect" | "Automatic" | "What is kept") =>
+  page.getByRole("tablist", { name: "Parts of job emails" }).getByRole("tab", { name: new RegExp(`^${name}`) }).click();
+
 const SHOTS = process.env.LOOK_SHOTS;
 
 const lead = (n: number, over: Record<string, unknown> = {}) => ({
@@ -118,7 +122,13 @@ test.describe("Job emails", () => {
     // Google sent the person back having said no: the page says so, and the word is taken out of the address.
     await expect(page.getByRole("status").filter({ hasText: "Gmail was not connected: access was not allowed on Google's page." })).toBeVisible();
     await expect(page).toHaveURL(/\/job-emails$/);
-    await expect(page.getByText("Nothing yet. Set up one of the two ways below", { exact: false })).toBeVisible();
+    await expect(page.getByText("Nothing yet. Forward emails or connect Gmail", { exact: false })).toBeVisible();
+    // The page is in parts; nothing found yet leads to where it is set up.
+    await expect(page.getByRole("tablist", { name: "Parts of job emails" }).getByRole("tab")).toHaveText(["Found in your email", "Connect", "Automatic", "What is kept"]);
+    await page.getByRole("button", { name: "Set it up" }).click();
+    await expect(page.getByRole("tab", { name: "Connect" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: "Connect" })).toBeFocused();
+    await expect(page).toHaveURL(/#connect$/);
 
     // Forwarding: the private address, copied in one press, and Gmail's confirmation shown so the step can be finished.
     const forward = page.getByRole("region", { name: "Forward emails to Career Studio" });
@@ -139,7 +149,7 @@ test.describe("Job emails", () => {
     await page.route("**/api/v1/mail/gmail/connect", (route) => route.fulfill({ json: { url: "https://accounts.google.com.evil.example/auth" } }));
     await gmail.getByRole("button", { name: "Connect Gmail" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "The address to connect Gmail was not one of Google's, so it was not opened." })).toBeVisible();
-    await expect(page).toHaveURL(/\/job-emails$/);
+    await expect(page).toHaveURL(/\/job-emails#connect$/);
     await page.unroute("**/api/v1/mail/gmail/connect");
     await page.route("**/api/v1/mail/gmail/connect", (route) => route.fulfill({ json: { url: "https://accounts.google.com/o/oauth2/v2/auth?client_id=test&state=abc" } }));
     await page.route("https://accounts.google.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Google</title><h1>Stand-in for Google's page</h1>" }));
@@ -150,11 +160,14 @@ test.describe("Job emails", () => {
     state.status.gmail = { available: true, connected: true, address: "avery@gmail.example", checkedAt: new Date().toISOString(), problem: "Google no longer accepts the connection. Connect Gmail again." } as never;
     await page.goto("/job-emails?gmail=connected");
     await expect(page.getByRole("status").filter({ hasText: "Gmail is connected." })).toBeVisible();
+    await part(page, "Connect");
     await expect(gmail).toContainText("Connected to avery@gmail.example.");
     await expect(gmail).toContainText("Last checked today.");
     await expect(gmail.getByText("Google no longer accepts the connection. Connect Gmail again.")).toBeVisible();
     await expect(gmail.getByRole("button", { name: "Connect again" })).toBeVisible();
-    await gmail.getByRole("button", { name: "Check my email now" }).click();
+    // Checking is at the top of the page, whichever part is open.
+    await expect(gmail.getByRole("button", { name: "Check my email now" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Check my email now" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Found 1 new job requirement." })).toBeVisible();
     await expectNoA11yViolations(page);
     await gmail.getByRole("button", { name: "Disconnect" }).click();
@@ -166,6 +179,7 @@ test.describe("Job emails", () => {
     const state = { status: status({ newCount: 1 }), leads: [lead(1)] };
     const calls = await serve(page, state);
     await page.goto("/job-emails");
+    await part(page, "Automatic");
     const digest = page.getByRole("region", { name: "Morning email" });
     await expect(digest.getByRole("checkbox", { name: "Send me the morning email" })).not.toBeChecked();
     // The time zone offered is the person's own, not the server's.
@@ -187,6 +201,7 @@ test.describe("Job emails", () => {
     await page.unroute("**/api/v1/mail/digest");
 
     // What is kept is said plainly, and all of it can be deleted, after being asked.
+    await part(page, "What is kept");
     const privacy = page.getByRole("region", { name: "What is kept, and deleting it" });
     await expect(privacy).toContainText("Not kept: every other email.");
     await expect(privacy).toContainText("It is not sent the sender's address, or anything from your profile.");
@@ -195,11 +210,14 @@ test.describe("Job emails", () => {
     await expect(dialog).toContainText("Jobs you already added to My jobs stay.");
     await expectNoA11yViolations(page);
     await dialog.getByRole("button", { name: "Cancel" }).click();
+    await part(page, "Found in your email");
     await expect(page.getByRole("list", { name: "New job requirements" }).getByRole("listitem")).toHaveCount(1);
+    await part(page, "What is kept");
     await privacy.getByRole("button", { name: "Delete everything kept about my email" }).click();
     await dialog.getByRole("button", { name: "Delete it all" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Everything kept about your email was deleted." })).toBeVisible();
     await expect(page.getByRole("list", { name: "New job requirements" })).toHaveCount(0);
+    await part(page, "Connect");
     await expect(page.getByText("zyxwvutsrqponmlk@in.example.test")).toBeVisible(); // a new address: the old one no longer works
   });
 
@@ -207,11 +225,13 @@ test.describe("Job emails", () => {
     // No stand-ins here: the test server has no receiving address, no Google registration and no email service.
     await page.goto("/job-emails");
     await expect(page.getByRole("heading", { level: 1, name: "Job emails" })).toBeVisible();
+    await expect(page.getByText("Nothing yet.", { exact: true })).toBeVisible();
+    await part(page, "Connect");
     await expect(page.getByText("Receiving forwarded email is not set up on this copy of Career Studio yet. Connecting Gmail works without it.")).toBeVisible();
     await expect(page.getByText("Connecting Gmail is not set up on this copy of Career Studio yet. Forwarding works without it.")).toBeVisible();
-    await expect(page.getByText("Nothing yet.", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Connect Gmail" })).toHaveCount(0);
     // Nothing runs each morning on this copy, so no morning email is offered.
+    await part(page, "Automatic");
     await expect(page.getByRole("region", { name: "Morning email" })).toContainText("The morning email is not switched on for this copy of Career Studio yet.");
     await expect(page.getByRole("checkbox", { name: "Send me the morning email" })).toHaveCount(0);
     await expectNoA11yViolations(page);
@@ -261,6 +281,7 @@ test.describe("Preparing a reply", () => {
     await page.goto("/job-emails");
 
     // The rule: off to begin with; switched on for two top strengths.
+    await part(page, "Automatic");
     const auto = page.getByRole("region", { name: "Prepare replies automatically" });
     await expect(auto).toContainText("You read it and send it yourself: Career Studio never sends.");
     await expect(auto.getByRole("checkbox", { name: "Prepare a reply automatically" })).not.toBeChecked();
@@ -276,8 +297,10 @@ test.describe("Preparing a reply", () => {
       state.leads.push(lead(1), lead(2));
       return route.fulfill({ json: { checked: 9, found: 2, toPrepare: [state.leads[0]!.id] } });
     });
-    await page.getByRole("region", { name: "Connect Gmail" }).getByRole("button", { name: "Check my email now" }).click();
+    await page.getByRole("button", { name: "Check my email now" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Found 2 new job requirements. A reply was prepared. Nothing was sent." })).toBeVisible();
+    await part(page, "Found in your email");
+    await expect(page.getByRole("tab", { name: /^Found in your email/ })).toHaveText(/1 new$/);
     expect(calls.filter((c) => c.path.endsWith("/prepare")).map((c) => c.path)).toEqual([`/leads/${state.leads[0]!.id}/prepare`]);
     await expect(page.getByRole("list", { name: "New job requirements" }).getByRole("listitem")).toHaveCount(1); // the other still waits
     await page.getByRole("button", { name: "Show the 1 already dealt with" }).click();
@@ -288,9 +311,11 @@ test.describe("Preparing a reply", () => {
     const state = { status: status({ gmail: { available: true, connected: true, address: "avery@gmail.example", checkedAt: null, problem: null, canDraft: false } }), leads: [lead(1)] };
     await serve(page, state);
     await page.goto("/job-emails");
+    await part(page, "Connect");
     const gmail = page.getByRole("region", { name: "Connect Gmail" });
     await expect(gmail.getByText("Drafts are not allowed yet.")).toBeVisible();
     await expect(gmail.getByRole("button", { name: "Connect again to allow drafts" })).toBeVisible();
+    await part(page, "Found in your email");
     await page.getByRole("button", { name: "Prepare a reply (Example role 1)" }).click();
     await page.getByRole("button", { name: "Show the 1 already dealt with" }).click();
     const prepared = page.getByRole("group", { name: "The reply prepared for Example role 1" });

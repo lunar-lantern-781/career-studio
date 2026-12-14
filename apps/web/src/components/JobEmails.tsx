@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { GMAIL_DRAFTS_URL, browserTimeZone, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, preparingLabel, type JobLead, type MailStatus } from "@/lib/mail";
@@ -17,6 +17,14 @@ const HOURS = Array.from({ length: 24 }, (_, h) => h);
  * private address to forward to, or a Gmail inbox they connect), and a morning email that lists what is new.
  * Everything shown from an email is other people's text and is shown as plain text.
  */
+const PARTS = [
+  { id: "found", label: "Found in your email" },
+  { id: "connect", label: "Connect" },
+  { id: "auto", label: "Automatic" },
+  { id: "kept", label: "What is kept" },
+] as const;
+type Part = (typeof PARTS)[number]["id"];
+
 export function JobEmails() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
@@ -32,6 +40,27 @@ export function JobEmails() {
   const [asking, setAsking] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The page's parts, one at a time, so that nothing is below the rest and missed.
+  const [part, setPart] = useState<Part>("found");
+  const partRefs = useRef<Partial<Record<Part, HTMLButtonElement | null>>>({});
+  const choosePart = (next: Part, focus = false) => {
+    setPart(next);
+    window.history.replaceState(null, "", next === "found" ? window.location.pathname + window.location.search : `#${next}`);
+    if (focus) partRefs.current[next]?.focus();
+  };
+  const onPartKey = (e: KeyboardEvent) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const ids = PARTS.map((p) => p.id);
+    const at = ids.indexOf(part);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length;
+    choosePart(ids[to] ?? "found", true);
+  };
+  useEffect(() => {
+    const named = PARTS.find((p) => `#${p.id}` === window.location.hash);
+    if (named) setPart(named.id);
+  }, []);
+  const panel = (id: Part) => ({ role: "tabpanel" as const, id: `mail-panel-${id}`, "aria-labelledby": `mail-tab-${id}`, hidden: part !== id, className: "tab-panel" });
 
   // Google sends the person back with a word in the address: say how it went, then take the word out of the address.
   useEffect(() => {
@@ -251,6 +280,14 @@ export function JobEmails() {
           <h1>Job emails</h1>
           <p className="muted">Job requirements that recruiters email you, found for you and ready to add to My jobs. Only emails that are job requirements are kept; everything else is read once and dropped.</p>
         </div>
+        {/* Up here so it is always at hand, whichever part of the page is open. */}
+        {ready?.status.gmail.connected && (
+          <div className="head-actions">
+            <button type="button" className="btn btn-primary" onClick={check} disabled={busy !== null} aria-busy={busy === "check"}>
+              {busy === "check" ? "Checking…" : "Check my email now"}
+            </button>
+          </div>
+        )}
       </div>
 
       {said && (
@@ -294,10 +331,39 @@ export function JobEmails() {
 
       {ready && (
         <>
+          <div className="job-tabs" role="tablist" aria-label="Parts of job emails" onKeyDown={onPartKey}>
+            {PARTS.map((p) => (
+              <button
+                key={p.id}
+                ref={(el) => {
+                  partRefs.current[p.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`mail-tab-${p.id}`}
+                aria-selected={part === p.id}
+                aria-controls={`mail-panel-${p.id}`}
+                tabIndex={part === p.id ? 0 : -1}
+                onClick={() => choosePart(p.id)}
+              >
+                {p.label}
+                {p.id === "found" && fresh.length > 0 && <span className="tab-note">{fresh.length} new</span>}
+              </button>
+            ))}
+          </div>
+
+          <div {...panel("found")}>
           <section aria-labelledby="leads-heading" className="lead-section">
             <h2 id="leads-heading">Found in your email</h2>
             {leads.length === 0 ? (
-              <p className="muted">{anySource ? "Nothing yet. Set up one of the two ways below and job requirements appear here as they arrive." : "Nothing yet."}</p>
+              <div className="lead-empty">
+                <p className="muted">{anySource ? "Nothing yet. Forward emails or connect Gmail, and job requirements appear here as they arrive." : "Nothing yet."}</p>
+                {anySource && (
+                  <button type="button" className="btn btn-sm" onClick={() => choosePart("connect", true)}>
+                    Set it up
+                  </button>
+                )}
+              </div>
             ) : (
               <>
                 {fresh.length === 0 ? <p className="muted">Nothing new. What you have already dealt with is below.</p> : <ul className="lead-list" aria-label="New job requirements">{fresh.map(row)}</ul>}
@@ -312,7 +378,9 @@ export function JobEmails() {
               </>
             )}
           </section>
+          </div>
 
+          <div {...panel("connect")}>
           <div className="mail-sources">
             <section className="card" aria-labelledby="forward-heading">
               <h2 id="forward-heading">Forward emails to Career Studio</h2>
@@ -394,9 +462,6 @@ export function JobEmails() {
                     </div>
                   )}
                   <div className="lead-actions">
-                    <button type="button" className="btn btn-primary btn-sm" onClick={check} disabled={busy !== null} aria-busy={busy === "check"}>
-                      {busy === "check" ? "Checking…" : "Check my email now"}
-                    </button>
                     {ready.status.gmail.problem && (
                       <button type="button" className="btn btn-sm" onClick={connect} disabled={busy !== null}>
                         Connect again
@@ -424,7 +489,10 @@ export function JobEmails() {
               )}
             </section>
           </div>
+          </div>
 
+          <div {...panel("auto")}>
+          <div className="mail-sources">
           <section className="card" aria-labelledby="auto-heading">
             <h2 id="auto-heading">Prepare replies automatically</h2>
             {auto && (
@@ -473,7 +541,7 @@ export function JobEmails() {
           <section className="card" aria-labelledby="digest-heading">
             <h2 id="digest-heading">Morning email</h2>
             {!ready.status.canEmail ? (
-              <p className="muted">The morning email is not switched on for this copy of Career Studio yet. Until it is, use "Check my email now" above: what is found is listed on this page.</p>
+              <p className="muted">The morning email is not switched on for this copy of Career Studio yet. Until it is, use "Check my email now" at the top of this page: what is found is listed under Found in your email.</p>
             ) : (
               digest && (
                 <form
@@ -519,6 +587,10 @@ export function JobEmails() {
             )}
           </section>
 
+          </div>
+          </div>
+
+          <div {...panel("kept")}>
           <section className="card" aria-labelledby="mail-privacy-heading">
             <h2 id="mail-privacy-heading">What is kept, and deleting it</h2>
             <ul className="mail-facts">
@@ -534,6 +606,7 @@ export function JobEmails() {
               </button>
             </div>
           </section>
+          </div>
         </>
       )}
 

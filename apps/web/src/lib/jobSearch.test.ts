@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { employmentLabel, leaveHandoff, postedAgo, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
+import { employmentLabel, leaveHandoff, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
 
 const job: JobListing = {
   id: "1", title: "Senior Backend Engineer", company: "Contoso Mutual", location: "Chicago, IL, US", remote: true,
@@ -106,7 +106,7 @@ describe("handing a listing to the job form", () => {
   };
 
   it("carries the title, the company and the description, cut to what the form accepts", () => {
-    expect(toHandoff(job)).toEqual({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", description: "Build services." });
+    expect(toHandoff(job)).toEqual({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", description: "Build services.", applyUrl: "https://jobs.example/apply/1", source: "LinkedIn" });
     const long = toHandoff({ ...job, title: "t".repeat(300), company: null, description: "d".repeat(30_000) });
     expect([long.title.length, long.clientName, long.description.length]).toEqual([200, "", 20_000]);
   });
@@ -114,8 +114,14 @@ describe("handing a listing to the job form", () => {
   it("is taken once and then gone", () => {
     const s = store();
     leaveHandoff(job, s);
-    expect(takeHandoff(s)).toEqual({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", description: "Build services." });
+    expect(takeHandoff(s)).toEqual({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", description: "Build services.", applyUrl: "https://jobs.example/apply/1", source: "LinkedIn" });
     expect(takeHandoff(s)).toBeNull();
+  });
+
+  it("drops a posting address left in the browser that is not an ordinary web address", () => {
+    const s = store();
+    s.setItem("careerstudio.job-handoff", JSON.stringify({ title: "T", clientName: "", description: "D", applyUrl: "javascript:alert(1)", source: "LinkedIn" }));
+    expect(takeHandoff(s)).toEqual({ title: "T", clientName: "", description: "D", applyUrl: null, source: null });
   });
 
   it("ignores anything that is not a listing", () => {
@@ -125,6 +131,19 @@ describe("handing a listing to the job form", () => {
       expect(takeHandoff(s)).toBeNull();
       expect(s.kept.size).toBe(0);
     }
+  });
+});
+
+describe("postingOf", () => {
+  it("keeps the posting's web address and where it was found, and the employer's own site in words", () => {
+    expect(postingOf(job)).toEqual({ applyUrl: "https://jobs.example/apply/1", source: "LinkedIn" });
+    expect(postingOf({ ...job, fromEmployer: true })).toEqual({ applyUrl: "https://jobs.example/apply/1", source: "the employer’s site" });
+    expect(postingOf({ ...job, source: null })).toEqual({ applyUrl: "https://jobs.example/apply/1", source: null });
+  });
+
+  it("keeps nothing for an address that is not an ordinary web address or is too long", () => {
+    for (const applyUrl of [null, "", "javascript:alert(1)", "data:text/html,x", "jobs.example/apply", `https://jobs.example/${"a".repeat(2000)}`])
+      expect(postingOf({ ...job, applyUrl })).toEqual({ applyUrl: null, source: null });
   });
 });
 

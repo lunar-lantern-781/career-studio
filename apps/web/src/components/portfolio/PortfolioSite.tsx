@@ -16,7 +16,7 @@ import { isWebAddress, type PortfolioContent } from "@/lib/portfolio";
  * `live` is the public page. In the editor's preview the page sits inside a box, so the menu does not stick
  * and the ring that follows the pointer is left out.
  */
-export function PortfolioSite({ content, live = false }: { content: PortfolioContent; live?: boolean }) {
+export function PortfolioSite({ content, live = false, preview = false }: { content: PortfolioContent; live?: boolean; preview?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
@@ -167,6 +167,8 @@ export function PortfolioSite({ content, live = false }: { content: PortfolioCon
     </>
   );
 
+  // A heading a level down in the editor's preview, under the editor's own (see PortfolioPage).
+  const Title = preview ? "h2" : "h1";
   return (
     <div ref={root} className={`pf pfx${live ? " pfx-live" : ""}`}>
       {live && <div ref={ring} className="pfx-ring" aria-hidden="true" />}
@@ -199,7 +201,7 @@ export function PortfolioSite({ content, live = false }: { content: PortfolioCon
         </div>
         <div className="pfx-hero-text">
           <p className="pfx-hello">Hello, I am</p>
-          <h1>
+          <Title className="pf-name">
             {content.name.split(/(\s+)/).map((part, i) =>
               /^\s+$/.test(part) ? (
                 " "
@@ -209,7 +211,7 @@ export function PortfolioSite({ content, live = false }: { content: PortfolioCon
                 </span>
               ),
             )}
-          </h1>
+          </Title>
           {content.headline && <p className="pfx-headline">{content.headline}</p>}
           {content.location && <p className="pfx-location">{content.location}</p>}
           {(mail || links.length > 0) && (

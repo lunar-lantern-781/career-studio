@@ -14,6 +14,10 @@ public static class PositionLimits
     public const int MaxKeywords = 25;
     public const int MaxKeyword = 60;
     public const int MaxNotes = 1_000;
+    /// <summary>The longest posting address kept with a job.</summary>
+    public const int MaxApplyUrl = 2_000;
+    /// <summary>The longest "where it was found" kept with a job.</summary>
+    public const int MaxSource = 100;
 }
 
 /// <summary>What an analyser (the agent or the basic reader) claims, before the application checks it.</summary>

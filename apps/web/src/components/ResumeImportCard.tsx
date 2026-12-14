@@ -300,11 +300,11 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
           <div>
             <strong>
               Added {state.fieldsSet} {state.fieldsSet === 1 ? "detail" : "details"} and {state.skillsAdded}{" "}
-              {state.skillsAdded === 1 ? "skill" : "skills"} to the form below.
+              {state.skillsAdded === 1 ? "skill" : "skills"} to your profile.
             </strong>
             <p>
-              {state.baseSaved && "Your base resume is saved. "}Check the details and skills, set levels and top strengths, then choose
-              Save profile. The form is not saved yet.
+              {state.baseSaved && "Your base resume is saved. "}Check the details under About you and the skills under Skills, set levels and
+              top strengths, then choose Save profile. The form is not saved yet.
             </p>
           </div>
         </div>

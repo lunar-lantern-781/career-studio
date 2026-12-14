@@ -114,6 +114,12 @@ public sealed class PositionManager(
         var notes = TextSanitizer.MultiLine(request.Notes);
         if (notes.Length > PositionLimits.MaxNotes) errors.Add("notes", $"Notes must be {PositionLimits.MaxNotes:N0} characters or fewer.");
         if (request.PageTarget is < 1 or > Exports.BusinessObjects.PageFit.MaxPages) errors.Add("pageTarget", "Choose 1, 2 or 3 pages.");
+        // The posting's address is shown as a link to open: only an ordinary web address is kept.
+        var applyUrl = string.IsNullOrWhiteSpace(request.ApplyUrl) ? null : request.ApplyUrl.Trim();
+        if (applyUrl is not null && (applyUrl.Length > PositionLimits.MaxApplyUrl || !IsWebAddress(applyUrl)))
+            errors.Add("applyUrl", "The posting's address must be a web address starting with http:// or https://.");
+        var source = ProfileRules.CleanLine(request.Source);
+        if (source is { Length: > PositionLimits.MaxSource }) errors.Add("source", $"Where the job was found must be {PositionLimits.MaxSource} characters or fewer.");
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
 
         // Without an account a visitor may make a small number of jobs, and so of tailored resumes.
@@ -130,6 +136,7 @@ public sealed class PositionManager(
             Description = description, CreatedAt = now, UpdatedAt = now,
             KeywordsJson = keywords.Count > 0 ? JsonSerializer.Serialize(keywords, Json) : null,
             Notes = notes.Length > 0 ? notes : null, PageTarget = request.PageTarget,
+            ApplyUrl = applyUrl, Source = source,
         };
         db.Positions.Add(position);
         await db.SaveChangesAsync(ct);
@@ -414,8 +421,11 @@ public sealed class PositionManager(
         return null;
     }
 
+    private static bool IsWebAddress(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) && !string.IsNullOrEmpty(uri.Host);
+
     private static PositionDto ToDto(Position p, JobAnalysisDto? analysis) =>
-        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, Stage = p.Stage, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };
+        new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, ApplyUrl = p.ApplyUrl, Source = p.Source, Stage = p.Stage, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };
 
     public static IReadOnlyList<string> Keywords(Position p) =>
         p.KeywordsJson is null ? [] : JsonSerializer.Deserialize<List<string>>(p.KeywordsJson, Json) ?? [];

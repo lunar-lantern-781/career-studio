@@ -111,6 +111,10 @@ export interface Position {
   keywords: string[];
   /** The person's notes on what to emphasise. */
   notes: string | null;
+  /** The posting to apply at, when the job came from a listing. */
+  applyUrl?: string | null;
+  /** Where that posting was found, in words. */
+  source?: string | null;
   /** Where the application stands, as the person recorded it. */
   stage?: string;
   /** The resume tailoring for this job starts from; null when there is none yet. */

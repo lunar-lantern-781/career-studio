@@ -6,9 +6,12 @@ import { PortfolioSite } from "./PortfolioSite";
  * in it is somebody's own words and is shown as text, never as markup. A link is made only from an ordinary web
  * address, opens in a new tab, and tells the other site nothing about where the visitor came from.
  */
-export function PortfolioPage({ content, design, live = false }: { content: PortfolioContent; design: PortfolioDesign; live?: boolean }) {
+// In the editor's preview the page sits under the editor's own heading: its title is then a heading a level
+// below it, so a screen has one main heading. It looks the same either way.
+export function PortfolioPage({ content, design, live = false, preview = false }: { content: PortfolioContent; design: PortfolioDesign; live?: boolean; preview?: boolean }) {
   // The interactive design is a small website of its own, with its own structure (ADR 0045).
-  if (design === "interactive") return <PortfolioSite content={content} live={live} />;
+  const Title = preview ? "h2" : "h1";
+  if (design === "interactive") return <PortfolioSite content={content} live={live} preview={preview} />;
   const links = content.links.filter((l) => isWebAddress(l.url));
   const paragraphs = content.about.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
   const outside = { target: "_blank", rel: "noopener noreferrer nofollow ugc" } as const;
@@ -16,7 +19,7 @@ export function PortfolioPage({ content, design, live = false }: { content: Port
   return (
     <article className={`pf pf-${design}`}>
       <header className="pf-head">
-        <h1>{content.name}</h1>
+        <Title className="pf-name">{content.name}</Title>
         {content.headline && <p className="pf-headline">{content.headline}</p>}
         {content.location && <p className="pf-location">{content.location}</p>}
         {(links.length > 0 || content.email) && (

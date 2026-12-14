@@ -6,9 +6,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
-import { stageOf } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
-import { StageSelect } from "./StageSelect";
+import { JobNextSteps } from "./JobNextSteps";
 import { BackLink } from "./BackLink";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
@@ -280,7 +279,6 @@ export function PositionDetail() {
           </p>
         </div>
         <div className="head-actions">
-          <StageSelect positionId={position.id} title={position.title} value={stageOf(position)} showLabel />
           <button type="button" className="btn btn-primary" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
             {run.kind === "running" ? "Analysing…" : analysis ? "Analyse again" : "Analyse against my profile"}
           </button>
@@ -289,6 +287,8 @@ export function PositionDetail() {
           </button>
         </div>
       </div>
+
+      <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} />
 
       <div className="job-tabs" role="tablist" aria-label="Parts of this job" onKeyDown={onTabKey}>
         {TABS.map((t) => (
