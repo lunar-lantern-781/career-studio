@@ -17,6 +17,9 @@ screen), whichever suits the parts:
 - **Tabs** where the parts are separate tasks: My jobs (Tailor a resume, History), Interview prep (New
   preparation, My preparations), Settings for the owner (Account, Job sources, AI usage), the Portfolio editor's
   parts, and the Profile form (Resume, About you, Target role, Suggestions, Skills).
+- **Job emails** in tabs (Found in your email, with a count of new ones; Connect; Automatic; What is kept), with
+  **Check my email now** moved to the page head so it is at hand whichever tab is open. Forwarding and Gmail sit
+  side by side on Connect, the automatic replies and the morning email side by side on Automatic.
 - **Side by side** where the parts are read together: the Portfolio form beside its live preview (from 1200
   pixels wide; narrower, Edit and Preview choose which), the saved Profile (the short facts on the left; Skills
   and details for recruiters on the right, from 1000 pixels), and Settings for everyone else.
