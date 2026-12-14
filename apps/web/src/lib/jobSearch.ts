@@ -1,4 +1,4 @@
-import { POSITION_LIMITS } from "./jobs";
+import { POSITION_LIMITS, isWebLink } from "./jobs";
 
 /** One job from the listings service. Everything in it is other people's text: shown as plain text, never as markup. */
 export interface JobListing {
@@ -148,6 +148,26 @@ export interface JobHandoff {
   title: string;
   clientName: string;
   description: string;
+  /** The posting to apply at, kept with the job so its page can offer it. */
+  applyUrl?: string | null;
+  /** Where the posting was found, in words. */
+  source?: string | null;
+}
+
+/** The longest posting address and "where it was found" a job keeps (the server's limits). */
+export const POSTING_LIMITS = { applyUrl: 2000, source: 100 };
+
+type PostingOf = Partial<Pick<JobListing, "applyUrl" | "source" | "fromEmployer">>;
+
+/**
+ * Where to apply for a listing, to keep with the job made from it: its address, only when it is an ordinary
+ * web address that fits, and where it was found, in words ("the employer's site" for an employer's own board).
+ */
+export function postingOf(job: PostingOf): { applyUrl: string | null; source: string | null } {
+  const url = job.applyUrl?.trim() ?? "";
+  const applyUrl = url && isWebLink(url) && url.length <= POSTING_LIMITS.applyUrl ? url : null;
+  const named = job.fromEmployer ? "the employer’s site" : (job.source?.trim() ?? "");
+  return { applyUrl, source: applyUrl && named ? named.slice(0, POSTING_LIMITS.source) : null };
 }
 
 /** The tabs of the results, in the order shown. "all" is everything that came back. */
@@ -187,10 +207,11 @@ export function sortListings(items: JobListing[], order: ListingOrder): JobListi
   return [...items].sort((a, b) => (order === "recent" ? byTime(a, b) || bySkills(a, b) : bySkills(a, b) || byTime(a, b)));
 }
 
-export const toHandoff = (job: Pick<JobListing, "title" | "company" | "description">): JobHandoff => ({
+export const toHandoff = (job: Pick<JobListing, "title" | "company" | "description"> & PostingOf): JobHandoff => ({
   title: job.title.slice(0, POSITION_LIMITS.maxTitle),
   clientName: (job.company ?? "").slice(0, POSITION_LIMITS.maxClient),
   description: job.description.slice(0, POSITION_LIMITS.maxDescription),
+  ...postingOf(job),
 });
 
 /**
@@ -207,7 +228,7 @@ export function savedJobFor<T extends { title: string; clientName: string | null
 const HANDOFF_KEY = "careerstudio.job-handoff";
 
 /** Leaves a listing for the Jobs page to pick up. It stays in this browser tab only, and only until it is taken. */
-export function leaveHandoff(job: Pick<JobListing, "title" | "company" | "description">, storage: Pick<Storage, "setItem"> = window.sessionStorage) {
+export function leaveHandoff(job: Pick<JobListing, "title" | "company" | "description"> & PostingOf, storage: Pick<Storage, "setItem"> = window.sessionStorage) {
   storage.setItem(HANDOFF_KEY, JSON.stringify(toHandoff(job)));
 }
 
@@ -228,6 +249,8 @@ export function takeHandoff(storage: Pick<Storage, "getItem" | "removeItem"> = w
       title: value.title.slice(0, POSITION_LIMITS.maxTitle),
       clientName: typeof value.clientName === "string" ? value.clientName.slice(0, POSITION_LIMITS.maxClient) : "",
       description: value.description.slice(0, POSITION_LIMITS.maxDescription),
+      // What was left in the browser is checked again: only an ordinary web address is ever kept or shown.
+      ...postingOf({ applyUrl: typeof value.applyUrl === "string" ? value.applyUrl : null, source: typeof value.source === "string" ? value.source : null }),
     };
   } catch {
     return null;

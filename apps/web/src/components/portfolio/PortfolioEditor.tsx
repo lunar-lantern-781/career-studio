@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import {
   DESIGN_LABELS,
@@ -26,6 +26,31 @@ import { PortfolioPage } from "./PortfolioPage";
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 type Draft = { slug: string; design: PortfolioDesign; searchable: boolean; content: PortfolioContent };
 
+/** The parts of the form, one shown at a time, so the page does not run on and nothing is missed below it. */
+const SECTIONS = [
+  { id: "about", label: "About you" },
+  { id: "contact", label: "Contact" },
+  { id: "skills", label: "Skills" },
+  { id: "projects", label: "Projects" },
+  { id: "experience", label: "Experience" },
+  { id: "education", label: "Education" },
+  { id: "page", label: "Design" },
+] as const;
+type Section = (typeof SECTIONS)[number]["id"];
+
+/** The part of the form a problem is in, from the place it names ("Name: …", "Link 2: …"). */
+export function sectionOf(problem: string): Section | null {
+  const place = problem.split(":")[0] ?? "";
+  if (/^(Name|What you do|Location|Introduction)\b/.test(place)) return "about";
+  if (/^(Email address|Link \d+)/.test(place)) return "contact";
+  if (/^Skills/.test(place)) return "skills";
+  if (/^Project \d+/.test(place)) return "projects";
+  if (/^(Experience|Position) \d+/.test(place)) return "experience";
+  if (/^Education \d+/.test(place)) return "education";
+  if (/^(Page address|Design)/.test(place)) return "page";
+  return null;
+}
+
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 const draftOf = (p: Portfolio): Draft => ({ slug: p.slug, design: p.design, searchable: p.searchable, content: p.content });
 
@@ -41,6 +66,8 @@ export function PortfolioEditor() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [pane, setPane] = useState<"edit" | "preview">("edit");
+  const [section, setSection] = useState<Section>("about");
+  const sectionRefs = useRef<Partial<Record<Section, HTMLButtonElement | null>>>({});
   const [busy, setBusy] = useState<"" | "save" | "publish" | "refill" | "delete">("");
   const [problems, setProblems] = useState<string[]>([]);
   const [said, setSaid] = useState("");
@@ -78,7 +105,14 @@ export function PortfolioEditor() {
   }, [dirty, portfolio?.exists]);
 
   useEffect(() => {
-    if (problems.length > 0) problemsRef.current?.focus();
+    if (problems.length === 0) return;
+    // The first problem's part of the form is opened, so what needs putting right can be seen at once.
+    const where = problems.map(sectionOf).find((s) => s !== null);
+    if (where) {
+      setSection(where);
+      setPane("edit");
+    }
+    problemsRef.current?.focus();
   }, [problems]);
 
   if (load.kind !== "ready" || !draft || !portfolio)
@@ -202,6 +236,20 @@ export function PortfolioEditor() {
     }
   };
 
+  const chooseSection = (next: Section, focus = false) => {
+    setSection(next);
+    if (focus) sectionRefs.current[next]?.focus();
+  };
+  const onSectionKey = (e: KeyboardEvent) => {
+    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    e.preventDefault();
+    const ids = SECTIONS.map((t) => t.id);
+    const at = ids.indexOf(section);
+    const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length;
+    chooseSection(ids[to] ?? "about", true);
+  };
+  const panel = (id: Section) => ({ role: "tabpanel" as const, id: `pf-panel-${id}`, "aria-labelledby": `pf-tab-${id}`, hidden: section !== id });
+
   const address = typeof window === "undefined" ? "" : `${window.location.origin}/p/${portfolio.slug}`;
   const unconfirmed = session?.confirmEmail === true;
   const field = (id: string, label: string, value: string, onChange: (v: string) => void, max: number, extra?: { optional?: boolean; placeholder?: string; type?: string }) => (
@@ -278,6 +326,7 @@ export function PortfolioEditor() {
         </div>
       )}
 
+      <div className="pf-layout" data-pane={pane}>
       <div className="tabs pf-panes" role="group" aria-label="Show">
         <button type="button" aria-pressed={pane === "edit"} onClick={() => setPane("edit")}>
           Edit
@@ -287,15 +336,27 @@ export function PortfolioEditor() {
         </button>
       </div>
 
-      {pane === "preview" ? (
-        <section aria-label="Preview of the page" className="pf-preview">
-          <p className="hint">The page as a visitor would see it, with what is in the form now.</p>
-          <div className="pf-shell pf-shell-preview">
-            <PortfolioPage content={publicView(content)} design={draft.design} />
+        <form className="profile pf-form" onSubmit={(e) => void save(e)} noValidate>
+          <div className="job-tabs pf-tabs" role="tablist" aria-label="Parts of the portfolio" onKeyDown={onSectionKey}>
+            {SECTIONS.map((t) => (
+              <button
+                key={t.id}
+                ref={(el) => {
+                  sectionRefs.current[t.id] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`pf-tab-${t.id}`}
+                aria-selected={section === t.id}
+                aria-controls={`pf-panel-${t.id}`}
+                tabIndex={section === t.id ? 0 : -1}
+                onClick={() => chooseSection(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
-        </section>
-      ) : (
-        <form className="profile" onSubmit={(e) => void save(e)} noValidate>
+          <div {...panel("about")}>
           <section className="card" aria-labelledby="pf-e-about">
             <h2 id="pf-e-about">About you</h2>
             <div className="edit-grid">
@@ -313,7 +374,9 @@ export function PortfolioEditor() {
               </span>
             </div>
           </section>
+          </div>
 
+          <div {...panel("contact")}>
           <section className="card" aria-labelledby="pf-e-contact">
             <h2 id="pf-e-contact">Contact and links</h2>
             <p className="hint">Your phone number is never put on the page. Your email address is on it only if you tick the box.</p>
@@ -346,7 +409,9 @@ export function PortfolioEditor() {
               </div>
             )}
           </section>
+          </div>
 
+          <div {...panel("skills")}>
           <section className="card" aria-labelledby="pf-e-skills">
             <h2 id="pf-e-skills">Skills</h2>
             <div className="field">
@@ -365,7 +430,9 @@ export function PortfolioEditor() {
               </span>
             </div>
           </section>
+          </div>
 
+          <div {...panel("projects")}>
           <section className="card" aria-labelledby="pf-e-projects">
             <h2 id="pf-e-projects">Projects</h2>
             <p className="hint">The heart of a portfolio: what you built, what it was for, and a link to it when there is one.</p>
@@ -397,7 +464,9 @@ export function PortfolioEditor() {
               </div>
             )}
           </section>
+          </div>
 
+          <div {...panel("experience")}>
           <section className="card" aria-labelledby="pf-e-experience">
             <h2 id="pf-e-experience">Experience</h2>
             {content.experience.map((role, i) => {
@@ -440,7 +509,9 @@ export function PortfolioEditor() {
               </div>
             )}
           </section>
+          </div>
 
+          <div {...panel("education")}>
           <section className="card" aria-labelledby="pf-e-education">
             <h2 id="pf-e-education">Education</h2>
             {content.education.map((item, i) => {
@@ -470,9 +541,11 @@ export function PortfolioEditor() {
               </div>
             )}
           </section>
+          </div>
 
+          <div {...panel("page")}>
           <section className="card" aria-labelledby="pf-e-page">
-            <h2 id="pf-e-page">The page</h2>
+            <h2 id="pf-e-page">Address and design</h2>
             <div className="field">
               <label htmlFor="pf-slug">Page address</label>
               <div className="pf-slug">
@@ -512,6 +585,7 @@ export function PortfolioEditor() {
               </span>
             </label>
           </section>
+          </div>
 
           <div className="edit-bar">
             <span className="save-status" role="status">
@@ -532,7 +606,14 @@ export function PortfolioEditor() {
             </span>
           </div>
         </form>
-      )}
+
+        <section aria-label="Preview of the page" className="pf-preview pf-side">
+          <p className="hint">The page as a visitor would see it, with what is in the form now.</p>
+          <div className="pf-shell pf-shell-preview">
+            <PortfolioPage content={publicView(content)} design={draft.design} preview />
+          </div>
+        </section>
+      </div>
 
       <p className="hint">
         The resume and profile it starts from are on your <Link href="/profile">Profile</Link>.

@@ -16,6 +16,10 @@ public sealed class Position
     public string? KeywordsJson { get; set; }
     /// <summary>The person's own notes on what to emphasise for this position.</summary>
     public string? Notes { get; set; }
+    /// <summary>The address of the posting to apply at, when the job came from a listing (an http or https address).</summary>
+    public string? ApplyUrl { get; set; }
+    /// <summary>Where that posting was found, in words (LinkedIn, the employer's site), when it is known.</summary>
+    public string? Source { get; set; }
     /// <summary>
     /// A resume uploaded for this position, tailored from instead of the profile's base resume. Null means the
     /// profile's base resume is used. Not a foreign key: if that resume is deleted, the profile's is used again.
@@ -81,6 +85,8 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         e.Property(x => x.ClientName).HasMaxLength(200);
         e.Property(x => x.Description).IsRequired();
         e.Property(x => x.Notes).HasMaxLength(1000);
+        e.Property(x => x.ApplyUrl).HasMaxLength(BusinessObjects.PositionLimits.MaxApplyUrl);
+        e.Property(x => x.Source).HasMaxLength(BusinessObjects.PositionLimits.MaxSource);
         e.Property(x => x.ClientBriefModel).HasMaxLength(100);
         e.Property(x => x.Stage).HasMaxLength(20).IsRequired().HasDefaultValue(PositionStages.Saved);
         e.Property(x => x.RowVersion).IsRowVersion();

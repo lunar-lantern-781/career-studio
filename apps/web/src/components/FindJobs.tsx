@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
-import { POSTED, SEARCH_LIMITS, employmentLabel, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm } from "@/lib/jobSearch";
+import { POSTED, SEARCH_LIMITS, employmentLabel, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, postingOf } from "@/lib/jobSearch";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 
@@ -149,7 +149,7 @@ export function FindJobs() {
       return setPrepProblem({ id: job.id, text: "This listing says too little to prepare from. Open the listing, and paste its full description on My jobs." });
     setPreparing(job.id);
     try {
-      const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description: listing.description.trim(), keywords: [], notes: null });
+      const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description: listing.description.trim(), keywords: [], notes: null, ...postingOf(job) });
       router.push(`/jobs/${r.data.id}?prepare=1#prepare`);
     } catch (e) {
       setPrepProblem({ id: job.id, text: `The job could not be kept, so nothing was prepared. ${describeError(e)}` });
@@ -165,7 +165,7 @@ export function FindJobs() {
         const listing = toHandoff(job);
         // A job is kept with its description; a listing that hardly has one is kept with what it does say.
         const description = listing.description.trim().length >= POSITION_LIMITS.minDescription ? listing.description.trim() : `${listing.title} at ${listing.clientName || "the employer"}. ${listing.description.trim()} The listing gave no fuller description.`;
-        const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description, keywords: [], notes: job.applyUrl ? `Applied at ${job.applyUrl}` : null });
+        const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description, keywords: [], notes: null, ...postingOf(job) });
         kept = { ...r.data, analysis: null } as unknown as PositionSummary;
         setSaved((s) => [...s, kept!]);
       }

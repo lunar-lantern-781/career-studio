@@ -152,6 +152,69 @@ test.describe("Find jobs", () => {
     }
   });
 
+  test("a job kept from a listing offers its next steps: apply at the posting, update where it stands, or reply to the recruiter", async ({ page, request, context }) => {
+    const headers = { "X-CareerStudio-Client": "web" };
+    const title = `Next steps ${Date.now().toString(36)}`;
+    await standIn(page, [job("n1", { title }), job("n2", { title: `${title} direct`, fromEmployer: true, applyUrl: "https://careers.example/apply/n2" })]);
+    // The postings are other sites: they are not opened in tests.
+    await context.route("https://jobs.example/**", (route) => route.fulfill({ body: "posting" }));
+    await context.route("https://careers.example/**", (route) => route.fulfill({ body: "posting" }));
+    await page.goto("/find-jobs");
+    const listing = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: title }).first();
+    await listing.getByRole("button", { name: /^Prepare for the interview/ }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    const id = new URL(page.url()).pathname.split("/").pop()!;
+    try {
+      const next = page.getByRole("group", { name: "Next steps" });
+      const apply = next.getByRole("link", { name: /^Apply on LinkedIn/ });
+      await expect(apply).toHaveAttribute("href", "https://jobs.example/apply/n1");
+      await expect(apply).toHaveAttribute("target", "_blank");
+      await expect(apply).toHaveAttribute("rel", /noopener/);
+      const status = next.getByLabel("Status");
+      await expect(status).toHaveValue("saved");
+      await expectNoA11yViolations(page);
+
+      // Applying happens on the posting's own site; back here the app asks, and records it only on a yes.
+      const popup = page.waitForEvent("popup");
+      await apply.click();
+      await (await popup).close();
+      await next.getByRole("button", { name: "Yes, I applied" }).click();
+      await expect(status).toHaveValue("applied");
+      await expect(next.getByRole("button", { name: "Yes, I applied" })).toBeHidden();
+      // Where it stands can be moved on from here too, and is kept.
+      await status.selectOption("interviewing");
+      await expect(status).toHaveValue("interviewing");
+      await expect.poll(async () => ((await (await request.get(`/api/v1/positions/${id}`, { headers })).json()) as { stage: string }).stage).toBe("interviewing");
+      await page.reload();
+      await expect(page.getByRole("group", { name: "Next steps" }).getByLabel("Status")).toHaveValue("interviewing");
+
+      // The quick reply is the job's Reply tab.
+      await page.getByRole("group", { name: "Next steps" }).getByRole("button", { name: "Reply to the recruiter" }).click();
+      await expect(page.getByRole("tab", { name: "Reply" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("tab", { name: "Reply" })).toBeFocused();
+      await expect(page).toHaveURL(/#reply$/);
+    } finally {
+      await request.delete(`/api/v1/positions/${id}`, { headers });
+    }
+
+    // A listing from an employer's own board says so; a job typed in by hand has no posting to offer.
+    await page.goto("/find-jobs");
+    await page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: `${title} direct` }).getByRole("button", { name: /^Prepare for the interview/ }).click();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    const direct = new URL(page.url()).pathname.split("/").pop()!;
+    const typed = ((await (await request.post("/api/v1/positions", { headers, data: { title: `${title} typed`, description: "Design and build microservices in C# and ASP.NET Core for a policy platform." } })).json()) as { id: string }).id;
+    try {
+      await expect(page.getByRole("link", { name: /^Apply on the employer’s site/ })).toHaveAttribute("href", "https://careers.example/apply/n2");
+      await page.goto(`/jobs/${typed}`);
+      const steps = page.getByRole("group", { name: "Next steps" });
+      await expect(steps.getByRole("button", { name: "Reply to the recruiter" })).toBeVisible();
+      await expect(steps.getByRole("link")).toHaveCount(0);
+    } finally {
+      await request.delete(`/api/v1/positions/${direct}`, { headers });
+      await request.delete(`/api/v1/positions/${typed}`, { headers });
+    }
+  });
+
   test("a search of one's own is checked, sent, and says when nothing or a limit comes back", async ({ page }) => {
     const asked: string[] = [];
     await standIn(page, [], asked);

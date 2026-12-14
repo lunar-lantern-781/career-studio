@@ -21,21 +21,38 @@ test.describe("Portfolio", () => {
     const status = page.getByRole("region", { name: /Your portfolio is not saved yet/ });
     await expect(status).toContainText("nothing is public until you publish");
 
+    // The form is in parts, one shown at a time, with the preview beside it on a wide screen.
+    const parts = page.getByRole("tablist", { name: "Parts of the portfolio" }).getByRole("tab");
+    await expect(parts).toHaveText(["About you", "Contact", "Skills", "Projects", "Experience", "Education", "Design"]);
+    await expect(parts.nth(0)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("region", { name: "Preview of the page" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Show" })).toBeHidden();
+    const part = (name: string) => page.getByRole("tabpanel", { name });
+    const open = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+
     // What a resume lacks is typed here; the phone number has no box at all.
     await page.getByLabel("Name", { exact: true }).fill("Avery Example");
     await page.getByLabel("What you do, in a line").fill("Senior backend engineer");
     await page.getByLabel(/^Introduction/).fill("I build payment systems.\n\nMost recently a ledger that settles in seconds.");
+    // The arrow keys move between the parts.
+    await parts.nth(0).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(parts.nth(1)).toBeFocused();
+    await expect(part("Contact")).toBeVisible();
+    await expect(part("About you")).toBeHidden();
     await page.getByLabel(/^Email address/).fill("avery@example.com");
     await expect(page.getByLabel("Show my email address on the page")).not.toBeChecked();
     await expect(page.getByLabel(/phone/i)).toHaveCount(0);
 
-    const contact = page.getByRole("region", { name: "Contact and links" });
+    const contact = part("Contact");
     await contact.getByRole("button", { name: "Add a link" }).click();
     await contact.getByLabel("What it is").fill("GitHub");
     await contact.getByLabel("Web address").fill("javascript:alert(1)");
 
+    await open("Skills");
     await page.getByLabel("Skills to show, with commas between").fill("C#, SQL Server, Azure");
-    const projects = page.getByRole("region", { name: "Projects" });
+    await open("Projects");
+    const projects = part("Projects");
     await projects.getByRole("button", { name: "Add a project" }).click();
     await projects.getByLabel("Name").fill("Ledger");
     await projects.getByLabel("What it is and what you did").fill("Rebuilt the payments ledger so it settles in seconds.");
@@ -45,26 +62,36 @@ test.describe("Portfolio", () => {
     await hidden.getByLabel("Name").fill("Internal tool");
     await page.getByRole("group", { name: "Internal tool" }).getByLabel(/Show on the page/).uncheck();
 
+    await open("Design");
     await page.getByLabel("Page address").fill(slug);
     await page.getByRole("radio", { name: /Classic/ }).check();
     await expectNoA11yViolations(page);
 
-    // A link that is not a web address is refused, and said where it is; nothing was saved.
+    // A link that is not a web address is refused, and said where it is, with its part of the form opened; nothing was saved.
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const problems = page.getByRole("alert").filter({ hasText: "needs putting right" });
     await expect(problems).toContainText("Link 1: Enter a web address");
     await expect(problems).toBeFocused();
+    await expect(page.getByRole("tab", { name: "Contact", exact: true })).toHaveAttribute("aria-selected", "true");
     await contact.getByLabel("Web address").fill("github.com/avery-example");
 
     // The preview is the page as a visitor would see it: no hidden project, no email address.
-    await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Preview" }).click();
     const preview = page.getByRole("region", { name: "Preview of the page" });
-    await expect(preview.getByRole("heading", { level: 1, name: "Avery Example" })).toBeVisible();
+    await expect(preview.getByRole("heading", { level: 2, name: "Avery Example" })).toBeVisible();
     await expect(preview).toContainText("Rebuilt the payments ledger");
     await expect(preview).not.toContainText("Internal tool");
     await expect(preview).not.toContainText("avery@example.com");
     await expect(preview.getByRole("link", { name: /Email me/ })).toHaveCount(0);
+
+    // On a narrower screen there is room for one: Edit and Preview choose which.
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect(preview).toBeHidden();
+    await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Preview" }).click();
+    await expect(preview.getByRole("heading", { level: 2, name: "Avery Example" })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Parts of the portfolio" })).toBeHidden();
     await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Edit" }).click();
+    await expect(preview).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saved. It is not public until you publish it." })).toBeVisible();
@@ -169,6 +196,7 @@ test.describe("Portfolio, the interactive design", () => {
 
     // The editor offers it by name, and previews it inside its box.
     await page.goto("/portfolio");
+    await page.getByRole("tab", { name: "Design", exact: true }).click();
     await expect(page.getByRole("radio", { name: /^Interactive/ })).toBeChecked();
 
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });

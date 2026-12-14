@@ -542,7 +542,7 @@ export const api = {
   listPositions(signal?: AbortSignal) {
     return request<{ items: PositionSummary[]; aiEnabled: boolean }>("GET", "/positions", { signal });
   },
-  createPosition(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null }) {
+  createPosition(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null; applyUrl?: string | null; source?: string | null }) {
     return request<Position>("POST", "/positions", { body });
   },
   getPosition(id: string, signal?: AbortSignal) {

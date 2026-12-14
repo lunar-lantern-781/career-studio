@@ -6,6 +6,10 @@ public sealed record CreatePositionRequest(string? Title, string? ClientName, st
 {
     /// <summary>1 to 3, or null for as many pages as the resume it is tailored from.</summary>
     public int? PageTarget { get; init; }
+    /// <summary>The posting's own address, when the job comes from a listing: an http or https address.</summary>
+    public string? ApplyUrl { get; init; }
+    /// <summary>Where the posting was found, in words, when known.</summary>
+    public string? Source { get; init; }
 }
 
 public sealed record SetPageTargetRequest(int? Pages);
@@ -33,6 +37,10 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
 {
     public IReadOnlyList<string> Keywords { get; init; } = [];
     public string? Notes { get; init; }
+    /// <summary>The posting to apply at, when the job came from a listing.</summary>
+    public string? ApplyUrl { get; init; }
+    /// <summary>Where that posting was found, in words, when known.</summary>
+    public string? Source { get; init; }
     /// <summary>Where the application stands: saved, applied, interviewing, offer or closed.</summary>
     public string Stage { get; init; } = PositionStages.Saved;
     /// <summary>The resume tailoring for this position starts from, or null when there is none yet.</summary>

@@ -20,15 +20,19 @@ const skills = (page: Page) => page.getByRole("list", { name: "Your skills" }).g
 const saveButton = (page: Page) => page.getByRole("button", { name: "Save profile" });
 
 const editButton = (page: Page) => page.getByRole("button", { name: "Edit profile" });
-const editForm = (page: Page) => page.getByRole("heading", { name: "Your skills" });
+const editForm = (page: Page) => page.getByRole("tablist", { name: "Parts of your profile" });
+/** Opens one part of the form: Resume, About you, Target role, Suggestions or Skills. */
+const go = (page: Page, part: "Resume" | "About you" | "Target role" | "Suggestions" | "Skills") =>
+  page.getByRole("tablist", { name: "Parts of your profile" }).getByRole("tab", { name: part === "Skills" ? /^Skills/ : part, exact: part !== "Skills" }).click();
 const viewSkills = (page: Page, group: string) => page.getByRole("list", { name: group }).getByRole("listitem");
 
-/** Opens the profile in its form. A saved profile opens as read-only labels first, so this chooses Edit. */
-async function open(page: Page) {
+/** Opens the profile in its form, on one of its parts (Skills unless said). A saved profile opens as read-only labels first, so this chooses Edit. */
+async function open(page: Page, part: Parameters<typeof go>[1] = "Skills") {
   await page.goto("/profile");
   await expect(editForm(page).or(editButton(page))).toBeVisible();
   if (await editButton(page).isVisible()) await editButton(page).click();
   await expect(editForm(page)).toBeVisible();
+  await go(page, part);
 }
 
 /** After a successful save the profile is shown as labels. */
@@ -69,6 +73,13 @@ test.describe("Profile", () => {
     await page.getByRole("button", { name: "Your account" }).click();
     await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
     await expect(page).toHaveURL(/\/profile$/);
+    // A new profile is in parts, and starts on the resume, which can fill in the rest.
+    await expect(editForm(page).getByRole("tab")).toHaveText(["Resume", "About you", "Target role", "Suggestions", /^Skills\s*0$/]);
+    await expect(page.getByRole("tab", { name: "Resume" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Start from your resume" })).toBeVisible();
+    await page.getByRole("tab", { name: "Resume" }).focus();
+    await page.keyboard.press("End");
+    await expect(page.getByRole("tab", { name: /^Skills/ })).toBeFocused();
     await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
     await expect(page.getByText("0 skills · 0 of 10 top strengths marked")).toBeVisible();
     await expect(saveButton(page)).toBeDisabled();
@@ -76,7 +87,7 @@ test.describe("Profile", () => {
   });
 
   test("role search suggests skills, which can be selected, rated, saved and reloaded", async ({ page }) => {
-    await open(page);
+    await open(page, "Target role");
 
     // A title with a level word still finds the role, and the list is a dropdown under the field.
     const title = page.getByRole("combobox", { name: "Job title" });
@@ -89,6 +100,9 @@ test.describe("Profile", () => {
     await expect(matches).toBeHidden();
     await expect(page.getByLabel("Seniority")).toHaveValue("senior");
     await expect(page.getByText("Suggestions are for Software Developers.")).toBeVisible();
+    // The suggestions are a tab of their own.
+    await page.getByRole("button", { name: "See the suggested skills" }).click();
+    await expect(page.getByRole("tab", { name: "Suggestions" })).toBeFocused();
 
     // Choosing a suggestion moves it up into "Selected", ahead of everything still on offer.
     const tech = page.getByRole("group", { name: "Tools and technologies" });
@@ -99,29 +113,24 @@ test.describe("Profile", () => {
     await expect(tech.getByRole("button", { name: "Python in demand", exact: true })).toBeHidden();
     await tech.getByRole("button", { name: "Git in demand", exact: true }).click();
     await page.getByRole("group", { name: "Professional skills" }).getByRole("button", { name: /Critical Thinking/ }).click();
-    await expect(skills(page)).toHaveCount(3);
+    await expect(page.getByRole("tab", { name: /^Skills/ })).toHaveText(/3$/);
 
     await expect(page.getByRole("group", { name: "Selected (3)" }).getByRole("button")).toHaveText([/Python/, /Git/, /Critical Thinking/]);
 
     // Selecting it again takes it out, and it is back on offer below.
     await selected.getByRole("button", { name: "Git", exact: true }).click();
-    await expect(skills(page)).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: /^Skills/ })).toHaveText(/2$/);
     await expect(tech.getByRole("button", { name: "Git in demand", exact: true })).toBeVisible();
 
-    // Section order: suggestions first (selected, then the rest), then the detailed list.
-    expect(await page.getByRole("heading", { level: 2 }).allTextContents()).toEqual([
-      "Start from your resume",
-      "About you",
-      "Target role",
-      "Suggested skills",
-      "Your skills",
-    ]);
+    // One part at a time: on this tab, only the suggestions.
+    expect(await page.getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Suggested skills"]);
 
     // Only the first suggestions are shown until expanded.
     const before = await tech.getByRole("button", { pressed: false }).count();
     await tech.getByRole("button", { name: /Show all \d+/ }).click();
     expect(await tech.getByRole("button", { pressed: false }).count()).toBeGreaterThan(before);
 
+    await go(page, "Skills");
     await page.getByLabel("Level for Python").selectOption("expert");
     await page.getByLabel("Years of experience with Python").fill("8");
     await page.getByLabel("Python is a top strength").check();
@@ -144,23 +153,29 @@ test.describe("Profile", () => {
     await expect(viewSkills(page, "Top strengths")).toHaveCount(1);
     await editButton(page).click();
     await expect(page.getByRole("heading", { name: "Edit profile", level: 1 })).toBeFocused();
-    await expect(skills(page)).toHaveCount(2);
+    await go(page, "Target role");
     await expect(page.getByLabel("Job title")).toHaveValue("Senior Software Engineer");
     await expect(page.getByLabel("Seniority")).toHaveValue("senior");
+    await go(page, "Skills");
+    await expect(skills(page)).toHaveCount(2);
     await expect(page.getByLabel("Level for Python")).toHaveValue("expert");
     await expect(page.getByLabel("Years of experience with Python")).toHaveValue("8");
     await expect(page.getByLabel("Python is a top strength")).toBeChecked();
+    await go(page, "Suggestions");
     await expect(page.getByRole("group", { name: "Selected (2)" }).getByRole("button", { name: "Python", exact: true })).toBeVisible();
     await expect(page.getByRole("group", { name: "Tools and technologies" }).getByRole("button", { name: /^Python/ })).toHaveCount(0);
 
+    await go(page, "Target role");
     await page.getByRole("button", { name: "Clear role" }).click();
+    await go(page, "Suggestions");
     await expect(page.getByRole("group", { name: "Tools and technologies" })).toBeHidden();
     await expect(page.getByRole("group", { name: "Selected (2)" })).toBeVisible();
+    await go(page, "Skills");
     await expect(skills(page)).toHaveCount(2);
   });
 
   test("the role dropdown works from the keyboard and closes without choosing", async ({ page }) => {
-    await open(page);
+    await open(page, "Target role");
     const title = page.getByRole("combobox", { name: "Job title" });
     const options = page.getByRole("listbox", { name: "Matching roles" }).getByRole("option");
 
@@ -180,7 +195,7 @@ test.describe("Profile", () => {
     await title.press("Escape");
     await expect(options.first()).toBeHidden();
     await expect(title).toHaveValue("registered nurse");
-    await expect(page.getByRole("group", { name: "Tools and technologies" })).toBeHidden();
+    await expect(page.getByText(/^Suggestions are for /)).toBeHidden();
 
     // Arrow down reopens it; Enter chooses the highlighted role and focus stays in the field.
     await title.press("ArrowDown");
@@ -190,11 +205,11 @@ test.describe("Profile", () => {
     await title.press("Enter");
     await expect(title).toHaveValue(chosen);
     await expect(title).toBeFocused();
-    await expect(page.getByRole("group", { name: "Tools and technologies" })).toBeVisible();
+    await expect(page.getByText(/^Suggestions are for /)).toBeVisible();
 
     // A title with no match says so and can still be kept.
     await title.fill("zzqq wizard of nothing");
-    await expect(page.getByText("No matching role. You can keep your own title and add skills by hand below.")).toBeVisible();
+    await expect(page.getByText("No matching role. You can keep your own title and add skills by hand on the Skills tab.")).toBeVisible();
     await title.blur();
     await expect(page.locator(".combo-popup")).toBeHidden();
     await expect(title).toHaveValue("zzqq wizard of nothing");
@@ -236,10 +251,14 @@ test.describe("Profile", () => {
     await open(page);
     const add = page.getByLabel("Add a skill");
     const goesWith = page.getByRole("group", { name: "Goes with your skills" });
+    await go(page, "Suggestions");
     await expect(goesWith).toBeHidden();
+    await expect(page.getByText(/and the skills that usually go with it are suggested here/)).toBeVisible();
 
+    await go(page, "Skills");
     await add.fill("ASP.NET");
     await add.press("Enter");
+    await go(page, "Suggestions");
     const ef = goesWith.getByRole("button", { name: "Entity Framework with ASP.NET" });
     await expect(ef).toBeVisible();
     await expect(goesWith.getByRole("button", { name: "C# with ASP.NET" })).toBeVisible();
@@ -252,14 +271,16 @@ test.describe("Profile", () => {
     expect(groups).toEqual(["Selected (1)", "Goes with your skills"]);
 
     await ef.click();
-    await expect(page.getByLabel("Name of Entity Framework", { exact: true })).toBeVisible();
     await expect(ef).toBeHidden();
     // What was added brings its own companions, and names what they go with.
     await expect(goesWith.getByRole("button", { name: /^LINQ with / })).toBeVisible();
+    await go(page, "Skills");
+    await expect(page.getByLabel("Name of Entity Framework", { exact: true })).toBeVisible();
 
     // Removing every skill removes the suggestions.
     await page.getByRole("button", { name: "Remove Entity Framework" }).click();
     await page.getByRole("button", { name: "Remove ASP.NET" }).click();
+    await go(page, "Suggestions");
     await expect(goesWith).toBeHidden();
   });
 
@@ -279,6 +300,7 @@ test.describe("Profile", () => {
 
     // With changes: asks first, and "keep editing" keeps them.
     await editButton(page).click();
+    await go(page, "Skills");
     await page.getByLabel("Name of Spark").fill("Apache Spark");
     await page.getByRole("button", { name: "Cancel" }).click();
     const dialog = page.getByRole("dialog", { name: "Discard changes?" });
@@ -309,11 +331,13 @@ test.describe("Profile", () => {
     await expectSavedView(page);
     await editButton(page).click();
     expect(await names()).toEqual(["Charlie", "Alpha", "Bravo"]);
+    await go(page, "Suggestions");
     await expect(page.getByRole("group", { name: "Selected (3)" }).getByRole("button")).toHaveText([/Charlie/, /Alpha/, /Bravo/]);
 
     // Still first after a reload.
     await page.reload();
     await editButton(page).click();
+    await go(page, "Skills");
     expect(await names()).toEqual(["Charlie", "Alpha", "Bravo"]);
   });
 
@@ -467,17 +491,19 @@ test.describe("Profile", () => {
     await expect(page.getByText("Your profile could not be loaded.")).toBeVisible();
     fail = false;
     await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByRole("heading", { name: "Your skills" })).toBeVisible();
+    await expect(editForm(page)).toBeVisible();
   });
 
   test("dark mode and narrow screens pass accessibility checks with skills present", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "ocean" })));
-    await open(page);
+    await open(page, "Target role");
     await page.getByLabel("Job title").fill("registered nurse");
     await expect(page.getByRole("listbox", { name: "Matching roles" }).getByRole("option").first()).toBeVisible();
     await expectNoA11yViolations(page); // with the dropdown open
     await page.getByRole("listbox", { name: "Matching roles" }).getByRole("option").first().click();
+    await go(page, "Suggestions");
     await page.getByRole("group", { name: "Tools and technologies" }).getByRole("button").first().click();
+    await go(page, "Skills");
     await page.getByRole("list", { name: "Your skills" }).getByRole("checkbox").first().check();
     await expectNoA11yViolations(page);
 
@@ -503,7 +529,7 @@ test.describe("Profile", () => {
     const review = (page: Page) => page.getByRole("group", { name: /^Found in / });
 
     test("reads a resume, lets me choose what to keep, and fills the form without saving", async ({ page }) => {
-      await open(page);
+      await open(page, "Resume");
       let saves = 0;
       page.on("request", (r) => {
         if (r.method() === "PUT" && r.url().endsWith("/api/v1/profile")) saves++;
@@ -535,8 +561,7 @@ test.describe("Profile", () => {
       await expectNoA11yViolations(page);
 
       // Nothing has touched the form yet.
-      await expect(page.getByLabel("Name", { exact: true })).toHaveValue("");
-      await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
+      await expect(editForm(page).getByRole("tab", { name: /^Skills/ })).toHaveText(/^Skills\s*0$/);
 
       // Leave out one detail and one skill.
       await review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" }).uncheck();
@@ -544,16 +569,19 @@ test.describe("Profile", () => {
       await review(page).getByRole("button", { name: "Add to profile" }).click();
 
       await expect(review(page)).toBeHidden();
-      await expect(page.getByText(/Added 2 details and \d+ skills to the form below\./)).toBeVisible();
+      await expect(page.getByText(/Added 2 details and \d+ skills to your profile\./)).toBeVisible();
+      await go(page, "About you");
       await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Avery Example");
       await expect(page.getByLabel("Current position")).toHaveValue("Senior Software Engineer");
       await expect(page.getByLabel("Current client")).toHaveValue("");
+      await go(page, "Skills");
       await expect(page.getByLabel("Name of ASP.NET Core", { exact: true })).toBeVisible();
       await expect(page.getByLabel("Name of Docker", { exact: true })).toHaveCount(0);
       await expect(page.getByText("Unsaved changes")).toBeVisible();
       expect(saves).toBe(0);
 
       // Saving is still my decision; afterwards the details show as labels.
+      await go(page, "About you");
       await page.getByLabel("Current client").fill("Contoso Bank");
       await save(page);
       await expectSavedView(page);
@@ -608,7 +636,7 @@ test.describe("Profile", () => {
           }),
         }),
       );
-      await open(page);
+      await open(page, "Resume");
       await page.getByLabel("Resume file").setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
 
@@ -645,7 +673,7 @@ test.describe("Profile", () => {
     });
 
     test("without the AI reader there is no base resume to save, and the page says why", async ({ page }) => {
-      await open(page);
+      await open(page, "Resume");
       await page.getByLabel("Resume file").setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
       await expect(review(page).getByText("Basic reading cannot read your work history, so there is no base resume to save.", { exact: false })).toBeVisible();
@@ -661,7 +689,7 @@ test.describe("Profile", () => {
         headers: { ...headers, "If-Match": current.headers()["etag"]! },
         data: { fullName: "Avery Example", currentTitle: "Developer", skills: [{ name: "React" }] },
       });
-      await open(page);
+      await open(page, "Resume");
       await page.getByLabel("Resume file").setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
 
@@ -682,7 +710,7 @@ test.describe("Profile", () => {
     });
 
     test("refuses the wrong kind of file before uploading and explains unreadable ones", async ({ page }) => {
-      await open(page);
+      await open(page, "Resume");
       let uploads = 0;
       page.on("request", (r) => {
         if (r.url().endsWith("/api/v1/profile/import/resume")) uploads++;
@@ -718,7 +746,7 @@ test.describe("Profile", () => {
 
     test("the review panel passes accessibility checks in dark mode and on a narrow screen", async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "sunset" })));
-      await open(page);
+      await open(page, "Resume");
       await page.getByLabel("Resume file").setInputFiles(file("r.docx", ["Some unrelated text about gardening that names no skills whatsoever."]));
       await page.getByRole("button", { name: "Read resume" }).click();
       await expect(review(page).getByText("No skills were recognised. You can add them by hand.")).toBeVisible();

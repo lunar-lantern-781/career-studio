@@ -35,3 +35,13 @@ opening it). A preparation still belongs to its job, so there is one copy, reach
 links to it instead of carrying a third tab. It is shown to account holders only: a visitor or a free try is
 sent to the preview on Find jobs, which is where interview preparation without an account already lives.
 With seven places, the bar's spacing is tightened between 761 and 960 pixels so that it still fits in one row.
+
+## Amendment: a job's next steps, and the posting kept with it (2026-12-14)
+
+A job kept from a listing (by "Prepare for the interview", "Yes, I applied" or "Tailor my resume to this job")
+now keeps the posting's address and where it was found (`Positions.ApplyUrl`, `Positions.Source`). Only an
+ordinary http or https address is kept: the server refuses anything else, and the browser checks again what it
+hands from Find jobs to My jobs. Under every job's title is one slim row of small controls: **Apply on …**
+(the posting, opened in a new tab; the app then asks "Applied?" and records Applied only on a yes: it never
+applies for the person), **Reply to the recruiter** (opens the Reply tab), and the **Status** (moved here from
+the page head). A job typed in by hand, or kept before this change, has no posting, so no Apply button.

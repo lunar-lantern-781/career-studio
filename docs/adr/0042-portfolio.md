@@ -51,3 +51,11 @@ first thing strangers can read, so most of what is decided here is about that.
   the new owner's page.
 - The page changes when the person saves; it does not follow the resume. "Fill in again from my resume"
   replaces what is in the form.
+
+## Amendment: the editor in parts, beside its preview (2026-12-12)
+
+The editor no longer stacks its seven parts in one long form. They are tabs (About you, Contact, Skills,
+Projects, Experience, Education, Design), one shown at a time; a problem found on saving opens the tab it is in.
+From 1200 pixels wide the live preview sits beside the form, as in the resume editor; narrower, Edit and
+Preview choose which is shown. In the preview the portfolio's title is a second-level heading (it looks the
+same), so the screen has one main heading; on the public page it is the main heading.
