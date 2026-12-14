@@ -61,7 +61,7 @@ test.describe("Job sources", () => {
     // Settings is in tabs, so that nothing is at the bottom of a long page: this part has its own, by address too.
     await page.goto("/settings");
     const tabs = page.getByRole("tablist", { name: "Settings" });
-    await expect(tabs.getByRole("tab")).toHaveText(["Account", "Job sources", "AI usage"]);
+    await expect(tabs.getByRole("tab")).toHaveText(["Account", "Job sources", "Acquisition", "AI usage"]);
     await expect(page.getByRole("region", { name: "Job sources: employers’ own boards" })).toBeHidden();
     await tabs.getByRole("tab", { name: "Job sources" }).click();
     await expect(page).toHaveURL(/\/settings#sources$/);
@@ -105,6 +105,123 @@ test.describe("Job sources", () => {
     await expect(rows.filter({ hasText: "Contoso" })).toContainText("120");
     await expect(rows.filter({ hasText: "Fabrikam" })).toContainText("There is no board with that name.");
     await expectNoA11yViolations(page);
+  });
+
+  test("the owner finds more employers' boards, and switches on only those whose name was confirmed", async ({ page }) => {
+    type Board = { id: string; name: string; ats: string; boardId: string; boardAddress: string; enabled: boolean; lastRunAt: null; lastSuccessAt: null; lastError: null; activeJobs: number; industry: string; origin: string; nameConfirmed: boolean; nextRunAt: null };
+    const found = (id: string, name: string, ats: string, nameConfirmed: boolean): Board => ({
+      id, name, ats, boardId: name.toLowerCase().replace(/ /g, ""), boardAddress: `https://example.test/${id}`, enabled: false, lastRunAt: null, lastSuccessAt: null, lastError: null,
+      activeJobs: 0, industry: "Healthcare", origin: "discovery", nameConfirmed, nextRunAt: null,
+    });
+    let items: Board[] = [];
+    let polls = -1;
+    let confirmedOnly: boolean | undefined;
+    const state = () => {
+      const running = polls >= 0 && polls < 2;
+      if (polls >= 2 && items.length === 0) items = [found("a", "Example Clinic", "greenhouse", true), found("b", "Example Care", "lever", false)];
+      const done = items.length > 0;
+      return {
+        shown: true, running: false, done: 0, total: 0, activeJobs: 0, addedToday: 0, employers: items.length, enabledEmployers: items.filter((e) => e.enabled).length, items,
+        systems: ["greenhouse", "lever", "ashby", "smartrecruiters", "usajobs"], schedule: true, syncHours: 6,
+        discovery: { running, done: running ? polls : 0, total: running ? 3 : 0, candidates: 3, pending: done ? 0 : 3, validated: done ? 2 : 0, notFound: done ? 1 : 0, errors: 0, nameMismatches: done ? 1 : 0 },
+      };
+    };
+    await page.route("**/api/v1/job-inventory**", async (route) => {
+      const request = route.request();
+      if (request.method() === "GET") {
+        if (polls >= 0) polls++;
+        return route.fulfill({ json: state() });
+      }
+      if (request.url().endsWith("/discover")) {
+        polls = 0;
+        return route.fulfill({ status: 202, json: state() });
+      }
+      if (request.method() === "PUT") {
+        confirmedOnly = (request.postDataJSON() as { confirmedOnly?: boolean }).confirmedOnly;
+        items = items.map((e) => (confirmedOnly && !e.nameConfirmed ? e : { ...e, enabled: true }));
+        return route.fulfill({ json: state() });
+      }
+      return route.fulfill({ json: state() });
+    });
+    await page.route("**/api/v1/auth/session", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), owner: true } });
+    });
+
+    await page.goto("/settings#sources");
+    const section = page.getByRole("region", { name: "Job sources: employers’ own boards" });
+    const discovery = section.getByRole("group", { name: "Find employers’ boards" });
+    await expect(discovery).toContainText("0 found · 0 not found · 3 still to check");
+    await expect(section.getByText("every 6 hours")).toBeVisible();
+    await discovery.getByRole("button", { name: "Find more employers" }).click();
+    await expect(discovery.getByRole("button", { name: /Checking… \d of 3/ })).toBeDisabled();
+    await expect(discovery).toContainText("2 found · 1 not found · 0 still to check · 1 named another employer and were left out", { timeout: 15_000 });
+    // Everything in the directory has been checked: nothing more to find for now.
+    await expect(discovery.getByRole("button", { name: "Find more employers" })).toBeDisabled();
+    // A board whose system does not say whose it is is marked for the owner to check, and is not switched on with the confirmed ones.
+    const rows = section.getByRole("table").getByRole("row");
+    await expect(rows.filter({ hasText: "Example Care" })).toContainText("Check the name");
+    await expect(rows.filter({ hasText: "Example Clinic" })).not.toContainText("Check the name");
+    await expect(rows.filter({ hasText: "Example Clinic" })).toContainText("Healthcare");
+    await section.getByRole("button", { name: "Switch on the confirmed ones" }).click();
+    expect(confirmedOnly).toBe(true);
+    await expect(rows.filter({ hasText: "Example Clinic" }).getByRole("checkbox")).toBeChecked();
+    await expect(rows.filter({ hasText: "Example Care" }).getByRole("checkbox")).not.toBeChecked();
+    await expectNoA11yViolations(page);
+  });
+
+  test("the Acquisition Control Center shows what was counted, and says a price it was not given is not known", async ({ page }) => {
+    // Stand-in numbers: the shape the server answers with, made up for this test.
+    const metrics = {
+      at: new Date().toISOString(), activeJobs: 1000, unverifiedJobs: 12, closedJobs: 40, uniqueActiveJobs: 950, duplicateRate: 0.05, country: "US", relevantActiveJobs: 600, uniqueRelevantJobs: 580,
+      new24h: 30, new7d: 210, closed24h: 4, closed7d: 40, postedLast7d: 120, postedLast30d: 400, postedOver90d: 200, withSalary: 300, withWorkplace: 700,
+      employers: 120, employersEnabled: 100, employersFailing: 2, employersNeverRead: 0, employersNameUnconfirmed: 5, lastSuccessAt: new Date().toISOString(), dueNow: 3, schedule: true, syncHours: 6,
+      sources: [
+        { system: "greenhouse", employers: 80, enabled: 70, failing: 1, activeJobs: 800, uniqueActiveJobs: 760, lastSuccessAt: new Date().toISOString(), readings24h: 280, failed24h: 2, requests24h: 280, retries24h: 3, incomplete24h: 0 },
+        { system: "smartrecruiters", employers: 10, enabled: 10, failing: 1, activeJobs: 200, uniqueActiveJobs: 190, lastSuccessAt: null, readings24h: 40, failed24h: 0, requests24h: 900, retries24h: 0, incomplete24h: 4 },
+      ],
+      industries: [{ name: "Technology", count: 700 }, { name: "Healthcare", count: 300 }],
+      discovery: { running: false, done: 0, total: 0, candidates: 225, pending: 0, validated: 119, notFound: 105, errors: 0, nameMismatches: 1 },
+      discoveryStages: [100, 500, 1000],
+      cost: { month: "2026-12", budgetUsd: 10, boardRequests: 5000, paidRequests: 63, paidAllowance: 190, paidFeeUsd: null, paidPerRequestUsd: null, spentUsd: null, perUniqueRelevantJobUsd: null, priceKnown: false },
+      recentErrors: [{ employer: "Example Clinic", system: "greenhouse", error: "The board answered 503.", at: new Date().toISOString() }],
+    };
+    let asked = 0;
+    await page.route("**/api/v1/job-inventory/metrics", (route) => {
+      asked++;
+      return route.fulfill({ json: metrics });
+    });
+    await page.route("**/api/v1/auth/session", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), owner: true } });
+    });
+    await page.goto("/settings");
+    expect(asked).toBe(0); // counted only when the tab is opened
+    await page.getByRole("tab", { name: "Acquisition" }).click();
+    await expect(page).toHaveURL(/#acquisition$/);
+    const center = page.getByRole("region", { name: "Acquisition" });
+    const figures = center.getByRole("definition");
+    await expect(figures.first()).toContainText(/^950/);
+    await expect(center).toContainText("of 1,000 listings · 5% duplicates");
+    await expect(center.getByRole("table").getByRole("row").filter({ hasText: "SmartRecruiters" })).toContainText("900");
+    await expect(center.getByRole("region", { name: "Cost in 2026-12" })).toContainText("$0 · 5,000 requests");
+    await expect(center.getByRole("region", { name: "Cost in 2026-12" })).toContainText("63 of 190 requests");
+    await expect(center.getByRole("region", { name: "Cost in 2026-12" })).toContainText("Not known: enter the plan’s price in the server’s settings");
+    await expect(center.getByRole("region", { name: "Employer discovery" })).toContainText("119 employers with a board found, toward 500.");
+    await expect(center.getByRole("region", { name: "Recent errors" })).toContainText("The board answered 503.");
+    expect(await figures.count()).toBeGreaterThan(6);
+    if (process.env.LOOK_SHOTS) await page.waitForTimeout(1500);
+    if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/acquisition.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+    await center.getByRole("button", { name: "Count again" }).click();
+    await expect.poll(() => asked).toBe(2);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectNoA11yViolations(page);
+  });
+
+  test("the Control Center is the owner's: anyone else is not given its numbers", async ({ request }) => {
+    expect((await request.get("/api/v1/job-inventory/metrics", { headers })).status()).toBe(404);
+    expect((await request.post("/api/v1/job-inventory/discover", { headers })).status()).toBe(404);
   });
 
   test("a job from an employer's own board is marked, has its own tab, and applying keeps it as applied for", async ({ page, request, context }) => {

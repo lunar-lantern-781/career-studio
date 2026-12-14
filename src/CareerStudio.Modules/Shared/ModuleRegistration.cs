@@ -69,9 +69,20 @@ public static class ModuleRegistration
         services.Configure<JobSearchOptions>(configuration.GetSection("JobSearch"));
         services.AddHttpClient<IJobSearchProvider, JSearchProvider>();
         services.Configure<JobInventoryOptions>(configuration.GetSection("JobInventory"));
-        services.AddHttpClient<IJobBoardReader, JobBoardReader>(client => client.Timeout = TimeSpan.FromSeconds(90));
+        services.Configure<UsaJobsOptions>(configuration.GetSection(UsaJobsOptions.Section));
+        // One connector per hiring system (ADR 0050), sharing the one careful way of asking (retries, backoff, a gap per service).
+        services.AddHttpClient<BoardHttp>(client => client.Timeout = TimeSpan.FromSeconds(90));
+        services.AddTransient<IJobSource, GreenhouseSource>();
+        services.AddTransient<IJobSource, LeverSource>();
+        services.AddTransient<IJobSource, AshbySource>();
+        services.AddTransient<IJobSource, SmartRecruitersSource>();
+        services.AddTransient<IJobSource, UsaJobsSource>();
+        services.AddTransient<IJobBoardReader, JobBoardReader>();
         services.AddSingleton<JobIngestionQueue>();
         services.AddHostedService<JobIngestionService>();
+        services.AddHostedService<JobSyncScheduler>();
+        services.AddSingleton<EmployerDiscoveryQueue>();
+        services.AddHostedService<EmployerDiscoveryService>();
         services.AddScoped<JobInventoryManager>();
         services.AddScoped<JobSearchManager>();
         services.AddScoped<Portfolios.Managers.PortfolioManager>();

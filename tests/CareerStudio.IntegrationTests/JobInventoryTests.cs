@@ -14,14 +14,23 @@ public sealed class FakeBoards : IJobBoardReader
 {
     public Dictionary<string, List<BoardJob>> Boards { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Down { get; } = new(StringComparer.Ordinal);
+    /// <summary>Boards whose reading stops short of the end (too many jobs, or a page that failed).</summary>
+    public HashSet<string> Incomplete { get; } = new(StringComparer.Ordinal);
+    /// <summary>What each system says about a board name, for discovery: "system/name".</summary>
+    public Dictionary<string, BoardIdentity> Identities { get; } = new(StringComparer.Ordinal);
     public int Asked;
 
-    public Task<IReadOnlyList<BoardJob>> FetchAsync(string ats, string boardId, CancellationToken ct)
+    public Task<BoardReading> ReadAsync(string ats, string boardId, IReadOnlySet<string> described, CancellationToken ct)
     {
         Interlocked.Increment(ref Asked);
         if (Down.Contains(boardId)) throw new JobBoardException("The board answered 500.");
-        return Task.FromResult<IReadOnlyList<BoardJob>>(Boards.TryGetValue($"{ats}/{boardId}", out var jobs) ? [.. jobs] : throw new JobBoardException("There is no board with that name."));
+        return Boards.TryGetValue($"{ats}/{boardId}", out var jobs)
+            ? Task.FromResult(new BoardReading([.. jobs], !Incomplete.Contains(boardId), 1, 0))
+            : throw new JobBoardException("There is no board with that name.") { NotFound = true };
     }
+
+    public Task<BoardIdentity> IdentifyAsync(string ats, string boardId, CancellationToken ct) =>
+        Identities.TryGetValue($"{ats}/{boardId}", out var found) ? Task.FromResult(found) : throw new JobBoardException("There is no board with that name.") { NotFound = true };
 }
 
 public sealed class JobInventoryFactory : JobSearchFactory
@@ -32,6 +41,7 @@ public sealed class JobInventoryFactory : JobSearchFactory
     {
         ["JobInventory:Enabled"] = "true",
         ["JobInventory:PauseMilliseconds"] = "0",
+        ["JobInventory:DiscoveryBatch"] = "500",
         ["JobSearch:DailySearchesPerAccount"] = "50",
         ["JobSearch:MonthlySearches"] = "500",
     };
@@ -45,13 +55,13 @@ public sealed class JobInventoryFactory : JobSearchFactory
 
 public class JobInventoryTests(JobInventoryFactory factory) : IClassFixture<JobInventoryFactory>
 {
-    private const string Url = "/api/v1/job-inventory";
+    internal const string Url = "/api/v1/job-inventory";
 
-    private static BoardJob Job(string id, string title, string? place = "Chicago, IL", bool remote = false, string? country = null, string description = "Build services in C# and SQL Server.") =>
+    internal static BoardJob Job(string id, string title, string? place = "Chicago, IL", bool remote = false, string? country = null, string description = "Build services in C# and SQL Server.") =>
         new(id, null, title, place, country, remote, "Engineering", "Full-time", null, description, $"https://boards.example/contoso/{id}/apply", $"https://boards.example/contoso/{id}", new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc).AddHours(int.Parse(id)));
 
     /// <summary>Asks for a reading and waits for it to finish, as the owner's page does by asking again.</summary>
-    private static async Task<JsonObject> ReadAsync(HttpClient owner, string? employerId = null)
+    internal static async Task<JsonObject> ReadAsync(HttpClient owner, string? employerId = null)
     {
         // "Not running" alone could be the state before this reading was picked up: it is finished when every board
         // it was asked for shows a newer reading than before.
@@ -70,7 +80,7 @@ public class JobInventoryTests(JobInventoryFactory factory) : IClassFixture<JobI
         throw new TimeoutException("The reading did not finish.");
     }
 
-    private static async Task<List<JsonNode>> SearchAsync(HttpClient client, string query) =>
+    internal static async Task<List<JsonNode>> SearchAsync(HttpClient client, string query) =>
         [.. (await (await client.GetAsync($"/api/v1/job-search?{query}")).ReadJsonAsync())["items"]!.AsArray().Select(i => i!)];
 
     [Fact]
@@ -162,4 +172,144 @@ public class JobInventoryTests(JobInventoryFactory factory) : IClassFixture<JobI
         Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"{Url}/employers/{id}", new { enabled = false })).StatusCode);
         Assert.DoesNotContain(await SearchAsync(worker, "keywords=Backend%20Engineer"), j => j["fromEmployer"]!.GetValue<bool>());
     }
+}
+
+/// <summary>The acquisition engine (ADR 0050): partial readings, failures, discovery and the Control Center, on a database of their own.</summary>
+public class JobAcquisitionTests(JobInventoryFactory factory) : IClassFixture<JobInventoryFactory>
+{
+    private const string Url = JobInventoryTests.Url;
+    private static BoardJob Job(string id, string title, string? place = "Chicago, IL", bool remote = false) => JobInventoryTests.Job(id, title, place, remote);
+    private static Task<JsonObject> ReadAsync(HttpClient owner, string? employerId = null) => JobInventoryTests.ReadAsync(owner, employerId);
+    private static Task<List<JsonNode>> SearchAsync(HttpClient client, string query) => JobInventoryTests.SearchAsync(client, query);
+
+    [Fact]
+    public async Task A_board_read_only_in_part_closes_nothing_and_one_that_keeps_failing_leaves_its_jobs_unverified_not_closed()
+    {
+        var owner = await factory.NewUserClientAsync();
+        var added = await (await owner.PostAsJsonAsync($"{Url}/employers", new { name = "Fabrikam Health", ats = "smartrecruiters", boardId = "fabrikam-part" })).ReadJsonAsync();
+        var id = added["items"]!.AsArray().Single(e => e!["boardId"]!.GetValue<string>() == "fabrikam-part")!["id"]!.GetValue<string>();
+        Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"{Url}/employers/{id}", new { enabled = true })).StatusCode);
+        factory.Boards.Boards["smartrecruiters/fabrikam-part"] = [Job("11", "Nurse Practitioner"), Job("12", "Nurse Practitioner"), Job("13", "Medical Assistant", "Remote - US", remote: true)];
+
+        var first = await ReadAsync(owner, id);
+        var row = Employer(first, id);
+        Assert.Equal(3, row["activeJobs"]!.GetValue<int>());
+        // Read on the schedule again in six hours.
+        Assert.InRange((row["nextRunAt"]!.GetValue<DateTime>() - DateTime.UtcNow).TotalHours, 5.9, 6.1);
+        // Two listings of one job (one employer, one title, one town) are counted once and shown once.
+        var metrics = await (await owner.GetAsync($"{Url}/metrics")).ReadJsonAsync();
+        Assert.True(metrics["uniqueActiveJobs"]!.GetValue<int>() < metrics["activeJobs"]!.GetValue<int>());
+        Assert.True(metrics["duplicateRate"]!.GetValue<double>() > 0);
+        var worker = await factory.NewUserClientAsync();
+        Assert.Single(await SearchAsync(worker, "keywords=Nurse%20Practitioner&posted=all"), j => j["fromEmployer"]!.GetValue<bool>());
+
+        // A reading that stops short of the end of the board closes nothing, even of what it did not see.
+        factory.Boards.Incomplete.Add("fabrikam-part");
+        factory.Boards.Boards["smartrecruiters/fabrikam-part"] = [Job("11", "Nurse Practitioner")];
+        Assert.Equal(3, Employer(await ReadAsync(owner, id), id)["activeJobs"]!.GetValue<int>());
+        Assert.Equal(0, await factory.WithDbAsync(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(
+            db.Set<CareerStudio.Modules.Jobs.DataObjects.InventoryJob>().Where(j => j.Company == "Fabrikam Health" && !j.Active))));
+        factory.Boards.Incomplete.Clear();
+        factory.Boards.Boards["smartrecruiters/fabrikam-part"] = [Job("11", "Nurse Practitioner"), Job("12", "Nurse Practitioner"), Job("13", "Medical Assistant", "Remote - US", remote: true)];
+        await ReadAsync(owner, id);
+
+        // Failing: tried again in an hour, then two, then four. Its jobs stay open until the third failure in a
+        // row, when they are marked unverified; none is ever closed for it.
+        factory.Boards.Down.Add("fabrikam-part");
+        var hours = new List<double>();
+        for (var i = 0; i < 3; i++)
+        {
+            var failed = Employer(await ReadAsync(owner, id), id);
+            hours.Add(Math.Round((failed["nextRunAt"]!.GetValue<DateTime>() - DateTime.UtcNow).TotalHours));
+            Assert.Equal(i + 1, failed["consecutiveFailures"]!.GetValue<int>());
+        }
+        Assert.Equal([1d, 2d, 4d], hours);
+        async Task<(int Active, int Unverified, int Closed)> StatesAsync() => await factory.WithDbAsync(async db =>
+        {
+            var mine = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Set<CareerStudio.Modules.Jobs.DataObjects.InventoryJob>().Where(j => j.Company == "Fabrikam Health"));
+            return (mine.Count(j => j.Status == "active"), mine.Count(j => j.Status == "unverified"), mine.Count(j => j.Status == "closed"));
+        });
+        Assert.Equal((0, 3, 0), await StatesAsync());
+        Assert.True((await (await owner.GetAsync($"{Url}/metrics")).ReadJsonAsync())["unverifiedJobs"]!.GetValue<int>() >= 3);
+        // Still found by a search: not known to be closed.
+        Assert.Single(await SearchAsync(worker, "keywords=Medical%20Assistant&posted=all"), j => j["fromEmployer"]!.GetValue<bool>());
+
+        // The first reading that works makes them active again.
+        factory.Boards.Down.Clear();
+        var back = Employer(await ReadAsync(owner, id), id);
+        Assert.Equal(0, back["consecutiveFailures"]!.GetValue<int>());
+        Assert.Equal((3, 0, 0), await StatesAsync());
+    }
+
+    [Fact]
+    public async Task Discovery_checks_the_directory_against_each_system_keeps_only_boards_that_name_the_employer_and_adds_them_switched_off()
+    {
+        var owner = await factory.NewUserClientAsync();
+        var directory = CareerStudio.Modules.Jobs.BusinessObjects.EmployerDirectory.All;
+        var oscar = directory.Single(e => e.Name == "Oscar Health");
+        var lyra = directory.Single(e => e.Name == "Lyra Health");
+        var archer = directory.Single(e => e.Name == "Archer Aviation");
+        factory.Boards.Identities[$"greenhouse/{oscar.Slugs[0]}"] = new(true, 12, "Oscar Health");
+        factory.Boards.Identities[$"lever/{lyra.Slugs[0]}"] = new(true, 30, null);
+        // A board by the name, but another employer's: never taken for this one.
+        factory.Boards.Identities[$"greenhouse/{archer.Slugs[0]}"] = new(true, 1, "Archer Veterinary Clinic");
+        // A board with no jobs is not a find.
+        factory.Boards.Identities["smartrecruiters/Equinox"] = new(false, 0, null);
+
+        var started = await owner.PostAsync($"{Url}/discover", null);
+        Assert.Equal(HttpStatusCode.Accepted, started.StatusCode);
+        JsonObject state = await (await owner.GetAsync(Url)).ReadJsonAsync();
+        for (var i = 0; i < 400 && state["discovery"]!["running"]!.GetValue<bool>(); i++)
+        {
+            await Task.Delay(25);
+            state = await (await owner.GetAsync(Url)).ReadJsonAsync();
+        }
+        var progress = state["discovery"]!;
+        Assert.False(progress["running"]!.GetValue<bool>());
+        Assert.Equal(directory.Count, progress["candidates"]!.GetValue<int>());
+        Assert.Equal(0, progress["pending"]!.GetValue<int>());
+        Assert.Equal(2, progress["validated"]!.GetValue<int>());
+        Assert.Equal(directory.Count - 2, progress["notFound"]!.GetValue<int>());
+        Assert.Equal(1, progress["nameMismatches"]!.GetValue<int>());
+
+        var items = state["items"]!.AsArray();
+        var o = items.Single(e => e!["name"]!.GetValue<string>() == "Oscar Health")!;
+        var l = items.Single(e => e!["name"]!.GetValue<string>() == "Lyra Health")!;
+        Assert.Equal(("greenhouse", false, true, "discovery", "Healthcare"), (o["ats"]!.GetValue<string>(), o["enabled"]!.GetValue<bool>(), o["nameConfirmed"]!.GetValue<bool>(), o["origin"]!.GetValue<string>(), o["industry"]!.GetValue<string>()));
+        Assert.Equal(("lever", false, false), (l["ats"]!.GetValue<string>(), l["enabled"]!.GetValue<bool>(), l["nameConfirmed"]!.GetValue<bool>()));
+        Assert.DoesNotContain(items, e => e!["name"]!.GetValue<string>() == "Archer Aviation");
+
+        // Everything has been checked: another run has nothing to do.
+        await (await owner.PostAsync($"{Url}/discover", null)).AssertProblemAsync(HttpStatusCode.Conflict, "nothing_to_discover");
+
+        // Switching on "only the confirmed ones" leaves a board whose system does not say whose it is for the owner to check.
+        var on = await (await owner.PutAsJsonAsync($"{Url}/employers", new { enabled = true, confirmedOnly = true })).ReadJsonAsync();
+        Assert.True(on["items"]!.AsArray().Single(e => e!["name"]!.GetValue<string>() == "Oscar Health")!["enabled"]!.GetValue<bool>());
+        Assert.False(on["items"]!.AsArray().Single(e => e!["name"]!.GetValue<string>() == "Lyra Health")!["enabled"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task The_control_center_counts_what_is_kept_and_says_a_price_it_was_not_given_is_unknown()
+    {
+        var owner = await factory.NewUserClientAsync();
+        var metrics = await (await owner.GetAsync($"{Url}/metrics")).ReadJsonAsync();
+        foreach (var name in new[] { "activeJobs", "uniqueActiveJobs", "relevantActiveJobs", "new24h", "closed7d", "employers", "dueNow" })
+            Assert.True(metrics[name]!.GetValue<int>() >= 0, name);
+        Assert.Equal("US", metrics["country"]!.GetValue<string>());
+        Assert.Equal([100, 500, 1000], metrics["discoveryStages"]!.AsArray().Select(n => n!.GetValue<int>()));
+        Assert.Equal(["greenhouse", "lever", "ashby", "smartrecruiters", "usajobs"], metrics["sources"]!.AsArray().Select(s => s!["system"]!.GetValue<string>()));
+        var cost = metrics["cost"]!;
+        Assert.Equal(10m, cost["budgetUsd"]!.GetValue<decimal>());
+        // The boards cost nothing; the listings service's price was never entered here, so once it has been used
+        // what was spent is not known, and is not made up.
+        if (cost["paidRequests"]!.GetValue<int>() > 0)
+        {
+            Assert.False(cost["priceKnown"]!.GetValue<bool>());
+            Assert.Null(cost["spentUsd"]);
+            Assert.Null(cost["perUniqueRelevantJobUsd"]);
+        }
+        else Assert.Equal(0m, cost["spentUsd"]!.GetValue<decimal>());
+    }
+
+    private static JsonNode Employer(JsonObject state, string id) => state["items"]!.AsArray().Single(e => e!["id"]!.GetValue<string>() == id)!;
 }

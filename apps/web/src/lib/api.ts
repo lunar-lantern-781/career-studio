@@ -180,6 +180,27 @@ export interface EmployerBoard {
   lastSuccessAt: string | null;
   lastError: string | null;
   activeJobs: number;
+  industry?: string | null;
+  /** seed, owner or discovery. */
+  origin?: string;
+  /** The board's system named the employer as the registry does (Greenhouse and SmartRecruiters say; Lever and Ashby do not). */
+  nameConfirmed?: boolean;
+  validatedAt?: string | null;
+  consecutiveFailures?: number;
+  nextRunAt?: string | null;
+}
+
+/** How far employer discovery has got (ADR 0050). */
+export interface DiscoveryProgress {
+  running: boolean;
+  done: number;
+  total: number;
+  candidates: number;
+  pending: number;
+  validated: number;
+  notFound: number;
+  errors: number;
+  nameMismatches: number;
 }
 
 /** The employers' job boards Career Studio reads (ADR 0048), for the owner. */
@@ -195,6 +216,75 @@ export interface JobInventory {
   enabledEmployers: number;
   items: EmployerBoard[];
   systems: string[];
+  discovery?: DiscoveryProgress | null;
+  /** Whether boards are read on a schedule, and every how many hours. */
+  schedule?: boolean;
+  syncHours?: number;
+}
+
+/** One hiring system's health in the Acquisition Control Center. */
+export interface SourceHealth {
+  system: string;
+  employers: number;
+  enabled: number;
+  failing: number;
+  activeJobs: number;
+  uniqueActiveJobs: number;
+  lastSuccessAt: string | null;
+  readings24h: number;
+  failed24h: number;
+  requests24h: number;
+  retries24h: number;
+  incomplete24h: number;
+}
+
+/** The Acquisition Control Center (ADR 0050): every number counted from what the server keeps. */
+export interface AcquisitionMetrics {
+  at: string;
+  activeJobs: number;
+  unverifiedJobs: number;
+  closedJobs: number;
+  uniqueActiveJobs: number;
+  duplicateRate: number;
+  country: string;
+  relevantActiveJobs: number;
+  uniqueRelevantJobs: number;
+  new24h: number;
+  new7d: number;
+  closed24h: number;
+  closed7d: number;
+  postedLast7d: number;
+  postedLast30d: number;
+  postedOver90d: number;
+  withSalary: number;
+  withWorkplace: number;
+  employers: number;
+  employersEnabled: number;
+  employersFailing: number;
+  employersNeverRead: number;
+  employersNameUnconfirmed: number;
+  lastSuccessAt: string | null;
+  dueNow: number;
+  schedule: boolean;
+  syncHours: number;
+  sources: SourceHealth[];
+  industries: { name: string; count: number }[];
+  discovery: DiscoveryProgress;
+  discoveryStages: number[];
+  cost: {
+    month: string;
+    budgetUsd: number;
+    boardRequests: number;
+    paidRequests: number;
+    paidAllowance: number;
+    paidFeeUsd: number | null;
+    paidPerRequestUsd: number | null;
+    /** Null when the paid service was used but its price was never entered. */
+    spentUsd: number | null;
+    perUniqueRelevantJobUsd: number | null;
+    priceKnown: boolean;
+  };
+  recentErrors: { employer: string; system: string; error: string; at: string }[];
 }
 
 export interface AiUsage {
@@ -574,8 +664,16 @@ export const api = {
     return request<JobInventory>("POST", "/job-inventory/employers", { body });
   },
   /** Switches one board on or off, or every board when no id is given. */
-  enableEmployer(id: string | null, enabled: boolean) {
-    return request<JobInventory>("PUT", id ? `/job-inventory/employers/${id}` : "/job-inventory/employers", { body: { enabled } });
+  /** With no id: every board, or with confirmedOnly only those whose system confirmed the employer's name. */
+  enableEmployer(id: string | null, enabled: boolean, confirmedOnly = false) {
+    return request<JobInventory>("PUT", id ? `/job-inventory/employers/${id}` : "/job-inventory/employers", { body: confirmedOnly ? { enabled, confirmedOnly } : { enabled } });
+  },
+  /** Asks for the next employers in the directory to be checked for a board. Answers at once; follow it with getJobInventory. */
+  discoverEmployers() {
+    return request<JobInventory>("POST", "/job-inventory/discover");
+  },
+  getAcquisitionMetrics(signal?: AbortSignal) {
+    return request<AcquisitionMetrics>("GET", "/job-inventory/metrics", { signal });
   },
   /** Asks for the boards switched on to be read (or one). Answers at once; ask getJobInventory to follow it. */
   readJobBoards(employerId: string | null = null) {
