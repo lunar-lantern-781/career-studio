@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError, type JobInventory } from "@/lib/api";
 import { useSession } from "./Session";
 
-const SYSTEM: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby" };
+export const SYSTEM: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", usajobs: "USAJobs" };
 const number = (n: number) => n.toLocaleString("en-US");
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
 
@@ -35,15 +35,23 @@ export function JobSources() {
     return () => controller.abort();
   }, [owner]);
 
-  // While boards are being read, ask how far it has got every two seconds.
+  // While boards are being read or employers checked, ask how far it has got every two seconds.
   const running = data?.running === true;
+  const discovering = data?.discovery?.running === true;
+  const wasDiscovering = useRef(false);
   useEffect(() => {
-    if (!running) {
+    if (!discovering && wasDiscovering.current && data?.discovery)
+      setSaid(`Finished checking. ${number(data.discovery.validated)} employers have a board; ${number(data.discovery.notFound)} were not found.`);
+    wasDiscovering.current = discovering;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [discovering]);
+  useEffect(() => {
+    if (!running && !discovering) {
       if (wasRunning.current && data) setSaid(`Finished reading. ${number(data.activeJobs)} open jobs are kept.`);
       wasRunning.current = false;
       return;
     }
-    wasRunning.current = true;
+    if (running) wasRunning.current = true;
     const timer = window.setInterval(() => {
       api
         .getJobInventory()
@@ -52,7 +60,7 @@ export function JobSources() {
     }, 2000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
+  }, [running, discovering]);
 
   if (!owner) return null;
 
@@ -90,8 +98,8 @@ export function JobSources() {
     <section className="card job-sources" aria-labelledby="job-sources-heading">
       <h2 id="job-sources-heading">Job sources: employers’ own boards</h2>
       <p className="hint">
-        Jobs read straight from the boards employers publish on Greenhouse, Lever and Ashby. They cost nothing to read. A board is read only after you switch it on: check that it is
-        the employer’s real board first. Only you see this.
+        Jobs read straight from the boards employers publish on Greenhouse, Lever, Ashby and SmartRecruiters, and from USAJobs. They cost nothing to read. A board is read only after
+        you switch it on: check that it is the employer’s real board first. Only you see this.
       </p>
       {problem && (
         <div className="notice warning" role="alert">
@@ -126,7 +134,32 @@ export function JobSources() {
                 {number(data.enabledEmployers)} of {number(data.employers)}
               </dd>
             </div>
+            <div>
+              <dt>Read again</dt>
+              <dd>{data.schedule ? `every ${data.syncHours ?? 6} hours` : "only when asked"}</dd>
+            </div>
           </dl>
+
+          {data.discovery && (
+            <div className="job-sources-discovery" role="group" aria-labelledby="discovery-heading">
+              <h3 id="discovery-heading">Find employers’ boards</h3>
+              <p className="hint">
+                Checks the next employers in Career Studio’s directory, across many industries, on each system. A board found is added switched
+                off. Greenhouse and SmartRecruiters say whose a board is; Lever and Ashby do not, so those are marked for you to check.
+              </p>
+              <p>
+                {number(data.discovery.validated)} found · {number(data.discovery.notFound)} not found · {number(data.discovery.pending)} still to check
+                {data.discovery.nameMismatches > 0 && ` · ${number(data.discovery.nameMismatches)} named another employer and were left out`}
+                {data.discovery.errors > 0 && ` · ${number(data.discovery.errors)} could not be checked`}
+              </p>
+              <div className="reply-actions">
+                <button type="button" className="btn" disabled={busy || discovering || (data.discovery.candidates > 0 && data.discovery.pending + data.discovery.errors === 0)} aria-busy={discovering}
+                  onClick={() => void act(() => api.discoverEmployers(), "Checking employers…")}>
+                  {discovering ? `Checking… ${data.discovery.done} of ${data.discovery.total}` : "Find more employers"}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="reply-actions">
             <button type="button" className="btn btn-primary" disabled={busy || running || data.enabledEmployers === 0} aria-busy={running} onClick={() => void act(() => api.readJobBoards(), "Reading the boards…")}>
               {running ? `Reading… ${data.done} of ${data.total}` : "Read the boards now"}
@@ -136,6 +169,10 @@ export function JobSources() {
             </button>
             {data.employers > 0 && (
               <>
+                <button type="button" className="btn" disabled={busy || running || data.enabledEmployers === data.employers}
+                  onClick={() => void act(() => api.enableEmployer(null, true, true), "Every board whose employer is confirmed is switched on.")}>
+                  Switch on the confirmed ones
+                </button>
                 <button type="button" className="btn" disabled={busy || running || data.enabledEmployers === data.employers} onClick={() => void act(() => api.enableEmployer(null, true), "Every board is switched on.")}>
                   Switch all on
                 </button>
@@ -156,6 +193,7 @@ export function JobSources() {
                 <thead>
                   <tr>
                     <th scope="col">Employer</th>
+                    <th scope="col">Industry</th>
                     <th scope="col">Board</th>
                     <th scope="col">Open jobs</th>
                     <th scope="col">Last read</th>
@@ -165,7 +203,11 @@ export function JobSources() {
                 <tbody>
                   {data.items.map((e) => (
                     <tr key={e.id}>
-                      <th scope="row">{e.name}</th>
+                      <th scope="row">
+                        {e.name}
+                        {e.origin === "discovery" && !e.nameConfirmed && <span className="badge job-sources-check">Check the name</span>}
+                      </th>
+                      <td>{e.industry ?? <span className="muted">Not known</span>}</td>
                       <td>
                         <a href={e.boardAddress} target="_blank" rel="noopener noreferrer nofollow">
                           {SYSTEM[e.ats] ?? e.ats}: {e.boardId}
@@ -176,6 +218,7 @@ export function JobSources() {
                       <td>
                         {time(e.lastSuccessAt)}
                         {e.lastError && <span className="field-msg error"> {e.lastError}</span>}
+                        {e.enabled && e.nextRunAt && <span className="hint job-sources-next"> Next: {time(e.nextRunAt)}</span>}
                       </td>
                       <td>
                         <label className="choice">
@@ -199,7 +242,10 @@ export function JobSources() {
 
           <form className="job-sources-add" onSubmit={add} noValidate>
             <h3>Add an employer’s board</h3>
-            <p className="hint">The board’s name is the last part of its address: boards.greenhouse.io/<strong>name</strong>, jobs.lever.co/<strong>name</strong> or jobs.ashbyhq.com/<strong>name</strong>.</p>
+            <p className="hint">
+              The board’s name is the last part of its address: boards.greenhouse.io/<strong>name</strong>, jobs.lever.co/<strong>name</strong>, jobs.ashbyhq.com/<strong>name</strong> or
+              jobs.smartrecruiters.com/<strong>name</strong>. For USAJobs, <strong>all</strong> or an agency’s code (it needs USAJobs’ free key in the server’s settings).
+            </p>
             <div className="job-sources-fields">
               <div className="field">
                 <label htmlFor="source-name">Employer</label>

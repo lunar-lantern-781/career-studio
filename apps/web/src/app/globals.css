@@ -9975,3 +9975,145 @@ a.btn-danger:hover {
   align-items: center;
   gap: 10px;
 }
+
+/* Job sources: discovery, and the marks on a board found by it. */
+.job-sources-discovery {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.job-sources-discovery h3,
+.job-sources-discovery p {
+  margin: 0;
+}
+.job-sources-check {
+  margin-left: 6px;
+  font-size: 12px;
+}
+.job-sources-next {
+  display: block;
+}
+
+/* The Acquisition Control Center: figures across the top, then its parts side by side. */
+.acq {
+  display: grid;
+  gap: 14px;
+}
+.acq-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.acq-head h2,
+.acq-head p {
+  margin: 0;
+}
+.acq-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.acq-figures > div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.acq-figures dt {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.acq-figures dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.acq-sub {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.acq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.acq-wide {
+  grid-column: 1 / -1;
+}
+.acq-part {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.acq-part h3,
+.acq-part p {
+  margin: 0;
+}
+.acq-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.acq-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.acq-list dt {
+  color: var(--text-muted);
+}
+.acq-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.acq-progress {
+  width: 100%;
+}
+.acq-bars,
+.acq-errors {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acq-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 9em) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.acq-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+.acq-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.acq-errors li p {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* A table in a box that scrolls sideways sticks its head to the top of that box, not below the page's bar:
+   the box is what scrolls, so the bar's height would push the head down over the first row. */
+.table-scroll .data-table thead th {
+  top: 0;
+}

@@ -142,8 +142,9 @@ public sealed class JobSearchManager(
         {
             found = new JobSearchDto(true, [], true, null, await LeftTodayAsync(ct), number, false, skills.Count);
         }
-        // A job the employer lists itself is shown once, from the employer.
-        static string Same(string title, string? company) => $"{title.Trim().ToLowerInvariant()}|{company?.Trim().ToLowerInvariant()}";
+        // A job the employer lists itself is shown once, from the employer: the same employer and title, written
+        // plainly ("Contoso, Inc." is "Contoso"; "Sr." is "Senior"), whatever the listing service calls them.
+        static string Same(string title, string? company) => BusinessObjects.JobKeys.Loose(company, title);
         var theirs = direct.Select(j => Same(j.Title, j.Company)).ToHashSet(StringComparer.Ordinal);
         return found with { Configured = true, EmployerJobsOpen = open, Items = [.. Rank(direct, skills), .. found.Items.Where(j => !theirs.Contains(Same(j.Title, j.Company)))] };
     }

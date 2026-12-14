@@ -53,6 +53,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // Tests share one day and one database per factory; only the tests of the limit itself set one.
         builder.UseSetting("Ai:DailyRunsPerAccount", "0");
         builder.UseSetting("Ai:DailyRunsTotal", "0");
+        // Boards are read when a test asks, never on the schedule, and without waits between tries.
+        builder.UseSetting("JobInventory:Schedule", "false");
+        builder.UseSetting("JobInventory:RetryBaseMilliseconds", "0");
+        builder.UseSetting("JobInventory:HostGapMilliseconds", "0");
         foreach (var (k, v) in ExtraSettings) builder.UseSetting(k, v);
         if (HeaderSignIn) builder.ConfigureTestServices(services =>
         {

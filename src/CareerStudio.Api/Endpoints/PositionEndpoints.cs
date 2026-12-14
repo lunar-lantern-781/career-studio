@@ -38,7 +38,14 @@ public static class PositionEndpoints
         boards.MapPut("/employers/{id:guid}", async (Guid id, EnableEmployerRequest? body, JobInventoryManager svc, CancellationToken ct) =>
             Results.Ok(await svc.EnableAsync(id, body?.Enabled == true, ct)));
         boards.MapPut("/employers", async (EnableEmployerRequest? body, JobInventoryManager svc, CancellationToken ct) =>
-            Results.Ok(await svc.EnableAsync(null, body?.Enabled == true, ct)));
+            Results.Ok(await svc.EnableAsync(null, body?.Enabled == true, ct, body?.ConfirmedOnly == true)));
+        // Discovery: check the next employers in the directory for a board (answers at once, checks behind).
+        boards.MapPost("/discover", async (JobInventoryManager svc, CancellationToken ct) => Results.Accepted(value: await svc.DiscoverAsync(ct)))
+            .WithName("DiscoverEmployers").WithSummary("Owner only. Checks the next employers in the directory for a board on a supported system.")
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        // The Acquisition Control Center's numbers.
+        boards.MapGet("/metrics", async (JobInventoryManager svc, CancellationToken ct) => Results.Ok(await svc.MetricsAsync(ct)))
+            .WithName("GetAcquisitionMetrics").WithSummary("Owner only. Real acquisition numbers: jobs, duplicates, freshness, source health, discovery and cost.");
         boards.MapPost("/run", async (RunInventoryRequest? body, JobInventoryManager svc, CancellationToken ct) => Results.Accepted(value: await svc.RunAsync(body?.EmployerId, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 

@@ -59,6 +59,10 @@ public sealed class JobSearchOptions
     public int VisitorOpens { get; set; } = 2;
     /// <summary>New searches all accounts together may make in a calendar month: the plan's allowance, with a margin.</summary>
     public int MonthlySearches { get; set; } = 190;
+    /// <summary>What the plan costs a month, in US dollars, as the owner enters it. Unknown until entered.</summary>
+    public decimal? MonthlyFeeUsd { get; set; }
+    /// <summary>What each request costs beyond the plan, in US dollars, as the owner enters it. Unknown until entered.</summary>
+    public decimal? CostPerRequestUsd { get; set; }
 }
 
 public sealed class JobSearchException(string message, Exception? inner = null) : Exception(message, inner);
