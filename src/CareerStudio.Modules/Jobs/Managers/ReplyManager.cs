@@ -123,6 +123,40 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
         return new ReplyDto(finished.Subject, finished.Body, to, finished.ToFill, warnings, method, modelName, DateTime.SpecifyKind(now, DateTimeKind.Utc), resume?.Id, resume?.Name);
     }
 
+    /// <summary>
+    /// The facts a message about a job may be written from (ADR 0051): the same as a reply's, from the resume that goes
+    /// with the job (or, with no job, the profile's base resume), with the person's own name and contact details for
+    /// the signature. Only the current user's.
+    /// </summary>
+    public async Task<(ReplyFacts Facts, ResumeDto? Resume, string? FullName, string? Phone, string? Email)> FactsAsync(Position? position, CancellationToken ct)
+    {
+        var profile = await db.Profiles.AsNoTracking().Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct);
+        ResumeDto? resume = null;
+        if (position is not null) resume = await ResumeForAsync(position, ct);
+        else if (profile?.BaseResumeId is { } baseId)
+        {
+            try { resume = (await resumes.GetAsync(baseId, ct)).Value; }
+            catch (NotFoundException) { }
+        }
+        var covered = new List<string>();
+        if (position is not null)
+        {
+            var analysis = await db.PositionAnalyses.AsNoTracking().Where(a => a.PositionId == position.Id).OrderByDescending(a => a.CreatedAt).Select(a => a.ResultJson).FirstOrDefaultAsync(ct);
+            if (analysis is not null) covered = (JsonSerializer.Deserialize<CheckedAnalysis>(analysis, Json)?.Requirements ?? []).Where(r => r.Status == "have").Select(r => r.Skill).Take(20).ToList();
+        }
+        var facts = new ReplyFacts(
+            profile?.CurrentTitle,
+            resume?.Content.Sections.Where(s => s.Type == SectionTypes.Summary).SelectMany(s => s.Entries).Select(e => e.Field(SectionTypes.Fields.Text)).FirstOrDefault(t => t.Length > 0),
+            resume is null ? [] : resume.Content.Sections.Where(s => s.Type == SectionTypes.Experience).SelectMany(s => s.Entries).Take(8).Select(Line).Where(l => l.Length > 0).ToList(),
+            covered,
+            (profile?.Skills ?? []).OrderByDescending(s => s.IsTopStrength).ThenBy(s => s.Position).Take(12).Select(s => s.Name).ToList(),
+            new ReplyDetails(profile?.WorkAuthorization, profile?.Availability, profile?.LocationPreference),
+            resume is not null)
+        { Work = WorkOf(resume) };
+        var contact = resume?.Content.Contact;
+        return (facts, resume, contact?.FullName is { Length: > 0 } name ? name : profile?.FullName, contact?.Phone, contact?.Email);
+    }
+
     /// <summary>What the person did at their latest positions, in the words of the resume that goes with this position.</summary>
     public async Task<IReadOnlyList<ReplyWork>> WorkForAsync(Position position, CancellationToken ct) => WorkOf(await ResumeForAsync(position, ct));
 

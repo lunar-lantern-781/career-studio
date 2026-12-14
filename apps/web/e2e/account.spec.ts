@@ -30,7 +30,7 @@ test.describe("Accounts", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
 
     await expect(page).toHaveURL(/\/jobs#history$/);
-    await expect(page.getByRole("tab", { name: /History/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeVisible();
   });
 
   test("an account is created, used and signed out of", async ({ page }) => {

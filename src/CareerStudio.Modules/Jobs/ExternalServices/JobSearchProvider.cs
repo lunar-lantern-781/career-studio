@@ -10,7 +10,11 @@ namespace CareerStudio.Modules.Jobs.ExternalServices;
 /// <param name="Direct">True when it was read from the employer's own job board (ADR 0048), not found by a listings service.</param>
 public sealed record JobListing(
     string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source,
-    string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string>? Sources = null, bool Direct = false);
+    string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string>? Sources = null, bool Direct = false)
+{
+    /// <summary>How many recruiters or hiring contacts the employer named on this job (ADR 0051).</summary>
+    public int Contacts { get; init; }
+}
 
 /// <param name="Posted">all, today, 3days, week or month.</param>
 /// <param name="Cursor">Where the service said the next results start; nothing for the first ones.</param>

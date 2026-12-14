@@ -36,7 +36,7 @@ test.describe("A free try without an account", () => {
     await expect(page.getByText("Choose your resume file.")).toBeVisible();
 
     // The profile, the library and settings belong to an account.
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Resumes" }).click();
+    await page.goto("/resumes");
     await expect(page.getByRole("heading", { level: 1, name: "Create an account to use this page" })).toBeVisible();
     // Profile and Settings are not offered to someone who is not signed in; going to the profile's address says why.
     await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Profile" })).toHaveCount(0);
@@ -65,7 +65,7 @@ test.describe("A free try without an account", () => {
     expect((await page.request.post("/api/v1/positions", { headers, data: { title, description: DESCRIPTION } })).status()).toBe(201);
 
     // With one made, the form is still offered for the second.
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
     await expect(page.getByLabel("Job title")).toBeVisible();
     await expect(page.getByText("You have made your free resumes")).toHaveCount(0);
     expect((await page.request.post("/api/v1/positions", { headers, data: { title: unique("Second free job"), description: DESCRIPTION } })).status()).toBe(201);
@@ -79,7 +79,8 @@ test.describe("A free try without an account", () => {
     await expect(page.getByText("You have made your free resumes")).toBeVisible();
     await expect(page.getByLabel("Job title")).toBeHidden();
     await expectNoA11yViolations(page);
-    await page.getByRole("button", { name: "Open my resumes" }).click();
+    // The free resumes are right there, under the notice; no more can be started.
+    await expect(page.getByRole("button", { name: "Tailor a resume" })).toHaveCount(0);
     const row = page.getByRole("listitem").filter({ hasText: title });
     await expect(row).toBeVisible();
     await expect(row.getByRole("button", { name: /Delete/ })).toHaveCount(0);
@@ -358,7 +359,7 @@ test.describe("A free try without an account", () => {
     await page.goto("/find-jobs");
     // Now on a free try (the preview started one), My jobs is offered, since that is where its jobs will be.
     await page.reload();
-    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn", "Resumes"]);
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Learn"]);
 
     // The limit on a lesson is on the step, not on how it was reached: by Next, by its address, by the keyboard, or by Back.
     const gate = page.getByRole("region", { name: "Create an account to carry on" });

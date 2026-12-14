@@ -81,6 +81,8 @@ public static class ModuleRegistration
         services.AddSingleton<JobIngestionQueue>();
         services.AddHostedService<JobIngestionService>();
         services.AddHostedService<JobSyncScheduler>();
+        services.Configure<Network.Managers.NetworkOptions>(configuration.GetSection(Network.Managers.NetworkOptions.Section));
+        services.AddScoped<Network.Managers.NetworkManager>();
         services.AddSingleton<EmployerDiscoveryQueue>();
         services.AddHostedService<EmployerDiscoveryService>();
         services.AddScoped<JobInventoryManager>();

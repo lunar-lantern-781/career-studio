@@ -476,6 +476,9 @@ export function ProfileEditor() {
             <h1>Profile</h1>
             <p className="muted">What Career Studio knows about your skills. Resumes will start from this.</p>
           </div>
+          <Link className="btn" href="/resumes">
+            Your resumes
+          </Link>
           <Link className="btn" href="/portfolio">
             Your portfolio
           </Link>

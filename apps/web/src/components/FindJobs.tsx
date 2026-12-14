@@ -402,6 +402,11 @@ export function FindJobs() {
                       <li key={job.id} className="card find-job">
                         <h3>{job.title}</h3>
                         {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
+                        {(job.contacts ?? 0) > 0 && (
+                          <p className="find-contact">
+                            {job.contacts === 1 ? "A recruiter is named on this job" : `${job.contacts} contacts are named on this job`}: keep it to see {job.contacts === 1 ? "who" : "them"} under its Recruiters tab.
+                          </p>
+                        )}
                         {facts.length > 0 && <p className="find-facts">{facts.join(" · ")}</p>}
                         <p className="hint">
                           {when ? `Posted ${when}` : "Posting date not given"}

@@ -51,7 +51,7 @@ test.describe("Jobs", () => {
       if (r.method() === "POST" && /\/api\/v1\/positions\/[0-9a-f-]{36}\/prep$/.test(new URL(r.url()).pathname)) made.push(r.url());
     });
     // My jobs points to it, and it is in the bar.
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
     await page.getByRole("main").getByRole("link", { name: "Prepare for an interview" }).click();
     await expect(page).toHaveURL(/\/interview-prep$/);
     await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Interview prep" })).toHaveAttribute("aria-current", "page");
@@ -106,21 +106,26 @@ test.describe("Jobs", () => {
     await page.goto("/resumes");
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "My jobs", exact: true }).click();
     await expect(page.getByRole("heading", { name: "My jobs", level: 1 })).toBeVisible();
-    // The form for a new job is shown first; the jobs already added are on their own tab.
-    const jobTabs = page.getByRole("tablist", { name: "My jobs" }).getByRole("tab");
-    await expect(jobTabs).toHaveText([/^Tailor a resume$/, /^History\d+$/]);
-    await expect(jobTabs.nth(0)).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeHidden();
-    await jobTabs.nth(0).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(jobTabs.nth(1)).toBeFocused();
-    await expect(page).toHaveURL(/\/jobs#history$/);
+    // The history is the page; the form opens beside it and closes in one step.
     await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeVisible();
-    await expect(page.getByLabel("Job title")).toBeHidden();
     await expect(page.getByText(/Nothing is sent anywhere\./)).toBeVisible(); // no AI key in tests
+    const open = page.getByRole("button", { name: "Tailor a resume" });
+    if (await page.getByLabel("Job title").isHidden()) {
+      await open.click();
+      await expect(page).toHaveURL(/\/jobs#tailor$/);
+      await expect(page.getByRole("heading", { name: "Tailor a resume to a job" })).toBeFocused();
+      // ✕ takes it away again, and back to the button; Esc does the same.
+      await page.getByRole("button", { name: "Back to history" }).first().click();
+      await expect(page.getByLabel("Job title")).toBeHidden();
+      await expect(page).toHaveURL(/\/jobs$/);
+      await expect(open).toBeFocused();
+      await open.click();
+      await page.keyboard.press("Escape");
+      await expect(page.getByLabel("Job title")).toBeHidden();
+      await open.click();
+    }
+    await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeVisible(); // still beside it
     await expectNoA11yViolations(page);
-    await page.keyboard.press("Home");
-    await expect(page).toHaveURL(/\/jobs$/);
 
     // Empty form: errors in place, focus on the first, nothing sent.
     await page.getByRole("button", { name: "Save only" }).click();
@@ -143,17 +148,21 @@ test.describe("Jobs", () => {
     await expect(page.getByText("Not analysed yet")).toBeVisible();
     // The page is in parts; Match is shown first for a job with nothing proposed yet.
     const tabs = page.getByRole("tablist", { name: "Parts of this job" }).getByRole("tab");
-    await expect(tabs).toHaveText(["Match", "Tailor", "Reply", "Interview prep", "Job description"]);
+    await expect(tabs).toHaveText(["Match", "Tailor", "Reply", "Recruiters", "Interview prep", "Job description"]);
     await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("Nice to have: Kubernetes, Terraform.")).toBeHidden();
     await tabs.nth(0).focus();
     await page.keyboard.press("End");
-    await expect(tabs.nth(4)).toBeFocused();
-    await expect(tabs.nth(4)).toHaveAttribute("aria-selected", "true");
+    await expect(tabs.nth(5)).toBeFocused();
+    await expect(tabs.nth(5)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel", { name: "Job description" }).getByText("Nice to have: Kubernetes, Terraform.")).toBeVisible();
     await expect(page.getByText("Not analysed yet")).toBeHidden();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tabpanel", { name: "Interview prep" }).getByRole("heading", { name: "Prepare for the interview" })).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    // Who to talk to about the job: none is named on a job typed in by hand, and LinkedIn searches are offered.
+    await expect(page.getByRole("tabpanel", { name: "Recruiters" }).getByRole("heading", { name: "Named on this job" })).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: "Recruiters" }).getByRole("link", { name: /^Recruiters for this role on LinkedIn/ })).toHaveAttribute("href", /^https:\/\/www\.linkedin\.com\/search\/results\/people\/\?keywords=/);
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tabpanel", { name: "Reply" }).getByRole("heading", { name: "Reply to the recruiter" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
@@ -197,13 +206,13 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await dialog.getByRole("button", { name: "Delete position" }).click();
-    await expect(page).toHaveURL(/\/jobs#history$/);
+    await expect(page).toHaveURL(/\/jobs$/);
     await expect(page.getByRole("list", { name: "Your positions" }).getByRole("listitem").filter({ hasText: title })).toHaveCount(0);
   });
 
   test("an account that has given no resume is asked to upload one before tailoring, and can still save the job without", async ({ page }) => {
     await page.route("**/api/v1/resume-links", (route) => route.fulfill({ json: { baseResumeId: null, links: [] } }));
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
     // There is no base resume to choose, so the choice is not offered: the resume is asked for, and why is said.
     await expect(page.getByText("Upload your resume to tailor it")).toBeVisible();
     await expect(page.getByText("My base resume")).toBeHidden();
@@ -671,7 +680,7 @@ test.describe("Jobs", () => {
   });
 
   test("an experience entered while adding a job is saved with it", async ({ page }) => {
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
     const title = unique("Job with experience");
     await page.getByLabel("Job title", { exact: true }).first().fill(title);
     await page.getByLabel("Job description").fill(DESCRIPTION);
@@ -698,7 +707,7 @@ test.describe("Jobs", () => {
   });
 
   test("the new job form asks for the file when a resume is to be uploaded, and a failed upload is explained on the job", async ({ page }) => {
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
     const title = unique("Upload on create");
     await page.getByLabel("Job title").fill(title);
     await page.getByLabel(/Job description/).fill(DESCRIPTION);
@@ -722,7 +731,7 @@ test.describe("Jobs", () => {
     await page.goto("/jobs/00000000-0000-7000-8000-0000000000ff");
     await expect(page.getByRole("heading", { name: "Position not found" })).toBeVisible();
     await page.getByRole("link", { name: "Back to My jobs" }).click();
-    await expect(page).toHaveURL(/\/jobs#history$/);
+    await expect(page).toHaveURL(/\/jobs$/);
   });
 
   test("client research shows what the client does with its sources, and failures are explained", async ({ page, request }) => {
@@ -964,7 +973,7 @@ test.describe("Jobs", () => {
         if (r.method() === "POST" && r.url().endsWith("/api/v1/positions")) sent = r.postDataJSON() as Record<string, unknown>;
       });
 
-      await page.goto("/jobs");
+      await page.goto("/jobs#tailor");
       await expect(page.getByRole("heading", { name: "Tailor a resume to a job" })).toBeVisible();
       await page.getByLabel("Job title").fill(title);
       await page.getByLabel(/^Client/).fill("Contoso Bank");
@@ -1071,7 +1080,7 @@ test.describe("Jobs", () => {
         return route.fulfill({ status: 200, contentType: "application/octet-stream", headers: { "Content-Disposition": "attachment; filename=\"Quick role.docx\"" }, body: "not-real" });
       });
 
-      await page.goto("/jobs");
+      await page.goto("/jobs#tailor");
       await page.getByLabel("Job title").fill(title);
       await page.getByLabel("Job description").fill(DESCRIPTION);
       await page.getByRole("button", { name: "Tailor my resume" }).click();
@@ -1205,7 +1214,7 @@ test.describe("Showing the job's skills in the most recent position", () => {
     await page.route("**/api/v1/positions", (route) =>
       route.request().method() === "GET" ? route.fulfill({ json: { items: [], aiEnabled: true, researchEnabled: true } }) : route.continue(),
     );
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
 
     const option = page.getByLabel("Show this job's skills in my two most recent positions");
     await expect(option).not.toBeChecked(); // never assumed: only the person knows what they did there
@@ -1216,7 +1225,7 @@ test.describe("Showing the job's skills in the most recent position", () => {
   });
 
   test("is not offered where there is no AI agent to write the points", async ({ page }) => {
-    await page.goto("/jobs");
+    await page.goto("/jobs#tailor");
     await expect(page.getByRole("heading", { level: 2, name: "Tailor a resume to a job" })).toBeVisible();
     await expect(page.getByLabel("Show this job's skills in my two most recent positions")).toHaveCount(0);
   });

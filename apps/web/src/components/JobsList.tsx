@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
 import {
@@ -129,35 +129,45 @@ export function JobsList() {
     return () => controller.abort();
   }, [reloadToken]);
 
-  // Two parts, one shown at a time: the form for a new job, and the jobs already added. The address says which
-  // (#history), so a link, a reload or Back lands on the right one.
-  type JobTab = "new" | "history";
-  const [tab, setTab] = useState<JobTab>("new");
-  const tabs: JobTab[] = ["new", "history"];
-  const tabRefs = useRef<Partial<Record<JobTab, HTMLButtonElement | null>>>({});
-  const choose = (next: JobTab, focus = false) => {
-    setTab(next);
-    window.history.replaceState(null, "", next === "new" ? window.location.pathname : `#${next}`);
-    if (focus) tabRefs.current[next]?.focus();
+  // The page is the history of the person's jobs. The form for a new one opens in a panel beside it (over it on a
+  // phone) and closes again in one step (✕, Esc, or "Back to history"), so the history is never more than a click
+  // away. The address says when it is open (#tailor), so a link, a reload or Back opens it again.
+  const [panel, setPanel] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const panelHeading = useRef<HTMLHeadingElement>(null);
+  const openPanel = (focus = true) => {
+    setPanel(true);
+    window.history.replaceState(null, "", "#tailor");
+    if (focus) queueMicrotask(() => panelHeading.current?.focus());
   };
-  const onTabKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const at = Math.max(0, tabs.indexOf(tab));
-    const to = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (at + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
-    choose(tabs[to] ?? "new", true);
+  const closePanel = () => {
+    // While a job is being worked on the panel shows the progress: it stays until that is done.
+    if (saving) return;
+    setPanel(false);
+    window.history.replaceState(null, "", window.location.pathname);
+    queueMicrotask(() => opener.current?.focus());
   };
+  // With nothing in the history yet, the form is what there is to do: it opens by itself.
+  const empty = state.kind === "ready" && state.items.length === 0;
   useEffect(() => {
-    if (window.location.hash === "#history") setTab("history");
+    if (empty) setPanel(true);
+  }, [empty]);
+  // A free try that has made its jobs has no form to show.
+  useEffect(() => {
+    if (guestUsed) setPanel(false);
+  }, [guestUsed]);
+  useEffect(() => {
+    if (window.location.hash === "#tailor") setPanel(true);
     // Arriving from "Tailor my resume for this job" on Find jobs: the listing fills in the form.
     const listing = takeHandoff();
     if (listing) {
       setForm((f) => ({ ...f, title: listing.title, clientName: listing.clientName, description: listing.description }));
       setPosting({ applyUrl: listing.applyUrl ?? null, source: listing.source ?? null });
       setFromListing(true);
+      setPanel(true);
     }
-    // Arriving from "Tailor a resume" on the start page: go straight to the first field.
-    if (window.location.hash === "#tailor") formRef.current?.querySelector<HTMLElement>("#position-title")?.focus();
+    // Arriving from "Tailor a resume" on the start page: go straight to the first field, once the panel is shown.
+    if (window.location.hash === "#tailor") setTimeout(() => formRef.current?.querySelector<HTMLElement>("#position-title")?.focus(), 0);
   }, []);
 
   const set = (field: keyof PositionForm, value: string) => {
@@ -304,42 +314,146 @@ export function JobsList() {
               ? "Paste a job you want to apply for and get a copy of your resume tailored to it."
               : "The jobs you are applying for. Paste one to get a tailored resume, your match, a reply to the recruiter and interview preparation. To look for new openings, use Find jobs."}</p>
         </div>
-        {!guest && (
-          <div className="head-actions">
+        <div className="head-actions">
+          {!guestUsed && (
+            <button ref={opener} type="button" className="btn btn-primary" aria-expanded={panel} aria-controls="jobs-panel" onClick={() => (panel ? closePanel() : openPanel())}>
+              Tailor a resume
+            </button>
+          )}
+          {!guest && (
+            <>
             <Link href="/interview-prep" className="btn">
               Prepare for an interview
             </Link>
             <Link href="/job-emails" className="btn">
               From your email
             </Link>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
-      <div className="job-tabs" role="tablist" aria-label="My jobs" onKeyDown={onTabKey}>
-        {tabs.map((t) => (
-          <button
-            key={t}
-            ref={(el) => {
-              tabRefs.current[t] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`jobs-tab-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`jobs-panel-${t}`}
-            tabIndex={tab === t ? 0 : -1}
-            onClick={() => choose(t)}
-          >
-            {t === "new" ? "Tailor a resume" : "History"}
-            {t === "history" && state.kind === "ready" && <span className="tab-note">{state.items.length}</span>}
-          </button>
-        ))}
+      <div className="jobs-layout" data-open={panel ? "true" : undefined}>
+        <div className="profile jobs-history">
+          {guestUsed && (
+            <div className="guest-used">
+              <div className="notice" role="status">
+                <div>
+                  <strong>You have made your free {guestJobs === 1 ? "resume" : "resumes"}</strong>
+                  <p>
+                    {guestJobs === 1 ? "It is" : "They are"} below, ready to open and download for {keptFor(session?.guestKeepHours)} from when you started; after that{" "}
+                    {guestJobs === 1 ? "it is" : "they are"} deleted. Create an account to tailor more jobs and keep your resumes: it is free.
+                  </p>
+                </div>
+              </div>
+              <div className="reply-actions">
+                <Link className="btn btn-primary" href="/signup">
+                  Create an account
+                </Link>
+                <Link className="btn" href="/signin">
+                  Sign in
+                </Link>
+              </div>
+            </div>
+          )}
+        <section className="card" aria-labelledby="positions-heading">
+          <h2 id="positions-heading">Jobs you have added</h2>
+          {state.kind === "loading" && (
+            <div role="status" aria-busy="true" aria-label="Loading positions">
+              <div className="skeleton" />
+            </div>
+          )}
+          {state.kind === "error" && (
+            <div className="notice error" role="alert">
+              <div>
+                <strong>Your positions could not be loaded.</strong>
+                <p>{state.message}</p>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
+                  Try again
+                </button>
+              </div>
+            </div>
+          )}
+          {state.kind === "ready" && (
+            <>
+              <p className="hint">
+                {state.aiEnabled
+                  ? "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and client are not."
+                  : "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere."}
+              </p>
+              {state.items.length === 0 ? (
+                <div className="empty">
+                  <h3>No positions yet</h3>
+                  <p className="muted">Paste a job under Tailor a resume to see how it matches your skills and get a tailored resume.</p>
+                  {!panel && (
+                    <button type="button" className="btn" onClick={() => openPanel()}>
+                      Tailor a resume
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ul className="resume-list" aria-label="Your positions">
+                  {state.items.map((p) => (
+                    <li key={p.id} className="resume-row">
+                      <div className="info">
+                        <Link className="name" href={`/jobs/${p.id}`}>
+                          {p.title}
+                        </Link>
+                        <div className="meta">
+                          {p.clientName && <span>{p.clientName}</span>}
+                          <span>Added {dayAndTime(p.createdAt)}</span>
+                          <span>{versionsLabel(p, dayAndTime)}</span>
+                        </div>
+                      </div>
+                      <div className="row-actions">
+                        <StageSelect positionId={p.id} title={p.title} value={stageOf(p)} />
+                        {p.analysis ? (
+                          <span className="badge score-badge">{p.analysis.matchScore}% match</span>
+                        ) : (
+                          <span className="badge">Not analysed</span>
+                        )}
+                        {!guest && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={() => {
+                              setRemoveError(null);
+                              setWithResumes(true);
+                              setRemoving(p);
+                            }}
+                          >
+                            Delete<span className="sr-only"> {p.title}</span>
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          <p className="save-status" role="status">
+            {removed}
+          </p>
+        </section>
       </div>
 
-      <div className="profile tab-panel" role="tabpanel" id="jobs-panel-new" aria-labelledby="jobs-tab-new" hidden={tab !== "new"}>
+        <aside id="jobs-panel" className="profile jobs-panel" aria-labelledby="add-position-heading" hidden={!panel}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              closePanel();
+            }
+          }}>
         <section className="card" aria-labelledby="add-position-heading">
-          <h2 id="add-position-heading">Tailor a resume to a job</h2>
+          <div className="jobs-panel-head">
+            <h2 id="add-position-heading" ref={panelHeading} tabIndex={-1}>Tailor a resume to a job</h2>
+            <button type="button" className="btn btn-sm jobs-panel-close" onClick={closePanel} disabled={saving}>
+              <span aria-hidden="true">✕</span> Back to history
+            </button>
+          </div>
           <p className="muted">
             {guest
               ? `Paste the job and upload your resume. The more exactly the job is described, the closer the resume can match it. ${guestJobs === 1 ? "This first one is free and needs" : `Your first ${countWord(guestJobs)} are free and need`} no account. Download ${guestJobs === 1 ? "it" : "each"} within ${keptFor(session?.guestKeepHours)}: without an account ${guestJobs === 1 ? "it is" : "they are"} not kept longer.`
@@ -350,30 +464,6 @@ export function JobsList() {
               <div>
                 <strong>The job is filled in from the listing</strong>
                 <p>Check the title, client and description, then choose how to tailor your resume.</p>
-              </div>
-            </div>
-          )}
-          {guestUsed && (
-            <div className="guest-used">
-              <div className="notice" role="status">
-                <div>
-                  <strong>You have made your free {guestJobs === 1 ? "resume" : "resumes"}</strong>
-                  <p>
-                    {guestJobs === 1 ? "It is" : "They are"} under History, ready to open and download for {keptFor(session?.guestKeepHours)} from when you started; after that{" "}
-                    {guestJobs === 1 ? "it is" : "they are"} deleted. Create an account to tailor more jobs and keep your resumes: it is free.
-                  </p>
-                </div>
-              </div>
-              <div className="reply-actions">
-                <Link className="btn btn-primary" href="/signup">
-                  Create an account
-                </Link>
-                <button type="button" className="btn" onClick={() => choose("history", true)}>
-                  Open my {guestJobs === 1 ? "resume" : "resumes"}
-                </button>
-                <Link className="btn" href="/signin">
-                  Sign in
-                </Link>
               </div>
             </div>
           )}
@@ -617,6 +707,9 @@ export function JobsList() {
               that would say something new about you waits for your yes or no, and the file is made once you have answered.
             </p>
             <div className="form-end tailor-actions">
+              <button type="button" className="btn btn-quiet" onClick={closePanel} disabled={saving}>
+                Back to history
+              </button>
               <button type="submit" name="intent" value="save" className="btn btn-quiet" disabled={saving}>
                 Save only
               </button>
@@ -630,89 +723,7 @@ export function JobsList() {
             </span>
           </form>
         </section>
-      </div>
-
-      <div className="profile tab-panel" role="tabpanel" id="jobs-panel-history" aria-labelledby="jobs-tab-history" hidden={tab !== "history"}>
-        <section className="card" aria-labelledby="positions-heading">
-          <h2 id="positions-heading">Jobs you have added</h2>
-          {state.kind === "loading" && (
-            <div role="status" aria-busy="true" aria-label="Loading positions">
-              <div className="skeleton" />
-            </div>
-          )}
-          {state.kind === "error" && (
-            <div className="notice error" role="alert">
-              <div>
-                <strong>Your positions could not be loaded.</strong>
-                <p>{state.message}</p>
-              </div>
-              <div className="actions">
-                <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
-                  Try again
-                </button>
-              </div>
-            </div>
-          )}
-          {state.kind === "ready" && (
-            <>
-              <p className="hint">
-                {state.aiEnabled
-                  ? "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and client are not."
-                  : "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere."}
-              </p>
-              {state.items.length === 0 ? (
-                <div className="empty">
-                  <h3>No positions yet</h3>
-                  <p className="muted">Add one under Tailor a resume to see how it matches your skills and get a tailored resume.</p>
-                  <button type="button" className="btn" onClick={() => choose("new", true)}>
-                    Tailor a resume
-                  </button>
-                </div>
-              ) : (
-                <ul className="resume-list" aria-label="Your positions">
-                  {state.items.map((p) => (
-                    <li key={p.id} className="resume-row">
-                      <div className="info">
-                        <Link className="name" href={`/jobs/${p.id}`}>
-                          {p.title}
-                        </Link>
-                        <div className="meta">
-                          {p.clientName && <span>{p.clientName}</span>}
-                          <span>Added {dayAndTime(p.createdAt)}</span>
-                          <span>{versionsLabel(p, dayAndTime)}</span>
-                        </div>
-                      </div>
-                      <div className="row-actions">
-                        <StageSelect positionId={p.id} title={p.title} value={stageOf(p)} />
-                        {p.analysis ? (
-                          <span className="badge score-badge">{p.analysis.matchScore}% match</span>
-                        ) : (
-                          <span className="badge">Not analysed</span>
-                        )}
-                        {!guest && (
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() => {
-                              setRemoveError(null);
-                              setWithResumes(true);
-                              setRemoving(p);
-                            }}
-                          >
-                            Delete<span className="sr-only"> {p.title}</span>
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-          <p className="save-status" role="status">
-            {removed}
-          </p>
-        </section>
+      </aside>
       </div>
 
       <ConfirmDialog

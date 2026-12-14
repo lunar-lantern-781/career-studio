@@ -8,6 +8,8 @@ import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { JobNextSteps } from "./JobNextSteps";
+import { JobRecruiters } from "./network/JobRecruiters";
+import { useSession } from "./Session";
 import { BackLink } from "./BackLink";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
@@ -83,6 +85,7 @@ const TABS = [
   { id: "match", label: "Match" },
   { id: "tailor", label: "Tailor" },
   { id: "reply", label: "Reply" },
+  { id: "recruiters", label: "Recruiters" },
   { id: "prepare", label: "Interview prep" },
   { id: "description", label: "Job description" },
 ] as const;
@@ -93,6 +96,9 @@ export function PositionDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const params = useSearchParams();
+  // Recruiters are kept in an account's own list: a free try has the job's other parts.
+  const guest = useSession()?.guest === true;
+  const tabs = guest ? TABS.filter((t) => t.id !== "recruiters") : TABS;
   const autoGenerate = params.get("generate") === "1";
   const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
   // How "Tailor and download" on the new-job form ended, when it brought the person here.
@@ -113,18 +119,18 @@ export function PositionDetail() {
     if (focus) tabRefs.current[next]?.focus();
   };
   useEffect(() => {
-    const named = TABS.find((t) => `#${t.id}` === window.location.hash);
+    const named = tabs.find((t) => `#${t.id}` === window.location.hash);
     if (named) {
       tabChosen.current = true;
       setTab(named.id);
     }
   }, []);
   const onTabKey = (e: KeyboardEvent) => {
-    const at = TABS.findIndex((t) => t.id === tab);
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
+    const at = tabs.findIndex((t) => t.id === tab);
+    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
     if (to === null) return;
     e.preventDefault();
-    choose(TABS[(to + TABS.length) % TABS.length]!.id, true);
+    choose(tabs[(to + tabs.length) % tabs.length]!.id, true);
   };
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
@@ -224,7 +230,7 @@ export function PositionDetail() {
     setDeleteError(null);
     try {
       await api.deletePosition(id);
-      router.push("/jobs#history");
+      router.push("/jobs");
     } catch (e) {
       setDeleteError(describeError(e));
       setDeleteBusy(false);
@@ -234,7 +240,7 @@ export function PositionDetail() {
   if (load.kind !== "ready") {
     return (
       <AppShell>
-        <BackLink href="/jobs#history" to="My jobs" />
+        <BackLink href="/jobs" to="My jobs" />
         {load.kind === "loading" && (
           <div role="status" aria-busy="true" aria-label="Loading position">
             <div className="skeleton" />
@@ -270,7 +276,7 @@ export function PositionDetail() {
 
   return (
     <AppShell>
-      <BackLink href="/jobs#history" to="My jobs" />
+      <BackLink href="/jobs" to="My jobs" />
       <div className="page-head">
         <div>
           <h1>{position.title}</h1>
@@ -288,10 +294,10 @@ export function PositionDetail() {
         </div>
       </div>
 
-      <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} />
+      <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} onRecruiters={guest ? undefined : () => choose("recruiters", true)} />
 
       <div className="job-tabs" role="tablist" aria-label="Parts of this job" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             ref={(el) => {
@@ -501,6 +507,13 @@ export function PositionDetail() {
       <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
         <JobReply positionId={position.id} announce={setAnnouncement} />
       </div>
+
+      {!guest && (
+        <div className="profile tab-panel" role="tabpanel" id="panel-recruiters" aria-labelledby="tab-recruiters" hidden={tab !== "recruiters"}>
+          {/* Looked for only when the tab is opened. */}
+          {tab === "recruiters" && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} />}
+        </div>
+      )}
 
       <div className="profile tab-panel" role="tabpanel" id="panel-prepare" aria-labelledby="tab-prepare" hidden={tab !== "prepare"}>
         <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={autoPrepare} />

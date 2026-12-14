@@ -302,7 +302,15 @@ public sealed record AcquisitionMetricsDto(
     int New24h, int New7d, int Closed24h, int Closed7d, int PostedLast7d, int PostedLast30d, int PostedOver90d, int WithSalary, int WithWorkplace,
     int Employers, int EmployersEnabled, int EmployersFailing, int EmployersNeverRead, int EmployersNameUnconfirmed, DateTime? LastSuccessAt, int DueNow,
     bool Schedule, int SyncHours, IReadOnlyList<SourceHealthDto> Sources, IReadOnlyList<CountDto> Industries, DiscoveryDto Discovery, IReadOnlyList<int> DiscoveryStages,
-    AcquisitionCostDto Cost, IReadOnlyList<RecentErrorDto> RecentErrors);
+    AcquisitionCostDto Cost, IReadOnlyList<RecentErrorDto> RecentErrors)
+{
+    /// <summary>Recruiter and hiring contacts employers published on postings (ADR 0051), and the open jobs that name one.</summary>
+    public int RecruiterContacts { get; init; }
+    public int JobsWithContacts { get; init; }
+    /// <summary>Messages written by the AI agent this month for all accounts, and how many accounts wrote any: the recruiter budget's main cost.</summary>
+    public int OutreachAiMessages { get; init; }
+    public int OutreachUsers { get; init; }
+}
 
 public sealed record AddEmployerRequest(string? Name, string? Ats, string? BoardId);
 /// <param name="ConfirmedOnly">With no employer named: only the boards whose system confirmed the employer's name.</param>

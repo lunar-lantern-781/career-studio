@@ -200,7 +200,7 @@ export function HomePage() {
             <div className="home-card-head">
               <h2 id="home-jobs-heading">Your applications</h2>
               {allJobs.length > 0 && (
-                <Link href="/jobs#history" className="link-go">
+                <Link href="/jobs" className="link-go">
                   All my jobs
                 </Link>
               )}

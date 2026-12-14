@@ -50,15 +50,20 @@ test.describe("Home and navigation", () => {
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
     // (On a wide screen Profile is in the person's own menu, not among the places.)
-    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Interview prep", "Learn", "Resumes", "Portfolio"]); // Portfolio is in the bar on a wide screen only
+    await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Interview prep", "Network", "Learn", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
     // Every main page has a back arrow to Home; Home itself has none.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
-    for (const path of ["/jobs", "/find-jobs", "/resumes", "/profile", "/settings", "/learn"]) {
+    for (const path of ["/jobs", "/find-jobs", "/network", "/profile", "/settings", "/learn"]) {
       await page.goto(path);
       await page.getByRole("link", { name: "Back to Home" }).click();
       await expect(page).toHaveURL(/\/home$/);
     }
+    // Resumes are kept under Profile: their page leads back there, and Profile is where the bar says you are.
+    await page.goto("/resumes");
+    await page.getByRole("link", { name: "Back to Profile" }).click();
+    await expect(page).toHaveURL(/\/profile$/);
+    await page.goto("/home");
     // There is no "Home" among the places: the logo goes there, as a site's logo does.
     const home = page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i });
     await expect(home).toHaveAttribute("aria-current", "page");
@@ -106,7 +111,7 @@ test.describe("Home and navigation", () => {
     await expect(open.nth(2).getByRole("link", { name: /Prepare for the interview/ })).toHaveAttribute("href", /#prepare$/);
     await expect(open.nth(3)).toContainText("Interviewing");
     await expect(open.nth(4).getByRole("link", { name: /Go over your interview notes/ })).toHaveAttribute("href", /#prepare$/);
-    await expect(apps.getByRole("link", { name: "All my jobs" })).toHaveAttribute("href", "/jobs#history");
+    await expect(apps.getByRole("link", { name: "All my jobs" })).toHaveAttribute("href", "/jobs");
 
     // New jobs: the page does not search by itself. Asked to, it makes the search Find jobs opens with, once.
     // (Visiting Find jobs earlier in this test made its own opening search; start again from a day with none.)

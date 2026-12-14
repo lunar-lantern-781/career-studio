@@ -251,6 +251,29 @@ function Figures({ data }: { data: AcquisitionMetrics }) {
           )}
         </section>
 
+        <section className="acq-part" aria-labelledby="acq-recruiters">
+          <h3 id="acq-recruiters">Recruiters</h3>
+          <dl className="acq-list">
+            <div>
+              <dt>Contacts named on postings</dt>
+              <dd>{number(data.recruiterContacts ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>Open jobs naming one</dt>
+              <dd>{number(data.jobsWithContacts ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>AI-written messages this month</dt>
+              <dd>{number(data.outreachAiMessages ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>People writing messages</dt>
+              <dd>{number(data.outreachUsers ?? 0)}</dd>
+            </div>
+          </dl>
+          <p className="hint">Finding recruiters costs nothing; each AI-written message costs less than a quarter of a cent. The budget is $1.50 per person a month.</p>
+        </section>
+
         <section className="acq-part" aria-labelledby="acq-errors">
           <h3 id="acq-errors">Recent errors</h3>
           {data.recentErrors.length === 0 ? (

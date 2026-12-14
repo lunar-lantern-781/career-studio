@@ -60,23 +60,24 @@ const PLACES = [
     ),
   },
   {
+    href: "/network",
+    label: "Network",
+    icon: icon(
+      <>
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+        <circle cx="17.5" cy="9.5" r="2.5" />
+        <path d="M16 14.6a5 5 0 0 1 5.5 5.4" />
+      </>,
+    ),
+  },
+  {
     href: "/learn",
     label: "Learn",
     icon: icon(
       <>
         <path d="M3 8l9-4 9 4-9 4-9-4z" />
         <path d="M7 10.5V15c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4.5" />
-      </>,
-    ),
-  },
-  {
-    href: "/resumes",
-    label: "Resumes",
-    icon: icon(
-      <>
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-        <path d="M14 3v5h5" />
-        <path d="M9 13h6M9 17h6" />
       </>,
     ),
   },
@@ -104,7 +105,9 @@ const PLACES = [
 ];
 
 /** The pages one step below Home. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/resumes", "/resumes/new", "/portfolio", "/profile", "/settings", "/job-emails"];
+const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/network", "/portfolio", "/profile", "/settings", "/job-emails"];
+/** Pages one step below Profile, now that resumes are kept there. */
+const PROFILE_PAGES = ["/resumes", "/resumes/new"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
@@ -139,10 +142,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Interview prep is kept jobs' preparation: without an account the preview on Find jobs is the place for it.
   const places =
     session?.mode === "accounts" && !hasAccount(session)
-      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && p.href !== "/interview-prep" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
+      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && p.href !== "/interview-prep" && p.href !== "/network" && (session.signedIn || p.href !== "/jobs"))
       : PLACES;
+  // Resumes are kept under Profile: on their pages Profile is where the person is.
   const current = (prefix: string) =>
-    pathname.startsWith(prefix) ? ("page" as const) : undefined;
+    pathname.startsWith(prefix) || (prefix === "/profile" && pathname.startsWith("/resumes")) ? ("page" as const) : undefined;
 
   return (
       <div className="shell">
@@ -179,6 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ConfirmEmailBanner />
           {/* The main pages lead back to Home. Pages below them carry their own arrow to the page above. */}
           {TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" />}
+          {PROFILE_PAGES.includes(pathname) && <BackLink href="/profile" to="Profile" />}
           {gated ? <AccountNeeded /> : children}
         </main>
       </div>

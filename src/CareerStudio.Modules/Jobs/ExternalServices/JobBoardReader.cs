@@ -24,6 +24,8 @@ public sealed record BoardJob(
     /// <summary><c>remote</c>, <c>hybrid</c> or <c>onsite</c>, when the board says.</summary>
     public string? WorkplaceType { get; init; }
     public DateTime? ExpiresAt { get; init; }
+    /// <summary>Who posted the job, as the hiring system names them (SmartRecruiters does), for its contacts (ADR 0051).</summary>
+    public string? Creator { get; init; }
 }
 
 public sealed class JobBoardException(string message, Exception? inner = null) : Exception(message, inner)
@@ -243,7 +245,11 @@ public sealed partial class JobBoardReader(IEnumerable<IJobSource> sources) : IJ
         var company = item.TryGetProperty("company", out var c) && c.ValueKind == JsonValueKind.Object ? Text(c, "name") : null;
         return Make(id, Text(item, "refNumber"), Text(item, "name"), place, hasPlace ? Text(location, "country") : null, remote, Label(item, "department") ?? Label(item, "function"),
                 Label(item, "typeOfEmployment"), null, description ?? "", page, page, Date(Text(item, "releasedDate"))) is { } job
-            ? job with { Industry = Null(Line(Label(item, "industry"), 80)), WorkplaceType = remote ? "remote" : hybrid ? "hybrid" : hasPlace ? "onsite" : null, Company = Null(Line(company, 120)) }
+            ? job with
+            {
+                Industry = Null(Line(Label(item, "industry"), 80)), WorkplaceType = remote ? "remote" : hybrid ? "hybrid" : hasPlace ? "onsite" : null, Company = Null(Line(company, 120)),
+                Creator = item.TryGetProperty("creator", out var cr) && cr.ValueKind == JsonValueKind.Object ? Null(Line(Text(cr, "name"), 120)) : null,
+            }
             : null;
     }
 

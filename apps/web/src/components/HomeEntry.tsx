@@ -89,7 +89,7 @@ function Landing() {
                 <Link className="btn btn-primary" href="/signup">
                   Create an account
                 </Link>
-                <Link className="btn" href="/jobs#history">
+                <Link className="btn" href="/jobs">
                   Open my {many ? "resumes" : "resume"}
                 </Link>
                 <Link className="btn" href="/signin">
