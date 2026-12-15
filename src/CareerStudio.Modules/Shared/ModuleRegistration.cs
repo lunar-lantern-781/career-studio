@@ -44,6 +44,8 @@ public static class ModuleRegistration
         services.AddSingleton(_ => RoleCatalog.Default);
         services.AddSingleton(_ => RelatedSkills.Default);
         services.AddScoped<ProfileManager>();
+        services.AddScoped<ProfileRecordsManager>();
+        services.AddScoped<ProfileImportRecordsManager>();
         services.AddSingleton(sp => new RuleBasedResumeExtractor(sp.GetRequiredService<RoleCatalog>(), sp.GetRequiredService<RelatedSkills>()));
         services.Configure<OpenAiOptions>(configuration.GetSection("OpenAI"));
         services.AddHttpClient<IResumeAiExtractor, OpenAiResumeExtractor>();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { api, describeError } from "@/lib/api";
+import { ApiError, api, describeError } from "@/lib/api";
 import { useSession } from "./Session";
 import {
   KIND_LABELS,
@@ -9,6 +9,7 @@ import {
   checkResumeFile,
   defaultChoice,
   planImport,
+  type ApplyImport,
   type ImportChoice,
   type ImportOptions,
   type ImportPlan,
@@ -20,6 +21,8 @@ import {
 import { resumeStats, statsLabel } from "@/lib/resumeView";
 import { fileKindOf } from "@/lib/download";
 import { PreviewToggle } from "./DocumentPreview";
+import { RecordsReview } from "./profile/FillFromResume";
+import { applyCount, buildApply, defaultChecked, reviewRows, type ReviewBase } from "@/lib/profileRecords";
 
 const FALLBACK_OPTIONS: ImportOptions = { aiEnabled: false, maxBytes: 5 * 1024 * 1024, accepted: [".docx", ".pdf"] };
 
@@ -28,19 +31,23 @@ type State =
   | { kind: "reading" }
   | { kind: "error"; message: string }
   | { kind: "review"; result: ResumeImport; plan: ImportPlan; fileName: string }
-  | { kind: "applied"; fieldsSet: number; skillsAdded: number; baseSaved: boolean };
+  | { kind: "applied"; fieldsSet: number; skillsAdded: number; baseSaved: boolean; records: number };
 
 interface Props {
   draft: ProfileDraft;
-  /** Receives the draft with the chosen values merged in. Nothing is saved until the profile is saved. */
-  onApply: (next: ProfileDraft) => void;
+  /** Merges the chosen details and skills into the form as it is when this is called. Nothing is saved until the profile is saved. */
+  onApply: (merge: (draft: ProfileDraft) => ProfileDraft) => void;
+  /** The profile as it is now, to mark which found items are new or changed and show what would change. */
+  profile?: ReviewBase;
+  /** Adds the ticked jobs, projects, education, certifications and links in one save. Throws when it cannot. */
+  onApplyRecords: (body: ApplyImport) => Promise<void>;
   announce: (message: string) => void;
   /** Called once the uploaded resume has been saved as the base resume, with the profile's new ETag. */
   onBaseResume: (baseResume: BaseResume, etag: string | null) => void;
 }
 
 /** Upload a resume, see what was read from it, and choose what goes into the profile form. */
-export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Props) {
+export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, announce, onBaseResume }: Props) {
   const id = useId();
   const [options, setOptions] = useState<ImportOptions | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -48,6 +55,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
   const [state, setState] = useState<State>({ kind: "idle" });
   const [choice, setChoice] = useState<ImportChoice>({ fields: [], skills: [] });
   const [saveBase, setSaveBase] = useState(false);
+  const [recordChecked, setRecordChecked] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -114,6 +122,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
       const r = await api.readResume(chosen, controller.signal);
       const plan = planImport(draft, r.data);
       setChoice(defaultChoice(plan));
+      setRecordChecked(r.data.records ? defaultChecked(reviewRows(r.data.records, profile)) : new Set());
       setSaveBase(r.data.resume !== null);
       setApplyError(null);
       setState({ kind: "review", result: r.data, plan, fileName: chosen.name });
@@ -157,7 +166,29 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
     if (state.kind !== "review" || applying) return;
     setApplyError(null);
 
-    // The base resume is saved first: if that fails, nothing has been changed and the review stays open.
+    // The jobs, projects, education and links go in first, in one save with the profile's current ETag. If that fails, nothing has
+    // been changed and the review stays open with its ticks.
+    const records = state.result.records;
+    const recordBody = records ? buildApply(records, recordChecked, "resume", profile) : null;
+    const recordCount = recordBody ? applyCount(recordBody) : 0;
+    if (recordBody && recordCount > 0) {
+      setApplying(true);
+      try {
+        await onApplyRecords(recordBody);
+      } catch (err) {
+        const stale = err instanceof ApiError && (err.status === 412 || err.status === 428);
+        const message = stale
+          ? "Your profile was changed somewhere else. Nothing was added. Reload the page and read the resume again."
+          : `Nothing was added. ${describeError(err)}`;
+        setApplyError(message);
+        announce(message);
+        setApplying(false);
+        return;
+      }
+      setApplying(false);
+    }
+
+    // The base resume is saved next: if that fails the records are already in and the review stays open.
     let baseSaved = false;
     let formatKept: boolean | null = null; // whether the uploaded file itself was kept with the base resume
     if (saveBase && state.result.resume) {
@@ -187,10 +218,10 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
     }
 
     // Plan against the form as it is now, in case it was edited while the review was open.
-    const plan = planImport(draft, state.result);
-    const result = applyImport(draft, plan, choice, () => crypto.randomUUID());
-    onApply(result.draft);
-    setState({ kind: "applied", fieldsSet: result.fieldsSet, skillsAdded: result.skillsAdded, baseSaved });
+    const result = applyImport(draft, planImport(draft, state.result), choice, () => crypto.randomUUID());
+    const shown = state.result;
+    onApply((current) => applyImport(current, planImport(current, shown), choice, () => crypto.randomUUID()).draft);
+    setState({ kind: "applied", fieldsSet: result.fieldsSet, skillsAdded: result.skillsAdded, baseSaved, records: recordCount });
     setFile(null);
     if (inputRef.current) inputRef.current.value = "";
     // The waiting copy has done its job once its contents are in the profile form.
@@ -200,7 +231,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
       api.discardSignupResume().catch(() => {});
     }
     announce(
-      `${baseSaved ? `Base resume saved${formatKept === true ? ", with your file kept" : formatKept === false ? ", but your file could not be kept; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form. The form is not saved yet.`,
+      `${baseSaved ? `Base resume saved${formatKept === true ? ", with your file kept" : formatKept === false ? ", but your file could not be kept; attach it from your profile" : ""}. ` : ""}Added ${result.fieldsSet} ${result.fieldsSet === 1 ? "detail" : "details"} and ${result.skillsAdded} ${result.skillsAdded === 1 ? "skill" : "skills"} to the form${recordCount > 0 ? `, and ${recordCount} ${recordCount === 1 ? "record" : "records"} to your profile` : ""}. The form is not saved yet.`,
     );
   };
 
@@ -211,14 +242,15 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
 
   const review = state.kind === "review" ? state : null;
   const baseStats = review?.result.resume ? resumeStats(review.result.resume) : null;
-  const nothingChosen = choice.fields.length === 0 && choice.skills.length === 0 && !(saveBase && baseStats);
+  const recordsChosen = review?.result.records ? applyCount(buildApply(review.result.records, recordChecked, "resume", profile)) : 0;
+  const nothingChosen = choice.fields.length === 0 && choice.skills.length === 0 && recordsChosen === 0 && !(saveBase && baseStats);
   const overRoom = review ? choice.skills.length > review.plan.room : false;
 
   return (
     <section className="card" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>Start from your resume</h2>
       <p className="hint">
-        Upload your current resume and Career Studio will read your name, current position, client, skills and work history
+        Upload your current resume and Career Studio will read your name, current position, company, skills and work history
         from it. You choose what to keep before anything is added.
       </p>
 
@@ -300,11 +332,11 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
           <div>
             <strong>
               Added {state.fieldsSet} {state.fieldsSet === 1 ? "detail" : "details"} and {state.skillsAdded}{" "}
-              {state.skillsAdded === 1 ? "skill" : "skills"} to your profile.
+              {state.skillsAdded === 1 ? "skill" : "skills"} to your profile{state.records > 0 && `, and ${state.records} ${state.records === 1 ? "record" : "records"} (jobs, projects, education, links)`}.
             </strong>
             <p>
               {state.baseSaved && "Your base resume is saved. "}Check the details under About you and the skills under Skills, set levels and
-              top strengths, then choose Save profile. The form is not saved yet.
+              top strengths, then choose Save profile. The details and skills are not saved yet; the jobs, projects, education and links already are.
             </p>
           </div>
         </div>
@@ -350,7 +382,7 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
                   Your work history is copied word for word. Tailored resumes are made as copies of it; the base itself is never
                   changed. This is saved straight away when you choose Add to profile.{" "}
                   {file?.name.toLowerCase().endsWith(".docx")
-                    ? "Your Word file is kept too, so tailored copies keep its formatting."
+                    ? "Your Word file is kept too, so the Word download of a tailored copy keeps its formatting when every change can be placed in it."
                     : "Your PDF is kept too, so you can look at it later, but a PDF cannot be edited: tailored copies will use the standard layout. Upload the Word version to keep your own formatting."}
                 </p>
               </>
@@ -393,6 +425,13 @@ export function ResumeImportCard({ draft, onApply, announce, onBaseResume }: Pro
               ))}
             </ul>
           </fieldset>
+
+          {review.result.records && (
+            <fieldset className="plain">
+              <legend>Jobs, projects, education and links ({recordsChosen} ticked)</legend>
+              <RecordsReview records={review.result.records} profile={profile} checked={recordChecked} onChecked={setRecordChecked} notes={review.result.records.notes} />
+            </fieldset>
+          )}
 
           <fieldset className="plain">
             <legend>

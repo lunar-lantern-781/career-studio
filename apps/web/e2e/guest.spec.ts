@@ -131,7 +131,7 @@ test.describe("A free try without an account", () => {
     const faq = page.getByRole("region", { name: "Questions people ask" });
     await expect(faq.getByText("Nothing is added without it", { exact: false })).toBeHidden();
     await faq.getByText("Will it invent experience I do not have?").click();
-    await expect(faq.getByText("nothing is added without it", { exact: false })).toBeVisible();
+    await expect(faq.getByText("unless you confirm it", { exact: false })).toBeVisible();
     // Nothing that would need real customers to be true: no counts of users, ratings or praise.
     await expect(page.getByRole("main")).not.toContainText(/\d[\d,.]*\+? (users|job seekers|customers)|testimonial|rated \d|Trustpilot/i);
     if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/landing-new.png`, fullPage: true });

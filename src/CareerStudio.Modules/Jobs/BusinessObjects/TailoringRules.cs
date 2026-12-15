@@ -141,7 +141,7 @@ public static partial class TailoringRules
             // The last listed go first: a position leads with what mattered most in it.
             foreach (var bullet in own.Where(b => KeywordMatch.Relevance(b.Text, terms, reader, related) == 0).Reverse().Take(room))
                 swaps.Add(new TailoringChange($"chg_{firstNumber + swaps.Count}", ChangeTypes.RemoveBullet, entry.Id, bullet.Id, Label(section, entry), bullet.Text, "",
-                    "Taken out in favour of the new points on this position. It mentions none of the keywords found for this job.", null) { ForNewPoints = true });
+                    "Taken out in favor of the new points on this position. It mentions none of the keywords found for this job.", null) { ForNewPoints = true });
         }
         return swaps;
     }

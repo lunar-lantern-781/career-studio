@@ -1,6 +1,8 @@
 /* Career Studio, redesign D: shell styles (top bar, phone bar, hero, shared screens). Owner: developer 1. Loaded after globals.css,
    so equal-specificity rules here win; no !important. Each screen has its own commented block below. */
 
+@layer legacy, base, shell, screens;
+@layer shell {
 /* ==================================================================================================
    Shell: top bar (wide), floating bar (phone). Solid colour, no blur: nothing to repaint while scrolling.
    ================================================================================================== */
@@ -1836,6 +1838,16 @@ button.back-link {
     transition: none;
   }
 }
+/* Moved here from globals.css (Sprint 02, story 6): in the old order its higher specificity beat the .is-row transition above; in a later layer
+   it must be repeated after it to keep doing so. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .learn-courses li.learn-course {
+    transition:
+      translate 180ms ease,
+      box-shadow 180ms ease,
+      border-color 180ms ease;
+  }
+}
 /* Text inside a row that has opened (a prepared reply, an email) stays selectable: it sits above the row's link. */
 .is-row .lead-email,
 .is-row .lead-prepared {
@@ -1879,4 +1891,5 @@ button.back-link {
   max-width: 100%;
   justify-self: start;
   cursor: text;
+}
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AiRunsLeft } from "./AiRunsLeft";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -275,7 +276,7 @@ export function JobsList() {
       return;
     }
     if (has("research")) {
-      at("research", "Looking up what the client does…");
+      at("research", "Looking up what the company does…");
       await api.researchClient(createdId).catch(() => undefined);
     }
     at("analyze", "Comparing the job with your profile…");
@@ -385,7 +386,7 @@ export function JobsList() {
             <>
               <p className="hint">
                 {state.aiEnabled
-                  ? "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and client are not."
+                  ? "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and your own current company are not. The job's company name is sent."
                   : "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere."}
               </p>
               {state.items.length === 0 ? (
@@ -418,7 +419,7 @@ export function JobsList() {
                         {p.analysis ? (
                           <span className="badge score-badge">{p.analysis.matchScore}% match</span>
                         ) : (
-                          <span className="badge">Not analysed</span>
+                          <span className="badge">Not analyzed</span>
                         )}
                         {!guest && (
                           <button
@@ -469,7 +470,7 @@ export function JobsList() {
             <div className="notice success" role="status">
               <div>
                 <strong>The job is filled in from the listing</strong>
-                <p>Check the title, client and description, then choose how to tailor your resume.</p>
+                <p>Check the title, company and description, then choose how to tailor your resume.</p>
               </div>
             </div>
           )}
@@ -526,7 +527,7 @@ export function JobsList() {
               </div>
               <div className="field">
                 <label htmlFor="position-client">
-                  Client <span className="optional">(optional)</span>
+                  Company <span className="optional">(optional)</span>
                 </label>
                 <input
                   id="position-client"
@@ -597,7 +598,7 @@ export function JobsList() {
                 {!resumeError && (
                   <span id="position-resume-hint" className="hint">
                     Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI.{" "}
-                    {mustUpload ? "A Word file keeps its own look in the tailored copy." : "It is used for this job only; your base resume is not changed."}
+                    {mustUpload ? "Word is best: a Word file keeps its own look in the Word download when every change can be placed in it, otherwise a clean, ATS-friendly layout is used." : "It is used for this job only; your base resume is not changed."}
                   </span>
                 )}
                 {resumeError && (
@@ -610,7 +611,7 @@ export function JobsList() {
             <details className="options" open={optionsOpen} onToggle={(e) => setOptionsOpen(e.currentTarget.open)}>
               <summary>
                 Options
-                <span className="hint"> keywords, focus, client lookup, added experience, length</span>
+                <span className="hint"> keywords, focus, company lookup, added experience, length</span>
               </summary>
               <div className="stack">
             <div className="field">
@@ -671,10 +672,10 @@ export function JobsList() {
               <div className="field">
                 <label className="choice">
                   <input type="checkbox" checked={research} onChange={(e) => setResearch(e.target.checked)} aria-describedby="position-research-hint" />
-                  <span>Look up what the client does on the web</span>
+                  <span>Look up what the company does on the web</span>
                 </label>
                 <span id="position-research-hint" className="hint">
-                  An AI web search, which costs more than the other steps. Only the client name and job title are sent.
+                  An AI web search, which costs more than the other steps. Only the company name and job title are sent.
                 </span>
               </div>
             )}
@@ -712,6 +713,7 @@ export function JobsList() {
               <strong>Tailor my resume</strong> works out the changes for this job and shows them to you. Rewording is ticked for you. Anything
               that would say something new about you waits for your yes or no, and the file is made once you have answered.
             </p>
+            {!guest && <AiRunsLeft />}
             <div className="form-end tailor-actions">
               <button type="button" className="btn btn-quiet" onClick={closePanel} disabled={saving}>
                 Back to history

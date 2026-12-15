@@ -11,10 +11,14 @@ const sql =
   process.env.CAREERSTUDIO_TEST_SQL ??
   "Server=localhost,14350;User Id=sa;Password=CareerStudio_dev_1!;TrustServerCertificate=True;Encrypt=True";
 
-export const SIGNED_IN = path.join(__dirname, "e2e", ".auth", "user.json");
+// A derived config (another port, its own database) sets E2E_SIGNED_IN so it never overwrites the standard run's sign-in file.
+export const SIGNED_IN = process.env.E2E_SIGNED_IN ?? path.join(__dirname, "e2e", ".auth", "user.json");
 
 export default defineConfig({
   testDir: "./e2e",
+  // legal-on.spec.ts needs the web app built with NEXT_PUBLIC_LEGAL_PAGES=on, which the standard build is not; it runs from
+  // playwright.trust.config.ts (LEGAL=on). The off-switch spec (legal-off.spec.ts) runs here.
+  testIgnore: /legal-on\.spec\.ts/,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

@@ -120,6 +120,18 @@ public sealed class AccountManager(
     public static string GuestAddressKey(DateOnly day, string address) =>
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{day:yyyy-MM-dd}|{address}")));
 
+    /// <summary>
+    /// The profile's skill usage and project links point at rows the database will not cascade into (the same row
+    /// cannot be reached by two cascade paths), so they are removed first; the rest goes with the profile (ADR 0054).
+    /// </summary>
+    private async Task RemoveProfileRecordsAsync(IQueryable<Guid> profileIds, CancellationToken ct)
+    {
+        await db.ProfileExperienceSkills.Where(x => db.ProfileExperiences.Any(e => e.Id == x.ExperienceId && profileIds.Contains(e.ProfileId))).ExecuteDeleteAsync(ct);
+        await db.ProfileProjectSkills.Where(x => db.ProfileProjects.Any(p => p.Id == x.ProjectId && profileIds.Contains(p.ProfileId))).ExecuteDeleteAsync(ct);
+        await db.ProfileProjects.Where(p => profileIds.Contains(p.ProfileId)).ExecuteDeleteAsync(ct);
+        await db.ProfileExperiences.Where(e => profileIds.Contains(e.ProfileId)).ExecuteDeleteAsync(ct);
+    }
+
     /// <summary>A free try's work is not kept: once its time is up the temporary user and everything under it goes.</summary>
     private async Task RemoveOldGuestsAsync(CancellationToken ct)
     {
@@ -128,6 +140,7 @@ public sealed class AccountManager(
             var before = Now.AddHours(-_guests.KeepHours);
             var old = db.Users.Where(u => u.AuthProviderId.StartsWith("guest:") && u.CreatedAt < before).Select(u => u.Id);
             await db.ExportJobs.Where(j => old.Contains(j.UserId)).ExecuteDeleteAsync(ct);
+            await RemoveProfileRecordsAsync(db.Profiles.Where(p => old.Contains(p.UserId)).Select(p => p.Id), ct);
             var removed = await db.Users.Where(u => u.AuthProviderId.StartsWith("guest:") && u.CreatedAt < before).ExecuteDeleteAsync(ct);
             var oldDay = DateOnly.FromDateTime(Now.AddDays(-2));
             await db.Set<GuestVisit>().Where(v => v.Day < oldDay).ExecuteDeleteAsync(ct);
@@ -308,6 +321,7 @@ public sealed class AccountManager(
         // Two kinds of row are not removed with the user by the database itself: export jobs, and the day's counts
         // of searches and code runs, which are kept under the account's id as text.
         await db.ExportJobs.Where(j => j.UserId == id).ExecuteDeleteAsync(ct);
+        await RemoveProfileRecordsAsync(db.Profiles.Where(p => p.UserId == id).Select(p => p.Id), ct);
         await db.Set<Jobs.DataObjects.JobSearchUse>().Where(u => u.Scope == scope).ExecuteDeleteAsync(ct);
         await db.Set<Learning.DataObjects.CodeRunUse>().Where(u => u.Scope == scope).ExecuteDeleteAsync(ct);
         // Everything else belongs to the user row and goes with it.

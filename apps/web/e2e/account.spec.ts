@@ -90,7 +90,7 @@ test.describe("Accounts", () => {
     await page.goto("/settings");
     const account = page.getByRole("region", { name: "Account" });
     await expect(account.getByText(email)).toBeVisible();
-    await expect(page.getByRole("region", { name: "AI allowance" })).toContainText(/0 of \d+ AI runs used today/);
+    await expect(page.getByRole("region", { name: "Your allowances" })).toContainText(/AI runs: 0 of \d+ used today/);
     await expectNoA11yViolations(page);
     await account.getByRole("button", { name: "Sign out" }).click();
 
@@ -252,6 +252,6 @@ test.describe("Accounts", () => {
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    await expect(page).toHaveURL(/127\.0\.0\.1:4101\/home$/);
+    await expect(page).toHaveURL(new URL("/home", test.info().project.use.baseURL!).href); // this app's own /home, whatever port the run uses
   });
 });

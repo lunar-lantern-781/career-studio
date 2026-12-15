@@ -45,6 +45,7 @@ const skill = (name: string, patch: Partial<SkillDraft> = {}): SkillDraft => ({
   ...patch,
 });
 const draft = (skills: SkillDraft[] = [], patch: Partial<ProfileDraft> = {}): ProfileDraft => ({
+  links: { linkedin: "", github: "", portfolio: "", website: "" },
   fullName: "",
   currentTitle: "",
   currentClient: "",
@@ -82,6 +83,8 @@ describe("fromDto / toSaveBody", () => {
       targetRole: "Software Engineer",
       roleCode: "15-1252.00",
       seniority: "senior",
+      // Links are always sent; an empty one is null (not set).
+      links: { linkedin: null, github: null, portfolio: null, website: null },
       skills: dto.skills,
     });
   });

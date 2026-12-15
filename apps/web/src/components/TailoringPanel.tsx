@@ -245,7 +245,7 @@ export function TailoringPanel({
               Propose changes to your base resume for this position. You choose which ones to use, and they go into a new copy:
               your base resume is never changed.{" "}
               {aiEnabled
-                ? "The AI agent rewords bullet points and the summary and reorders skills. It is sent your base resume without your name or contact details, your skills, the job description and any client research."
+                ? "The AI agent rewords bullet points and the summary and reorders skills. It is sent your base resume without your name or contact details, your skills, the job description and any company research."
                 : "Without the AI agent only the order of your skills is changed, on this computer; nothing is reworded and nothing is sent anywhere."}
             </p>
           )}

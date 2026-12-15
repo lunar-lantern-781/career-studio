@@ -96,7 +96,7 @@ public static partial class DesignRules
         Range(errors, "design.marginsIn", d.MarginsIn, MarginsInMin, MarginsInMax, "in");
         Range(errors, "design.lineSpacing", d.LineSpacing, LineSpacingMin, LineSpacingMax, "");
         Range(errors, "design.paragraphSpacingPt", d.ParagraphSpacingPt, ParagraphSpacingPtMin, ParagraphSpacingPtMax, "pt");
-        if (!ColorPattern().IsMatch(d.AccentColor)) errors.Add("design.accentColor", "Accent colour must be a #RRGGBB value.");
+        if (!ColorPattern().IsMatch(d.AccentColor)) errors.Add("design.accentColor", "Accent color must be a #RRGGBB value.");
         if (d.PageTarget is not (null or 1 or 2)) errors.Add("design.pageTarget", "Page target must be 1, 2 or flexible.");
 
         return errors;

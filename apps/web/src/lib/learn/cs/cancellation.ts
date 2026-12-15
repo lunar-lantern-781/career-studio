@@ -19,7 +19,7 @@ try
 }
 catch (OperationCanceledException)
 {
-    Console.WriteLine("Cancelled");
+    Console.WriteLine("Canceled");
 }
 
 async Task SlowSearchAsync(CancellationToken token)
@@ -101,18 +101,18 @@ export const cancellation: StepLesson = {
       ],
       callout: { kind: "key", text: "The caller holds the source and decides when to cancel. The work holds only the token and can only listen." },
       changes: [{ sign: "+", text: "CancellationTokenSource" }, { sign: "~", text: "The search stops early" }],
-      code: cs(TOKEN, { line: [3, 6, 15], variables: [{ name: "cts", value: "cancelled", changed: true }, { name: "search", value: "Task (cancelled)", changed: true }], stack: ["(program)"], output: ["Cancelled"] }),
+      code: cs(TOKEN, { line: [3, 6, 15], variables: [{ name: "cts", value: "canceled", changed: true }, { name: "search", value: "Task (canceled)", changed: true }], stack: ["(program)"], output: ["Canceled"] }),
     },
     {
       short: "Not an error",
       kind: "technique",
-      title: "Being cancelled is not a failure",
+      title: "Being canceled is not a failure",
       body: [
         "`OperationCanceledException` is how cancellation travels up through the awaits. It means: stopped on request. Catch it where you can say so, and do not log it as an error.",
         "Everything in .NET that waits accepts a token: `HttpClient`, database queries, file and network calls. Passing it along is usually all you have to do.",
       ],
       callout: { kind: "know", text: "By convention the token is a method's last parameter, named cancellationToken or ct." },
-      code: cs(TOKEN, { line: [8, 10], variables: [{ name: "cts", value: "cancelled" }], stack: ["(program)"], output: ["Cancelled"] }),
+      code: cs(TOKEN, { line: [8, 10], variables: [{ name: "cts", value: "canceled" }], stack: ["(program)"], output: ["Canceled"] }),
     },
     {
       short: "Ignored",
@@ -139,7 +139,7 @@ export const cancellation: StepLesson = {
         "A token that reaches a method and goes no further is the most common cancellation bug. Pass it to every call that accepts one.",
       ],
       callout: { kind: "watch", text: "An unused cancellationToken parameter is a broken promise to the caller. Pass it on or do not accept it." },
-      code: cs(IGNORED, { line: 7, variables: [{ name: "cts", value: "cancelled after 50 ms" }, { name: "token", value: "never looked at", scope: "in SlowSearchAsync" }], stack: ["(program)"], output: ["Finished anyway"] }),
+      code: cs(IGNORED, { line: 7, variables: [{ name: "cts", value: "canceled after 50 ms" }, { name: "token", value: "never looked at", scope: "in SlowSearchAsync" }], stack: ["(program)"], output: ["Finished anyway"] }),
     },
     {
       short: "Timeouts",
@@ -150,7 +150,7 @@ export const cancellation: StepLesson = {
         "This is how to put a limit on a call to a slow service: the caller decides how long it is willing to wait.",
       ],
       changes: [{ sign: "~", text: "Task.Delay(300) → Task.Delay(300, token)" }, { sign: "~", text: "Stops at 50 ms" }],
-      code: cs(TIMEOUT, { line: [1, 4, 13], variables: [{ name: "cts", value: "cancelled after 50 ms", changed: true }], stack: ["(program)"], output: ["Took too long"] }),
+      code: cs(TIMEOUT, { line: [1, 4, 13], variables: [{ name: "cts", value: "canceled after 50 ms", changed: true }], stack: ["(program)"], output: ["Took too long"] }),
     },
     {
       short: "Your own loop",
@@ -160,8 +160,8 @@ export const cancellation: StepLesson = {
         "Work that computes without awaiting anything has to check for itself. `ThrowIfCancellationRequested` throws if the flag is up and does nothing otherwise.",
         "This loop would run for ever. After 50 ms the check throws and it stops. In real code, check once per item or per batch, not millions of times a second.",
       ],
-      callout: { kind: "know", text: "In ASP.NET Core, add a CancellationToken parameter to an endpoint and it is cancelled when the client disconnects." },
-      code: cs(LOOP, { line: [13, 14], variables: [{ name: "cts", value: "cancelled after 50 ms" }], stack: ["(program)", "Count(token)"], output: ["Stopped"] }),
+      callout: { kind: "know", text: "In ASP.NET Core, add a CancellationToken parameter to an endpoint and it is canceled when the client disconnects." },
+      code: cs(LOOP, { line: [13, 14], variables: [{ name: "cts", value: "canceled after 50 ms" }], stack: ["(program)", "Count(token)"], output: ["Stopped"] }),
     },
     {
       short: "Recap",
@@ -169,7 +169,7 @@ export const cancellation: StepLesson = {
       title: "Recap",
       body: [
         "A `CancellationTokenSource` asks for work to stop; its token carries the request. Work stops only where the token is checked, so pass it to every call that takes one.",
-        "A timeout is a source that cancels itself. Being cancelled arrives as `OperationCanceledException`, which is an outcome to handle, not an error to log.",
+        "A timeout is a source that cancels itself. Being canceled arrives as `OperationCanceledException`, which is an outcome to handle, not an error to log.",
       ],
       code: cs(TIMEOUT, { stack: [], output: ["Took too long"] }),
     },
@@ -188,7 +188,7 @@ export const cancellation: StepLesson = {
       why: "A source created with a delay cancels itself after that time, and the call stops when it observes the token.",
     },
     {
-      question: "A request was cancelled and OperationCanceledException reached your handler. How should it be treated?",
+      question: "A request was canceled and OperationCanceledException reached your handler. How should it be treated?",
       options: ["As a normal outcome: the work was stopped on request", "As a bug to fix", "As an out-of-memory condition", "By retrying immediately"],
       answer: 0,
       why: "It reports that cancellation happened as asked. Logging it as an error fills the logs with noise.",

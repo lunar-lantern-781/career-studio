@@ -15,7 +15,8 @@ public sealed class ResumeImportManager(
     RuleBasedResumeExtractor rules,
     RelatedSkills related,
     ILogger<ResumeImportManager> logger,
-    Ai.Managers.AiBudget? aiBudget = null)
+    Ai.Managers.AiBudget? aiBudget = null,
+    ProfileManager? profiles = null)
 {
     public const string MethodAi = "ai";
     public const string MethodBasic = "basic";
@@ -52,13 +53,35 @@ public sealed class ResumeImportManager(
 
         extraction = ResumeExtractionRules.Clean(extraction ?? rules.Extract(text), related);
 
-        if (extraction.Skills.Count == 0) warnings.Add("No skills were recognised. You can add them by hand.");
+        if (extraction.Skills.Count == 0) warnings.Add("No skills were recognized. You can add them by hand.");
         if (method == MethodBasic && (extraction.FullName is null || extraction.CurrentTitle is null || extraction.CurrentClient is null))
             warnings.Add("Some details could not be found. Fill in the empty fields yourself.");
 
         var built = ImportedResumeBuilder.Build(extraction.FullName, extraction.Resume);
         warnings.AddRange(built.Warnings);
 
-        return new ResumeImportDto(extraction.FullName, extraction.CurrentTitle, extraction.CurrentClient, extraction.Skills, method, warnings, built.Content);
+        var records = await ProposeRecordsAsync(extraction, text, method, ct);
+        return new ResumeImportDto(extraction.FullName, extraction.CurrentTitle, extraction.CurrentClient, extraction.Skills, method, warnings, built.Content, records);
+    }
+
+    /// <summary>
+    /// The jobs, projects, education, certifications and links the resume holds, as a proposal marked new, same or changed against
+    /// the profile (ADR 0054). The AI reader supplies them all; the built-in reader supplies the links and says what it could not read.
+    /// </summary>
+    private async Task<ImportedRecordsDto> ProposeRecordsAsync(ResumeExtraction extraction, string text, string method, CancellationToken ct)
+    {
+        ImportedRecordsDto records;
+        if (extraction.Resume is { } imported)
+        {
+            var mapped = ProfileImportRecords.FromImported(imported, t => rules.FindMentions(t).Select(m => m.Name).ToList());
+            records = mapped.Records with { Notes = mapped.Warnings };
+        }
+        else
+        {
+            records = new ImportedRecordsDto(ProfileImportRecords.LinksIn(text), [], [], [], []);
+            if (method == MethodBasic)
+                records = records with { Notes = ["The built-in reader cannot read work history or projects. Use the AI reader or \"Fill from my base resume\", or type them in."] };
+        }
+        return profiles is null ? records : ProfileImportRecords.Mark(records, (await profiles.GetAsync(ct)).Value);
     }
 }

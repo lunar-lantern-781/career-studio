@@ -9,7 +9,7 @@ export const survivingFailure: StepLesson = {
   slug: "surviving-a-failure-on-aws",
   module: "cloud",
   title: "Surviving a failure on AWS",
-  summary: "Availability zones, health checks and Auto Scaling: how an application keeps running when a server, or a whole data centre, stops.",
+  summary: "Availability zones, health checks and Auto Scaling: how an application keeps running when a server, or a whole data center, stops.",
   minutes: 10,
   level: "Beginner",
   learn: [
@@ -24,7 +24,7 @@ export const survivingFailure: StepLesson = {
       kind: "problem",
       title: "Everything in one building",
       body: [
-        "The shop runs on two servers on AWS (EC2 instances), both in the same data centre. One night that building loses power.",
+        "The shop runs on two servers on AWS (EC2 instances), both in the same data center. One night that building loses power.",
         "Both servers go at once. Having two did not help, because they shared the thing that failed.",
       ],
       callout: { kind: "watch", text: "Two copies only protect you if they do not fail together." },
@@ -39,10 +39,10 @@ export const survivingFailure: StepLesson = {
       kind: "solution",
       title: "Spread across availability zones",
       body: [
-        "An AWS region, such as Ohio, is made of several availability zones: separate data centres with their own power and network, a few miles apart.",
+        "An AWS region, such as Ohio, is made of several availability zones: separate data centers with their own power and network, a few miles apart.",
         "Put one server in zone A and one in zone B. Now a failure in one building leaves the other running.",
       ],
-      callout: { kind: "key", text: "Availability zone: an independent data centre within a region. Use at least two." },
+      callout: { kind: "key", text: "Availability zone: an independent data center within a region. Use at least two." },
       changes: [{ sign: "~", text: "Server 2 moved to zone B" }, { sign: "+", text: "Load balancer across both zones" }],
       scene: {
         stats: [stat("Zones in use", "2", "good"), stat("Servers running", "2 of 2", "good")],

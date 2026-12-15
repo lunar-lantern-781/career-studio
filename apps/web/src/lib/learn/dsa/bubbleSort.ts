@@ -8,11 +8,11 @@ export const bubbleSort: StepLesson = {
   slug: "dsa-bubble-sort",
   module: "dsa-sorting",
   title: "Bubble sort: your first sorting algorithm",
-  summary: "Sort a list by swapping neighbours that are in the wrong order. Watch the biggest number bubble to the end, and count what it costs.",
+  summary: "Sort a list by swapping neighbors that are in the wrong order. Watch the biggest number bubble to the end, and count what it costs.",
   minutes: 12,
   level: "Beginner",
   learn: [
-    { text: "How comparing and swapping neighbours sorts a list", atStep: 3 },
+    { text: "How comparing and swapping neighbors sorts a list", atStep: 3 },
     { text: "Why each pass can stop one cell earlier", atStep: 6 },
     { text: "How the sort notices it has finished early", atStep: 7 },
     { text: "Why bubble sort is too slow for big lists", atStep: 8 },
@@ -24,10 +24,10 @@ export const bubbleSort: StepLesson = {
       title: "Five numbers in the wrong order",
       body: [
         "A computer cannot glance at a list and see the order as you can. It can do two small things: compare two numbers, and swap two numbers.",
-        "Bubble sort uses the simplest rule there is. Walk along the list, and wherever two neighbours are in the wrong order, swap them.",
+        "Bubble sort uses the simplest rule there is. Walk along the list, and wherever two neighbors are in the wrong order, swap them.",
       ],
       predict: {
-        question: "After one walk from left to right, swapping wrong neighbours, what is certain?",
+        question: "After one walk from left to right, swapping wrong neighbors, what is certain?",
         options: ["The smallest number is first", "The biggest number is last", "The whole list is sorted", "Nothing is certain"],
         answer: 1,
         why: "Once the walk reaches the biggest number, it wins every comparison and is carried all the way to the end.",
@@ -37,7 +37,7 @@ export const bubbleSort: StepLesson = {
     {
       short: "Compare",
       kind: "technique",
-      title: "Compare two neighbours",
+      title: "Compare two neighbors",
       body: [
         "`i` is 0, so the program compares position 0 with position 1: 5 and 2.",
         "5 is bigger than 2 and stands to its left. In a sorted list the smaller one comes first, so these two are the wrong way round.",
@@ -51,7 +51,7 @@ export const bubbleSort: StepLesson = {
       title: "Wrong order: swap them",
       body: [
         "The two change places. 5 has moved one cell to the right, and `swapped` is now true: this pass changed something.",
-        "The walk then moves on one cell and compares the next two neighbours. 5 meets 8, and those are already in order, so nothing happens.",
+        "The walk then moves on one cell and compares the next two neighbors. 5 meets 8, and those are already in order, so nothing happens.",
       ],
       changes: [{ sign: "~", text: "5 and 2 change places" }, { sign: "~", text: "swapped: false → true" }],
       code: run.at("swap"),
@@ -96,7 +96,7 @@ export const bubbleSort: StepLesson = {
       title: "A pass with no swaps means it is sorted",
       body: [
         "Here the same program is given a list that is already in order. It walks once, compares four pairs, and swaps nothing.",
-        "If no neighbours are in the wrong order, the list is sorted. `swapped` is still false, so the program stops instead of doing three more useless passes.",
+        "If no neighbors are in the wrong order, the list is sorted. `swapped` is still false, so the program stops instead of doing three more useless passes.",
       ],
       code: sorted.at("early"),
     },
@@ -167,7 +167,7 @@ export const bubbleSort: StepLesson = {
       kind: "recap",
       title: "Bubble sort, and why to move on from it",
       body: [
-        "Walk the list, swapping neighbours that are in the wrong order. Each pass settles the biggest number left, so each pass is one shorter. A pass with no swaps means it is done.",
+        "Walk the list, swapping neighbors that are in the wrong order. Each pass settles the biggest number left, so each pass is one shorter. A pass with no swaps means it is done.",
         "It costs about n² ÷ 2 comparisons, which is fine for ten items and hopeless for a million. The sorting lessons that follow get that down to n × log n.",
       ],
       code: run.last,
@@ -184,7 +184,7 @@ export const bubbleSort: StepLesson = {
       question: "A pass finishes and swapped is still false. What does that mean?",
       options: ["The list is sorted, so stop", "The pass must be run again", "The list is empty", "There was an error"],
       answer: 0,
-      why: "No two neighbours were in the wrong order, and a list where every neighbouring pair is in order is sorted.",
+      why: "No two neighbors were in the wrong order, and a list where every neighboring pair is in order is sorted.",
     },
     {
       question: "A list becomes ten times longer. Roughly how much more work does bubble sort do?",

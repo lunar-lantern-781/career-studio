@@ -28,7 +28,7 @@ public sealed record JobRecruitersDto(IReadOnlyList<PublishedContactDto> Confirm
 public sealed record NetworkSearchDto(IReadOnlyList<PublishedContactDto> Contacts, int Total, IReadOnlyList<EmailContactDto> FromEmail, IReadOnlyList<SearchLink> Search,
     IReadOnlyList<string> Industries);
 
-public sealed record NetworkOverviewDto(int Contacts, int RemindersDue, int MessagesThisMonth, int AiMessagesLeft, bool AiEnabled);
+public sealed record NetworkOverviewDto(int Contacts, int RemindersDue, int MessagesThisMonth, int AiMessagesLeft, bool AiEnabled, int AiMessagesLimit = 0);
 
 public sealed record ContactRequest(string? Name, string? Title, string? Company, string? Kind, string? Email, string? Phone, string? ProfileUrl,
     string? Location, string? Specialization, string? Notes, string? Stage);

@@ -1,5 +1,6 @@
 "use client";
 
+import { CLAIM } from "@/lib/copy";
 import { useEffect, useRef } from "react";
 
 /**
@@ -98,7 +99,7 @@ export function HeroProof() {
         <span className="dh-tally is-zero">
           <b>0</b> made up
         </span>
-        <span className="dh-cap">Every change is shown to you before the file is made.</span>
+        <span className="dh-cap">{CLAIM}</span>
       </figcaption>
     </figure>
   );

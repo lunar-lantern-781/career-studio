@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, describeError, type AiUsage as Usage } from "@/lib/api";
 import { useSession } from "./Session";
 
-const STEP: Record<string, string> = { extraction: "Reading a resume", analysis: "Analysis", research: "Client research", tailoring: "Tailoring" };
+const STEP: Record<string, string> = { extraction: "Reading a resume", analysis: "Analysis", research: "Company research", tailoring: "Tailoring" };
 const number = (n: number) => n.toLocaleString("en-US");
 const dollars = (n: number | null) => (n === null ? "not known" : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
 const time = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });

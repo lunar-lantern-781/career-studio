@@ -30,7 +30,10 @@ public static class SkillSources
     public const string Resume = "resume";
     /// <summary>Picked from the "goes with your skills" suggestions.</summary>
     public const string Related = "related";
-    public static readonly IReadOnlyList<string> All = [Manual, Role, LinkedIn, Resume, Related];
+    /// <summary>First named on a job or a project (ADR 0054). Such a skill goes when its last use goes.</summary>
+    public const string Experience = "experience";
+    public const string Project = "project";
+    public static readonly IReadOnlyList<string> All = [Manual, Role, LinkedIn, Resume, Related, Experience, Project];
 }
 
 public static class Seniorities

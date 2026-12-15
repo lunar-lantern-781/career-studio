@@ -137,6 +137,8 @@ export interface NetworkOverview {
   remindersDue: number;
   messagesThisMonth: number;
   aiMessagesLeft: number;
+  /** AI-written messages an account may have in a month. */
+  aiMessagesLimit?: number;
   aiEnabled: boolean;
 }
 

@@ -8,7 +8,13 @@ public sealed record ImportedResume(
     IReadOnlyList<ImportedJob>? Experience,
     IReadOnlyList<ImportedEducation>? Education,
     IReadOnlyList<ImportedCertification>? Certifications,
-    IReadOnlyList<ImportedSkillGroup>? SkillGroups);
+    IReadOnlyList<ImportedSkillGroup>? SkillGroups,
+    string? Github = null, string? Website = null,
+    IReadOnlyList<ImportedProject>? Projects = null);
+
+/// <summary>A project the resume lists apart from a job. <c>Kind</c> is one of <see cref="ProjectKinds"/>, else it is treated as personal.</summary>
+public sealed record ImportedProject(
+    string? Title, string? Role, string? Kind, string? Description, string? Start, string? End, bool Current, string? Url, IReadOnlyList<string?>? Technologies);
 
 public sealed record ImportedJob(
     string? Employer, string? Client, string? Title, string? Location, string? Start, string? End, bool Current, IReadOnlyList<string?>? Bullets);

@@ -79,48 +79,41 @@ export function CourseView() {
       </div>
 
       <ol className="learn-modules" style={courseStyle(key)}>
-        {modules.map((m, index) => (
-          <li key={m.key} className={`card${m.lessons.length === 0 ? " is-coming" : ""}`}>
+        {modules.filter((m) => m.lessons.length > 0).map((m, index) => (
+          <li key={m.key} className="card">
             <div className="learn-module-head">
               <h2>
                 <span className="learn-step-number">{index + 1}</span> {m.title}
               </h2>
-              {m.lessons.length > 0 ? (
-                <span className="badge">
-                  {doneCount(progress, m.lessons.map((l) => l.slug))} of {m.lessons.length} done
-                </span>
-              ) : (
-                <span className="badge">Coming</span>
-              )}
+              <span className="badge">
+                {doneCount(progress, m.lessons.map((l) => l.slug))} of {m.lessons.length} done
+              </span>
             </div>
             <p className="muted">{m.about}</p>
-            {m.lessons.length > 0 && (
-              <ul className="learn-lessons" aria-label={`${m.title} lessons`}>
-                {m.lessons.map((lesson) => {
-                  const mine = progress[lesson.slug];
-                  const state = mine?.done ? "done" : mine ? "begun" : "new";
-                  return (
-                    <li key={lesson.slug} className={`is-${state}${upNext?.slug === lesson.slug ? " is-next" : ""}`}>
-                      <span className="learn-lesson-mark" aria-hidden="true">
-                        {state === "done" ? "✓" : state === "begun" ? "…" : ""}
+            <ul className="learn-lessons" aria-label={`${m.title} lessons`}>
+              {m.lessons.map((lesson) => {
+                const mine = progress[lesson.slug];
+                const state = mine?.done ? "done" : mine ? "begun" : "new";
+                return (
+                  <li key={lesson.slug} className={`is-${state}${upNext?.slug === lesson.slug ? " is-next" : ""}`}>
+                    <span className="learn-lesson-mark" aria-hidden="true">
+                      {state === "done" ? "✓" : state === "begun" ? "…" : ""}
+                    </span>
+                    <div className="learn-lesson-body">
+                      <Link href={lessonPath(lesson)} className="learn-lesson-link">
+                        {lesson.title}
+                      </Link>
+                      {drafts.has(lesson.slug) && <span className="badge">Draft: only you see this</span>}
+                      <span className="hint">
+                        {lesson.minutes} min · {lesson.stepCount} steps · {lesson.level}
+                        {mine?.done ? " · Finished" : mine ? ` · Step ${mine.step} of ${lesson.stepCount}` : ""}
                       </span>
-                      <div className="learn-lesson-body">
-                        <Link href={lessonPath(lesson)} className="learn-lesson-link">
-                          {lesson.title}
-                        </Link>
-                        {drafts.has(lesson.slug) && <span className="badge">Draft: only you see this</span>}
-                        <span className="hint">
-                          {lesson.minutes} min · {lesson.stepCount} steps · {lesson.level}
-                          {mine?.done ? " · Finished" : mine ? ` · Step ${mine.step} of ${lesson.stepCount}` : ""}
-                        </span>
-                        <p>{lesson.summary}</p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <p className="hint">Coming: {m.coming.join(", ")}.</p>
+                      <p>{lesson.summary}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </li>
         ))}
       </ol>

@@ -103,7 +103,7 @@ public sealed class PositionManager(
         var errors = new ValidationErrors();
         if (title is null) errors.Add("title", "Enter the job title.");
         else if (title.Length > PositionLimits.MaxTitle) errors.Add("title", $"Job title must be {PositionLimits.MaxTitle} characters or fewer.");
-        if (client is { Length: > PositionLimits.MaxClient }) errors.Add("clientName", $"Client name must be {PositionLimits.MaxClient} characters or fewer.");
+        if (client is { Length: > PositionLimits.MaxClient }) errors.Add("clientName", $"Company name must be {PositionLimits.MaxClient} characters or fewer.");
         if (description.Length < PositionLimits.MinDescription) errors.Add("description", "Paste the job description (at least a few sentences).");
         else if (description.Length > PositionLimits.MaxDescription) errors.Add("description", $"The job description must be {PositionLimits.MaxDescription:N0} characters or fewer.");
 
@@ -212,7 +212,7 @@ public sealed class PositionManager(
                 await aiBudget.RefundAsync(e, ct);
                 // Our own message only: no job description, profile data, key or provider response is logged.
                 logger.LogWarning("Job analysis agent failed, using basic analysis instead: {Reason}", e.Message);
-                warnings.Add("The AI agent was not available, so basic analysis was used. It only recognises named skills.");
+                warnings.Add("The AI agent was not available, so basic analysis was used. It only recognizes named skills.");
             }
         }
 
@@ -226,7 +226,7 @@ public sealed class PositionManager(
             inResume = skill => KeywordMatch.Covers(content, skill, reader, related);
         }
         var result = JobAnalysisRules.Enforce(raw, skills.Select(s => s.Name).ToList(), position.Description, related, inResume);
-        if (result.Requirements.Count == 0) warnings.Add("No requirements were recognised in this description.");
+        if (result.Requirements.Count == 0) warnings.Add("No requirements were recognized in this description.");
 
         var row = new PositionAnalysis
         {
@@ -323,7 +323,7 @@ public sealed class PositionManager(
     {
         var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
         if (string.IsNullOrWhiteSpace(position.ClientName))
-            throw new StateConflictException("client_missing", "This position has no client name to research.");
+            throw new StateConflictException("client_missing", "This position has no company name to research.");
 
         if (!fresh)
         {
@@ -344,12 +344,12 @@ public sealed class PositionManager(
             }
         }
         if (!researcher.IsConfigured)
-            throw new AiUnavailableException("Client research needs the AI provider, which is not configured.");
+            throw new AiUnavailableException("Company research needs the AI provider, which is not configured.");
 
         if (await aiBudget.TryUseAsync(ct) is { } refused)
             throw new AccountException(429, "ai_limit_reached", refused == Ai.Managers.AiBudget.UnconfirmedMessage
-                ? "Confirm your email address to use client research: open the link we emailed you."
-                : refused.Replace(", so the built-in rules were used instead", ", and client research needs it"));
+                ? "Confirm your email address to use company research: open the link we emailed you."
+                : refused.Replace(", so the built-in rules were used instead", ", and company research needs it"));
 
         ClientBrief brief;
         try
@@ -361,7 +361,7 @@ public sealed class PositionManager(
         {
             await aiBudget.RefundAsync(e, ct);
             logger.LogWarning("Client research failed: {Reason}", e.Message);
-            throw new AiUnavailableException("The client could not be researched just now. Try again in a moment.");
+            throw new AiUnavailableException("The company could not be researched just now. Try again in a moment.");
         }
         if (brief.Summary.Length == 0)
             throw new AiUnavailableException("The research came back empty. Try again in a moment.");

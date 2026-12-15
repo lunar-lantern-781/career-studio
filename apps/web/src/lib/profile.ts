@@ -1,11 +1,12 @@
 import type { ResumeContent } from "./types";
+import { validateLinks } from "./profileRecords";
 
 // Pure profile-editing logic (no React, no network) so it can be unit-tested directly.
 // Limits mirror ProfileLimits on the server, which remains the authority.
 
 export type SkillKind = "technology" | "professional" | "knowledge";
 export type SkillLevel = "beginner" | "intermediate" | "advanced" | "expert";
-export type SkillSource = "manual" | "role" | "linkedin" | "resume" | "related";
+export type SkillSource = "manual" | "role" | "linkedin" | "resume" | "related" | "experience" | "project";
 
 export interface ProfileSkillDto {
   id: string;
@@ -16,6 +17,11 @@ export interface ProfileSkillDto {
   years: number | null;
   topStrength: boolean;
   source: SkillSource;
+  /** Months of dated jobs and projects that used the skill, overlaps counted once; null when none is dated. */
+  usedMonths?: number | null;
+  /** Jobs and projects that used it but have no start month. */
+  undatedUses?: number;
+  usedIn?: { kind: "experience" | "project"; id: string; label: string }[];
 }
 
 export interface BaseResume {
@@ -35,6 +41,168 @@ export interface ProfileDto {
   seniority: string | null;
   skills: ProfileSkillDto[];
   updatedAt: string;
+  links?: ProfileLinks;
+  experience?: ExperienceDto[];
+  projects?: ProjectDto[];
+  education?: EducationDto[];
+  certifications?: CertificationDto[];
+}
+
+// ---- The full profile (ADR 0054): records saved one at a time with the profile's ETag ----
+
+export interface ProfileLinks {
+  linkedin: string | null;
+  github: string | null;
+  portfolio: string | null;
+  website: string | null;
+}
+
+export interface SkillRef {
+  id: string;
+  name: string;
+}
+
+export type RecordSource = "manual" | "resume" | "base-resume";
+export type ProjectKind = "freelance" | "personal" | "academic" | "open-source";
+
+/** Months are "YYYY-MM"; null means unknown. */
+export interface ExperienceDto {
+  id: string;
+  employer: string;
+  client: string | null;
+  title: string;
+  location: string | null;
+  start: string | null;
+  end: string | null;
+  current: boolean;
+  bullets: string[];
+  skills: SkillRef[];
+  source: RecordSource;
+}
+
+export interface ProjectDto {
+  id: string;
+  kind: ProjectKind;
+  title: string;
+  role: string | null;
+  description: string | null;
+  start: string | null;
+  end: string | null;
+  current: boolean;
+  repositoryUrl: string | null;
+  liveUrl: string | null;
+  experienceId: string | null;
+  skills: SkillRef[];
+  source: RecordSource;
+  client?: string | null;
+}
+
+export interface EducationDto {
+  id: string;
+  institution: string;
+  degree: string | null;
+  field: string | null;
+  start: string | null;
+  graduation: string | null;
+  honors: string | null;
+  source: RecordSource;
+}
+
+export interface CertificationDto {
+  id: string;
+  name: string;
+  issuer: string | null;
+  earned: string | null;
+  expires: string | null;
+  credentialUrl: string | null;
+  source: RecordSource;
+}
+
+/** What is sent to add or change one record. Skills are sent by name; a new one is added to the profile. */
+export interface SaveExperience {
+  employer: string;
+  client?: string | null;
+  title: string;
+  location?: string | null;
+  start?: string | null;
+  end?: string | null;
+  current: boolean;
+  bullets?: string[];
+  skills?: string[];
+}
+
+export interface SaveProject {
+  kind: ProjectKind;
+  title: string;
+  role?: string | null;
+  client?: string | null;
+  description?: string | null;
+  start?: string | null;
+  end?: string | null;
+  current: boolean;
+  repositoryUrl?: string | null;
+  liveUrl?: string | null;
+  experienceId?: string | null;
+  skills?: string[];
+}
+
+export interface SaveEducation {
+  institution: string;
+  degree?: string | null;
+  field?: string | null;
+  start?: string | null;
+  graduation?: string | null;
+  honors?: string | null;
+}
+
+export interface SaveCertification {
+  name: string;
+  issuer?: string | null;
+  earned?: string | null;
+  expires?: string | null;
+  credentialUrl?: string | null;
+}
+
+export type RecordSection = "experience" | "projects" | "education" | "certifications";
+
+/** `changed` means the same record with other details; `same` is already in the profile. */
+export interface ProposedItem<T> {
+  status: "new" | "same" | "changed";
+  existingId: string | null;
+  /** Names the item inside one proposal, so a project can say which job it belongs to. */
+  key: string;
+  item: T;
+  experienceKey?: string | null;
+}
+
+export interface ImportedRecords {
+  /** What could not be read or was left out, in words. */
+  notes?: string[];
+  links: ProfileLinks | null;
+  experience: ProposedItem<SaveExperience>[];
+  projects: ProposedItem<SaveProject>[];
+  education: ProposedItem<SaveEducation>[];
+  certifications: ProposedItem<SaveCertification>[];
+}
+
+export interface ApplyItem<T> {
+  /** Updates this record instead of adding a new one. */
+  replaceId?: string | null;
+  key?: string | null;
+  item: T;
+  experienceKey?: string | null;
+  /** For an update (`replaceId`): the fields to change, named as in the save body. Absent: only blanks are filled. */
+  fields?: string[] | null;
+}
+
+export interface ApplyImport {
+  /** `resume` (an upload, the default) or `base-resume`. */
+  source?: "resume" | "base-resume";
+  links?: Partial<ProfileLinks> | null;
+  experience?: ApplyItem<SaveExperience>[];
+  projects?: ApplyItem<SaveProject>[];
+  education?: ApplyItem<SaveEducation>[];
+  certifications?: ApplyItem<SaveCertification>[];
 }
 
 export interface RoleMatch {
@@ -81,7 +249,11 @@ export interface SkillDraft {
   source: SkillSource;
 }
 
+export type LinkDraft = Record<keyof ProfileLinks, string>;
+export const EMPTY_LINKS: LinkDraft = { linkedin: "", github: "", portfolio: "", website: "" };
+
 export interface ProfileDraft {
+  links: LinkDraft;
   fullName: string;
   currentTitle: string;
   currentClient: string;
@@ -121,6 +293,12 @@ const sameName = (a: string, b: string) => cleanName(a).toLowerCase() === cleanN
 
 export function fromDto(dto: ProfileDto): ProfileDraft {
   return {
+    links: {
+      linkedin: dto.links?.linkedin ?? "",
+      github: dto.links?.github ?? "",
+      portfolio: dto.links?.portfolio ?? "",
+      website: dto.links?.website ?? "",
+    },
     fullName: dto.fullName ?? "",
     currentTitle: dto.currentTitle ?? "",
     currentClient: dto.currentClient ?? "",
@@ -163,6 +341,13 @@ export function toSaveBody(draft: ProfileDraft) {
     targetRole: draft.targetRole.trim() || null,
     roleCode: draft.roleCode,
     seniority: draft.seniority || null,
+    // Always sent: an empty link is simply not set.
+    links: {
+      linkedin: draft.links.linkedin.trim() || null,
+      github: draft.links.github.trim() || null,
+      portfolio: draft.links.portfolio.trim() || null,
+      website: draft.links.website.trim() || null,
+    },
     skills: draft.skills.map((s) => {
       const years = parseYears(s.years);
       return {
@@ -228,7 +413,7 @@ export type PersonField = "fullName" | "currentTitle" | "currentClient";
 export const PERSON_FIELDS: { field: PersonField; label: string }[] = [
   { field: "fullName", label: "Name" },
   { field: "currentTitle", label: "Current position" },
-  { field: "currentClient", label: "Current client" },
+  { field: "currentClient", label: "Current company" },
 ];
 
 export interface DraftErrors {
@@ -236,13 +421,14 @@ export interface DraftErrors {
   currentTitle?: string;
   currentClient?: string;
   targetRole?: string;
+  links: Partial<Record<keyof ProfileLinks, string>>;
   /** Keyed by skill key, then field. */
   skills: Record<string, { name?: string; years?: string }>;
   count: number;
 }
 
 export function validate(draft: ProfileDraft): DraftErrors {
-  const errors: DraftErrors = { skills: {}, count: 0 };
+  const errors: DraftErrors = { skills: {}, links: {}, count: 0 };
   const add = (key: string, field: "name" | "years", message: string) => {
     (errors.skills[key] ??= {})[field] = message;
     errors.count++;
@@ -256,6 +442,11 @@ export function validate(draft: ProfileDraft): DraftErrors {
   }
   if (draft.targetRole.trim().length > LIMITS.maxTargetRole) {
     errors.targetRole = `Target role must be ${LIMITS.maxTargetRole} characters or fewer.`;
+    errors.count++;
+  }
+
+  for (const [field, message] of Object.entries(validateLinks(draft.links)) as [keyof ProfileLinks, string][]) {
+    errors.links[field] = message;
     errors.count++;
   }
 
@@ -274,7 +465,7 @@ export function validate(draft: ProfileDraft): DraftErrors {
 
 /** Maps server validation paths (e.g. `skills[2].name`) back onto the draft's rows. */
 export function applyServerErrors(draft: ProfileDraft, server: Record<string, string[]>): { errors: DraftErrors; other: string[] } {
-  const errors: DraftErrors = { skills: {}, count: 0 };
+  const errors: DraftErrors = { skills: {}, links: {}, count: 0 };
   const other: string[] = [];
   for (const [path, messages] of Object.entries(server)) {
     const message = messages[0] ?? "Invalid value.";
@@ -282,6 +473,9 @@ export function applyServerErrors(draft: ProfileDraft, server: Record<string, st
     const skill = match ? draft.skills[Number(match[1])] : undefined;
     if (match && skill) {
       (errors.skills[skill.key] ??= {})[match[2] as "name" | "years"] = message;
+      errors.count++;
+    } else if (/^links\.(linkedin|github|portfolio|website)$/.test(path)) {
+      errors.links[path.slice(6) as keyof ProfileLinks] = message;
       errors.count++;
     } else if (path === "targetRole" || path === "fullName" || path === "currentTitle" || path === "currentClient") {
       errors[path] = message;
@@ -345,8 +539,10 @@ export interface ResumeImport {
   currentTitle: string | null;
   currentClient: string | null;
   skills: { name: string; kind: SkillKind }[];
-  method: "ai" | "basic";
+  method: "ai" | "basic" | "base-resume";
   warnings: string[];
+  /** Proposed jobs, projects, education, certifications and links, marked against the profile. Nothing is stored. */
+  records?: ImportedRecords | null;
   /** The whole resume as content ready to save, when the reader could read the work history (AI only). */
   resume: ResumeContent | null;
 }

@@ -211,6 +211,9 @@ test.describe("Resume library", () => {
     await base.getByRole("button", { name: /More actions/ }).click();
     await expect(page.getByRole("menuitem", { name: /Delete permanently/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
+    // Back to the top first: the test tool's scroll for the menu clicks above ignores the bar's scroll padding and can leave the
+    // search box under the fixed top bar, which axe reads as a covered target (Sprint 02; same as jobs.spec).
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expectNoA11yViolations(page);
 
     // A search is a flat list, with each resume labelled by what it is for.

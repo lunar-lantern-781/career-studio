@@ -4,7 +4,7 @@ import { link, node, stat } from "../steps/build";
 const top = (note = "how long?") => node("site", "Shop website", "goal", 0, undefined, note);
 const second = (state?: "new") => [node("design", "Design", "doc", 1, state), node("build", "Build", "task", 1, state), node("content", "Content", "doc", 1, state), node("launch", "Launch", "milestone", 1, state)];
 const toSecond = [link("site", "design"), link("site", "build"), link("site", "content"), link("site", "launch")];
-const parts = (a?: string, b?: string, c?: string, state?: "new") => [node("catalogue", "Catalogue", "task", 3, state, a), node("basket", "Basket", "task", 3, state, b), node("payments", "Payments", "task", 3, state, c)];
+const parts = (a?: string, b?: string, c?: string, state?: "new") => [node("catalogue", "Catalog", "task", 3, state, a), node("basket", "Basket", "task", 3, state, b), node("payments", "Payments", "task", 3, state, c)];
 const toParts = [link("build", "catalogue"), link("build", "basket"), link("build", "payments")];
 
 export const workBreakdown: StepLesson = {
@@ -54,10 +54,10 @@ export const workBreakdown: StepLesson = {
       kind: "technique",
       title: "Keep splitting what is still too big",
       body: [
-        "\"Build\" is still too big to estimate. So split it the same way: the catalogue, the basket, the payments.",
+        "\"Build\" is still too big to estimate. So split it the same way: the catalog, the basket, the payments.",
         "The other three branches get the same treatment. Each level answers one question about the level above: what is this made of?",
       ],
-      changes: [{ sign: "+", text: "Build → Catalogue, Basket, Payments" }],
+      changes: [{ sign: "+", text: "Build → Catalog, Basket, Payments" }],
       scene: { stats: [stat("Levels", "3"), stat("Pieces under Build", "3")], nodes: [top("4 deliverables"), ...second(), ...parts(undefined, undefined, undefined, "new")], links: [...toSecond, ...toParts] },
     },
     {
@@ -68,7 +68,7 @@ export const workBreakdown: StepLesson = {
         "A piece is small enough when one person or small team can own it, say how long it takes, and know when it is done. Pieces at that level are called work packages.",
         "A common rule of thumb is 8 to 80 hours: more than a day, less than two weeks. Smaller, and you are managing a to-do list. Bigger, and it is still hiding surprises.",
       ],
-      callout: { kind: "know", text: "The 8/80 rule is a guide, not a law. On a two-year programme a work package may be a month. The test is whether it can be estimated and owned." },
+      callout: { kind: "know", text: "The 8/80 rule is a guide, not a law. On a two-year program a work package may be a month. The test is whether it can be estimated and owned." },
       changes: [{ sign: "~", text: "Each piece now has an estimate" }],
       scene: { stats: [stat("Build", "132 hours", "good"), stat("Work packages", "3")], nodes: [top("4 deliverables"), ...second(), ...parts("40 hours", "32 hours", "60 hours")], links: [...toSecond, ...toParts] },
     },
@@ -93,7 +93,7 @@ export const workBreakdown: StepLesson = {
         "The breakdown is also where the schedule comes from. The next lesson puts these pieces in order and finds which ones set the date.",
       ],
       changes: [{ sign: "~", text: "Every work package has an owner" }],
-      scene: { stats: [stat("Build", "172 hours", "good"), stat("Owned", "4 of 4", "good"), stat("Done", "1 of 4")], nodes: [top("4 deliverables"), ...second(), node("catalogue", "Catalogue", "task", 3, "done", "Asha, done"), node("basket", "Basket", "task", 3, undefined, "Ben, 32 h"), node("payments", "Payments", "task", 3, undefined, "Asha, 60 h"), node("testing", "Testing", "task", 3, undefined, "Chen, 40 h")], links: [...toSecond, ...toParts, link("build", "testing")] },
+      scene: { stats: [stat("Build", "172 hours", "good"), stat("Owned", "4 of 4", "good"), stat("Done", "1 of 4")], nodes: [top("4 deliverables"), ...second(), node("catalogue", "Catalog", "task", 3, "done", "Asha, done"), node("basket", "Basket", "task", 3, undefined, "Ben, 32 h"), node("payments", "Payments", "task", 3, undefined, "Asha, 60 h"), node("testing", "Testing", "task", 3, undefined, "Chen, 40 h")], links: [...toSecond, ...toParts, link("build", "testing")] },
     },
     {
       short: "Recap",

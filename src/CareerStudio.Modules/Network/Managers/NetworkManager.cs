@@ -63,7 +63,7 @@ public sealed class NetworkManager(
             await db.Set<SavedContact>().CountAsync(c => c.UserId == Me, ct),
             await db.Set<ContactReminder>().CountAsync(r => r.UserId == Me && r.DoneAt == null && r.DueAt <= Now.AddDays(1), ct),
             await db.Set<OutreachMessage>().CountAsync(m => m.UserId == Me && m.CreatedAt >= month, ct),
-            Math.Max(0, _options.MonthlyAiMessages - ai), model.IsConfigured);
+            Math.Max(0, _options.MonthlyAiMessages - ai), model.IsConfigured, _options.MonthlyAiMessages);
     }
 
     // ---- The person's own contacts ----

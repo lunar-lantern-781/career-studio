@@ -198,7 +198,7 @@ export const MODULES = [
   { key: "js-functions", title: "Functions and scope", about: "Where a name can be seen, and what a function remembers.", coming: ["this", "Higher-order functions", "Modules"] },
   { key: "js-async", title: "Asynchronous JavaScript", about: "How one thread does many things without waiting.", coming: ["Promises", "async and await", "Fetching data and handling errors"] },
   { key: "ts-basics", title: "Types and inference", about: "What a type is, and how mistakes are caught before the code runs.", coming: ["Interfaces and type aliases", "Optional and readonly", "Functions and their types"] },
-  { key: "ts-unions", title: "Unions and narrowing", about: "Values that can be one of several things, and how to tell which.", coming: ["Type guards", "The never type", "Modelling data with unions"] },
+  { key: "ts-unions", title: "Unions and narrowing", about: "Values that can be one of several things, and how to tell which.", coming: ["Type guards", "The never type", "Modeling data with unions"] },
   { key: "ts-generics", title: "Generics", about: "Code that works for any type and still knows which one it has.", coming: ["Generic types", "keyof and indexed types", "Utility types"] },
   { key: "cs-types", title: "Types and memory", about: "What a variable holds, and what copying it does.", coming: ["Boxing and unboxing", "Enums", "Generics"] },
   { key: "cs-linq", title: "Collections and LINQ", about: "Asking questions of data without writing the loops.", coming: ["IEnumerable and IQueryable", "Sets and queues", "Sorting and paging"] },

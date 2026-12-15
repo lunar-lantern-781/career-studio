@@ -22,7 +22,7 @@ export const queues: StepLesson = {
       kind: "problem",
       title: "Visit a tree one level at a time",
       body: [
-        "You have a tree and want its boxes level by level: the root, then its children, then their children. This is how you would print an organisation chart, or find everyone two steps from you in a network.",
+        "You have a tree and want its boxes level by level: the root, then its children, then their children. This is how you would print an organization chart, or find everyone two steps from you in a network.",
         "The trouble is that boxes on the same level are not joined to each other. From 3 there is no arrow to 10.",
       ],
       predict: {

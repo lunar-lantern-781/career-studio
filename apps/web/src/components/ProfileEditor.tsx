@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Tabs } from "./Tabs";
+import { Segmented, Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { learnLinkFor } from "@/lib/learn/skillLinks";
 import { RecruiterDetails } from "./RecruiterDetails";
@@ -14,6 +14,7 @@ import {
   addSkill,
   applyServerErrors,
   becauseLabel,
+  cleanName,
   canMarkTop,
   fromDto,
   groupForView,
@@ -29,7 +30,10 @@ import {
   updateSkill,
   validate,
   type DraftErrors,
+  type ApplyImport,
   type BaseResume,
+  type ProfileDto,
+  type ProfileSkillDto,
   type ProfileDraft,
   type RelatedSkill,
   type RoleMatch,
@@ -44,23 +48,36 @@ import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { OriginalFormat } from "./OriginalFormat";
 import { ResumeImportCard } from "./ResumeImportCard";
+import { EducationTab, ExperienceTab, ProjectsTab } from "./profile/RecordTabs";
+import { FillFromResume } from "./profile/FillFromResume";
+import { SkillWhere } from "./profile/SkillWhere";
+import type { RecordsContext } from "./profile/RecordSection";
+import {
+  LINK_FIELDS,
+  baseResumeIsNewer,
+  currentMonth,
+  hasNoRecords,
+  mergeRecordChange,
+  safeHref,
+} from "@/lib/profileRecords";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 type Suggestions = { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: RoleSkills };
 
-const NO_ERRORS: DraftErrors = { skills: {}, count: 0 };
+const NO_ERRORS: DraftErrors = { skills: {}, links: {}, count: 0 };
 const KINDS: SkillKind[] = ["technology", "professional", "knowledge"];
 const COLLAPSED_TECH = 24;
 const newKey = () => crypto.randomUUID();
 
-/** Profile — what the system knows about your skills. Later features (imports, tailoring) read from here. */
-/** The parts of the form, one at a time, so that nothing is below the rest and missed. */
+/** The parts of the profile, one at a time, so that nothing is below the rest and missed. Suggestions sit beside Your skills. */
 const PARTS = [
-  { id: "resume", label: "Resume" },
   { id: "about", label: "About you" },
   { id: "role", label: "Target role" },
-  { id: "suggest", label: "Suggestions" },
+  { id: "experience", label: "Experience" },
+  { id: "projects", label: "Projects" },
+  { id: "education", label: "Education & certifications" },
   { id: "skills", label: "Skills" },
+  { id: "resume", label: "Resume" },
 ] as const;
 type Part = (typeof PARTS)[number]["id"];
 
@@ -76,6 +93,16 @@ export function ProfileEditor() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [related, setRelated] = useState<RelatedSkill[]>([]);
   const [baseResume, setBaseResume] = useState<BaseResume | null>(null);
+  // The profile as the server last returned it: the records and where each skill was used come from here; the form's draft is separate.
+  const [profile, setProfile] = useState<ProfileDto | null>(null);
+  const [today] = useState(() => currentMonth());
+  const [skillsView, setSkillsView] = useState<"mine" | "suggest">("mine");
+  const [untiedOnly, setUntiedOnly] = useState(false);
+  const [fillToken, setFillToken] = useState(0);
+  const [openForms, setOpenForms] = useState<ReadonlySet<string>>(new Set());
+  const draftRef = useRef<ProfileDraft | null>(null);
+  const savedRef = useRef<ProfileDraft | null>(null);
+  const snapshotRef = useRef("");
   const partRefs = useRef<Partial<Record<Part, HTMLButtonElement | null>>>({});
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -114,8 +141,11 @@ export function ProfileEditor() {
         setDraft(next);
         setSaved(next);
         setBaseResume(r.data.baseResume);
-        setMode(isEmptyProfile(next) ? "edit" : "view");
-        setPart(isEmptyProfile(next) ? "resume" : "about");
+        setProfile(r.data);
+        snapshotRef.current = snapshot(next);
+        const empty = isEmptyProfile(next) && hasNoRecords(r.data);
+        setMode(empty ? "edit" : "view");
+        setPart(empty ? "resume" : "about");
         setSavedSnapshot(snapshot(next));
         setEtag(r.etag);
         setErrors(NO_ERRORS);
@@ -131,6 +161,8 @@ export function ProfileEditor() {
     return () => controller.abort();
   }, [reloadToken]);
 
+  draftRef.current = draft;
+  savedRef.current = saved;
   const dirty = draft !== null && snapshot(draft) !== savedSnapshot;
 
   // Leaving with unsaved edits asks first.
@@ -219,7 +251,7 @@ export function ProfileEditor() {
     setRoleMatches(null);
     setRoleOpen(false);
     setActiveRole(-1);
-    setAnnouncement(`Skill suggestions for ${match.title} are on the Suggestions tab.`);
+    setAnnouncement(`Skill suggestions for ${match.title} are under Suggestions on the Skills tab.`);
   };
 
   const roleListOpen = roleOpen && roleQuery !== null && roleQuery.trim().length >= 2;
@@ -377,6 +409,11 @@ export function ProfileEditor() {
       if (panel && PARTS.some((p) => p.id === panel)) setPart(panel as Part);
       requestAnimationFrame(() => field?.focus());
     }, 0);
+  const showSuggestions = () => {
+    setSkillsView("suggest");
+    setPart("skills");
+    setTimeout(() => document.getElementById("suggest-heading")?.focus(), 0);
+  };
   const choosePart = (next: Part, focus = false) => {
     setPart(next);
     if (focus) partRefs.current[next]?.focus();
@@ -402,10 +439,12 @@ export function ProfileEditor() {
       setDraft(next);
       setSaved(next);
       setBaseResume(r.data.baseResume);
+      setProfile(r.data);
+      snapshotRef.current = snapshot(next);
       setSavedSnapshot(snapshot(next));
       setEtag(r.etag);
       setJustSaved(true);
-      if (!isEmptyProfile(next)) switchMode("view");
+      if (!isEmptyProfile(next) || !hasNoRecords(r.data)) switchMode("view");
       setAnnouncement("Profile saved.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 412) {
@@ -431,8 +470,64 @@ export function ProfileEditor() {
     return KINDS.map((kind) => ({ kind, items: suggestions.data.skills.filter((s) => s.kind === kind) })).filter((g) => g.items.length > 0);
   }, [suggestions]);
 
+
+  // ---- Jobs, projects and qualifications save on their own: the profile page follows what the server returns ----
+  const changed = useCallback((dto: ProfileDto, newEtag: string | null) => {
+    const server = fromDto(dto);
+    const wasClean = !draftRef.current || snapshot(draftRef.current) === snapshotRef.current;
+    setProfile(dto);
+    if (newEtag) setEtag(newEtag);
+    setBaseResume(dto.baseResume);
+    setSaved(server);
+    // Edits waiting on the About you, Target role or Skills parts are kept; which skills exist follows the server.
+    setDraft((d) => (d && !wasClean ? mergeRecordChange(d, server, savedRef.current ?? undefined) : server));
+    const snap = snapshot(server);
+    snapshotRef.current = snap;
+    setSavedSnapshot(snap);
+    setConflict(false);
+  }, []);
+
+  const reload = useCallback(async () => {
+    const r = await api.getProfile();
+    changed(r.data, r.etag);
+  }, [changed]);
+
+  const formOpen = useCallback((key: string, open: boolean) => {
+    setOpenForms((cur) => {
+      if (cur.has(key) === open) return cur;
+      const next = new Set(cur);
+      if (open) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+
+  /** A skill that went with a deleted job or project, put back as the person's own (same level, kind and years). */
+  const addSkillBack = async (skill: ProfileSkillDto) => {
+    if (!profile || !etag) return;
+    const base = fromDto(profile);
+    const result = addSkill(base.skills, { name: skill.name, kind: skill.kind, group: skill.group, source: "manual" }, newKey);
+    if (!result.ok) throw new Error(result.reason);
+    const skills = result.skills.map((s, i) =>
+      i === result.skills.length - 1 ? { ...s, level: skill.level, years: skill.years === null ? "" : String(skill.years) } : s,
+    );
+    const r = await api.saveProfile(toSaveBody({ ...base, skills }), etag);
+    changed(r.data, r.etag);
+  };
+
+  const applyRecords = async (body: ApplyImport) => {
+    if (!etag) throw new Error("The profile has not loaded yet.");
+    const r = await api.applyProfileImport(body, etag);
+    changed(r.data, r.etag);
+  };
+
+  const startFill = () => {
+    setPart("resume");
+    setFillToken((n) => n + 1);
+  };
+
   // ---- Render ----
-  if (load.kind !== "ready" || !draft) {
+  if (load.kind !== "ready" || !draft || !profile) {
     return (
       <AppShell>
         <div className="page-head">
@@ -460,14 +555,86 @@ export function ProfileEditor() {
     );
   }
 
-  if (mode === "view") {
-    const groups = groupForView(draft.skills);
-    return (
-      <AppShell>
+  const viewing = mode === "view";
+  const formIsOpen = openForms.size > 0;
+  const tops = topStrengthCount(draft.skills);
+  const canCancel = saved !== null && (!isEmptyProfile(saved) || !hasNoRecords(profile));
+  const status = saving ? "Saving…" : dirty ? "Unsaved changes" : justSaved ? "Saved" : "No unsaved changes";
+  const serverSkill = (s: SkillDraft) => (s.id ? profile.skills.find((x) => x.id === s.id) : undefined);
+  const isUntied = (s: SkillDraft) => (serverSkill(s)?.usedIn?.length ?? 0) === 0;
+  const goExperience = () => choosePart("experience");
+
+  const recordsCtx: RecordsContext = {
+    profile,
+    etag: etag ?? "",
+    today,
+    skillNames: Array.from(new Set([...draft.skills.map((s) => cleanName(s.name)), ...profile.skills.map((s) => s.name)])).filter(Boolean),
+    changed,
+    reload,
+    announce: setAnnouncement,
+    addSkillBack,
+    fill: profile.baseResume ? startFill : null,
+    formOpen,
+  };
+  const staleBase = !hasNoRecords(profile) && baseResumeIsNewer(profile);
+  const staleNotice = staleBase && (
+    <div className="notice" role="status" data-testid="stale-base-resume">
+      <div>
+        <strong>Your base resume is newer than your profile.</strong>
+        <p>Fill from my resume shows what it has that your profile does not. Nothing is deleted.</p>
+      </div>
+      <div className="actions">
+        <button type="button" className="btn btn-sm" onClick={startFill}>
+          Fill from my resume
+        </button>
+      </div>
+    </div>
+  );
+
+  // Links are shown as facts; only web addresses become links.
+  const linkFacts = (
+    <dl className="facts" aria-label="Your links">
+      {LINK_FIELDS.map((l) => {
+        // Only the saved value is ever a link; an unsaved draft is never put in an href.
+        const value = profile.links?.[l.field] ?? null;
+        const href = safeHref(value);
+        return (
+          <div key={l.field}>
+            <dt>{l.label}</dt>
+            <dd>
+              {value && href ? (
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  {value.replace(/^https?:\/\//, "")}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              ) : (
+                <span className="muted">Not set</span>
+              )}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+
+  // The skills, read-only: top strengths first, with the years from dates and where each was used.
+  const viewGroups = groupForView(draft.skills)
+    .map((g) => ({ ...g, skills: untiedOnly ? g.skills.filter(isUntied) : g.skills }))
+    .filter((g) => g.skills.length > 0);
+  const untiedFilter = draft.skills.length > 0 && (
+    <label className="check prof-untied">
+      <input type="checkbox" checked={untiedOnly} onChange={(e) => setUntiedOnly(e.target.checked)} />
+      <span>Only skills not tied to a job or project ({draft.skills.filter(isUntied).length})</span>
+    </label>
+  );
+
+  return (
+    <AppShell back={viewing || !canCancel}>
+      {viewing ? (
         <div className="page-head">
           <div>
             <h1>Profile</h1>
-            <p className="muted">What Career Studio knows about your skills. Resumes will start from this.</p>
+            <p className="muted">What Career Studio knows about you: your jobs, projects, education and skills. Resumes will start from this.</p>
           </div>
           <Link className="btn" href="/resumes">
             Your resumes
@@ -478,7 +645,7 @@ export function ProfileEditor() {
           <button
             ref={editButtonRef}
             type="button"
-            className="btn btn-primary"
+            className={`btn${formIsOpen ? "" : " btn-primary"}`}
             onClick={() => {
               setJustSaved(false);
               switchMode("edit");
@@ -487,143 +654,34 @@ export function ProfileEditor() {
             Edit profile
           </button>
         </div>
-
-        {justSaved && (
-          <div className="notice success profile-saved">
-            <div>
-              <strong>Profile saved.</strong>
-            </div>
+      ) : (
+        <div className="page-head">
+          <div>
+            {/* Editing a saved profile: the round arrow goes back to the profile view, asking first about unsaved edits just as Cancel does. */}
+            {canCancel && (
+              <button type="button" className="back-link" disabled={saving} title="Back to your profile" onClick={() => (dirty ? setConfirmDiscard(true) : discardEdits())}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M19 12H5" />
+                  <path d="M11 6l-6 6 6 6" />
+                </svg>
+                <span className="sr-only">Back to your profile</span>
+              </button>
+            )}
+            <h1 ref={headingRef} tabIndex={-1}>
+              {canCancel ? "Edit profile" : "Profile"}
+            </h1>
+            <p className="muted">Tell Career Studio about your work and what you are good at. Everything is kept here, separately from any one resume.</p>
           </div>
-        )}
-        {/* Side by side on a wide screen: the short facts on the left, the skills on the right. */}
-        <div className="profile-view">
-        <div className="profile">
-          <section className="card" aria-labelledby="view-about-heading">
-            <h2 id="view-about-heading">About you</h2>
-            <dl className="facts">
-              {PERSON_FIELDS.map(({ field, label }) => (
-                <div key={field}>
-                  <dt>{label}</dt>
-                  <dd>{draft[field].trim() || <span className="muted">Not set</span>}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          <section className="card" aria-labelledby="view-base-heading">
-            <h2 id="view-base-heading">Base resume</h2>
-            {baseResume ? (
-              <p>
-                <Link href={`/resumes/${baseResume.id}/edit`}>{baseResume.name}</Link>{" "}
-                <span className="muted">· Tailored resumes are made as copies of this one; it is never changed.</span>
-              </p>
-            ) : (
-              <p className="muted">
-                None yet. Choose Edit profile and upload your resume to save your work history as the base for tailored resumes.
-              </p>
-            )}
-            {baseResume && <OriginalFormat resumeId={baseResume.id} announce={setAnnouncement} />}
-          </section>
-
-          <section className="card" aria-labelledby="view-role-heading">
-            <h2 id="view-role-heading">Target role</h2>
-            <dl className="facts">
-              <div>
-                <dt>Job title</dt>
-                <dd>{draft.targetRole.trim() || <span className="muted">Not set</span>}</dd>
-              </div>
-              <div>
-                <dt>Seniority</dt>
-                <dd>{seniorityLabel(draft.seniority) || <span className="muted">Not set</span>}</dd>
-              </div>
-              {draft.roleTitle && (
-                <div>
-                  <dt>Role used for suggestions</dt>
-                  <dd>{draft.roleTitle}</dd>
-                </div>
-              )}
-            </dl>
-          </section>
-
         </div>
+      )}
 
-        <div className="profile">
-          <section className="card" aria-labelledby="view-skills-heading">
-            <h2 id="view-skills-heading">Skills</h2>
-            {groups.some((g) => g.skills.some((s) => learnLinkFor(s.name))) && (
-              <p className="hint">A skill marked “Learn →” opens its lesson or course. More are linked as lessons are added.</p>
-            )}
-            {groups.length === 0 ? (
-              <p className="muted">No skills yet. Choose Edit profile to add some.</p>
-            ) : (
-              groups.map((g) => (
-                <div key={g.title} className="skill-group">
-                  <h3>
-                    {g.title} <span className="muted">({g.skills.length})</span>
-                  </h3>
-                  <ul className="skill-labels" aria-label={g.title}>
-                    {g.skills.map((s) => {
-                      // A skill that Learn has a lesson or course for leads there; the others are plain until one is written.
-                      const learn = learnLinkFor(s.name);
-                      return (
-                        <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}${learn ? " has-lesson" : ""}`}>
-                          {learn ? (
-                            <Link href={learn.href} className="skill-learn" title={learn.label}>
-                              <strong>{s.name}</strong>
-                              <span className="skill-learn-mark" aria-hidden="true">
-                                Learn →
-                              </span>
-                              <span className="sr-only"> ({learn.label})</span>
-                            </Link>
-                          ) : (
-                            <strong>{s.name}</strong>
-                          )}
-                          <span className="skill-meta">{skillMeta(s)}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))
-            )}
-          </section>
-          <RecruiterDetails />
+      {viewing && justSaved && (
+        <div className="notice success profile-saved">
+          <div>
+            <strong>Profile saved.</strong>
+          </div>
         </div>
-        </div>
-
-        <div className="sr-only" role="status" aria-live="polite">
-          {announcement}
-        </div>
-      </AppShell>
-    );
-  }
-
-  const tops = topStrengthCount(draft.skills);
-  const canCancel = saved !== null && !isEmptyProfile(saved);
-  const status = saving ? "Saving…" : dirty ? "Unsaved changes" : justSaved ? "Saved" : "No unsaved changes";
-
-  return (
-    <AppShell back={!canCancel}>
-      <div className="page-head">
-        <div>
-          {/* Editing a saved profile: the round arrow goes back to the profile view, asking first about unsaved edits just as Cancel does. */}
-          {canCancel && (
-            <button type="button" className="back-link" disabled={saving} title="Back to your profile" onClick={() => (dirty ? setConfirmDiscard(true) : discardEdits())}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M19 12H5" />
-                <path d="M11 6l-6 6 6 6" />
-              </svg>
-              <span className="sr-only">Back to your profile</span>
-            </button>
-          )}
-          <h1 ref={headingRef} tabIndex={-1}>
-            {canCancel ? "Edit profile" : "Profile"}
-          </h1>
-          <p className="muted">
-            Tell Career Studio what you are good at. Your skills are kept here, separately from any one resume.
-          </p>
-        </div>
-      </div>
+      )}
 
       <div ref={formRef} className="profile">
         <Tabs
@@ -638,62 +696,114 @@ export function ProfileEditor() {
           panelPrefix="profile-panel"
         />
 
-        <div {...panel("resume")}>
-        <ResumeImportCard
-          draft={draft}
-          announce={setAnnouncement}
-          onBaseResume={(saved, newEtag) => {
-            // Saving the base resume changed the profile row, so later saves must carry its new ETag.
-            setBaseResume(saved);
-            if (newEtag) setEtag(newEtag);
-          }}
-          onApply={(next) => {
-            edit(() => next);
-            setErrors(NO_ERRORS);
-          }}
-        />
-
-        </div>
-
-        {/* ---- About you ---- */}
+        {/* ---- About you, with the four links ---- */}
         <div {...panel("about")}>
-        <section className="card" aria-labelledby="about-heading">
-          <h2 id="about-heading">About you</h2>
-          <div className="field-row three">
-            {PERSON_FIELDS.map(({ field, label }) => (
-              <div className="field" key={field}>
-                <label htmlFor={`about-${field}`}>{label}</label>
-                <input
-                  id={`about-${field}`}
-                  className="input"
-                  value={draft[field]}
-                  maxLength={LIMITS.maxPersonText}
-                  autoComplete={field === "fullName" ? "name" : field === "currentTitle" ? "organization-title" : "organization"}
-                  aria-invalid={errors[field] ? true : undefined}
-                  aria-describedby={errors[field] ? `about-${field}-error` : field === "currentClient" ? "about-client-hint" : undefined}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    edit((d) => ({ ...d, [field]: value }));
-                  }}
-                />
-                {field === "currentClient" && !errors[field] && (
-                  <span id="about-client-hint" className="hint">
-                    The client you work for now, or your employer.
-                  </span>
-                )}
-                {errors[field] && (
-                  <span id={`about-${field}-error`} className="field-msg error">
-                    <span className="tag">Error:</span> {errors[field]}
-                  </span>
-                )}
+          {viewing ? (
+            <div className="profile-view">
+              <section className="card" aria-labelledby="view-about-heading">
+                <h2 id="view-about-heading">About you</h2>
+                <dl className="facts">
+                  {PERSON_FIELDS.map(({ field, label }) => (
+                    <div key={field}>
+                      <dt>{label}</dt>
+                      <dd>{draft[field].trim() || <span className="muted">Not set</span>}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <h3 className="sub-heading">Links</h3>
+                {linkFacts}
+              </section>
+              <RecruiterDetails />
+            </div>
+          ) : (
+            <section className="card" aria-labelledby="about-heading">
+              <h2 id="about-heading">About you</h2>
+              <div className="field-row three">
+                {PERSON_FIELDS.map(({ field, label }) => (
+                  <div className="field" key={field}>
+                    <label htmlFor={`about-${field}`}>{label}</label>
+                    <input
+                      id={`about-${field}`}
+                      className="input"
+                      value={draft[field]}
+                      maxLength={LIMITS.maxPersonText}
+                      autoComplete={field === "fullName" ? "name" : field === "currentTitle" ? "organization-title" : "organization"}
+                      aria-invalid={errors[field] ? true : undefined}
+                      aria-describedby={errors[field] ? `about-${field}-error` : field === "currentClient" ? "about-client-hint" : undefined}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        edit((d) => ({ ...d, [field]: value }));
+                      }}
+                    />
+                    {field === "currentClient" && !errors[field] && (
+                      <span id="about-client-hint" className="hint">
+                        The company you work for now, or your employer.
+                      </span>
+                    )}
+                    {errors[field] && (
+                      <span id={`about-${field}-error`} className="field-msg error">
+                        <span className="tag">Error:</span> {errors[field]}
+                      </span>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </section>
+              <h3 className="sub-heading">Links</h3>
+              <p className="hint">Each is optional. LinkedIn and GitHub must be on their own sites; leave one empty to leave it out.</p>
+              <div className="field-row two">
+                {LINK_FIELDS.map((l) => (
+                  <div className="field" key={l.field}>
+                    <label htmlFor={`link-${l.field}`}>{l.label}</label>
+                    <input
+                      id={`link-${l.field}`}
+                      className="input"
+                      inputMode="url"
+                      autoComplete="url"
+                      placeholder={l.placeholder}
+                      value={draft.links[l.field]}
+                      maxLength={400}
+                      aria-invalid={errors.links[l.field] ? true : undefined}
+                      aria-describedby={errors.links[l.field] ? `link-${l.field}-error` : undefined}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        edit((d) => ({ ...d, links: { ...d.links, [l.field]: value } }));
+                      }}
+                    />
+                    {errors.links[l.field] && (
+                      <span id={`link-${l.field}-error`} className="field-msg error">
+                        <span className="tag">Error:</span> {errors.links[l.field]}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
-        {/* ---- Role ---- */}
+        {/* ---- Target role ---- */}
         <div {...panel("role")}>
+          {viewing ? (
+            <section className="card" aria-labelledby="view-role-heading">
+              <h2 id="view-role-heading">Target role</h2>
+              <dl className="facts">
+                <div>
+                  <dt>Job title</dt>
+                  <dd>{draft.targetRole.trim() || <span className="muted">Not set</span>}</dd>
+                </div>
+                <div>
+                  <dt>Seniority</dt>
+                  <dd>{seniorityLabel(draft.seniority) || <span className="muted">Not set</span>}</dd>
+                </div>
+                {draft.roleTitle && (
+                  <div>
+                    <dt>Role used for suggestions</dt>
+                    <dd>{draft.roleTitle}</dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          ) : (
         <section className="card" aria-labelledby="role-heading">
           <h2 id="role-heading">Target role</h2>
           <p className="hint">The position you are aiming for. It can differ from your current one.</p>
@@ -806,7 +916,7 @@ export function ProfileEditor() {
               <span>
                 Suggestions are for <strong>{draft.roleTitle ?? "the selected role"}</strong>.
               </span>
-              <button type="button" className="btn btn-sm" onClick={() => choosePart("suggest", true)}>
+              <button type="button" className="btn btn-sm" onClick={showSuggestions}>
                 See the suggested skills
               </button>
               <button type="button" className="btn btn-sm" onClick={clearRole}>
@@ -815,12 +925,83 @@ export function ProfileEditor() {
             </p>
           )}
         </section>
+          )}
         </div>
 
-        {/* ---- Your skills ---- */}
+        {/* ---- Experience, Projects, Education and certifications: each entry saves on its own ---- */}
+        <div {...panel("experience")}>
+          {staleNotice}
+          <ExperienceTab ctx={recordsCtx} />
+        </div>
+        <div {...panel("projects")}>
+          {staleNotice}
+          <ProjectsTab ctx={recordsCtx} />
+        </div>
+        <div {...panel("education")}>
+          {staleNotice}
+          <EducationTab ctx={recordsCtx} />
+        </div>
+
+        {/* ---- Skills: yours, and (editing) the suggestions beside them ---- */}
         <div {...panel("skills")}>
+          {viewing ? (
+            <section className="card" aria-labelledby="view-skills-heading">
+              <h2 id="view-skills-heading">Skills</h2>
+              {viewGroups.some((g) => g.skills.some((s) => learnLinkFor(s.name))) && (
+                <p className="hint">A skill marked “Learn →” opens its lesson or course. More are linked as lessons are added.</p>
+              )}
+              {untiedFilter}
+              {viewGroups.length === 0 ? (
+                <p className="muted">{untiedOnly ? "Every skill is tied to a job or project." : "No skills yet. Choose Edit profile to add some."}</p>
+              ) : (
+                viewGroups.map((g) => (
+                  <div key={g.title} className="skill-group">
+                    <h3>
+                      {g.title} <span className="muted">({g.skills.length})</span>
+                    </h3>
+                    <ul className="skill-labels" aria-label={g.title}>
+                      {g.skills.map((s) => {
+                        // A skill that Learn has a lesson or course for leads there; the others are plain until one is written.
+                        const learn = learnLinkFor(s.name);
+                        return (
+                          <li key={s.key} className={`skill-label${s.topStrength ? " top" : ""}${learn ? " has-lesson" : ""}`}>
+                            {learn ? (
+                              <Link href={learn.href} className="skill-learn" title={learn.label}>
+                                <strong>{s.name}</strong>
+                                <span className="skill-learn-mark" aria-hidden="true">
+                                  Learn →
+                                </span>
+                                <span className="sr-only"> ({learn.label})</span>
+                              </Link>
+                            ) : (
+                              <strong>{s.name}</strong>
+                            )}
+                            <span className="skill-meta">{skillMeta(s)}</span>
+                            <SkillWhere skill={serverSkill(s)} onAddWhere={goExperience} />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </section>
+          ) : (
+            <>
+              <Segmented
+                className="prof-switch prof-skills-switch"
+                label="Your skills or suggestions"
+                value={skillsView}
+                onChange={(id) => setSkillsView(id as "mine" | "suggest")}
+                options={[
+                  { id: "mine", label: "Your skills" },
+                  { id: "suggest", label: "Suggestions" },
+                ]}
+              />
+              <div className="prof-skills-pane" hidden={skillsView !== "mine"}>
         <section className="card" aria-labelledby="skills-heading">
           <h2 id="skills-heading">Your skills</h2>
+          {untiedFilter}
           <p className="hint" id="skills-summary">
             {draft.skills.length} {draft.skills.length === 1 ? "skill" : "skills"} · {tops} of {LIMITS.maxTopStrengths} top
             strengths marked
@@ -842,7 +1023,7 @@ export function ProfileEditor() {
                 <span />
               </div>
               <ul className="skill-list" aria-label="Your skills">
-                {draft.skills.map((s) => {
+                {draft.skills.filter((s) => !untiedOnly || isUntied(s)).map((s) => {
                   const rowErrors = errors.skills[s.key];
                   const label = s.name.trim() || "new skill";
                   const topAllowed = canMarkTop(draft.skills, s.key);
@@ -909,6 +1090,7 @@ export function ProfileEditor() {
                       <button type="button" className="btn btn-sm" aria-label={`Remove ${label}`} onClick={() => remove(s)}>
                         Remove
                       </button>
+                      <SkillWhere skill={serverSkill(s)} onAddWhere={goExperience} />
                     </li>
                   );
                 })}
@@ -959,11 +1141,8 @@ export function ProfileEditor() {
             )}
           </form>
         </section>
-
-        </div>
-
-        {/* ---- Suggested skills, a tab of their own: what is selected first, then what could be added ---- */}
-        <div {...panel("suggest")}>
+              </div>
+              <div className="prof-skills-pane" hidden={skillsView !== "suggest"}>
         {(draft.skills.length > 0 || related.length > 0 || draft.roleCode) && (
           <section className="card" aria-labelledby="suggest-heading">
             <h2 id="suggest-heading" tabIndex={-1}>
@@ -1060,13 +1239,53 @@ export function ProfileEditor() {
           <section className="card" aria-labelledby="suggest-empty-heading">
             <h2 id="suggest-empty-heading">Suggested skills</h2>
             <p className="muted">
-              Choose a role on the Target role tab, or add a skill on the Skills tab, and the skills that usually go with it are suggested here.
+              Choose a role on the Target role tab, or add a skill under Your skills, and the skills that usually go with it are suggested here.
             </p>
           </section>
         )}
+              </div>
+            </>
+          )}
         </div>
 
-        {/* ---- Save ---- */}
+        {/* ---- Resume: fill from the saved one, or read a new one ---- */}
+        <div {...panel("resume")}>
+          {viewing && (
+            <section className="card" aria-labelledby="view-base-heading">
+              <h2 id="view-base-heading">Base resume</h2>
+              {baseResume ? (
+                <p>
+                  <Link href={`/resumes/${baseResume.id}/edit`}>{baseResume.name}</Link>{" "}
+                  <span className="muted">· Tailored resumes are made as copies of this one; it is never changed.</span>
+                </p>
+              ) : (
+                <p className="muted">None yet. Choose Edit profile and upload your resume to save your work history as the base for tailored resumes.</p>
+              )}
+              {baseResume && <OriginalFormat resumeId={baseResume.id} announce={setAnnouncement} />}
+            </section>
+          )}
+          <FillFromResume ctx={recordsCtx} startToken={fillToken} />
+          {!viewing && (
+            <ResumeImportCard
+              draft={draft}
+              announce={setAnnouncement}
+              profile={profile}
+              onBaseResume={(saved, newEtag) => {
+                // Saving the base resume changed the profile row, so later saves must carry its new ETag.
+                setBaseResume(saved);
+                if (newEtag) setEtag(newEtag);
+              }}
+              onApplyRecords={applyRecords}
+              onApply={(merge) => {
+                edit(merge);
+                setErrors(NO_ERRORS);
+              }}
+            />
+          )}
+        </div>
+
+        {/* ---- Save: the About you, Target role and Skills form (each job, project or qualification saves on its own) ---- */}
+        {!viewing && (part === "about" || part === "role" || part === "skills" || part === "resume" || dirty) && (
         <div className="save-bar">
           <div className="save-messages">
             {conflict && (
@@ -1109,11 +1328,12 @@ export function ProfileEditor() {
                 Cancel
               </button>
             )}
-            <button type="button" className="btn btn-primary" disabled={!dirty || saving || conflict} onClick={save}>
+            <button type="button" className={`btn${formIsOpen ? "" : " btn-primary"}`} disabled={!dirty || saving || conflict} onClick={save}>
               Save profile
             </button>
           </div>
         </div>
+        )}
       </div>
 
       <ConfirmDialog

@@ -129,7 +129,7 @@ test.describe("Home and navigation", () => {
     await expect(needs.nth(1)).toContainText("Prep ready");
     await expect(needs.nth(2).getByRole("link", { name: "Follow up with Sam Okafor", exact: true })).toHaveAttribute("href", `/network#contact=${contactId}`);
     await expect(needs.nth(2)).toContainText("Due today");
-    await expect(needs.nth(3).getByRole("link", { name: "Example role 1, Contoso Bank", exact: true })).toHaveAttribute("href", /\/jobs\/.+01$/);
+    await expect(needs.nth(3).getByRole("link", { name: "Example role 1, Contoso Bank", exact: true })).toHaveAttribute("href", /\/jobs\/.+01#tailor$/); // Sprint 02 fix: "Tailor my resume" opens the Tailor tab (flow audit)
     // Each row has one link (its title); the action drawn as a button is not a second link.
     for (let i = 0; i < 4; i++) await expect(needs.nth(i).getByRole("link")).toHaveCount(1);
     // One filled button on the page, and it is the first thing that needs the person.

@@ -1,0 +1,11 @@
+| # | Problem | Effort it costs | Fix |
+|---|---|---|---|
+| 1 | Add a project: **Type** is required but not marked, so a person who types the name and presses Save is refused ("Choose the type of project") and must pick a type and press Save again. Seen at both viewports on the first run of journey 8. | 1 extra click and 1 failed-submit screen | Mark Type as required, or default it to Personal (the commonest); saves 1 click and the failure |
+| 2 | Add an experience / project: the form shows 10 / 13 fields for 4 / 1 needed; on the phone the filled form's Save is below the fold (screens "Add job form, filled", "Add project form, filled"). | A scroll on the phone per entry | Keep Save in a sticky footer (as the Tailor review's apply bar already is), and keep optional fields behind the existing "Details" fold, including Month on the end date |
+| 3 | Month is a select and year a text field per date (two controls, 5 keystrokes of effort for "03 / 2022"). | 1 click + 4 keystrokes per date | One month-year field (type `03/2022`), or default Month to January and ask only for the year |
+| 4 | Fill from my resume works in 4 clicks with no typing (journey 6) but its review and done screens carry many words above the fold on the phone (see table) and the Add button's result ("Added ... Nothing was deleted.") is easy to miss. | Reading time | Shorten the review intro to one line; keep the count and the button above the fold |
+| 5 | Network journey is unchanged from baseline: 8 clicks, 25 keystrokes, and the "Add someone" form stays open on top of a chosen contact. | 1 click | Close "Add someone" after the first save (carried over from the baseline report) |
+| 6 | Home (signed in) now has one filled button (baseline: 3 primary actions) and fewer words; it is 1 word over the 120 budget. Improvement, not a problem. | none | none |
+| 7 | Phone: Find jobs results and the Reply tab still have their primary action below the fold (carried over from baseline). | A scroll | Put "Tailor my resume" first in the card on the phone; move "Write reply" above the optional details |
+
+The larger problems found this sprint (back arrows that go to a fixed parent, a 404 link on the job's Tailor tab, no way to undo an accepted point, Job emails placement and its oversized header) are in `flow-audit.md`, with the measured sizes and proposed fixes.

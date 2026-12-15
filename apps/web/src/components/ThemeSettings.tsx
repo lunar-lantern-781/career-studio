@@ -56,7 +56,7 @@ export function ThemeSettings({ basic = false }: { basic?: boolean }) {
       {!basic && (
         <>
       <fieldset className="plain">
-        <legend>Colour theme</legend>
+        <legend>Color theme</legend>
         <div className="radio-cards">
           {THEMES.map((theme) => (
             <label className="radio-card" key={theme.id}>
@@ -65,7 +65,7 @@ export function ThemeSettings({ basic = false }: { basic?: boolean }) {
                 name="theme-colour"
                 value={theme.id}
                 checked={prefs.theme === theme.id}
-                onChange={() => update({ theme: theme.id }, `Colour theme set to ${theme.name}.`)}
+                onChange={() => update({ theme: theme.id }, `Color theme set to ${theme.name}.`)}
               />
               <span
                 className="swatch"

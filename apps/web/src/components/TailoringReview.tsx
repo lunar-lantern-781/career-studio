@@ -102,7 +102,7 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle }
             )}
           </div>
           <p className="rv-note">
-            These would say something about you that your resume does not say today.{" "}
+            These points are not in your resume. Only say yes if you can discuss this in an interview.{" "}
             {editable
               ? "Each new point needs your answer, yes or no: only you know whether it is true of your work. The resume cannot be made until all are answered. Skills outside your profile are left out unless you tick them."
               : ""}

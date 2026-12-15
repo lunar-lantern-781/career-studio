@@ -412,7 +412,7 @@ export function FindJobs() {
               )}
               {results.items.length > 0 && shown.length === 0 && (
                 <p className="muted" role="status">
-                  None of these {results.items.length} listings {tab === "vendor" ? "are from a prime vendor or staffing firm the app recognises" : tab === "government" ? "are from a state or other public body" : tab === "direct" ? "are full-time jobs posted by the employer itself" : `were found on ${JOB_TABS.find((t) => t.value === tab)?.label}`}. Try the next page or a longer period.
+                  None of these {results.items.length} listings {tab === "vendor" ? "are from a prime vendor or staffing firm the app recognizes" : tab === "government" ? "are from a state or other public body" : tab === "direct" ? "are full-time jobs posted by the employer itself" : `were found on ${JOB_TABS.find((t) => t.value === tab)?.label}`}. Try the next page or a longer period.
                 </p>
               )}
               {results.items.length === 0 ? (

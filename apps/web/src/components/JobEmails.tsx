@@ -614,7 +614,7 @@ export function JobEmails() {
           <section className="card" aria-labelledby="mail-privacy-heading">
             <h2 id="mail-privacy-heading">What is kept, and deleting it</h2>
             <ul className="mail-facts">
-              <li>Kept: emails recognised as job requirements (who sent them, the subject and the text), until you delete them.</li>
+              <li>Kept: emails recognized as job requirements (who sent them, the subject and the text), until you delete them.</li>
               <li>Not kept: every other email. It is read once to decide, and dropped.</li>
               <li>{ready.status.readByAi ? "The AI reads an email's subject, the sender's name and its text to decide. It is not sent the sender's address, or anything from your profile." : "Emails are read by built-in rules on this copy; nothing is sent to an AI."}</li>
               <li>A Gmail connection is stored encrypted and is never shown or sent to your browser.</li>

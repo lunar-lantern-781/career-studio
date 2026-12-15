@@ -85,7 +85,7 @@ public sealed class InterviewPrepManager(
                 Questions = prep.Questions.Select(q => answers.TryGetValue(q.Question, out var kept) ? q with { Answer = kept } : q).ToList(),
             };
         }
-        if (prep.Topics.Count == 0) warnings.Add("Nothing to prepare was recognised in this description.");
+        if (prep.Topics.Count == 0) warnings.Add("Nothing to prepare was recognized in this description.");
         var stored = new Stored(prep, method, modelName, clock.GetUtcNow().UtcDateTime, warnings);
         position.PrepJson = JsonSerializer.Serialize(stored, Json);
         await db.SaveChangesAsync(ct);

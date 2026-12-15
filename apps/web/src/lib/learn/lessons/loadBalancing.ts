@@ -150,7 +150,7 @@ export const loadBalancing: Lesson = {
       covers: [
         "Sticky sessions pin a user to one server by cookie or IP; a distributed store lets any server serve any user.",
         "Sticky sessions cause uneven load and lose state when the server goes or scales in.",
-        "Acceptable as a short-term step for a legacy application, or for a server-local cache that is only an optimisation.",
+        "Acceptable as a short-term step for a legacy application, or for a server-local cache that is only an optimization.",
       ],
     },
     {

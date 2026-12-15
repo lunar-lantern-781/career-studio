@@ -164,7 +164,7 @@ export const records: StepLesson = {
       title: "Record or class?",
       body: [
         "A record is still a reference type: `b = a` shares one object, as line 3 shows. What changed is what equal means.",
-        "Use a record for data that is defined by its values: an amount, an address, a request or response sent over an API. Use a class for things with an identity and behaviour: a customer, an order, a service.",
+        "Use a record for data that is defined by its values: an amount, an address, a request or response sent over an API. Use a class for things with an identity and behavior: a customer, an order, a service.",
       ],
       callout: { kind: "know", text: "record struct gives you the same features on a value type, for small data such as a point or a date range." },
       code: cs(STILL, { line: [3, 4], variables: [{ name: "a", value: "→ #1" }, { name: "b", value: "→ #1" }], objects: [{ id: "#1", value: "Money 5 USD" }], output: ["True", "True"] }),
@@ -230,7 +230,7 @@ record Money(decimal Amount, string Currency);`,
       question: "Which is the better fit for a record?",
       options: ["A service that sends emails", "A Customer that is loaded, changed and saved over time", "A database connection", "An Address made of street, city and postcode"],
       answer: 3,
-      why: "An address is defined entirely by its values. The others have identity, behaviour or a lifetime, which is what classes are for.",
+      why: "An address is defined entirely by its values. The others have identity, behavior or a lifetime, which is what classes are for.",
     },
   ],
 };

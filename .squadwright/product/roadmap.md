@@ -1,39 +1,43 @@
-# Roadmap (reconstructed 2026-12-14)
+# Roadmap (updated 2026-12-15, Sprint 02 planning)
 
-Goal: improve UX and conversion. Constraints: owner's standing rules (tabs or columns, keep the look, drafts only,
+Goal: improve UX and conversion. Constraints: owner's standing rules (tabs or columns, keep functionality, drafts only,
 no restricted scraping, nothing paid without approval, $10/month for job sources). Partial features and the core
 journey come before new features. Items are proposals until the developer confirms.
 
-## Now
+## Now (Sprint 02: the full profile, see sprints/sprint-02/backlog.md)
 | Item | Why | Size |
 |---|---|---|
-| Review and commit the uncommitted Network module and My jobs panel (owner gate; do not commit without owner) | Built and tested, but not in git or live | S |
-| Baseline the first-minute journeys: visitor -> first tailored resume, and signed-in find job -> tailored resume (clicks, seconds, blockers) | Brief budgets (<= 3 clicks, < 60 s) are unmeasured | M |
-| Fix friction found in that baseline on the visitor path (Home -> Find jobs preview -> My jobs -> resume upload -> download -> create account) | Conversion lives here | M |
-| Add privacy-safe funnel events (visit, free try, download, signup) | Cannot judge "conversion" without them; needs owner OK on what is stored | M |
-| Decide whether an account made after a free try keeps its work (ADR 0028 says no) | Likely the biggest conversion loss | S (decision) + M |
+| Experience tab and profile links (LinkedIn, GitHub, portfolio, website) | Profile becomes the person's full record | L |
+| Projects tab (freelance, personal, academic, open source) | Work outside jobs counts | M |
+| Education & certifications tab | Complete record | S |
+| Skills show where used; years worked out from dates | Honest levels, no double typing | M |
+| Resume upload fills all of it, with review | Fast start; the demo of the sprint | L |
+| Carried over: CSS @layer (m9), UX test and attention check of Sprint 01 screens, Safari/Firefox smoke | Owner shipped Sprint 01 early without them | M |
 
 ## Next
 | Item | Why |
 |---|---|
-| Make the first signed-in minute shorter: Home next steps lead to profile/resume, then a job, then tailor | ADR 0047 adds a resume-before-tailoring step; check it does not stall users |
-| Network usefulness: sparse contacts expected; show clear empty states and guide to LinkedIn search, add-own and emailed recruiters | Avoid a feature that feels empty |
-| Job status and follow-up: tie Status and Network reminders into one "what to do next" on Home | Completes "apply and track" without auto-applying |
-| Check Apply/Status row and Recruiters tab for the tab/column rule and the 3-click budget | ADR 0049 rule |
-| Run discovery to reach 100 validated employers; confirm USAJobs with a free key | Job freshness and coverage inside $10/month |
-| Manual accessibility walkthrough (screen reader, 200% zoom) | Only open item from ADR 0041 |
-| Close security items listed open in ADR 0040 | Needed before SaaS |
+| Use profile evidence in tailoring and matching | The reason for the data; needs Sprint 02 first |
+| Baseline the first-minute journeys (visitor to first tailored resume; signed-in job to tailored resume) | Brief budgets unmeasured; partly covered by Sprint 02 UX test |
+| Fix friction on the visitor path; privacy-safe funnel events (needs owner OK on what is stored) | Conversion lives here |
+| Decide whether an account made after a free try keeps its work (ADR 0028 says no) | Likely the biggest conversion loss |
+| Network usefulness: clear empty states, guide to LinkedIn search, own contacts, emailed recruiters | Avoid a feature that feels empty |
+| Job status and follow-up: one "what to do next" on Home | Completes apply and track without auto-applying |
+| Run discovery to 100 validated employers; confirm USAJobs with a free key | Freshness within $10/month |
+| Manual accessibility walkthrough (screen reader, 200% zoom); close security items open in ADR 0040 | Before SaaS |
 
 ## Later
 | Item | Why |
 |---|---|
-| Resume export polish: design panel, final preview, overflow flow (Milestone 3) | Download works; this is polish |
+| Build a base resume from the profile | One source of truth, after the profile is trusted |
+| Resume export polish: design panel, final preview, overflow flow (Milestone 3) | Download works; polish |
 | LinkedIn export import (1b) | Faster profile start |
 | Portfolio: AI writing, photo, download (P2, P3) | Nice to have |
-| Learn: quiz results saved, path from a job's missing skills (L5), Angular, more lessons | Connects Learn to the job journey |
+| Learn: saved quiz results, path from a job's missing skills (L5), Angular, more lessons | Connects Learn to the job journey |
 | Paid recruiter-data providers (phase 4) | Needs separate owner approval and budget |
 | Google/Apple sign-in, encryption at rest, hosted restore rehearsal | SaaS readiness |
 | Pricing and plans | Unclear if intended; ask owner |
+| Browser tests in CI | Owner said not now; revisit if a UX break reaches live |
 
 ## Left out on purpose
-New feature areas (more courses, new tools) until the baseline shows where visitors and new users drop off.
+New feature areas (more courses, new tools) until the baseline shows where visitors and new users drop off. In Sprint 02: GitHub API lookups, AI-written profile text, recommendations, profile photo.

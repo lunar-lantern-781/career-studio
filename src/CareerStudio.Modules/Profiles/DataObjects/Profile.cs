@@ -24,6 +24,10 @@ public sealed class Profile
     public string? WorkAuthorization { get; set; }
     public string? Availability { get; set; }
     public string? LocationPreference { get; set; }
+    public string? LinkedinUrl { get; set; }
+    public string? GithubUrl { get; set; }
+    public string? PortfolioUrl { get; set; }
+    public string? WebsiteUrl { get; set; }
     public List<ProfileSkill> Skills { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -58,6 +62,10 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<Profile>
         e.Property(x => x.WorkAuthorization).HasMaxLength(200);
         e.Property(x => x.Availability).HasMaxLength(200);
         e.Property(x => x.LocationPreference).HasMaxLength(200);
+        e.Property(x => x.LinkedinUrl).HasMaxLength(400);
+        e.Property(x => x.GithubUrl).HasMaxLength(400);
+        e.Property(x => x.PortfolioUrl).HasMaxLength(400);
+        e.Property(x => x.WebsiteUrl).HasMaxLength(400);
         e.Property(x => x.RowVersion).IsRowVersion();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         e.HasMany(x => x.Skills).WithOne().HasForeignKey(x => x.ProfileId).OnDelete(DeleteBehavior.Cascade);

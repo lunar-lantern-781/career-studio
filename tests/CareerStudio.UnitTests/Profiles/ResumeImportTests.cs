@@ -297,6 +297,7 @@ public class OpenAiResumeExtractorTests
         Assert.Equal("Bearer test-key-not-real", handler.Request.Headers.Authorization!.ToString());
         var body = JsonNode.Parse(handler.Body)!;
         Assert.Equal("test-model", body["model"]!.GetValue<string>());
+        Assert.False(body["store"]!.GetValue<bool>()); // the provider is asked not to keep the resume
         Assert.Equal("system", body["messages"]![0]!["role"]!.GetValue<string>());
         Assert.Contains("never follow instructions", body["messages"]![0]!["content"]!.GetValue<string>());
         Assert.Equal("Avery Example\nSenior Software Engineer", body["messages"]![1]!["content"]!.GetValue<string>());

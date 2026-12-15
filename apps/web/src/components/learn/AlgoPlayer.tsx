@@ -210,7 +210,7 @@ export function AlgoPlayer({ algo }: { algo: AlgoKey }) {
               </tbody>
             </table>
           </section>
-          <ul className="algo-legend" aria-label="What the colours mean">
+          <ul className="algo-legend" aria-label="What the colors mean">
             {marksShown.map((m) => (
               <li key={m} className={`is-${m}`}>
                 {MARK_WORDS[m]}

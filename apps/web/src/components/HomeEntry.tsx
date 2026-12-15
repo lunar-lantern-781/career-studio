@@ -8,18 +8,20 @@ import { AppShell } from "./AppShell";
 import { HomePage } from "./HomePage";
 import { HeroProof } from "./HeroProof";
 import { Icon } from "./icons";
+import { CLAIM, DAILY_AI_RUNS, WORD_NOTE } from "@/lib/copy";
 
 /** The questions a first-time visitor asks, answered as the application really behaves. */
-const FAQ = [
-  { q: "Is it free?", a: "Yes. Trying it once needs no account, and an account is free with no card asked for. There are daily limits on the AI features so that the service stays free for everyone." },
-  { q: "Will it invent experience I do not have?", a: "No. A tailored resume is made from what your own resume says. Where a suggestion would add something your resume does not say today, it is set apart and waits for your yes or no; nothing is added without it." },
-  { q: "Does it apply for jobs or contact recruiters for me?", a: "No. It prepares your resume, a reply and your interview notes. You send them yourself, from your own email, when you are ready." },
-  { q: "What happens to my resume?", a: "It is kept in your account so that it can be tailored to each job, and you can delete it. When the AI rewords it, the text is sent without your name or contact details. A free try's work is deleted after a day." },
-  { q: "What kind of file can I upload?", a: "A Word document or a PDF. A Word document keeps its own layout in the tailored copy; a PDF is rebuilt in a clean standard layout." },
-  { q: "Which jobs does the job search cover?", a: "Listings gathered from the public job sites, such as LinkedIn, Indeed and Dice, for the United States. You can also paste any job description from anywhere." },
-  { q: "Who are the lessons for?", a: "So far: software developers (system design, JavaScript, TypeScript, C#, data structures and algorithms) and project managers. More lines of work are being added." },
-  { q: "Is the AI always right?", a: "No. It is a helper, and it can be wrong. That is why every change to your resume is shown to you first, and why explanations and answers for interviews carry a note to check anything you rely on." },
-] as const;
+const faq = (many: boolean) =>
+  [
+    { q: "Is it free?", a: `Yes, while we're in early access. ${many ? "Your first two tailored resumes are free" : "Your first tailored resume is free"} with no account. With a free account you can keep your resumes and jobs, use the full lessons, and tailor more, within a daily fair-use limit. To keep Career Studio free, AI features are limited to ${DAILY_AI_RUNS} runs a day per account. When you reach it, built-in rules take over and the page tells you. No subscription, no card, nothing to cancel. Pricing may be introduced later; anything you create now stays yours to download.` },
+    { q: "Will it invent experience I do not have?", a: `No. ${CLAIM} A tailored resume is made from what your own resume says. Where a suggestion would add something your resume does not say today, it is set apart and waits for your yes or no.` },
+    { q: "Does it apply for jobs or contact recruiters for me?", a: "No. It prepares your resume, a reply and your interview notes. You send them yourself, from your own email, when you are ready." },
+    { q: "What happens to my resume?", a: "It is kept in your account so that it can be tailored to each job, and you can delete it. When you upload a file, its full text is sent to OpenAI to be read. When the AI rewords your resume for a job, the text is sent without the name and contact details at the top. A free try's work is deleted after a day." },
+    { q: "What kind of file can I upload?", a: `A Word document or a PDF. ${WORD_NOTE}` },
+    { q: "Which jobs does the job search cover?", a: "Listings gathered from the public job sites, such as LinkedIn, Indeed and Dice, for the United States. You can also paste any job description from anywhere." },
+    { q: "Who are the lessons for?", a: "So far: software developers (system design, JavaScript, TypeScript, C#, data structures and algorithms) and project managers. More lines of work are being added." },
+    { q: "Is the AI always right?", a: "No. It is a helper, and it can be wrong. That is why every change to your resume is shown to you first, and why explanations and answers for interviews carry a note to check anything you rely on." },
+  ] as const;
 
 /** What an account gives, as the introduction lists it. */
 const FEATURES = [
@@ -79,8 +81,7 @@ function Landing() {
             </span>
           </h1>
           <p className="landing-lead">
-            Paste a job description, upload your resume, and download a copy tailored to that job. It only uses what your resume already says:
-            nothing is made up.
+            Paste a job description, upload your resume, and download a copy tailored to that job. {CLAIM}
           </p>
 
           {used ? (
@@ -168,13 +169,13 @@ function Landing() {
             <span className="landing-step-number" aria-hidden="true">2</span>
             <Icon name="upload" size={26} className="dh-step-icon" />
             <h2>2. Upload your resume</h2>
-            <p className="muted">A Word document or a PDF. A Word file keeps its own look.</p>
+            <p className="muted">A Word document or a PDF. Word is best: a Word file can keep its own look, and otherwise a clean, ATS-friendly layout is used.</p>
           </div>
           <div className="card">
             <span className="landing-step-number" aria-hidden="true">3</span>
             <Icon name="download" size={26} className="dh-step-icon" />
             <h2>3. Download it tailored</h2>
-            <p className="muted">Reworded and reordered for that job, with every change shown to you.</p>
+            <p className="muted">Reworded and reordered for that job. Every change is shown to you.</p>
           </div>
         </section>
 
@@ -230,8 +231,8 @@ function Landing() {
               <span>Every tailored resume is a new copy. The one you uploaded stays as it is.</span>
             </li>
             <li>
-              <strong>Your name stays out of the AI.</strong>
-              <span>When the AI rewords your resume it is sent the text without your name or contact details.</span>
+              <strong>Your contact details stay out of the tailoring.</strong>
+              <span>When the AI rewords your resume it is sent the text without the name and contact details at the top. Reading an uploaded file sends its full text.</span>
             </li>
             <li>
               <strong>Nothing is sent to employers.</strong>
@@ -249,7 +250,8 @@ function Landing() {
         {/* What is free without an account, and what an account adds. The numbers are the real limits. */}
         <section className="card landing-compare" aria-labelledby="landing-compare-heading">
           <h2 id="landing-compare-heading">What you get, with and without an account</h2>
-          <p className="muted">An account is free. No card is asked for.</p>
+          <p><strong>Free while we&apos;re in early access.</strong> {many ? "Your first two tailored resumes are free" : "Your first tailored resume is free"} with no account. With a free account you can keep your resumes and jobs, use the full lessons, and tailor more, within a daily fair-use limit. No subscription, no card, nothing to cancel.</p>
+          <p className="hint">Pricing may be introduced later; anything you create now stays yours to download.</p>
           <div className="table-scroll" tabIndex={0} role="group" aria-label="Comparison, scrolls sideways on a narrow screen">
             <table className="data-table landing-table">
               <thead>
@@ -292,7 +294,7 @@ function Landing() {
 
         <section className="landing-faq" aria-labelledby="landing-faq-heading">
           <h2 id="landing-faq-heading">Questions people ask</h2>
-          {FAQ.map((f) => (
+          {faq(many).map((f) => (
             <details key={f.q} className="card landing-question">
               <summary>{f.q}</summary>
               <p>{f.a}</p>

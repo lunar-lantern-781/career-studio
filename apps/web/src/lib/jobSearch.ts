@@ -65,6 +65,8 @@ export interface JobSearchDefaults {
   searchesLeftToday: number;
   /** How many skills the profile has. */
   skills: number;
+  /** New searches an account may make in a day. */
+  limit?: number;
 }
 
 export interface JobSearchForm {

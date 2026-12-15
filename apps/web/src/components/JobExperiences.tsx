@@ -103,7 +103,7 @@ export function JobExperiences({
           <div className="field-pair">
             <div className="field">
               <label htmlFor={`${id}-client`}>
-                Client <span className="optional">(optional)</span>
+                Company <span className="optional">(optional)</span>
               </label>
               <input id={`${id}-client`} className="input" value={draft.client ?? ""} maxLength={120} onChange={(e) => set("client", e.target.value || null)} />
             </div>

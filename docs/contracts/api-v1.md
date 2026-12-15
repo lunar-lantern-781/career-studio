@@ -100,6 +100,11 @@ Health (unversioned, unauthenticated): `GET /health/live`, `GET /health/ready`.
 |--------|------|-------|
 | GET | `/profile` | The caller's profile; created empty on first read. Returns `ETag`. |
 | PUT | `/profile` | Replaces the profile. `If-Match` required (428 missing, 412 stale). 422 with `errors` keyed by path, e.g. `skills[2].name`. |
+| POST / PUT / DELETE | `/profile/experience`, `/profile/projects`, `/profile/education`, `/profile/certifications` (PUT and DELETE on `/{id}`) | One record per call (ADR 0054). `If-Match` required (428, 412); returns the whole profile with a new `ETag`. Someone else's id: 404. 422 `errors` keyed by field (`end`, `repositoryUrl`, `bullets[0]`). Skills are sent by name. |
+| PUT | `/profile/{section}/order` | `{ "ids": [...] }`, every id of the section exactly once (else 422). |
+| PUT | `/profile` (links) | Optional `links` `{ linkedin, github, portfolio, website }`: http(s) only, LinkedIn and GitHub on their own sites; empty is unset; leaving `links` out keeps them. `skills[].source` may also be `experience` or `project`. The profile also returns `experience`, `projects`, `education`, `certifications`, `links`, and per skill `usedMonths`, `undatedUses`, `usedIn`. |
+| GET | `/profile/import/base-resume` | "Fill from my base resume": a proposal (`records`, items marked `new`/`same`/`changed`) from the stored resume. No AI; stores nothing. 404 without a base resume. |
+| POST | `/profile/import/apply` | `If-Match` required. Adds the reviewed items, or merges them into an existing record (`replaceId`), in one save; never deletes or removes a skill link. Item: `{ replaceId?, key?, item, experienceKey?, fields? }`; on a merge a value already there is kept unless its camelCase field name is in `fields`, blanks are filled, skills are only added. Guests: 403 `account_required` on every record and import endpoint. Returns the profile. |
 | GET | `/roles?search=` | Up to 10 roles whose job titles contain every query word. Fewer than 2 characters returns no items. |
 | GET | `/roles/{code}/skills` | Suggested skills for a role, in-demand technologies first. 404 for an unknown code. |
 

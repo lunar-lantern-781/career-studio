@@ -250,7 +250,7 @@ export function validatePosition(form: PositionForm): PositionErrors {
   if (!title) errors.title = "Enter the job title.";
   else if (title.length > POSITION_LIMITS.maxTitle) errors.title = `Job title must be ${POSITION_LIMITS.maxTitle} characters or fewer.`;
   if (form.clientName.trim().length > POSITION_LIMITS.maxClient)
-    errors.clientName = `Client name must be ${POSITION_LIMITS.maxClient} characters or fewer.`;
+    errors.clientName = `Company name must be ${POSITION_LIMITS.maxClient} characters or fewer.`;
   if (description.length < POSITION_LIMITS.minDescription) errors.description = "Paste the job description (at least a few sentences).";
   else if (description.length > POSITION_LIMITS.maxDescription)
     errors.description = `The job description must be ${POSITION_LIMITS.maxDescription.toLocaleString("en-US")} characters or fewer.`;
@@ -303,7 +303,7 @@ export function matchLabel(score: number, requirementCount: number): string {
 }
 
 export const methodLabel = (analysis: Pick<JobAnalysis, "method" | "model">) =>
-  analysis.method === "ai" ? `Analysed by the AI agent${analysis.model ? ` (${analysis.model})` : ""}` : "Basic analysis (named skills only)";
+  analysis.method === "ai" ? `Analyzed by the AI agent${analysis.model ? ` (${analysis.model})` : ""}` : "Basic analysis (named skills only)";
 
 // ---- Tailoring: proposed changes to the base resume for a position ----
 
@@ -513,7 +513,7 @@ export function tailorSteps(run: { mode: TailorMode; upload: boolean; experience
   if (run.upload) steps.push({ id: "resume", label: "Read the resume you uploaded" });
   if (run.experiences > 0) steps.push({ id: "experience", label: "Add your experience to the job" });
   if (run.mode === "save") return steps;
-  if (run.research) steps.push({ id: "research", label: "Look up what the client does" });
+  if (run.research) steps.push({ id: "research", label: "Look up what the company does" });
   steps.push({ id: "analyze", label: "Compare the job with your profile" });
   steps.push({ id: "propose", label: "Work out the changes to your resume" });
   if (run.mode === "quick") steps.push({ id: "create", label: "Create and download the resume" });

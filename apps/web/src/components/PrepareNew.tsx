@@ -88,7 +88,7 @@ export function PrepareNew({ form, onForm }: { form: PositionForm; onForm: (next
           </div>
           <div className="field">
             <label htmlFor="prep-new-client">
-              Client <span className="optional">(optional)</span>
+              Company <span className="optional">(optional)</span>
             </label>
             <input id="prep-new-client" className="input" value={form.clientName} maxLength={POSITION_LIMITS.maxClient} autoComplete="off" onChange={(e) => set("clientName", e.target.value)} {...field("clientName")} />
             {error("clientName")}

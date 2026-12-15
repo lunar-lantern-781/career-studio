@@ -1,4 +1,8 @@
 /* Career Studio — design tokens and base components, direction D "Soft and colourful" (Sprint 01). Plain CSS by decision (ADR 0005). */
+/* Cascade order (Sprint 02, story 6): legacy (this file) < base < shell (d-shell.css) < screens (d-screens.css). Later layers win whatever the
+   specificity. Anything not in a layer beats all of them, which is why the two rules for the Word preview are at the very end. */
+@layer legacy, base, shell, screens;
+@layer legacy {
 /*
  * Theming (Settings → Theme). Two independent choices, stored on <html>:
  *   data-mode  = "light" | "dark"                  (absent → follow the system)
@@ -247,20 +251,6 @@
   --on-primary: var(--accent-d-contrast);
   --accent-soft: var(--accent-d-soft);
   --accent: var(--accent-d);
-}
-
-/* Stage (hero, Learn banner, scenes): night palette derived from the accent ingredients; story 2 replaces the hero's. */
-:root {
-  --stage-night: color-mix(in srgb, rgb(var(--w1)) 11%, #02051a);
-  --stage-top: color-mix(in srgb, rgb(var(--w1)) 12%, #02051a);
-  --stage-mid: color-mix(in srgb, rgb(var(--w1)) 20%, #02051a);
-  --stage-low: color-mix(in srgb, rgb(var(--w1)) 7%, #02051a);
-  --stage-line: color-mix(in srgb, rgb(var(--w1)) 55%, white);
-  --stage-text: color-mix(in srgb, rgb(var(--w1)) 28%, white);
-  --stage-text-strong: color-mix(in srgb, rgb(var(--w1)) 16%, white);
-  --stage-ink: color-mix(in srgb, rgb(var(--w1)) 28%, black);
-  --stage-glow: color-mix(in srgb, rgb(var(--w1)) 80%, white);
-  --stage-pale: color-mix(in srgb, rgb(var(--w1)) 12%, white);
 }
 
 *,
@@ -703,8 +693,6 @@ dialog.dialog-wide[open] {
   height: 100vh;
   padding: 20px 12px 14px;
   border-right: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(10px);
 }
 .brand {
   padding: 0 10px;
@@ -731,24 +719,10 @@ dialog.dialog-wide[open] {
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: var(--r-md);
-  color: var(--text);
   text-decoration: none;
 }
 .shell-nav a svg {
   flex: none;
-  color: var(--text-muted);
-}
-.shell-nav a:hover {
-  background: var(--surface-2);
-}
-.shell-nav a[aria-current="page"] {
-  background: linear-gradient(90deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 45%, transparent));
-  box-shadow: inset 3px 0 0 var(--accent);
-  font-weight: 600;
-}
-.shell-nav a[aria-current="page"] svg {
-  color: var(--accent);
 }
 /* Settings, once, at the foot of the side bar; its panel opens upwards. */
 .sidebar .menu-wrap {
@@ -783,21 +757,14 @@ dialog.dialog-wide[open] {
   .shell {
     display: block;
   }
-  /* Focused controls are kept clear of the bar along the bottom. */
-  html {
-    scroll-padding-bottom: 76px;
-  }
   .sidebar {
     position: fixed;
-    inset: auto 0 0 0;
     flex-direction: row;
     align-items: stretch;
     gap: 0;
     height: auto;
-    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
     border-right: 0;
     border-top: 1px solid var(--border);
-    background: var(--surface);
     backdrop-filter: none;
   }
   .sidebar .brand {
@@ -816,12 +783,7 @@ dialog.dialog-wide[open] {
     justify-content: center;
     align-items: center;
     gap: 2px;
-    min-height: 48px;
     padding: 6px 4px;
-    font-size: var(--fs-0);
-  }
-  .shell-nav a[aria-current="page"] {
-    box-shadow: inset 0 3px 0 var(--accent);
   }
   .sidebar .menu-wrap {
     flex: 0 0 20%;
@@ -1493,14 +1455,10 @@ html {
   align-items: baseline;
   gap: 2px 8px;
   padding: 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
   overflow-wrap: anywhere;
 }
 .skill-label.top {
   border-color: var(--accent);
-  background: var(--accent-soft);
 }
 .skill-meta {
   font-size: var(--fs-0);
@@ -1623,17 +1581,10 @@ html {
   flex-wrap: wrap;
   gap: 8px;
 }
-.score-badge {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--text);
-  font-weight: 600;
-}
 .score-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 22px;
 }
 .score {
   display: flex;
@@ -1663,7 +1614,6 @@ html {
 .req-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
 }
 .req-columns h3 {
   margin-bottom: 6px;
@@ -1672,20 +1622,12 @@ html {
 .req-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 0 0 6px;
   padding: 0;
   list-style: none;
 }
 .req-list li {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
   border-left-width: 4px;
-  border-radius: var(--r-sm);
-  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .req-list li.have {
@@ -1949,14 +1891,6 @@ html {
 }
 .doc-page:empty {
   display: none;
-}
-.doc-page .docx-wrapper {
-  padding: 12px;
-  background: transparent;
-}
-.doc-page .docx-wrapper > section.docx {
-  margin-bottom: 12px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 /* Page headings: on a narrow screen the actions drop below a long title instead of running off the edge. */
@@ -2704,9 +2638,6 @@ html {
   .edit-top {
     grid-column: 1 / -1;
   }
-  .tabs.edit-panes {
-    display: none;
-  }
   .edit-layout[data-pane] .edit-form,
   .edit-layout[data-pane] .edit-preview {
     display: block;
@@ -3035,7 +2966,6 @@ html {
 .landing {
   display: flex;
   flex-direction: column;
-  gap: 16px;
 }
 .landing-hero {
   display: flex;
@@ -3061,11 +2991,9 @@ html {
 .landing-steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
 }
 .landing-steps h2 {
   margin: 0 0 6px;
-  font-size: var(--fs-3);
 }
 .landing-steps p {
   margin: 0;
@@ -3104,19 +3032,11 @@ html {
 
 /* ---- Find jobs ---- */
 .find-form {
-  display: flex;
-  /* A card stacks its children; this one is a row of fields that wraps. */
   flex-direction: row;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-  margin-bottom: 16px;
 }
 .find-form .field {
   margin: 0;
-}
-.find-form .field.grow {
-  flex: 1 1 220px;
 }
 .find-remote {
   padding-bottom: 9px;
@@ -3127,7 +3047,6 @@ html {
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 16px;
-  margin-bottom: 10px;
 }
 .find-results-head h2,
 .find-results-head p {
@@ -3136,11 +3055,7 @@ html {
 .find-results-head {
   align-items: center;
 }
-.find-results-head h2 {
-  margin-right: auto;
-}
 .find-tabs {
-  margin-bottom: 12px;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -3148,11 +3063,6 @@ html {
 }
 .find-tabs .tabs {
   white-space: nowrap;
-}
-.find-tab-count {
-  margin-left: 2px;
-  font-size: var(--fs-0);
-  color: var(--text-muted);
 }
 .find-sort {
   display: flex;
@@ -3167,19 +3077,14 @@ html {
 .find-sort .input {
   width: auto;
 }
-.find-count {
-  flex-basis: 100%;
-}
 .find-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .find-job {
-  display: flex;
   flex-direction: column;
   gap: 6px;
 }
@@ -3187,47 +3092,24 @@ html {
 .find-job p {
   margin: 0;
 }
-.find-job h3 {
-  font-size: var(--fs-3);
-}
-.find-facts {
-  color: var(--text);
-}
 .find-skills {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
   margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
 .find-skills-label {
   font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--text);
-}
-.find-skill {
-  padding: 2px 9px;
-  border-radius: var(--r-pill);
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: var(--fs-1);
 }
 .find-description summary {
   cursor: pointer;
-  color: var(--accent);
-  font-weight: 600;
-  width: fit-content;
 }
 .find-description .description-text {
   margin-top: 8px;
   max-height: 420px;
   overflow: auto;
-}
-.find-job .reply-actions {
-  margin-top: 6px;
 }
 .find-pages,
 .find-note {
@@ -3921,15 +3803,6 @@ html {
   border-radius: var(--r-pill);
   color: var(--text);
 }
-.learn-kind.is-problem {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-}
-.learn-kind.is-solution,
-.learn-kind.is-recap {
-  border-color: var(--success);
-  background: var(--success-soft);
-}
 .learn-kind.is-technique,
 .learn-kind.is-try {
   border-color: var(--accent);
@@ -4235,13 +4108,6 @@ html {
 .learn-timeline li {
   --kind: var(--accent);
 }
-.learn-timeline .is-kind-problem {
-  --kind: var(--danger);
-}
-.learn-timeline .is-kind-solution,
-.learn-timeline .is-kind-recap {
-  --kind: var(--success);
-}
 .learn-timeline .learn-timeline-number {
   border-color: var(--kind);
   border-width: 2px;
@@ -4258,13 +4124,6 @@ html {
 }
 .learn-step-panel {
   border-top: 5px solid var(--accent);
-}
-.learn-step-panel.is-problem {
-  border-top-color: var(--danger);
-}
-.learn-step-panel.is-solution,
-.learn-step-panel.is-recap {
-  border-top-color: var(--success);
 }
 .learn-callout.is-key {
   background: var(--accent-soft);
@@ -4344,20 +4203,12 @@ html {
   border-top: 5px solid var(--course);
   align-content: start;
 }
-.learn-courses li:nth-child(5n + 1) { --course: #7c3aed; }
-.learn-courses li:nth-child(5n + 2) { --course: #ca8a04; }
-.learn-courses li:nth-child(5n + 3) { --course: #2563eb; }
-.learn-courses li:nth-child(5n + 4) { --course: #059669; }
-.learn-courses li:nth-child(5n + 5) { --course: #dc2626; }
 .learn-course h3 {
   margin: 0;
   font-size: 19px;
 }
 .learn-course p {
   margin: 0;
-}
-.learn-course.is-coming {
-  background: color-mix(in srgb, var(--course) 5%, var(--surface));
 }
 .learn-course .badge {
   justify-self: start;
@@ -4388,20 +4239,11 @@ html {
 .back-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   margin-bottom: 10px;
-  padding: 5px 12px 5px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  color: var(--text);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
-}
-.back-link:hover {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 /* ---- Learning Studio: coding lessons ---- */
@@ -6286,11 +6128,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   box-shadow: var(--ring);
 }
 
-/* ---- Navigation ---- */
-.shell-nav a {
-  border-radius: var(--r-md);
-}
-
 /* ---- Small things ---- */
 .badge {
   font-weight: 600;
@@ -6423,8 +6260,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 /* The floor, receding. */
 
 .home-hero .btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
-  border-color: #ffffff;
-  background: #ffffff;
   color: var(--stage-ink);
   box-shadow:
     0 14px 30px -8px color-mix(in srgb, var(--stage-glow) 100%, transparent),
@@ -6445,29 +6280,18 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   position: relative;
   overflow: hidden;
   display: grid;
-  gap: 4px;
   align-content: start;
-  padding: 16px 16px 18px;
-  border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--border));
-  border-radius: var(--r-lg);
-  background:
-    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--tone) 14%, transparent), transparent 62%),
-    var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--text);
   text-decoration: none;
 }
 .home-tile.is-b { --tone: color-mix(in srgb, rgb(var(--w2)) 78%, black); }
 .home-tile.is-c { --tone: color-mix(in srgb, rgb(var(--w3)) 78%, black); }
 .home-tile.is-d { --tone: color-mix(in srgb, color-mix(in srgb, rgb(var(--w1)) 50%, rgb(var(--w3))) 75%, black); }
 .home-tile:hover {
-  border-color: color-mix(in srgb, var(--tone) 60%, var(--border));
   color: var(--text);
   text-decoration: none;
 }
 /* A band of light that crosses the tile when it is pointed at. */
 .home-tile::after {
-  content: "";
   position: absolute;
   inset: 0;
   background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%);
@@ -6477,25 +6301,13 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 .home-tile-icon {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
   margin-bottom: 6px;
-  border-radius: var(--r-md);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--tone) 78%, white), var(--tone));
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 10px 18px -8px color-mix(in srgb, var(--tone) 80%, transparent);
 }
 .home-tile-title {
-  font-size: var(--fs-3);
-  font-weight: 600;
   letter-spacing: -0.01em;
 }
 .home-tile-text {
-  font-size: var(--fs-1);
   line-height: 1.45;
-  color: var(--text-muted);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -6639,7 +6451,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
     align-items: center;
     gap: 20px;
     height: var(--bar);
-    padding: 0 24px;
     border-right: 0;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
     box-shadow: 0 8px 24px -18px rgb(16 24 40 / 35%);
@@ -6658,7 +6469,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   }
   .shell-nav a {
     gap: 8px;
-    padding: 8px 12px;
     border-radius: var(--r-pill);
     white-space: nowrap;
   }
@@ -6688,19 +6498,9 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   }
 }
 /* Between a phone and a wide screen there is not room for everything: the email goes first, then the name. */
-@media (min-width: 761px) and (max-width: 1180px) {
-
-  .sidebar {
-    gap: 12px;
-    padding: 0 14px;
-  }
-}
 @media (min-width: 761px) and (max-width: 960px) {
   .brand {
     display: none;
-  }
-  .shell-nav a {
-    padding: 8px 9px;
   }
 }
 @media (min-width: 761px) {
@@ -7067,27 +6867,14 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   font-weight: 600;
 }
 
-/* ---- The visitor's start page: steps, a look around, promises, a comparison, questions, a close ---- */
-.landing {
-  gap: 22px;
-}
 .landing-steps .card {
-  position: relative;
   padding-top: 20px;
 }
 .landing-step-number {
-  position: absolute;
-  top: -14px;
   left: 16px;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
   border-radius: 50%;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 80%, white), var(--accent));
-  color: var(--accent-contrast);
-  font-weight: 700;
-  box-shadow: 0 6px 12px -6px color-mix(in srgb, var(--accent) 80%, transparent);
 }
 .landing-look,
 .landing-faq {
@@ -7106,17 +6893,11 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 14px;
 }
-.landing-look-card {
-  gap: 8px;
-  color: var(--text);
-  text-decoration: none;
-}
 .landing-look-card strong {
   font-size: var(--fs-3);
 }
 .landing-look-card:hover {
   border-color: var(--accent);
-  box-shadow: var(--shadow-lift);
   color: var(--text);
   text-decoration: none;
 }
@@ -7174,7 +6955,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 }
 .landing-question summary {
   padding: 14px 16px;
-  font-weight: 600;
   cursor: pointer;
 }
 .landing-question p {
@@ -7287,9 +7067,7 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 .input.stage-select {
   width: auto;
   min-width: 132px;
-  padding-block: 6px;
   border-left: 4px solid var(--stage, var(--border));
-  font-weight: 600;
 }
 @media (max-width: 760px) {
   .home-stages {
@@ -7311,18 +7089,11 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   gap: 18px 28px;
   align-items: start;
   margin-bottom: 16px;
-  padding: 28px 32px;
-  border: 1px solid color-mix(in srgb, var(--stage-line) 35%, transparent);
-  border-radius: 20px; /* stage radius: one-off, kept */
   background-color: var(--stage-night);
   background-image:
     radial-gradient(50% 80% at 8% 0%, color-mix(in srgb, var(--course, var(--accent-d)) 46%, transparent), transparent 70%),
     radial-gradient(45% 70% at 100% 100%, rgb(var(--w3) / 34%), transparent 70%),
     linear-gradient(180deg, var(--stage-top), var(--stage-mid) 60%, var(--stage-low));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 24px 48px -28px rgba(15, 23, 42, 0.7);
-  color: #eef2ff;
 }
 .learn-hero-text {
   display: grid;
@@ -7331,9 +7102,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 }
 .learn-hero h1 {
   margin: 0;
-  font-size: 30px;
-  letter-spacing: -0.02em;
-  color: #ffffff;
 }
 .learn-hero-text > p {
   margin: 0;
@@ -7371,21 +7139,11 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   font-size: 24px;
   font-weight: 700;
   line-height: 1.1;
-  color: #ffffff;
 }
 .learn-hero .learn-progress-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-/* On the dark banner the plain buttons are glass. */
-.learn-hero .learn-progress-actions .btn {
-  border-color: rgba(199, 210, 254, 0.4);
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
-}
-.learn-hero .learn-progress-actions .btn:hover {
-  background: rgba(255, 255, 255, 0.18);
 }
 .learn-hero-progress {
   display: grid;
@@ -7410,7 +7168,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 .learn-hero-progress progress {
   width: 100%;
   height: 8px;
-  accent-color: #a5b4fc;
 }
 .learn-hero-progress .btn {
   text-decoration: none;
@@ -7419,11 +7176,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
 }
 .learn-hero-done {
   font-weight: 600;
-}
-.learn-hero .learn-course-meta span {
-  border-color: rgba(199, 210, 254, 0.3);
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--stage-pale);
 }
 
 /* A course's picture, in a tile of its colour. */
@@ -7434,11 +7186,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   width: 42px;
   height: 42px;
   border-radius: var(--r-md);
-  background: linear-gradient(150deg, color-mix(in srgb, var(--course) 78%, white), var(--course));
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 8px 16px -8px color-mix(in srgb, var(--course) 80%, transparent);
 }
 .learn-hero .course-icon {
   width: 52px;
@@ -7467,7 +7214,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   position: absolute;
   inset: 0 0 auto;
   height: 4px;
-  background: linear-gradient(90deg, var(--course), color-mix(in srgb, var(--course) 35%, transparent));
 }
 .learn-course-head {
   display: flex;
@@ -7510,12 +7256,6 @@ a[target="_blank"]:not(.btn, .link-plain)::after {
   opacity: 0.8;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .learn-courses li.learn-course {
-    transition:
-      translate 180ms ease,
-      box-shadow 180ms ease,
-      border-color 180ms ease;
-  }
   .learn-courses li.learn-course:not(.is-coming):hover {
     translate: 0 -3px;
     border-color: color-mix(in srgb, var(--course) 45%, var(--border));
@@ -7609,16 +7349,11 @@ a.btn-danger:hover {
 .scene-stage {
   position: relative;
   isolation: isolate;
-  border: 1px solid color-mix(in srgb, var(--stage-line) 30%, transparent);
-  border-radius: var(--r-lg);
   background-color: var(--stage-top);
   background-image:
     radial-gradient(60% 55% at 50% 0%, rgba(99, 102, 241, 0.34), transparent 70%),
     radial-gradient(50% 60% at 100% 100%, rgba(236, 72, 153, 0.16), transparent 70%),
     linear-gradient(180deg, #0a0e2a, #131a44 55%, #090c24);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 22px 44px -26px rgba(15, 23, 42, 0.8);
   perspective: 1500px;
   perspective-origin: 50% 20%;
 }
@@ -7628,9 +7363,6 @@ a.btn-danger:hover {
   position: absolute;
   inset: -30% -20% -10%;
   z-index: -1;
-  background:
-    linear-gradient(color-mix(in srgb, var(--stage-line) 16%, transparent) 1px, transparent 1px) 0 0 / 100% 44px,
-    linear-gradient(90deg, color-mix(in srgb, var(--stage-line) 16%, transparent) 1px, transparent 1px) 0 0 / 44px 100%;
   transform: rotateX(58deg);
   transform-origin: 50% 100%;
   -webkit-mask-image: linear-gradient(180deg, transparent 8%, #000 60%);
@@ -7644,22 +7376,15 @@ a.btn-danger:hover {
   transform-origin: 50% 70%;
 }
 
-/* A part: one colour for its kind, used for its side, its edge, its bar and its glow. */
-.scene-stage .scene-node {
-  --k: #818cf8;
-}
 .scene-stage .scene-node.is-people,
 .scene-stage .scene-node.is-browser { --k: #a78bfa; }
 .scene-stage .scene-node.is-dns,
 .scene-stage .scene-node.is-cdn { --k: #22d3ee; }
-.scene-stage .scene-node.is-balancer,
-.scene-stage .scene-node.is-gateway { --k: #fb923c; }
 .scene-stage .scene-node.is-server,
 .scene-stage .scene-node.is-service { --k: #60a5fa; }
 .scene-stage .scene-node.is-database { --k: #34d399; }
 .scene-stage .scene-node.is-cache,
 .scene-stage .scene-node.is-queue { --k: #f472b6; }
-.scene-stage .scene-node.is-zone { --k: #94a3b8; }
 .scene-stage .scene-node.is-goal { --k: #a78bfa; }
 .scene-stage .scene-node.is-task { --k: #60a5fa; }
 .scene-stage .scene-node.is-milestone { --k: #fbbf24; }
@@ -7667,32 +7392,19 @@ a.btn-danger:hover {
 .scene-stage .scene-node.is-doc { --k: #2dd4bf; }
 
 .scene-stage .scene-shadow {
-  fill: rgba(2, 6, 23, 0.55);
   filter: blur(5px);
 }
 .scene-stage .scene-side {
-  fill: color-mix(in srgb, var(--k) 48%, #05071a);
-  stroke: color-mix(in srgb, var(--k) 60%, #05071a);
   stroke-width: 1;
 }
 .scene-stage .scene-face {
-  fill: color-mix(in srgb, var(--k) 24%, #141a40);
-  stroke: var(--k);
   stroke-width: 1.6;
-  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--k) 55%, transparent));
 }
 .scene-stage .scene-shine {
-  fill: rgba(255, 255, 255, 0.07);
   pointer-events: none;
 }
 .scene-stage .scene-node .scene-node-bar {
   fill: var(--k);
-}
-.scene-stage .scene-label {
-  fill: #ffffff;
-}
-.scene-stage .scene-note {
-  fill: var(--stage-text);
 }
 
 /* States. Each is told by colour and by something else: a dashed edge, a dimmer block, a ring. */
@@ -7703,12 +7415,9 @@ a.btn-danger:hover {
   --k: #f87171;
 }
 .scene-stage .scene-node.is-down .scene-face {
-  fill: #1c1226;
   stroke-dasharray: 6 4;
-  filter: none;
 }
 .scene-stage .scene-node.is-down .scene-label {
-  fill: #fecaca;
   text-decoration: line-through;
 }
 .scene-stage .scene-node.is-idle {
@@ -7731,13 +7440,11 @@ a.btn-danger:hover {
   stroke-dasharray: 6 4;
 }
 .scene-stage .scene-node.is-key .scene-face {
-  stroke: #ffffff;
   stroke-width: 2.6;
 }
 
 /* Lines on the floor. */
 .scene-stage .scene-link .scene-link-line {
-  stroke: rgba(199, 210, 254, 0.5);
   stroke-width: 2;
 }
 .scene-stage .scene-link .scene-link-glow {
@@ -7746,49 +7453,28 @@ a.btn-danger:hover {
   stroke-linecap: round;
   marker-end: none;
 }
-.scene-stage .scene-arrowhead {
-  fill: var(--stage-text);
-}
-.scene-stage .scene-link.is-request .scene-link-line { stroke: #a5b4fc; }
-.scene-stage .scene-link.is-request .scene-link-glow { stroke: color-mix(in srgb, var(--stage-glow) 20%, transparent); }
 .scene-stage .scene-link.is-heavy .scene-link-line { stroke: #fca5a5; stroke-width: 3; }
-.scene-stage .scene-link.is-heavy .scene-link-glow { stroke: rgba(248, 113, 113, 0.2); }
 .scene-stage .scene-link.is-probe .scene-link-line,
-.scene-stage .scene-link.is-copy .scene-link-line { stroke: #6ee7b7; stroke-dasharray: 7 5; }
-.scene-stage .scene-link.is-blocked .scene-link-line { stroke: #fca5a5; stroke-dasharray: 3 5; }
-.scene-stage .scene-link.is-then .scene-link-line,
-.scene-stage .scene-link.is-feeds .scene-link-line { stroke: var(--stage-text); }
-.scene-stage .scene-cross {
-  fill: #fca5a5;
+.scene-stage .scene-link.is-copy .scene-link-line {
+  stroke-dasharray: 7 5;
 }
+.scene-stage .scene-link.is-blocked .scene-link-line { stroke: #fca5a5; stroke-dasharray: 3 5; }
 .scene-stage .scene-link-label {
-  fill: var(--stage-pale);
   paint-order: stroke;
-  stroke: var(--stage-top);
   stroke-width: 4px;
   stroke-linejoin: round;
 }
 
 /* What travels: a lit head and a tail that fades behind it. */
 .scene-stage .scene-dot {
-  fill: #ffffff;
-  stroke: #a5b4fc;
   stroke-width: 2;
-  filter: drop-shadow(0 0 6px #818cf8);
 }
 .scene-stage .scene-tail {
-  fill: #a5b4fc;
   opacity: 0.6;
 }
 .scene-stage .scene-tail.is-far {
   opacity: 0.3;
 }
-.scene-stage .scene-link.is-heavy .scene-dot { stroke: #fca5a5; filter: drop-shadow(0 0 7px #f87171); }
-.scene-stage .scene-link.is-heavy .scene-tail { fill: #fca5a5; }
-.scene-stage .scene-link.is-probe .scene-dot,
-.scene-stage .scene-link.is-copy .scene-dot { stroke: #6ee7b7; filter: drop-shadow(0 0 6px #34d399); }
-.scene-stage .scene-link.is-probe .scene-tail,
-.scene-stage .scene-link.is-copy .scene-tail { fill: #6ee7b7; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* An overloaded part throbs; one just added arrives with a ring that settles. */
@@ -8036,9 +7722,6 @@ a.btn-danger:hover {
     justify-content: center;
     min-height: 44px;
     padding: env(safe-area-inset-top) 12px 0;
-    border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface) 92%, transparent);
-    backdrop-filter: blur(10px);
   }
   .phone-brand .brand {
     display: inline-block;
@@ -8060,10 +7743,6 @@ a.btn-danger:hover {
   /* Seven places: each word sits closer to its icon and its neighbours, so all fit in one row. */
   .shell-nav ul {
     gap: 0;
-  }
-  .shell-nav a {
-    gap: 4px;
-    padding: 8px 5px;
   }
 }
 
@@ -8325,9 +8004,6 @@ a.btn-danger:hover {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
   }
-  .tabs.pf-panes {
-    display: none;
-  }
   .pf-layout[data-pane] .pf-form {
     display: flex;
   }
@@ -8377,8 +8053,6 @@ a.btn-danger:hover {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 9px;
-  border-radius: var(--r-md);
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
@@ -8389,11 +8063,6 @@ a.btn-danger:hover {
 .logo-mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-md);
-  background: var(--accent);
-  color: var(--accent-contrast);
   font-size: var(--fs-0);
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -8402,7 +8071,6 @@ a.btn-danger:hover {
 .logo:hover {
   color: var(--text);
   text-decoration: none;
-  opacity: 0.82;
 }
 .logo:focus-visible {
   outline: 2px solid var(--accent);
@@ -8418,8 +8086,6 @@ a.btn-danger:hover {
     gap: 7px;
   }
   .logo-mark {
-    width: 24px;
-    height: 24px;
     font-size: var(--fs-0);
   }
 }
@@ -9185,9 +8851,6 @@ a.btn-danger:hover {
   margin: 0;
 }
 @media (min-width: 1000px) {
-  .tabs.tp-panes {
-    display: none;
-  }
   .tp-layout {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     align-items: start;
@@ -9217,15 +8880,8 @@ a.btn-danger:hover {
 /* ---- Jobs read from employers' own boards (ADR 0048): the mark on a listing, and the owner's registry ---- */
 .find-direct {
   justify-self: start;
-  width: fit-content;
   margin: 0;
-  padding: 2px 10px;
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  border-radius: var(--r-pill);
-  background: var(--accent-soft);
-  color: var(--text);
-  font-size: var(--fs-1);
-  font-weight: 600;
 }
 .find-applied {
   margin-top: 4px;
@@ -9287,22 +8943,8 @@ a.btn-danger:hover {
   max-width: none;
 }
 
-/* A job's next steps: one slim row of small controls under its title. */
-.job-quick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: -4px 0 12px;
-}
 .job-quick-status .stage-pick-label {
   font-size: var(--fs-0);
-}
-.job-quick-status .input.stage-select {
-  min-width: 112px;
-  min-height: 30px;
-  padding-block: 3px;
-  font-size: var(--fs-1);
 }
 .job-quick-ask {
   display: inline-flex;
@@ -9465,22 +9107,14 @@ a.btn-danger:hover {
 .find-contact {
   margin: 0;
   font-size: var(--fs-1);
-  color: var(--text-muted);
 }
 .net-overview {
   margin: 0;
-  align-self: end;
 }
 .net-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
   align-items: start;
-}
-@media (min-width: 1000px) {
-  .net-split {
-    grid-template-columns: minmax(260px, 0.8fr) minmax(0, 2fr);
-  }
 }
 .net-list ul,
 .net-found-list,
@@ -9508,23 +9142,14 @@ a.btn-danger:hover {
 }
 .net-row {
   display: grid;
-  gap: 2px;
   width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.net-row:hover {
-  background: var(--surface-2);
-}
 .net-row[aria-current="true"] {
   border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
 }
 .net-stage {
   justify-self: start;
@@ -9535,26 +9160,17 @@ a.btn-danger:hover {
 }
 .net-contact {
   display: grid;
-  gap: 12px;
 }
 .net-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 16px;
 }
 .net-two {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
-@media (min-width: 1200px) {
-  .net-two {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-  }
 }
 .net-two h3,
 .net-compose h3 {
-  margin: 0 0 6px;
   font-size: var(--fs-2);
 }
 .net-inline {
@@ -9578,10 +9194,6 @@ a.btn-danger:hover {
 .net-compose {
   display: grid;
   gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
 }
 .net-compose-fields {
   display: grid;
@@ -9594,10 +9206,6 @@ a.btn-danger:hover {
 }
 .net-message {
   display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
 }
 .net-message header {
   display: flex;
@@ -9614,9 +9222,7 @@ a.btn-danger:hover {
 }
 .net-body {
   margin: 0;
-  padding: 10px;
   border-radius: var(--r-md);
-  background: var(--surface-2);
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -9637,28 +9243,19 @@ a.btn-danger:hover {
 }
 .net-messages {
   display: grid;
-  gap: 12px;
 }
 .net-found {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 0;
   border-bottom: 1px solid var(--border);
 }
 .net-found > div {
-  flex: 1 1 260px;
   min-width: 0;
-}
-.net-found p {
-  margin: 2px 0 0;
 }
 .net-search-links {
   display: grid;
   gap: 4px;
-  margin-top: 8px;
 }
 .net-search-links p {
   margin: 0;
@@ -9667,17 +9264,10 @@ a.btn-danger:hover {
   font-weight: 600;
 }
 
-@media (min-width: 1000px) {
-  .net-split.net-even {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
 /* ---- My jobs: the history is the page; the form for a new job opens beside it, and closes in one step ---- */
 .jobs-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
   align-items: start;
 }
 .jobs-panel[hidden] {
@@ -9693,11 +9283,6 @@ a.btn-danger:hover {
 .jobs-panel-head h2 {
   margin: 0;
 }
-@media (min-width: 1000px) {
-  .jobs-layout[data-open] {
-    grid-template-columns: minmax(0, 1fr) minmax(440px, 1.15fr);
-  }
-}
 /* Narrower, there is no room beside the history: the form covers the screen, with the way back at its top. */
 @media (max-width: 999px) {
   .jobs-panel:not([hidden]) {
@@ -9705,16 +9290,20 @@ a.btn-danger:hover {
     inset: 0;
     z-index: 60;
     overflow-y: auto;
-    padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
-    background: var(--bg);
   }
   .jobs-panel .jobs-panel-head {
-    position: sticky;
-    top: -12px;
     z-index: 1;
-    margin: -12px -12px 0;
-    padding: 12px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
   }
+}
+}
+
+/* Not in a layer, on purpose: the docx-preview library adds its own unlayered styles for .docx-wrapper when a Word file is drawn; these two
+   rules must keep winning over them by specificity, as they did before the layers. */
+.doc-page .docx-wrapper {
+  padding: 12px;
+  background: transparent;
+}
+.doc-page .docx-wrapper > section.docx {
+  margin-bottom: 12px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }

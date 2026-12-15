@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
 
 test.describe("Theme settings", () => {
-  test("the settings button changes mode and colour theme, persists, and resets", async ({ page }) => {
+  test("the settings button changes mode and color theme, persists, and resets", async ({ page }) => {
     await page.goto("/resumes");
     const html = page.locator("html");
     const primary = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim());

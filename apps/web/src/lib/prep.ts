@@ -64,7 +64,7 @@ export const PRIORITY_WORDS: Record<PrepTopic["priority"], string> = { high: "Su
 /** The most a preparation holds, however often more is asked for. The server enforces these; the page uses them to know when to stop offering. */
 export const PREP_LIMITS = { topics: 30, questions: 40, points: 14 } as const;
 
-export const KIND_WORDS: Record<PrepQuestion["kind"], string> = { technical: "Technical", coding: "Coding", system_design: "System design", behavioral: "Behavioural", role: "About the role" };
+export const KIND_WORDS: Record<PrepQuestion["kind"], string> = { technical: "Technical", coding: "Coding", system_design: "System design", behavioral: "Behavioral", role: "About the role" };
 
 /** The topics in the order to work through them: what is to learn, then to refresh, then strengths; each most important first. */
 export function byStatus(topics: PrepTopic[]): { status: PrepTopic["status"]; topics: PrepTopic[] }[] {
