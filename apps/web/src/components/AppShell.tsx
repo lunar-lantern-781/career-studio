@@ -6,105 +6,25 @@ import { AccountMenu } from "./AccountMenu";
 import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { Icon, LogoMark, type IconName } from "./icons";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
 import { useSession } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
-const icon = (path: ReactNode) => (
-  <svg
-    aria-hidden="true"
-    width="18"
-    height="18"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    {path}
-  </svg>
-);
-
 /** The places in the app, in the order the work goes: start, describe a job, find the resume, keep the profile. */
-const PLACES = [
-  {
-    href: "/find-jobs",
-    label: "Find jobs",
-    icon: icon(
-      <>
-        <circle cx="11" cy="11" r="7" />
-        <path d="M21 21l-4.3-4.3" />
-      </>,
-    ),
-  },
-  {
-    href: "/jobs",
-    label: "My jobs",
-    icon: icon(
-      <>
-        <rect x="3" y="7" width="18" height="13" rx="2" />
-        <path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" />
-      </>,
-    ),
-  },
-  {
-    href: "/interview-prep",
-    label: "Interview prep",
-    icon: icon(
-      <>
-        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
-        <path d="M9 11l2 2 4-4" />
-      </>,
-    ),
-  },
-  {
-    href: "/learn",
-    label: "Learn",
-    icon: icon(
-      <>
-        <path d="M3 8l9-4 9 4-9 4-9-4z" />
-        <path d="M7 10.5V15c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4.5" />
-      </>,
-    ),
-  },
-  {
-    href: "/resumes",
-    label: "Resumes",
-    icon: icon(
-      <>
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-        <path d="M14 3v5h5" />
-        <path d="M9 13h6M9 17h6" />
-      </>,
-    ),
-  },
-  {
-    href: "/portfolio",
-    label: "Portfolio",
-    icon: icon(
-      <>
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d="M3 9h18" />
-        <path d="M8 14h8" />
-      </>,
-    ),
-  },
-  {
-    href: "/profile",
-    label: "Profile",
-    icon: icon(
-      <>
-        <circle cx="12" cy="8" r="4" />
-        <path d="M4 21a8 8 0 0 1 16 0" />
-      </>,
-    ),
-  },
+const PLACES: { href: string; label: string; icon: IconName }[] = [
+  { href: "/find-jobs", label: "Find jobs", icon: "find" },
+  { href: "/jobs", label: "My jobs", icon: "myjobs" },
+  { href: "/interview-prep", label: "Interview prep", icon: "prep" },
+  { href: "/network", label: "Network", icon: "network" },
+  { href: "/learn", label: "Learn", icon: "learn" },
+  { href: "/portfolio", label: "Portfolio", icon: "portfolio" },
+  { href: "/profile", label: "Profile", icon: "profile" },
 ];
 
-/** The pages one step below Home. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/resumes", "/resumes/new", "/portfolio", "/profile", "/settings", "/job-emails"];
+/** Pages one step below Profile, now that resumes are kept there. */
+const PROFILE_PAGES = ["/resumes", "/resumes/new"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
@@ -119,7 +39,7 @@ function Logo({ current }: { current: boolean }) {
   return (
     <Link href="/home" className="logo" aria-current={current ? "page" : undefined}>
       <span className="logo-mark" aria-hidden="true">
-        CS
+        <LogoMark />
       </span>
       <span className="brand">CAREER STUDIO</span>
       {/* Said, not shown: where the logo leads. (Its name is what is on the screen, with this after it.) */}
@@ -139,10 +59,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Interview prep is kept jobs' preparation: without an account the preview on Find jobs is the place for it.
   const places =
     session?.mode === "accounts" && !hasAccount(session)
-      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && p.href !== "/interview-prep" && (session.signedIn || (p.href !== "/jobs" && p.href !== "/resumes")))
+      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && p.href !== "/interview-prep" && p.href !== "/network" && (session.signedIn || p.href !== "/jobs"))
       : PLACES;
+  // Resumes are kept under Profile: on their pages Profile is where the person is.
   const current = (prefix: string) =>
-    pathname.startsWith(prefix) ? ("page" as const) : undefined;
+    pathname.startsWith(prefix) || (prefix === "/profile" && pathname.startsWith("/resumes")) ? ("page" as const) : undefined;
 
   return (
       <div className="shell">
@@ -159,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {places.map((p) => (
                 <li key={p.href} className={p.href === "/profile" ? "is-aside" : p.href === "/portfolio" ? "is-wide-only" : undefined}>
                   <Link href={p.href} aria-current={current(p.href)} >
-                    {p.icon}
+                    <Icon name={p.icon} />
                     <span>{p.label}</span>
                   </Link>
                 </li>
@@ -177,8 +98,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
-          {/* The main pages lead back to Home. Pages below them carry their own arrow to the page above. */}
-          {TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" />}
+          {/* Main pages need no way back: the logo goes Home and the bar shows them all. Pages below them carry a small arrow to the page above. */}
+          {PROFILE_PAGES.includes(pathname) && <BackLink href="/profile" to="Profile" />}
           {gated ? <AccountNeeded /> : children}
         </main>
       </div>

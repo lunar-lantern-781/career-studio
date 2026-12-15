@@ -454,7 +454,7 @@ public sealed class JobSearchManager(
 
     private static JobListingDto ToDto(JobListing j, IReadOnlyList<string> matched, int top) =>
         new(j.Id, j.Title, j.Company, j.Location, j.Remote, j.PostedAt is { } at ? Utc(at) : null, j.Source, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, matched, top,
-            j.Sources ?? (j.Source is null ? [] : [j.Source]), j.Direct ? [.. JobCategories.For(j), JobCategories.Employer] : JobCategories.For(j), j.Direct);
+            j.Sources ?? (j.Source is null ? [] : [j.Source]), j.Direct ? [.. JobCategories.For(j), JobCategories.Employer] : JobCategories.For(j), j.Direct) { Contacts = j.Contacts };
 
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 

@@ -8,7 +8,6 @@ import { coursesFor } from "@/lib/learn/audience";
 import { AUDIENCE_WORDS, COURSES } from "@/lib/learn/course";
 import { doneCount } from "@/lib/learn/progress";
 import { AppShell } from "../AppShell";
-import { BackLink } from "../BackLink";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
 import { CourseIcon, courseStyle } from "./courseLook";
@@ -39,7 +38,6 @@ export function LearnCatalog() {
 
   return (
     <AppShell>
-      <BackLink href="/home" to="Home" />
       {/* The top of the page: what Learn is, how much of it there is, and how far this person has got. */}
       <div className="learn-hero">
         <div className="learn-hero-text">
@@ -120,11 +118,13 @@ export function LearnCatalog() {
               const next = lessons.find((l) => progress[l.slug] && !progress[l.slug]!.done) ?? lessons.find((l) => !progress[l.slug]?.done);
               const minutes = lessons.reduce((sum, l) => sum + l.minutes, 0);
               return (
-                <li key={c.key} className={`card learn-course${done === lessons.length ? " is-finished" : ""}`} style={courseStyle(c.key)}>
+                <li key={c.key} className={`card learn-course is-row${done === lessons.length ? " is-finished" : ""}`} style={courseStyle(c.key)}>
                   <div className="learn-course-head">
                     <CourseIcon course={c.key} />
                     <h3>
-                      <Link href={`/learn/${c.key}`}>{c.title}</Link>
+                      <Link href={`/learn/${c.key}`} className="row-main">
+                        {c.title}
+                      </Link>
                     </h3>
                   </div>
                   <p>{c.about}</p>

@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { JobNextSteps } from "./JobNextSteps";
+import { JobRecruiters } from "./network/JobRecruiters";
+import { useSession } from "./Session";
 import { BackLink } from "./BackLink";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
@@ -15,6 +18,7 @@ import { InterviewPrep } from "./InterviewPrep";
 import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
 import { Says } from "./Says";
+import { MatchRing } from "./MatchRing";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
@@ -83,6 +87,7 @@ const TABS = [
   { id: "match", label: "Match" },
   { id: "tailor", label: "Tailor" },
   { id: "reply", label: "Reply" },
+  { id: "recruiters", label: "Recruiters" },
   { id: "prepare", label: "Interview prep" },
   { id: "description", label: "Job description" },
 ] as const;
@@ -93,6 +98,9 @@ export function PositionDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const params = useSearchParams();
+  // Recruiters are kept in an account's own list: a free try has the job's other parts.
+  const guest = useSession()?.guest === true;
+  const tabs = guest ? TABS.filter((t) => t.id !== "recruiters") : TABS;
   const autoGenerate = params.get("generate") === "1";
   const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
   // How "Tailor and download" on the new-job form ended, when it brought the person here.
@@ -113,19 +121,12 @@ export function PositionDetail() {
     if (focus) tabRefs.current[next]?.focus();
   };
   useEffect(() => {
-    const named = TABS.find((t) => `#${t.id}` === window.location.hash);
+    const named = tabs.find((t) => `#${t.id}` === window.location.hash);
     if (named) {
       tabChosen.current = true;
       setTab(named.id);
     }
   }, []);
-  const onTabKey = (e: KeyboardEvent) => {
-    const at = TABS.findIndex((t) => t.id === tab);
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    choose(TABS[(to + TABS.length) % TABS.length]!.id, true);
-  };
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
@@ -224,7 +225,7 @@ export function PositionDetail() {
     setDeleteError(null);
     try {
       await api.deletePosition(id);
-      router.push("/jobs#history");
+      router.push("/jobs");
     } catch (e) {
       setDeleteError(describeError(e));
       setDeleteBusy(false);
@@ -234,7 +235,7 @@ export function PositionDetail() {
   if (load.kind !== "ready") {
     return (
       <AppShell>
-        <BackLink href="/jobs#history" to="My jobs" />
+        <BackLink href="/jobs" to="My jobs" />
         {load.kind === "loading" && (
           <div role="status" aria-busy="true" aria-label="Loading position">
             <div className="skeleton" />
@@ -270,7 +271,7 @@ export function PositionDetail() {
 
   return (
     <AppShell>
-      <BackLink href="/jobs#history" to="My jobs" />
+      <BackLink href="/jobs" to="My jobs" />
       <div className="page-head">
         <div>
           <h1>{position.title}</h1>
@@ -279,37 +280,28 @@ export function PositionDetail() {
           </p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn btn-primary" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
+          <button type="button" className={tab === "match" ? "btn btn-sm btn-primary" : "btn btn-sm btn-quiet"} onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
             {run.kind === "running" ? "Analysing…" : analysis ? "Analyse again" : "Analyse against my profile"}
           </button>
-          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
+          <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
             Delete
           </button>
         </div>
       </div>
 
-      <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} />
+      <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} onRecruiters={guest ? undefined : () => choose("recruiters", true)} />
 
-      <div className="job-tabs" role="tablist" aria-label="Parts of this job" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              tabRefs.current[t.id] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => choose(t.id)}
-          >
-            {t.label}
-            {t.id === "match" && analysis && <span className="tab-note">{analysis.matchScore}%</span>}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Parts of this job"
+        tabs={tabs.map((t) => ({ id: t.id, label: t.label, note: t.id === "match" && analysis ? `${analysis.matchScore}%` : undefined }))}
+        value={tab}
+        onChange={(id) => choose(id as TabId)}
+        tabRef={(id, el) => {
+          tabRefs.current[id as TabId] = el;
+        }}
+        tabPrefix="tab"
+        panelPrefix="panel"
+      />
 
       {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
       <div className="profile tab-panel" role="tabpanel" id="panel-match" aria-labelledby="tab-match" hidden={tab !== "match"}>
@@ -344,10 +336,7 @@ export function PositionDetail() {
               How you match
             </h2>
             <div className="score-row">
-              <div className="score" aria-label={`${analysis.matchScore} percent match`}>
-                <span className="score-number">{analysis.matchScore}%</span>
-                <span className="score-label">{matchLabel(analysis.matchScore, analysis.requirements.length)}</span>
-              </div>
+              <MatchRing score={analysis.matchScore} label={matchLabel(analysis.matchScore, analysis.requirements.length)} />
               <div className="score-text">
                 {analysis.summary && <p>{analysis.summary}</p>}
                 <p className="hint">
@@ -501,6 +490,13 @@ export function PositionDetail() {
       <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
         <JobReply positionId={position.id} announce={setAnnouncement} />
       </div>
+
+      {!guest && (
+        <div className="profile tab-panel" role="tabpanel" id="panel-recruiters" aria-labelledby="tab-recruiters" hidden={tab !== "recruiters"}>
+          {/* Looked for only when the tab is opened. */}
+          {tab === "recruiters" && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} />}
+        </div>
+      )}
 
       <div className="profile tab-panel" role="tabpanel" id="panel-prepare" aria-labelledby="tab-prepare" hidden={tab !== "prepare"}>
         <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={autoPrepare} />

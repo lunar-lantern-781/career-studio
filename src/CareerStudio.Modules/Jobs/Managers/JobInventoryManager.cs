@@ -262,7 +262,13 @@ public sealed class JobInventoryManager(
             employers.Count, employers.Count(e => e.Enabled), employers.Count(e => e.Enabled && e.LastError != null), employers.Count(e => e.Enabled && e.LastRunAt == null),
             employers.Count(e => !e.NameConfirmed && e.Origin == EmployerOrigins.Discovery), Utc(employers.Max(e => e.LastSuccessAt)),
             employers.Count(e => e.Enabled && (e.NextRunAt == null || e.NextRunAt <= now)), _options.Schedule, Math.Clamp(_options.SyncHours, 1, 168),
-            sources, industries, await DiscoveryStateAsync(ct), [100, 500, 1000], cost, errors);
+            sources, industries, await DiscoveryStateAsync(ct), [100, 500, 1000], cost, errors)
+        {
+            RecruiterContacts = await db.Set<Network.DataObjects.RecruiterContact>().CountAsync(ct),
+            JobsWithContacts = await db.Set<Network.DataObjects.JobContact>().Join(active, l => l.InventoryJobId, j => j.Id, (l, j) => l.InventoryJobId).Distinct().CountAsync(ct),
+            OutreachAiMessages = await db.Set<Network.DataObjects.OutreachMessage>().CountAsync(m => m.CreatedAt >= monthStart && m.Method == "ai", ct),
+            OutreachUsers = await db.Set<Network.DataObjects.OutreachMessage>().Where(m => m.CreatedAt >= monthStart).Select(m => m.UserId).Distinct().CountAsync(ct),
+        };
     }
 
     /// <summary>Asks for the boards that are switched on to be read (or one of them). Answers at once; the reading goes on behind.</summary>
@@ -323,6 +329,7 @@ public sealed class JobInventoryManager(
             }
             // Closed only when this reading saw the whole board. A board that lists nothing where it listed jobs
             // before is more likely a fault than every job closing at once: those are left, and the next reading settles it.
+            await RecordContactsAsync(employer, fetched, existing, now, ct);
             var listed = fetched.Select(j => j.Id).ToHashSet(StringComparer.Ordinal);
             if (!reading.Complete) run.Error = null;
             else if (fetched.Count > 0 || existing.Count == 0)
@@ -359,6 +366,50 @@ public sealed class JobInventoryManager(
         await db.Set<IngestionRun>().Where(r => r.EmployerId == employerId && r.StartedAt < old).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         db.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// The contacts the board's postings publish (ADR 0051): who posted the job, a named recruiter or hiring
+    /// manager, an email address written out. Kept only for jobs in the United States, linked to the job they are
+    /// on, and marked as still published each time they are seen again. Nothing is looked up anywhere else.
+    /// </summary>
+    private async Task RecordContactsAsync(Employer employer, IReadOnlyList<BoardJob> fetched, Dictionary<string, InventoryJob> existing, DateTime now, CancellationToken ct)
+    {
+        var rows = db.ChangeTracker.Entries<InventoryJob>().Select(e => e.Entity).Where(j => j.EmployerId == employer.Id).ToDictionary(j => j.ProviderJobId, StringComparer.Ordinal);
+        var found = new List<(InventoryJob Job, Network.BusinessObjects.PublishedContact Contact)>();
+        foreach (var job in fetched)
+        {
+            if (!rows.TryGetValue(job.Id, out var row) || row.Country is { } c && c != "US") continue;
+            foreach (var contact in Network.BusinessObjects.ContactRules.FromPosting(job.Description.Length > 0 ? job.Description : row.Description, job.Creator))
+                found.Add((row, contact));
+        }
+        if (found.Count == 0) return;
+        var keys = found.Select(f => Network.BusinessObjects.ContactRules.Key(f.Job.Company, f.Contact.Name, f.Contact.Email)).Distinct().ToList();
+        var known = await db.Set<Network.DataObjects.RecruiterContact>().Where(r => keys.Contains(r.Key)).ToDictionaryAsync(r => r.Key, StringComparer.Ordinal, ct);
+        var jobIds = found.Select(f => f.Job.Id).Distinct().ToList();
+        var links = (await db.Set<Network.DataObjects.JobContact>().Where(l => jobIds.Contains(l.InventoryJobId)).ToListAsync(ct)).ToDictionary(l => (l.InventoryJobId, l.ContactId));
+        foreach (var (job, published) in found)
+        {
+            var key = Network.BusinessObjects.ContactRules.Key(job.Company, published.Name, published.Email);
+            if (!known.TryGetValue(key, out var contact))
+            {
+                db.Set<Network.DataObjects.RecruiterContact>().Add(contact = new Network.DataObjects.RecruiterContact
+                {
+                    Id = Guid.CreateVersion7(), Key = key, Name = published.Name, Title = published.Title, Company = job.Company, EmployerId = employer.Id, Kind = published.Kind,
+                    Email = published.Email, Source = Network.DataObjects.ContactSources.Posting, SourceUrl = job.SourceUrl ?? job.ApplyUrl, FirstSeenAt = now,
+                });
+                known[key] = contact;
+            }
+            (contact.LastVerifiedAt, contact.Location, contact.Industry) = (now, contact.Location ?? job.Location, contact.Industry ?? job.Industry ?? employer.Industry);
+            contact.Specialization ??= job.Department;
+            if (links.TryGetValue((job.Id, contact.Id), out var link)) link.LastSeenAt = now;
+            else
+            {
+                var added = new Network.DataObjects.JobContact { InventoryJobId = job.Id, ContactId = contact.Id, FirstSeenAt = now, LastSeenAt = now };
+                db.Set<Network.DataObjects.JobContact>().Add(added);
+                links[(job.Id, contact.Id)] = added;
+            }
+        }
     }
 
     /// <summary>The boards the schedule should read now: switched on, and due (or never read), the longest-waiting first.</summary>
@@ -424,12 +475,17 @@ public sealed class JobInventoryManager(
             .Take(Math.Clamp(_options.SearchResults, 1, 200)).Select(s => s.Key).ToList();
         if (chosen.Count == 0) return ([], fitting.Count);
         var rows = await db.Set<InventoryJob>().AsNoTracking().Where(j => chosen.Contains(j.Id)).ToListAsync(ct);
+        var contacts = await db.Set<Network.DataObjects.JobContact>().AsNoTracking().Where(l => chosen.Contains(l.InventoryJobId))
+            .GroupBy(l => l.InventoryJobId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         var order = chosen.Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
         // The same job listed twice (one employer, one title, one town) is shown once.
         return (rows.OrderBy(j => order[j.Id]).DistinctBy(j => j.CanonicalKey.Length > 0 ? j.CanonicalKey : j.Id.ToString("N")).Select(j =>
         {
             var from = $"{j.Company} careers";
-            return new JobListing($"cs-{j.Id:N}", j.Title, j.Company, j.Location, j.Remote, j.PostedAt, from, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, [from], Direct: true);
+            return new JobListing($"cs-{j.Id:N}", j.Title, j.Company, j.Location, j.Remote, j.PostedAt, from, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, [from], Direct: true)
+            {
+                Contacts = contacts.GetValueOrDefault(j.Id),
+            };
         }).ToList(), fitting.Count);
     }
 

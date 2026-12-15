@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Tabs } from "./Tabs";
 import { AccountSettings } from "./AccountSettings";
 import { AcquisitionCenter } from "./AcquisitionCenter";
 import { AiAllowance } from "./AiAllowance";
@@ -37,13 +38,6 @@ export function SettingsTabs() {
     window.history.replaceState(null, "", next === "account" ? window.location.pathname : `#${next}`);
     if (focus) refs.current[next]?.focus();
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const at = TABS.findIndex((t) => t.id === tab);
-    const next = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : (at + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
-    choose(TABS[next]!.id, true);
-  };
   const shown: Tab = owner ? tab : "account";
 
   const account = (
@@ -56,25 +50,17 @@ export function SettingsTabs() {
 
   return (
     <>
-      <div className="job-tabs" role="tablist" aria-label="Settings" onKeyDown={onKey}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              refs.current[t.id] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`settings-tab-${t.id}`}
-            aria-selected={shown === t.id}
-            aria-controls={`settings-panel-${t.id}`}
-            tabIndex={shown === t.id ? 0 : -1}
-            onClick={() => choose(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Settings"
+        tabs={TABS}
+        value={shown}
+        onChange={(id) => choose(id as Tab)}
+        tabRef={(id, el) => {
+          refs.current[id as Tab] = el;
+        }}
+        tabPrefix="settings-tab"
+        panelPrefix="settings-panel"
+      />
       <div className="tab-panel" role="tabpanel" id="settings-panel-account" aria-labelledby="settings-tab-account" hidden={shown !== "account"}>
         {account}
       </div>

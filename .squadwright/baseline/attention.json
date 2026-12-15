@@ -1,0 +1,30 @@
+{
+  "measured_by": "attention-analyst",
+  "source": "baseline screenshots and ux-metrics.json of 2026-12-14 (app not run by the analyst); primary_actions and words_above_fold re-checked against the screenshots and kept at the tester's values; decisions and interruptions are the analyst's counts",
+  "screens": [
+    {"name": "Start page", "primary_actions": 2, "words_above_fold": 124, "decisions": 3, "interruptions": 0, "score": "Fine"},
+    {"name": "Find jobs (preview)", "primary_actions": 2, "words_above_fold": 144, "decisions": 3, "interruptions": 0, "score": "Fine"},
+    {"name": "Jobs found (preview)", "primary_actions": 3, "words_above_fold": 129, "decisions": 2, "interruptions": 0, "score": "Fine"},
+    {"name": "Listing opened (preview)", "primary_actions": 4, "words_above_fold": 174, "decisions": 3, "interruptions": 0, "score": "Demanding"},
+    {"name": "Tailor form (pre-filled)", "primary_actions": 2, "words_above_fold": 217, "decisions": 3, "interruptions": 0, "score": "Demanding"},
+    {"name": "Tailor form with the resume chosen", "primary_actions": 2, "words_above_fold": 217, "decisions": 2, "interruptions": 0, "score": "Demanding"},
+    {"name": "Tailoring review", "primary_actions": 3, "words_above_fold": 152, "decisions": 4, "interruptions": 0, "score": "Demanding"},
+    {"name": "Tailored resume made", "primary_actions": 3, "words_above_fold": 148, "decisions": 2, "interruptions": 0, "score": "Fine"},
+    {"name": "Home (signed in)", "primary_actions": 3, "words_above_fold": 136, "decisions": 4, "interruptions": 0, "score": "Demanding"},
+    {"name": "Find jobs results (listing card with its buttons)", "primary_actions": 3, "words_above_fold": 123, "decisions": 3, "interruptions": 0, "score": "Fine"},
+    {"name": "Tailor form (pre-filled from a listing, account)", "primary_actions": 2, "words_above_fold": 246, "decisions": 3, "interruptions": 0, "score": "Demanding"},
+    {"name": "Find jobs results", "primary_actions": 3, "words_above_fold": 123, "decisions": 3, "interruptions": 0, "score": "Fine"},
+    {"name": "Your preparation", "primary_actions": 2, "words_above_fold": 152, "decisions": 1, "interruptions": 0, "score": "Fine"},
+    {"name": "My jobs (history)", "primary_actions": 1, "words_above_fold": 116, "decisions": 1, "interruptions": 0, "score": "Effortless"},
+    {"name": "My jobs with the Tailor panel open (observed, not counted)", "primary_actions": 2, "words_above_fold": 235, "decisions": 4, "interruptions": 0, "score": "Demanding"},
+    {"name": "Job page: Next steps row", "primary_actions": 2, "words_above_fold": 78, "decisions": 5, "interruptions": 0, "score": "Fine"},
+    {"name": "Recruiters tab", "primary_actions": 2, "words_above_fold": 151, "decisions": 2, "interruptions": 0, "score": "Fine"},
+    {"name": "Reply tab", "primary_actions": 3, "words_above_fold": 160, "decisions": 2, "interruptions": 0, "score": "Demanding"},
+    {"name": "Network (Contacts)", "primary_actions": 1, "words_above_fold": 113, "decisions": 2, "interruptions": 0, "score": "Fine"},
+    {"name": "Find recruiters", "primary_actions": 1, "words_above_fold": 97, "decisions": 2, "interruptions": 0, "score": "Effortless"},
+    {"name": "Recruiter results", "primary_actions": 1, "words_above_fold": 100, "decisions": 1, "interruptions": 0, "score": "Fine"},
+    {"name": "Contacts after saving (contact not selected; Add someone form open)", "primary_actions": 1, "words_above_fold": 98, "decisions": 2, "interruptions": 0, "score": "Demanding"},
+    {"name": "Contact open", "primary_actions": 1, "words_above_fold": 89, "decisions": 2, "interruptions": 0, "score": "Effortless"},
+    {"name": "Message written", "primary_actions": 1, "words_above_fold": 131, "decisions": 1, "interruptions": 0, "score": "Demanding"}
+  ]
+}

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Career Studio · Home (direction C)</title>
+<link rel="stylesheet" href="c.css">
+<script>if(/dark/.test(location.search))document.documentElement.dataset.theme='dark'</script>
+<style>
+.hero { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 72px; padding: 40px 0 56px; border-bottom: 1px solid var(--rule); align-items: start; }
+.hero .t-display { max-width: 11ch; }
+.hero .actions { margin-top: 32px; }
+.hero .hint { max-width: 52ch; margin-top: 16px; font-size: 13px; }
+.proof { background: var(--sheet); border: 1px solid var(--rule); padding: 28px 32px 24px; font-size: 14px; position: relative; }
+.proof-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--rule); padding-bottom: 10px; margin-bottom: 16px; }
+.proof-head strong { font-family: var(--serif); font-size: 19px; font-weight: 500; }
+.proof p { margin: 0 0 12px; line-height: 1.6; }
+.proof .why { font-size: 12.5px; color: var(--ink-3); border-left: 2px solid var(--accent); padding-left: 10px; margin: -4px 0 14px; }
+.proof-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 12px; margin-top: 6px; font-size: 13px; color: var(--ink-2); }
+.proof-foot b { color: var(--accent); font-weight: 600; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--rule); }
+.steps li { list-style: none; padding: 32px 32px 36px 0; display: grid; grid-template-columns: 56px 1fr; }
+.steps li + li { padding-left: 32px; border-left: 1px solid var(--rule); }
+.feat dt { font-weight: 650; font-size: 17px; }
+.steps .num { font-family: var(--serif); font-size: 44px; line-height: .9; color: var(--accent); }
+.steps h2 { font-size: 19px; margin-bottom: 6px; }
+.steps ol { margin: 0; padding: 0; display: contents; }
+.split { display: grid; grid-template-columns: 280px minmax(0,1fr); gap: 56px; padding: 56px 0; border-bottom: 1px solid var(--rule); }
+.split > h2 { font-size: 26px; line-height: 1.2; }
+.feat { display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; margin: 0; }
+.feat div { padding: 16px 0 18px; border-top: 1px solid var(--rule); }
+.feat dt { font-family: var(--serif); font-size: 19px; margin-bottom: 4px; }
+.feat dd { margin: 0; color: var(--ink-2); max-width: 46ch; }
+.look { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+.look a { display: block; text-decoration: none; border-top: 2px solid var(--ink); padding-top: 14px; }
+.look a strong { font-family: var(--serif); font-weight: 500; font-size: 21px; display: block; margin-bottom: 6px; }
+.look a span { color: var(--ink-2); display: block; }
+.look a em { font-style: normal; display: inline-block; margin-top: 10px; font-weight: 600; font-size: 14px; border-bottom: 1px solid var(--accent); }
+.promises { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 48px; }
+.promises li { break-inside: avoid; padding: 12px 0 14px; border-top: 1px solid var(--rule); }
+.promises strong { display: block; }
+.promises span { color: var(--ink-2); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 12px 16px 12px 0; border-top: 1px solid var(--rule); }
+thead th { border-top: 0; border-bottom: 1px solid var(--ink); font-size: 13px; color: var(--ink-2); font-weight: 600; }
+tbody th { font-weight: 600; width: 22%; }
+td:last-child { color: var(--ink); } td { color: var(--ink-2); }
+details { border-top: 1px solid var(--rule); }
+details:last-child { border-bottom: 1px solid var(--rule); }
+summary { cursor: pointer; padding: 14px 0; font-family: var(--serif); font-size: 18px; list-style: none; display: flex; justify-content: space-between; }
+summary::after { content: "+"; font-family: var(--sans); color: var(--ink-3); }
+details[open] summary::after { content: "–"; }
+details p { padding: 0 0 16px; color: var(--ink-2); max-width: 66ch; }
+.close { padding: 64px 0 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 32px; align-items: end; }
+@media (max-width: 700px) {
+  .hero { grid-template-columns: 1fr; gap: 32px; padding: 8px 0 40px; }
+  .hero .actions { margin-top: 24px; gap: 12px 20px; }
+  .hero .btn-lg { width: 100%; justify-content: center; }
+  .proof { padding: 20px; }
+  .steps { grid-template-columns: 1fr; }
+  .steps li, .steps li + li { padding: 20px 0; border-left: 0; border-top: 1px solid var(--rule); }
+  .split { grid-template-columns: 1fr; gap: 20px; padding: 40px 0; }
+  .feat, .look { grid-template-columns: 1fr; gap: 0 0; }
+  .look { gap: 28px; }
+  .promises { columns: 1; }
+  .table-scroll { overflow-x: auto; }
+  table { min-width: 560px; }
+  .close { grid-template-columns: 1fr; }
+}
+
+.hero { background: var(--pane); border-radius: var(--r-pane); box-shadow: var(--shadow); padding: 48px; border: 0; margin-bottom: 16px; gap: 48px; }
+.proof { background: var(--pane-2); border: 0; border-radius: 12px; padding: 22px 24px; }
+.g-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.g-head strong { display: block; font-size: 16px; }
+.g-bar { height: 6px; border-radius: 3px; background: var(--rule); margin-top: 16px; overflow: hidden; } .g-bar i { display: block; height: 100%; background: var(--accent); }
+.g-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.g-list .stamp { width: 44px; text-align: center; margin-right: 8px; }
+.g-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 14px; }
+.steps { background: var(--pane); border-radius: var(--r-pane); box-shadow: var(--shadow); border: 0; padding: 0 32px !important; }
+.steps .num { font-weight: 700; font-size: 32px; }
+.split { border: 0; padding: 40px 0 8px; }
+.look a { background: var(--pane); border-radius: var(--r-pane); box-shadow: var(--shadow); border: 0; padding: 20px 22px; }
+.look a em { border-bottom-color: var(--accent); color: var(--accent); }
+.close { background: var(--ink); color: var(--canvas); border-radius: var(--r-pane); padding: 40px 48px; margin-top: 40px; }
+.close .lead { color: var(--canvas); opacity: .8; }
+.close .link { color: var(--canvas); }
+.close .btn-primary:hover { background: var(--canvas); color: var(--ink); }
+.page { max-width: 1180px; }
+@media (max-width: 700px) { .hero { padding: 24px 20px; } .steps { padding: 0 20px !important; } .close { padding: 28px 20px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<aside class="rail" aria-label="Career Studio">
+  <a class="wordmark" href="#">Career Studio</a>
+  <nav class="nav" aria-label="Primary"><a href="#">Find jobs</a><a href="#">Learn</a></nav>
+  <div class="mast-end">
+    <button type="button" class="hide-phone" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'" aria-label="Switch between light and dark">Light / dark</button>
+    <a href="#">Sign in</a>
+    <a href="#" class="hide-phone">Create an account</a>
+  </div>
+</aside>
+
+<main id="main" class="page">
+  <section class="hero" aria-labelledby="h">
+    <div>
+      <h1 id="h" class="t-display">A resume written for each job.</h1>
+      <p class="lead">Paste a job description, upload your resume, and download a copy tailored to that job. It only uses what your resume already says: nothing is made up.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary btn-lg">Tailor a resume</button>
+        <a href="#" class="link">Sign in</a>
+        <a href="#" class="link">Create an account</a>
+      </div>
+      <p class="hint">Your first two tailored resumes are free and need no account. To tailor more, and keep them, create an account: that is free too.</p>
+    </div>
+    <figure class="proof" aria-label="What you get for one job: the match and the tailored resume" style="margin:0">
+      <div class="g-head"><div><strong>Senior Backend Engineer</strong><span class="meta">Contoso Bank · Charlotte, NC</span></div><span class="stamp ok">78% match</span></div>
+      <div class="g-bar" aria-hidden="true"><i style="width:78%"></i></div>
+      <p class="meta" style="margin:8px 0 14px">11 of 14 requirements covered by your resume</p>
+      <ul class="g-list">
+        <li><span class="stamp ok">Have</span> C# and .NET, 6+ years</li>
+        <li><span class="stamp ok">Have</span> SQL Server performance</li>
+        <li><span class="stamp red">Gap</span> Kafka</li>
+      </ul>
+      <div class="g-foot"><span><b>Resume tailored</b><br><span class="meta">6 lines reworded, 2 reordered. Each one shown to you first.</span></span><span class="btn btn-sm" aria-hidden="true">Download</span></div>
+    </figure>
+  </section>
+
+  <section aria-label="How it works">
+    <ol class="steps" style="margin:0;padding:0">
+      <li><span class="num" aria-hidden="true">1</span><div><h2>Paste the job</h2><p class="small">The title and the full description, as the employer wrote them.</p></div></li>
+      <li><span class="num" aria-hidden="true">2</span><div><h2>Upload your resume</h2><p class="small">A Word document or a PDF. A Word file keeps its own look.</p></div></li>
+      <li><span class="num" aria-hidden="true">3</span><div><h2>Download it tailored</h2><p class="small">Reworded and reordered for that job, with every change shown to you.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="split" aria-labelledby="f">
+    <h2 id="f">Everything for the job hunt, in one place</h2>
+    <dl class="feat">
+      <div><dt>A resume for each job</dt><dd>Reworded and reordered for the job you paste, using only what your own resume says.</dd></div>
+      <div><dt>Jobs that fit you</dt><dd>Search new openings by your role and your strongest skills, newest first.</dd></div>
+      <div><dt>How well you match</dt><dd>What each job asks for, set against your profile: what you have and what is missing.</dd></div>
+      <div><dt>Replies to recruiters</dt><dd>A reply written from the recruiter's email, the job and your own facts, for you to send.</dd></div>
+      <div><dt>Interview preparation</dt><dd>What the role really expects, what to study, likely questions, and full answers on request.</dd></div>
+      <div><dt>Courses with moving pictures</dt><dd>Short lessons chosen for your line of work: software, algorithms, project management.</dd></div>
+    </dl>
+  </section>
+
+  <section class="split" aria-labelledby="l">
+    <h2 id="l">Look around before you sign up</h2>
+    <div class="look">
+      <a href="#"><strong>See real jobs for your role</strong><span>Type a job title or a skill and see the newest listings from the public job sites. You can also get a start on preparing for an interview.</span><em>Open Find jobs</em></a>
+      <a href="#"><strong>Read a lesson</strong><span>Short lessons told step by step with pictures that move: software, algorithms, project management. The first steps of every lesson are open.</span><em>Open Learn</em></a>
+    </div>
+  </section>
+
+  <section class="split" aria-labelledby="c">
+    <h2 id="c">You stay in control</h2>
+    <ul class="promises">
+      <li><strong>Nothing is made up.</strong><span>A tailored resume rewords and reorders what your own resume says. Anything that would say something new about you waits for your yes or no.</span></li>
+      <li><strong>You see every change first.</strong><span>Each change is shown beside what your resume says now. The file is made only after you have looked.</span></li>
+      <li><strong>Your own resume is never changed.</strong><span>Every tailored resume is a new copy. The one you uploaded stays as it is.</span></li>
+      <li><strong>Your name stays out of the AI.</strong><span>When the AI rewords your resume it is sent the text without your name or contact details.</span></li>
+      <li><strong>Nothing is sent to employers.</strong><span>Career Studio never applies for a job or emails a recruiter. It writes; you decide what to send.</span></li>
+      <li><strong>A free try does not linger.</strong><span>Work made without an account can be opened for a day and is then deleted.</span></li>
+    </ul>
+  </section>
+
+  <section class="split" aria-labelledby="w">
+    <div><h2 id="w">What you get, with and without an account</h2><p class="small" style="margin-top:10px">An account is free. No card is asked for.</p></div>
+    <div class="table-scroll" tabindex="0" role="group" aria-label="Comparison, scrolls sideways on a narrow screen">
+      <table>
+        <thead><tr><th scope="col"><span class="sr-only">Feature</span></th><th scope="col">Without an account</th><th scope="col">With a free account</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Tailored resumes</th><td>Two, to try it</td><td>For every job you apply to, kept in your library</td></tr>
+          <tr><th scope="row">Job search</th><td>The newest few listings, two searches a day, two of them opened in full</td><td>Every listing, ordered by how well it fits your skills</td></tr>
+          <tr><th scope="row">Interview preparation</th><td>A short preview, twice</td><td>The whole of it for each job, against your own profile, with full answers on request</td></tr>
+          <tr><th scope="row">Lessons</th><td>The first four steps of any lesson</td><td>Every lesson in full, with exercises, and your progress kept</td></tr>
+          <tr><th scope="row">Match and replies</th><td>For your two jobs</td><td>For every job: what it asks for against your profile, and a reply to the recruiter</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="split" aria-labelledby="q">
+    <h2 id="q">Questions people ask</h2>
+    <div>
+      <details open><summary>Is it free?</summary><p>Yes. Trying it once needs no account, and an account is free with no card asked for. There are daily limits on the AI features so that the service stays free for everyone.</p></details>
+      <details><summary>Will it invent experience I do not have?</summary><p>No. A tailored resume is made from what your own resume says.</p></details>
+      <details><summary>Does it apply for jobs or contact recruiters for me?</summary><p>No. It prepares your resume, a reply and your interview notes. You send them yourself.</p></details>
+      <details><summary>What happens to my resume?</summary><p>It is kept in your account so that it can be tailored to each job, and you can delete it.</p></details>
+      <details><summary>What kind of file can I upload?</summary><p>A Word document or a PDF.</p></details>
+      <details><summary>Which jobs does the job search cover?</summary><p>Listings gathered from the public job sites, such as LinkedIn, Indeed and Dice, for the United States.</p></details>
+      <details><summary>Who are the lessons for?</summary><p>So far: software developers and project managers.</p></details>
+      <details><summary>Is the AI always right?</summary><p>No. It is a helper, and it can be wrong. That is why every change to your resume is shown to you first.</p></details>
+    </div>
+  </section>
+
+  <section class="close" aria-labelledby="s">
+    <div><h2 id="s" class="t-h1">Start with one job</h2><p class="lead">Paste a job you want, upload your resume, and see what a version written for that job looks like. It takes a few minutes.</p></div>
+    <div class="actions"><a href="#" class="btn btn-primary btn-lg">Create your free account</a><a href="#" class="link">Look at jobs first</a></div>
+  </section>
+</main>
+<nav class="tabbar" aria-label="Primary, phone" style="grid-template-columns:repeat(3,1fr)"><a href="#">Find jobs</a><a href="#">Learn</a><a href="#">Sign in</a></nav>
+</body>
+</html>

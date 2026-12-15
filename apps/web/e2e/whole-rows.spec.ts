@@ -1,0 +1,85 @@
+import { expect, test, type Locator } from "@playwright/test";
+import { expectNoA11yViolations } from "./helpers";
+
+/** Clicks a row's own empty space: the top edge at the middle, inside its padding, where no button or link of the row is. */
+async function clickEmptyEdge(page: import("@playwright/test").Page, row: Locator) {
+  const box = (await row.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 3);
+}
+
+const STAGE_OF = ["saved", "interviewing", "applied"];
+const job = (n: number) => ({
+  stage: STAGE_OF[n - 1], tailoredCount: n === 1 ? 0 : 1, hasPrep: n === 2, hasReply: false,
+  id: `00000000-0000-7000-8000-0000000000${n.toString().padStart(2, "0")}`, title: `Example role ${n}`, clientName: "Contoso Bank",
+  createdAt: new Date().toISOString(), analysis: null,
+});
+
+test.describe("Whole rows open their one thing", () => {
+  test("Home: Needs you and New for you rows", async ({ page }) => {
+    await page.route("**/api/v1/profile", async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...body, fullName: "Avery Example", currentTitle: "Backend engineer", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
+    });
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: [1, 2, 3].map(job), aiEnabled: false } }));
+    await page.route("**/api/v1/network/reminders**", (route) => route.fulfill({ json: { items: [] } }));
+    const listing = { id: "l1", title: "Backend Engineer 1", company: "Fabrikam", location: "Austin, TX", remote: false, postedAt: new Date().toISOString(), source: "LinkedIn", applyUrl: null, description: "Build services in C#. ".repeat(6), employmentType: null, salary: null, matchedSkills: [], matchedTopStrengths: 0, sources: [], categories: [] };
+    await page.route("**/api/v1/job-search/latest", (route) => route.fulfill({ json: { configured: true, canSearch: true, items: [listing], fetchedAt: new Date().toISOString(), searchesLeftToday: 14, total: 1 } }));
+    await page.goto("/home");
+
+    // Needs you: the empty edge of the row opens the job (the same place as its title link).
+    const needs = page.getByRole("list", { name: "Things that need you" }).getByRole("listitem");
+    await expect(needs.first()).toContainText("Example role 2");
+    await clickEmptyEdge(page, needs.first());
+    await expect(page).toHaveURL(/\/jobs\/.+02#prepare$/);
+
+    // New for you: the row opens that listing in Find jobs; its own button still tailors, and goes nowhere else.
+    await page.goto("/home");
+    const fresh = page.getByRole("list", { name: "New jobs for you" }).getByRole("listitem");
+    await expect(fresh.getByRole("link", { name: "Backend Engineer 1" })).toHaveAttribute("href", "/find-jobs?job=l1");
+    await fresh.getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" }).click();
+    await expect(page).toHaveURL(/\/jobs#tailor$/);
+    await page.goto("/home");
+    await clickEmptyEdge(page, page.getByRole("list", { name: "New jobs for you" }).getByRole("listitem"));
+    await expect(page).toHaveURL(/\/find-jobs\?job=l1$/);
+  });
+
+  test("Resumes: a row opens the resume; its menu button only opens the menu", async ({ page }) => {
+    await page.route("**/api/v1/resumes?*", (route) =>
+      route.fulfill({ json: { page: 1, pageSize: 20, total: 1, items: [{ id: "00000000-0000-7000-8000-0000000000f1", name: "Senior Developer", targetRole: "Backend", status: "draft", revisionNo: 1, updatedAt: new Date().toISOString(), etag: "x", latestExport: null }] } }),
+    );
+    await page.goto("/resumes");
+    const row = page.locator(".resume-row").first();
+    await expect(row).toContainText("Senior Developer");
+    // A control inside the row does its own thing and does not open the resume.
+    await row.getByRole("button", { name: "More actions for Senior Developer" }).click();
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/resumes$/);
+    await page.keyboard.press("Escape");
+    await expect(row.getByRole("link", { name: /^Download/ })).toHaveAttribute("href", /download\?format=docx$/);
+    await clickEmptyEdge(page, row);
+    await expect(page).toHaveURL(/\/resumes\/00000000-0000-7000-8000-0000000000f1\/edit$/);
+  });
+
+  test("Interview prep: a row opens the job's preparation", async ({ page }) => {
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: [job(2)], aiEnabled: false } }));
+    await page.goto("/interview-prep#mine");
+    const row = page.getByRole("list").getByRole("listitem").filter({ hasText: "Example role 2" }).first();
+    await expect(row).toBeVisible();
+    await clickEmptyEdge(page, row);
+    await expect(page).toHaveURL(/\/jobs\/.+02#prepare$/);
+  });
+
+  test("Learn: a course card opens the course, its button the lesson", async ({ page }) => {
+    await page.goto("/learn");
+    const card = page.getByRole("list", { name: /Courses/ }).getByRole("listitem").first();
+    const title = (await card.getByRole("heading").first().innerText()).trim();
+    await card.getByRole("link", { name: /^(Start|Continue):/ }).click();
+    await expect(page).toHaveURL(/\/learn\/[^/]+\/[^/]+/);
+    await page.goto("/learn");
+    await clickEmptyEdge(page, page.getByRole("list", { name: /Courses/ }).getByRole("listitem").first());
+    await expect(page).toHaveURL(/\/learn\/[^/]+$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(title.split(" ")[0]!);
+    await expectNoA11yViolations(page);
+  });
+});

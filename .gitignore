@@ -487,3 +487,9 @@ $RECYCLE.BIN/
 # Career Studio on a machine of your own: its secrets and its database backups stay on that machine.
 infra/home/.env
 infra/home/backups/
+
+# Squadwright scratch files
+.squadwright/tmp/
+
+# Squadwright screenshots stay on this Mac: they are large and regenerated each sprint.
+.squadwright/**/shots/

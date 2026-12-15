@@ -19,6 +19,8 @@ export interface JobListing {
   matchedTopStrengths: number;
   /** True when it was read from the employer's own job board: its address is the employer's own application page. */
   fromEmployer?: boolean;
+  /** How many recruiters or hiring contacts the employer named on this job (ADR 0051). */
+  contacts?: number;
   /** Every site the listing was found on, the main one first. */
   sources: string[];
   /** The groups it belongs to: boards it is on, and the kind of employer. */

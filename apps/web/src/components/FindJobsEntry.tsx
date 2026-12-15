@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hasAccount } from "@/lib/account";
 import { AppShell } from "./AppShell";
 import { FindJobs } from "./FindJobs";
 import { JobsPreview } from "./JobsPreview";
 import { PrepPreview } from "./PrepPreview";
 import { useSession } from "./Session";
+import { Tabs } from "./Tabs";
 
 const TABS = [
   { id: "jobs", label: "Look at jobs" },
@@ -40,11 +41,6 @@ export function FindJobsEntry() {
     setTab(next);
     if (focus) tabRefs.current[next]?.focus();
   };
-  const onTabKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    choose(e.key === "Home" ? "jobs" : e.key === "End" ? "prep" : tab === "jobs" ? "prep" : "jobs", true);
-  };
 
   return (
     <AppShell>
@@ -62,25 +58,17 @@ export function FindJobsEntry() {
         <p className="hint">Used for both: the jobs to look at, and what to prepare you for.</p>
       </div>
 
-      <div className="job-tabs" role="tablist" aria-label="What to do" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              tabRefs.current[t.id] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`find-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`find-panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => choose(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="What to do"
+        tabs={TABS}
+        value={tab}
+        onChange={(id) => choose(id as Tab)}
+        tabRef={(id, el) => {
+          tabRefs.current[id as Tab] = el;
+        }}
+        tabPrefix="find-tab"
+        panelPrefix="find-panel"
+      />
 
       <div className="tab-panel find-panel" role="tabpanel" id="find-panel-jobs" aria-labelledby="find-tab-jobs" hidden={tab !== "jobs"}>
         <section className="card landing-try" aria-labelledby="find-preview-heading">

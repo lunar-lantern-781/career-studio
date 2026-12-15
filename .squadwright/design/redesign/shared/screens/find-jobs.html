@@ -1,0 +1,79 @@
+<!-- title: Find jobs | nav: find | shell: app -->
+<div class="find">
+  <header class="page-head">
+    <a class="back" href="#">Back to Home</a>
+    <h1>Find jobs</h1>
+    <p class="lede">The latest listings from the public job sites, compared with the skills in your profile. Pick one and tailor your resume to it.</p>
+  </header>
+
+  <form class="search" role="search" aria-label="Search jobs" onsubmit="return false">
+    <div class="field f-title"><label for="q-title">Job title</label><input id="q-title" value="Backend Engineer"></div>
+    <div class="field f-skills"><label for="q-skills">Skills or keywords <span class="optional">(optional)</span></label><input id="q-skills" value="C#, SQL Server" aria-describedby="q-skills-hint"></div>
+    <div class="field f-where"><label for="q-where">Location <span class="optional">(optional)</span></label><input id="q-where" value="Chicago, IL"></div>
+    <div class="field f-posted"><label for="q-posted">Posted</label><select id="q-posted"><option>Past 24 hours</option><option>Past 3 days</option><option>Past week</option></select></div>
+    <label class="choice f-remote"><input type="checkbox"> Remote only</label>
+    <button type="submit" class="btn f-go">Search</button>
+    <p class="hint f-hint" id="q-skills-hint">The skills are the strongest ones in your profile. Change or clear them to search for anything else.</p>
+  </form>
+
+  <aside class="sources" aria-labelledby="src-h">
+    <h2 id="src-h" class="small-h">Show jobs from</h2>
+    <div class="seg" role="group" aria-labelledby="src-h">
+      <button type="button" aria-pressed="true">All <span class="n">14</span></button>
+      <button type="button" aria-pressed="false">Employers' own sites <span class="n">4</span></button>
+      <button type="button" aria-pressed="false">LinkedIn <span class="n">5</span></button>
+      <button type="button" aria-pressed="false">Indeed <span class="n">2</span></button>
+      <button type="button" aria-pressed="false">Dice <span class="n">1</span></button>
+      <button type="button" aria-pressed="false" class="zero">Monster <span class="n">0</span></button>
+      <button type="button" aria-pressed="false" class="zero">Prime vendors <span class="n">0</span></button>
+      <button type="button" aria-pressed="false">State and government <span class="n">1</span></button>
+      <button type="button" aria-pressed="false">Direct, full time <span class="n">9</span></button>
+    </div>
+  </aside>
+
+  <section class="results" aria-labelledby="res-h">
+    <div class="results-head">
+      <h2 id="res-h">14 jobs</h2>
+      <p class="muted">14 new searches left today.</p>
+      <div class="field inline sort"><label for="q-sort">Sort by</label><select id="q-sort"><option>Most recent</option><option>Best fit</option></select></div>
+    </div>
+    <ol class="listings">
+      <li><article class="listing" aria-labelledby="l1">
+        <h3 id="l1"><a href="#">Senior Backend Engineer</a></h3>
+        <p class="l-meta"><span class="l-co">Northwind Freight</span><span>Chicago, IL</span><span>Hybrid</span><span>Full time</span></p>
+        <p class="l-pay">$145,000 to 170,000 a year</p>
+        <p class="l-posted">Posted 3 hours ago · on the employer's site</p>
+        <div class="l-skills"><p>Names 3 of your skills, 2 of them a top strength</p><ul class="chips" aria-label="Your skills it names"><li class="top">C#</li><li class="top">ASP.NET Core</li><li>SQL Server</li></ul></div>
+        <details class="l-desc"><summary>Job description</summary><p>Northwind Freight moves 2 million shipment updates a day. You will build and run the event-driven services behind tracking and billing, in C# and ASP.NET Core on SQL Server, and share an on-call rota with five engineers.</p></details>
+        <div class="l-actions"><button type="button" class="btn btn-primary" data-primary>Tailor my resume</button><button type="button" class="btn">Prepare for the interview</button><a class="btn btn-quiet out" href="#">Apply<span class="sr-only"> (opens the posting in a new tab)</span></a></div>
+      </article></li>
+      <li><article class="listing" aria-labelledby="l2">
+        <h3 id="l2"><a href="#">Platform Engineer, Payments</a></h3>
+        <p class="l-meta"><span class="l-co">Lakeshore Credit Union</span><span>Chicago, IL</span><span>Remote</span><span>Full time</span></p>
+        <p class="l-pay">$130,000 to 155,000 a year</p>
+        <p class="l-posted">Posted 5 hours ago · on LinkedIn</p>
+        <div class="l-skills"><p>Names 2 of your skills, 1 of them a top strength</p><ul class="chips" aria-label="Your skills it names"><li class="top">C#</li><li>Azure App Service</li></ul></div>
+        <details class="l-desc"><summary>Job description</summary><p>Own the card-payments platform for 310,000 members: .NET services on Azure, PCI controls, and the release pipeline.</p></details>
+        <div class="l-actions"><button type="button" class="btn btn-primary">Tailor my resume</button><button type="button" class="btn">Prepare for the interview</button><a class="btn btn-quiet out" href="#">Apply<span class="sr-only"> (opens the posting in a new tab)</span></a></div>
+      </article></li>
+      <li><article class="listing" aria-labelledby="l3">
+        <h3 id="l3"><a href="#">.NET Developer II</a></h3>
+        <p class="l-meta"><span class="l-co">Illinois Department of Innovation and Technology</span><span>Springfield, IL</span><span>On site</span><span>Full time</span></p>
+        <p class="l-pay">$98,400 to 128,000 a year</p>
+        <p class="l-posted">Posted 9 hours ago · on State and government</p>
+        <div class="l-skills"><p>Names 2 of your skills</p><ul class="chips" aria-label="Your skills it names"><li>C#</li><li>SQL Server</li></ul></div>
+        <details class="l-desc"><summary>Job description</summary><p>Maintain and extend the state's licensing systems, written in C# against SQL Server.</p></details>
+        <div class="l-actions"><button type="button" class="btn btn-primary">Tailor my resume</button><button type="button" class="btn">Prepare for the interview</button><a class="btn btn-quiet out" href="#">Apply<span class="sr-only"> (opens the posting in a new tab)</span></a></div>
+      </article></li>
+      <li><article class="listing" aria-labelledby="l4">
+        <h3 id="l4"><a href="#">Software Engineer, Data Services</a></h3>
+        <p class="l-meta"><span class="l-co">Fabrikam Robotics</span><span>Chicago, IL</span><span>On site</span><span>Full time</span></p>
+        <p class="l-pay muted">Pay not given</p>
+        <p class="l-posted">Posted 11 hours ago · on Indeed</p>
+        <div class="l-skills"><p>Names 1 of your skills</p><ul class="chips" aria-label="Your skills it names"><li>SQL Server</li></ul></div>
+        <details class="l-desc"><summary>Job description</summary><p>Build the pipelines that collect telemetry from 4,000 warehouse robots.</p></details>
+        <div class="l-actions"><button type="button" class="btn btn-primary">Tailor my resume</button><button type="button" class="btn">Prepare for the interview</button><a class="btn btn-quiet out" href="#">Apply<span class="sr-only"> (opens the posting in a new tab)</span></a></div>
+      </article></li>
+    </ol>
+  </section>
+</div>

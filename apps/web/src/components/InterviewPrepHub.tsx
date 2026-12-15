@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hasAccount } from "@/lib/account";
 import { api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
@@ -10,6 +10,7 @@ import { STAGE_LABELS, stageOf, type PositionForm, type PositionSummary } from "
 import { AppShell } from "./AppShell";
 import { EMPTY_PREPARE, PrepareNew } from "./PrepareNew";
 import { useSession } from "./Session";
+import { Tabs } from "./Tabs";
 
 const TABS = [
   { id: "new", label: "New preparation" },
@@ -64,11 +65,6 @@ export function InterviewPrepHub() {
     window.history.replaceState(null, "", next === "mine" ? "#mine" : window.location.pathname);
     if (focus) tabRefs.current[next]?.focus();
   };
-  const onTabKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    choose(e.key === "Home" ? "new" : e.key === "End" ? "mine" : tab === "new" ? "mine" : "new", true);
-  };
 
   return (
     <AppShell>
@@ -79,26 +75,17 @@ export function InterviewPrepHub() {
         </div>
       </div>
 
-      <div className="job-tabs" role="tablist" aria-label="Interview prep" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              tabRefs.current[t.id] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`prep-tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`prep-panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => choose(t.id)}
-          >
-            {t.label}
-            {t.id === "mine" && state.kind === "ready" && <span className="tab-note">{state.items.length}</span>}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Interview prep"
+        tabs={TABS.map((t) => ({ id: t.id, label: t.label, note: t.id === "mine" && state.kind === "ready" ? state.items.length : undefined }))}
+        value={tab}
+        onChange={(id) => choose(id as Tab)}
+        tabRef={(id, el) => {
+          tabRefs.current[id as Tab] = el;
+        }}
+        tabPrefix="prep-tab"
+        panelPrefix="prep-panel"
+      />
 
       <div className="profile tab-panel" role="tabpanel" id="prep-panel-new" aria-labelledby="prep-tab-new" hidden={tab !== "new"}>
         <PrepareNew form={form} onForm={setForm} />
@@ -137,9 +124,9 @@ export function InterviewPrepHub() {
             ) : (
               <ul className="resume-list" aria-label="Your preparations">
                 {state.items.map((p) => (
-                  <li key={p.id} className="resume-row">
+                  <li key={p.id} className="resume-row is-row">
                     <div className="info">
-                      <Link className="name" href={`/jobs/${p.id}#prepare`}>
+                      <Link className="name row-main" href={`/jobs/${p.id}#prepare`}>
                         {p.title}
                       </Link>
                       <div className="meta">

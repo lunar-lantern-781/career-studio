@@ -10,7 +10,7 @@ import { StageSelect } from "./StageSelect";
  * recruiter, and where the application stands. Applying happens on the posting's own site; Career Studio never
  * applies for the person, and records that they did only when they say so.
  */
-export function JobNextSteps({ position, onReply, announce }: { position: Position; onReply: () => void; announce: (text: string) => void }) {
+export function JobNextSteps({ position, onReply, onRecruiters, announce }: { position: Position; onReply: () => void; onRecruiters?: () => void; announce: (text: string) => void }) {
   const [stage, setStage] = useState<Stage>(stageOf(position));
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,6 +44,11 @@ export function JobNextSteps({ position, onReply, announce }: { position: Positi
       <button type="button" className="btn btn-sm" onClick={onReply}>
         Reply to the recruiter
       </button>
+      {onRecruiters && (
+        <button type="button" className="btn btn-sm" onClick={onRecruiters}>
+          Find recruiters
+        </button>
+      )}
       <span className="job-quick-status">
         <StageSelect positionId={position.id} title={position.title} value={stage} onChanged={setStage} showLabel />
       </span>

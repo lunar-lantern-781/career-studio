@@ -155,7 +155,7 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
 
-app.MapGroup("/api/v1").MapAuthEndpoints(accounts: auth.Mode == AuthOptions.ModeAccounts).MapResumeEndpoints().MapProfileEndpoints().MapPositionEndpoints().MapMailEndpoints();
+app.MapGroup("/api/v1").MapAuthEndpoints(accounts: auth.Mode == AuthOptions.ModeAccounts).MapResumeEndpoints().MapProfileEndpoints().MapPositionEndpoints().MapMailEndpoints().MapNetworkEndpoints();
 app.MapMailHooks();
 
 // ---- Database: migrate + seed reference data ----

@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Reads the raw journey numbers (.squadwright/tmp/ux/raw) and writes ux-metrics.json (the gate's shape).
+Run from the project root: python3 .squadwright/baseline/journeys/aggregate.py"""
+import glob, json, os
+
+RAW = ".squadwright/tmp/ux/raw"
+OUT = ".squadwright/baseline/ux-metrics.json"
+ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network"]
+TITLE = {
+    "new-visitor": "1. New visitor: jobs for a role, free try, tailored resume",
+    "tailor-from-listing": "2. Account holder: Find jobs, tailor to a listing",
+    "interview-prep": "3. Account holder: prepare for an interview from a listing",
+    "my-jobs": "4. Account holder: My jobs, open a job, next-steps row",
+    "network": "5. Account holder: Network, find, save a recruiter, write",
+}
+
+runs = {}
+for f in glob.glob(f"{RAW}/*.json"):
+    d = json.load(open(f))
+    runs.setdefault(d["journey"], {})[d["viewport"]] = d
+
+journeys, screens = [], {}
+for j in ORDER:
+    v = runs[j]
+    both = [v["desktop"], v["mobile"]]
+    first = [x["at_first_value"] for x in both]
+    clicks = max(f["clicks"] for f in first)
+    keys = max(f["keystrokes"] for f in first)
+    scrolls = v["mobile"]["at_first_value"]["scrolls"]
+    machine = max(x["machine_time_s"] for x in both)
+    counted = lambda x: [s for s in x["screens"][: x["at_first_value"]["screens"] + 1] if "observed" not in s["name"]]
+    n_screens = max(len(counted(x)) for x in both)
+    fields = max(s["fields"] for x in both for s in counted(x))
+    crit = sorted({c for x in both for c in x["a11y_critical"]})
+    ttv = round(machine + 2 * n_screens + 0.3 * keys + clicks, 1)
+    journeys.append({
+        "name": TITLE[j], "core": True, "clicks": clicks, "keystrokes": keys, "scrolls": scrolls, "max_fields_in_step": fields,
+        "time_to_value_s": ttv, "a11y_critical": len(crit),
+        "dead_ends": sum(1 for x in both if x["failed_at"]),
+        "working": f"machine {machine:.1f}s + 2s x {n_screens} screens + 0.3s x {keys} keystrokes + 1s x {clicks} clicks = {ttv}s",
+        "scrolls_desktop": v["desktop"]["at_first_value"]["scrolls"],
+        "clicks_whole_journey": max(x["clicks"] for x in both),
+    })
+    for x in both:
+        for s in x["screens"]:
+            m = screens.setdefault(s["name"], {"name": s["name"], "primary_actions": 0, "primary_action_above_fold": True, "words_above_fold": 0,
+                                               "primary_above_fold_desktop": True, "primary_above_fold_mobile": True})
+            m["primary_actions"] = max(m["primary_actions"], s["primary_actions"])
+            m["primary_action_above_fold"] = m["primary_action_above_fold"] and s["primary_action_above_fold"]
+            m["primary_above_fold_" + x["viewport"]] = m["primary_above_fold_" + x["viewport"]] and s["primary_action_above_fold"]
+            if x["viewport"] == "mobile":
+                m["words_above_fold"] = max(m["words_above_fold"], s["words_above_fold"])
+
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+json.dump({"sprint": "onboard-baseline", "measured_by": "ux-test-engineer", "journeys": journeys, "screens": list(screens.values())}, open(OUT, "w"), indent=2)
+print("wrote", OUT)

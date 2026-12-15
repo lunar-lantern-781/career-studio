@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { POSTED, SEARCH_LIMITS, employmentLabel, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, postingOf } from "@/lib/jobSearch";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
+import { Avatar } from "./Avatar";
 
 type State =
   | { kind: "starting" }
@@ -54,6 +56,11 @@ export function FindJobs() {
       .catch(() => undefined);
     return () => controller.abort();
   }, []);
+  // Listings whose description is open, and the one a link (for example Home's "New for you") pointed at.
+  const [openJobs, setOpenJobs] = useState<string[]>([]);
+  const [target, setTarget] = useState<string | null>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const toggleJob = (id: string, on?: boolean) => setOpenJobs((o) => (on ?? !o.includes(id) ? (o.includes(id) ? o : [...o, id]) : o.filter((x) => x !== id)));
   const keywordsRef = useRef<HTMLInputElement>(null);
   const skillsRef = useRef<HTMLInputElement>(null);
   const locationRef = useRef<HTMLInputElement>(null);
@@ -103,8 +110,29 @@ export function FindJobs() {
         setFromProfile(r.data.skillWords ?? "");
         const first = { ...EMPTY, keywords: r.data.keywords ?? "", skills: r.data.skillWords ?? "", location: r.data.location ?? "" };
         setForm(first);
-        if (first.keywords.trim().length >= 2 || first.skills.trim().length >= 2) void run(first, 1, false);
-        else setState({ kind: "idle" });
+        const normal = () => {
+          if (first.keywords.trim().length >= 2 || first.skills.trim().length >= 2) void run(first, 1, false);
+          else setState({ kind: "idle" });
+        };
+        // /find-jobs?job=<id>: the listing Home showed comes from the kept latest result, which costs no search.
+        const wanted = new URLSearchParams(window.location.search).get("job");
+        if (!wanted) return normal();
+        api
+          .getLatestJobs(controller.signal)
+          .then((l) => {
+            if (controller.signal.aborted) return;
+            if (!l.data.configured || !l.data.items.some((j) => j.id === wanted)) return normal();
+            setState({
+              kind: "results",
+              found: { configured: true, items: l.data.items, fromKept: true, fetchedAt: l.data.fetchedAt, searchesLeftToday: l.data.searchesLeftToday, page: 1, hasMore: false, skillsCompared: r.data.skills ?? 0 },
+            });
+            setSaid(`${l.data.items.length} jobs found.`);
+            setTarget(wanted);
+            setOpenJobs([wanted]);
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) normal();
+          });
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setState({ kind: "error", message: describeError(e) });
@@ -115,6 +143,19 @@ export function FindJobs() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Scroll to the linked listing once it is on the page and mark it for a moment.
+  useEffect(() => {
+    if (!target || state.kind !== "results") return;
+    const el = document.getElementById(`find-job-${target}`);
+    if (!el) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+    setLit(target);
+    setTarget(null);
+    const t = window.setTimeout(() => setLit(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [target, state]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -194,7 +235,9 @@ export function FindJobs() {
         <div className="notice">
           <div>
             <strong>Job search is not set up on this copy</strong>
-            <p className="muted">It needs a key for the job listings service. You can still paste any job description under My jobs.</p>
+            <p className="muted">
+              It needs a key for the job listings service. You can still <Link href="/jobs#tailor">paste any job description under My jobs</Link>.
+            </p>
           </div>
         </div>
       ) : (
@@ -283,7 +326,7 @@ export function FindJobs() {
               <input type="checkbox" checked={form.remote} onChange={(e) => setForm((f) => ({ ...f, remote: e.target.checked }))} />
               <span>Remote only</span>
             </label>
-            <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
+            <button type="submit" className="btn btn-ink" disabled={busy} aria-busy={busy}>
               {busy ? "Searching…" : "Search"}
             </button>
           </form>
@@ -377,13 +420,23 @@ export function FindJobs() {
               })()}
               {results.items.length > 0 && counts && (
                 <div className="find-tabs">
-                  <div className="tabs" role="group" aria-label="Show jobs from">
-                    {JOB_TABS.map((t) => (
-                      <button key={t.value} type="button" aria-pressed={tab === t.value} onClick={() => setTab(t.value)}>
-                        {t.label} <span className="find-tab-count">{counts[t.value]}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <p className="small-h" aria-hidden="true">
+                    Show jobs from
+                  </p>
+
+                  <Segmented
+                    label="Show jobs from"
+                    options={JOB_TABS.map((t) => ({
+                      id: t.value,
+                      label: (
+                        <>
+                          {t.label} <span className="find-tab-count">{counts[t.value]}</span>
+                        </>
+                      ),
+                    }))}
+                    value={tab}
+                    onChange={(id) => setTab(id as JobTab)}
+                  />
                 </div>
               )}
               {results.items.length > 0 && shown.length === 0 && (
@@ -399,17 +452,40 @@ export function FindJobs() {
                     const facts = [job.company, job.remote ? (job.location ? `${job.location} · Remote` : "Remote") : job.location, employmentLabel(job.employmentType), job.salary].filter(Boolean);
                     const when = postedAgo(job.postedAt);
                     return (
-                      <li key={job.id} className="card find-job">
-                        <h3>{job.title}</h3>
-                        {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
-                        {facts.length > 0 && <p className="find-facts">{facts.join(" · ")}</p>}
+                      <li key={job.id} id={`find-job-${job.id}`} className={`card find-job is-row${lit === job.id ? " is-target" : ""}`}>
+                        <Avatar name={job.company ?? job.title} tone="sky" />
+                        <div className="find-title">
+                          <h3>
+                            <button type="button" className="row-main" aria-expanded={openJobs.includes(job.id)} aria-controls={`find-desc-${job.id}`} onClick={() => toggleJob(job.id)}>
+                              {job.title}
+                            </button>
+                          </h3>
+                          {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
+                        </div>
+                        {(job.contacts ?? 0) > 0 && (
+                          <p className="find-contact">
+                            {job.contacts === 1 ? "A recruiter is named on this job" : `${job.contacts} contacts are named on this job`}: keep it to see {job.contacts === 1 ? "who" : "them"} under its Recruiters tab.
+                          </p>
+                        )}
+                        <div className="find-meta">
+                        {facts.length > 0 && (
+                          <p className="find-facts">
+                            {facts.map((fact, i) => (
+                              <span key={i} className={fact === job.salary ? "find-pay" : undefined}>
+                                {i > 0 ? " · " : ""}
+                                {fact === job.salary ? <span className="pay-pill">{fact}</span> : fact === job.company ? <span className="co-name">{fact}</span> : fact}
+                              </span>
+                            ))}
+                          </p>
+                        )}
                         <p className="hint">
                           {when ? `Posted ${when}` : "Posting date not given"}
                           {job.sources.length > 0 ? ` · on ${job.sources.slice(0, 5).join(", ")}${job.sources.length > 5 ? ` and ${job.sources.length - 5} more` : ""}` : job.source ? ` · via ${job.source}` : ""}
                         </p>
+                        </div>
                         {results.skillsCompared > 0 &&
                           (job.matchedSkills.length > 0 ? (
-                            <div>
+                            <div className="find-skill-row">
                               <span className="find-skills-label" id={`find-skills-${index}`}>
                                 Names {job.matchedSkills.length} of your skills
                                 {job.matchedTopStrengths > 0 && `, ${job.matchedTopStrengths} of them ${job.matchedTopStrengths === 1 ? "a top strength" : "top strengths"}`}
@@ -426,26 +502,26 @@ export function FindJobs() {
                           ) : (
                             <p className="hint">Names none of the skills in your profile.</p>
                           ))}
-                        <details className="find-description">
-                          <summary>
-                            Job description<span className="sr-only"> for {job.title}</span>
-                          </summary>
-                          <p className="description-text">{job.description}</p>
-                        </details>
                         <div className="reply-actions">
-                          <button type="button" className="btn btn-primary" onClick={() => tailor(job)}>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => tailor(job)}>
                             Tailor my resume<span className="sr-only"> for {job.title}</span>
                           </button>
-                          <button type="button" className="btn" onClick={() => void prepareFor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
+                          <button type="button" className="btn btn-sm" onClick={() => void prepareFor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
                             {preparing === job.id ? "Keeping the job…" : savedJobFor(job, saved)?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
                             <span className="sr-only"> for {job.title}</span>
                           </button>
                           {job.applyUrl && (
-                            <a className="btn" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" onClick={() => setApplied({ id: job.id, state: "asked" })}>
+                            <a className="btn btn-sm" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" onClick={() => setApplied({ id: job.id, state: "asked" })}>
                               {job.fromEmployer ? "Apply on the employer’s site" : "Apply"}
                               <span className="sr-only"> for {job.title} (opens in a new tab)</span>
                             </a>
                           )}
+                          <details id={`find-desc-${job.id}`} className="find-description" open={openJobs.includes(job.id)} onToggle={(e) => toggleJob(job.id, e.currentTarget.open)}>
+                            <summary>
+                            Job description<span className="sr-only"> for {job.title}</span>
+                          </summary>
+                          <p className="description-text">{job.description}</p>
+                        </details>
                         </div>
                         {applied?.id === job.id && (
                           <div className="notice find-applied" role="status">

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en" data-dir="f">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network · Career Studio (mockup f)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to the page</a>
+<header class="bar">
+  <a class="brand" href="#" data-nav="home"><span class="brand-mark" aria-hidden="true">CS</span><span class="brand-name">Career Studio</span></a>
+  <nav class="nav" aria-label="Primary">
+    <a href="#" data-nav="find">Find jobs</a>
+    <a href="#" data-nav="myjobs">My jobs</a>
+    <a href="#" data-nav="prep">Interview prep</a>
+    <a href="#" data-nav="network" aria-current="page">Network</a>
+    <a href="#" data-nav="learn">Learn</a>
+    <a href="#" data-nav="portfolio">Portfolio</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="icon-btn" data-mode-toggle aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18V3Z" fill="currentColor"/><circle cx="12" cy="12" r="9"/></svg></button>
+    <a href="#" class="icon-btn" data-nav="profile" aria-label="Profile, Priya Raman"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></a>
+    <a href="#" class="icon-btn" data-nav="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></a>
+  </div>
+</header>
+<main id="main" class="page" tabindex="-1">
+<div class="network">
+  <header class="page-head with-actions">
+    <div>
+      <a class="back" href="#">Back to Home</a>
+      <h1>Network</h1>
+      <p class="lede">The recruiters and hiring contacts for your jobs: find them, keep them, and write to them. Messages are written from your own profile; you send them yourself.</p>
+    </div>
+    <p class="head-summary">3 contacts · <a href="#">1 reminder due</a></p>
+  </header>
+
+  <div class="tablist" role="tablist" aria-label="Network">
+    <button role="tab" aria-selected="true" tabindex="0" id="t-c" aria-controls="p-c">Contacts <span class="tab-note">3</span></button>
+    <button role="tab" aria-selected="false" tabindex="-1">Find recruiters</button>
+    <button role="tab" aria-selected="false" tabindex="-1">Messages</button>
+    <button role="tab" aria-selected="false" tabindex="-1">Reminders <span class="tab-note">1</span></button>
+  </div>
+
+  <div class="panel net-split" role="tabpanel" id="p-c" aria-labelledby="t-c">
+    <section class="contacts" aria-labelledby="yc-h">
+      <div class="contacts-head"><h2 id="yc-h">Your contacts</h2><button type="button" class="btn btn-sm">Add someone</button></div>
+      <ul class="contact-list">
+        <li><a href="#" aria-current="true"><strong>Dana Lee</strong><span>Technical Recruiter · Northwind Freight</span><span class="pill">Contacted</span></a></li>
+        <li><a href="#"><strong>Marcus Ellery</strong><span>Engineering Manager · Lakeshore Credit Union</span><span class="pill">Saved</span></a></li>
+        <li><a href="#"><strong>Ines Okafor</strong><span>Talent Partner · Fabrikam Robotics</span><span class="pill">Replied</span></a></li>
+      </ul>
+    </section>
+
+    <section class="contact" aria-labelledby="dl-h">
+      <div class="contact-head">
+        <div>
+          <h2 id="dl-h">Dana Lee</h2>
+          <p>Technical Recruiter · Northwind Freight</p>
+          <p class="hint">Named on the job · added by you · saved Dec 12</p>
+          <p class="contact-links"><a href="mailto:dana.lee@northwind.example">dana.lee@northwind.example</a><a href="#" class="out">Find them on LinkedIn<span class="sr-only"> (leaves Career Studio)</span></a></p>
+        </div>
+        <div class="field stands"><label for="stand">Where it stands</label><select id="stand" class="select-sm"><option>Saved</option><option selected>Contacted</option><option>Replied</option><option>Meeting</option><option>Closed</option></select></div>
+      </div>
+
+      <div class="contact-cols">
+        <div class="write">
+          <h3>Write a message to Dana Lee</h3>
+          <div class="two">
+            <div class="field"><label for="m-kind">Message</label><select id="m-kind"><option>Message to the recruiter</option><option>Follow-up</option><option>Thank you</option></select></div>
+            <div class="field"><label for="m-about">About</label><select id="m-about"><option>Senior Backend Engineer</option><option>No particular job</option></select></div>
+          </div>
+          <button type="button" class="btn btn-primary" data-primary>Write it</button>
+          <p class="hint">A first message about the job, on LinkedIn or by email. Written from your own profile and resume only. You send it yourself; nothing is sent from here.</p>
+          <h3>Messages</h3>
+          <article class="message">
+            <p class="hint">Dec 12 · Message to the recruiter · about Senior Backend Engineer</p>
+            <p>Hi Dana, I saw the Senior Backend Engineer role at Northwind Freight and wanted to introduce myself…</p>
+            <button type="button" class="btn btn-sm">Copy</button>
+          </article>
+        </div>
+
+        <div class="keep">
+          <div class="field"><label for="notes">Notes</label><textarea id="notes" rows="3">Posted the Senior Backend role. Prefers email; mentioned the team is hiring two engineers before March.</textarea></div>
+          <button type="button" class="btn btn-sm">Save notes</button>
+          <h3>Jobs</h3>
+          <p><a href="#">Senior Backend Engineer</a></p>
+          <label class="sr-only" for="tie">Tie to one of your jobs</label><select id="tie" class="select-sm"><option>Tie to one of your jobs…</option><option>Platform Engineer, Payments</option></select>
+          <h3>Reminder</h3>
+          <div class="two">
+            <div class="field"><label for="r-date">Date</label><input id="r-date" type="text" value="12/17/2026" inputmode="numeric"></div>
+            <div class="field"><label for="r-what">What</label><input id="r-what" value="Follow up"></div>
+          </div>
+          <button type="button" class="btn btn-sm">Remind me</button>
+          <p class="danger-zone"><button type="button" class="btn-text danger">Delete Dana Lee</button></p>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+</main>
+<nav class="tabbar" aria-label="Primary, phone">
+  <a href="#" data-nav="find">Find jobs</a>
+  <a href="#" data-nav="myjobs">My jobs</a>
+  <a href="#" data-nav="prep">Prep</a>
+  <a href="#" data-nav="network" aria-current="page">Network</a>
+  <details class="more">
+    <summary>More</summary>
+    <div class="more-list"><a href="#" data-nav="learn">Learn</a><a href="#" data-nav="portfolio">Portfolio</a><a href="#" data-nav="profile">Profile</a><a href="#" data-nav="settings">Settings</a></div>
+  </details>
+</nav>
+<script>
+(function(){
+  var d=document.documentElement, q=new URLSearchParams(location.search);
+  d.dataset.mode=(q.has("dark")||q.get("mode")==="dark")?"dark":"light";
+  function sync(){document.querySelectorAll("[data-mode-toggle]").forEach(function(b){b.setAttribute("aria-pressed",d.dataset.mode==="dark"?"true":"false");});}
+  document.addEventListener("click",function(e){
+    var b=e.target.closest&&e.target.closest("[data-mode-toggle]");
+    if(b){d.dataset.mode=d.dataset.mode==="dark"?"light":"dark";sync();}
+    var tab=e.target.closest&&e.target.closest("[role=tab]");
+    if(tab){var list=tab.closest("[role=tablist]");list.querySelectorAll("[role=tab]").forEach(function(x){x.setAttribute("aria-selected",x===tab?"true":"false");x.tabIndex=x===tab?0:-1;var pn=document.getElementById(x.getAttribute("aria-controls")||"");if(pn)pn.hidden=x!==tab;});}
+  });
+  document.addEventListener("keydown",function(e){
+    var tab=e.target.closest&&e.target.closest("[role=tab]"); if(!tab) return;
+    var tabs=[].slice.call(tab.closest("[role=tablist]").querySelectorAll("[role=tab]")), i=tabs.indexOf(tab);
+    var n=e.key==="ArrowRight"?i+1:e.key==="ArrowLeft"?i-1:e.key==="Home"?0:e.key==="End"?tabs.length-1:null;
+    if(n===null) return; e.preventDefault(); var to=tabs[(n+tabs.length)%tabs.length]; to.click(); to.focus();
+  });
+  sync();
+})();
+</script>
+</body>
+</html>

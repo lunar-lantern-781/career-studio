@@ -1,0 +1,36 @@
+{
+  "direction": "D, Soft and colourful",
+  "font": { "family": "Plus Jakarta Sans (self-host, OFL)", "fallback": "\"Avenir Next\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif",
+    "weights": { "body": 450, "label": 650, "heading": 750, "display": 800 } },
+  "type": { "xs": 12.5, "sm": 14, "base": 15.5, "md": 17, "lg": 21, "xl": 32, "2xl": 40, "hero": 56, "heroPhone": 40, "lineHeight": 1.55, "headingTracking": "-0.015em", "displayTracking": "-0.035em", "measure": "46-70ch" },
+  "space": { "1": 4, "2": 8, "3": 12, "4": 16, "5": 24, "6": 32, "7": 48, "8": 64, "9": 96 },
+  "radius": { "sm": 10, "input": 14, "md": 16, "lg": 24, "xl": 32, "stage": 40, "pill": 999 },
+  "color": {
+    "light": {
+      "bg": "#FBF7F2", "surface": "#FFFFFF", "surface2": "#F6F0E8", "surface3": "#EFE7DC", "line": "#ECE2D6", "lineStrong": "#D6C7B6",
+      "text": "#2B2420", "text2": "#5C5048", "text3": "#6E6158",
+      "primary": "#C4472D", "primaryHover": "#AD3A22", "onPrimary": "#FFFFFF", "ink": "#2B2420", "onInk": "#FFF8F1", "focus": "#1F5FBF",
+      "peach":  { "bg": "#FFE4D4", "ink": "#8A3518", "line": "#F7C7AC", "means": "where you are, the open task" },
+      "mint":   { "bg": "#DAF1E3", "ink": "#1C5E3F", "line": "#ADDCC0", "means": "you have it, matched, strength" },
+      "sky":    { "bg": "#DCEAFB", "ink": "#1E4C82", "line": "#B0CDF0", "means": "information, reworded, status" },
+      "butter": { "bg": "#FFEFC2", "ink": "#6A4E06", "line": "#F2D684", "means": "waits for you, gaps, pay, reminders" },
+      "rose":   { "bg": "#FCE1E5", "ink": "#8F2B45", "line": "#F2B7C3", "means": "delete and danger only" }
+    },
+    "dark": {
+      "bg": "#191513", "surface": "#231E1A", "surface2": "#2B2520", "surface3": "#342D27", "line": "#3A322B", "lineStrong": "#52473D",
+      "text": "#F5EDE5", "text2": "#D2C4B7", "text3": "#B4A496",
+      "primary": "#F2876A", "primaryHover": "#F79D84", "onPrimary": "#2A1209", "ink": "#F5EDE5", "onInk": "#1E1915", "focus": "#8DB8F5",
+      "peach":  { "bg": "#3E2518", "ink": "#FFC3A6", "line": "#6A3B25" },
+      "mint":   { "bg": "#1A3528", "ink": "#A3E2BF", "line": "#2F5C45" },
+      "sky":    { "bg": "#1B2C42", "ink": "#AACBF4", "line": "#2F4C70" },
+      "butter": { "bg": "#372D12", "ink": "#F3D684", "line": "#5E4D1E" },
+      "rose":   { "bg": "#3B1F27", "ink": "#F5B2C1", "line": "#653342" }
+    }
+  },
+  "shadow": {
+    "light": { "1": "0 1px 2px rgba(74,48,24,.06), 0 2px 6px -2px rgba(74,48,24,.06)", "2": "0 1px 2px rgba(74,48,24,.05), 0 12px 28px -14px rgba(74,48,24,.22)", "3": "0 2px 4px rgba(74,48,24,.05), 0 24px 48px -20px rgba(74,48,24,.30)" },
+    "dark":  { "1": "0 1px 2px rgba(0,0,0,.3)", "2": "0 1px 2px rgba(0,0,0,.3), 0 12px 28px -14px rgba(0,0,0,.6)", "3": "0 2px 4px rgba(0,0,0,.3), 0 24px 48px -20px rgba(0,0,0,.7)" }
+  },
+  "motion": { "fast": "160ms", "ease": "cubic-bezier(.3,.7,.2,1)", "pop": "cubic-bezier(.34,1.4,.5,1)", "hover": "lift 1-2px + shadow 1 to 2", "press": "sink 1px, shadow off", "reducedMotion": "no transitions, no tilt" },
+  "icons": { "style": "own hand-drawn line set, 24px grid, 1.75 stroke, round caps, slightly uneven curves", "set": ["find", "myjobs", "prep", "network", "learn", "portfolio", "more", "paste", "upload", "download", "arrow"] }
+}

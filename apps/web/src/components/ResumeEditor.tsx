@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { Autosaver, type SaveState } from "@/lib/editor/autosave";
 import * as d from "@/lib/editor/document";
@@ -512,14 +513,17 @@ export function ResumeEditor({
   return (
     <div className="edit-layout" data-pane={pane} ref={root} onKeyDown={onKeyDown}>
       <div className="edit-top">
-        <div className="tabs edit-panes" role="group" aria-label="Show">
-          <button type="button" aria-pressed={pane === "edit"} onClick={() => setPane("edit")}>
-            Edit
-          </button>
-          <button type="button" aria-pressed={pane === "preview"} onClick={() => setPane("preview")}>
-            Preview
-          </button>
-        </div>
+
+        <Segmented
+          className="edit-panes"
+          label="Show"
+          options={[
+            { id: "edit", label: "Edit" },
+            { id: "preview", label: "Preview" },
+          ]}
+          value={pane}
+          onChange={(id) => setPane(id as "edit" | "preview")}
+        />
         <button type="button" className="btn btn-sm" onClick={() => setVersionsOpen(true)}>
           Earlier versions
         </button>

@@ -10,6 +10,7 @@ import type {
   SaveResult,
   Template, RevisionContent, RevisionSummary } from "./types";
 import type { ResumeLinks } from "./library";
+import type { ContactForm, JobRecruiters, NetworkOverview, NetworkSearch, Outreach, Reminder, SavedContact } from "./network";
 import type { InterviewPrep } from "./prep";
 import type { Portfolio, PortfolioContent } from "./portfolio";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
@@ -285,6 +286,10 @@ export interface AcquisitionMetrics {
     priceKnown: boolean;
   };
   recentErrors: { employer: string; system: string; error: string; at: string }[];
+  recruiterContacts?: number;
+  jobsWithContacts?: number;
+  outreachAiMessages?: number;
+  outreachUsers?: number;
 }
 
 export interface AiUsage {
@@ -671,6 +676,64 @@ export const api = {
   /** Asks for the next employers in the directory to be checked for a board. Answers at once; follow it with getJobInventory. */
   discoverEmployers() {
     return request<JobInventory>("POST", "/job-inventory/discover");
+  },
+  // ---- Recruiters and networking (ADR 0051) ----
+  networkOverview(signal?: AbortSignal) {
+    return request<NetworkOverview>("GET", "/network", { signal });
+  },
+  networkContacts(signal?: AbortSignal) {
+    return request<{ items: SavedContact[] }>("GET", "/network/contacts", { signal });
+  },
+  addContact(body: Partial<ContactForm>) {
+    return request<SavedContact>("POST", "/network/contacts", { body });
+  },
+  updateContact(id: string, body: Partial<ContactForm> & { stage?: string }) {
+    return request<SavedContact>("PUT", `/network/contacts/${id}`, { body });
+  },
+  deleteContact(id: string) {
+    return request<void>("DELETE", `/network/contacts/${id}`);
+  },
+  /** Keeps a published contact, or a recruiter who emailed about a job, in the person's list. */
+  saveContact(body: { contactId?: string; leadId?: string; positionId?: string | null }) {
+    return request<SavedContact>("POST", "/network/contacts/save", { body });
+  },
+  linkContactJob(id: string, positionId: string, linked: boolean) {
+    return request<SavedContact>("PUT", `/network/contacts/${id}/jobs`, { body: { positionId, linked } });
+  },
+  writeOutreach(contactId: string, kind: string, positionId: string | null) {
+    return request<Outreach>("POST", `/network/contacts/${contactId}/messages`, { body: { kind, positionId } });
+  },
+  outreachMessages(contactId?: string, signal?: AbortSignal) {
+    return request<{ items: Outreach[] }>("GET", contactId ? `/network/messages?contactId=${contactId}` : "/network/messages", { signal });
+  },
+  updateOutreach(id: string, body: { sent?: boolean; responded?: boolean; responseNote?: string }) {
+    return request<Outreach>("PUT", `/network/messages/${id}`, { body });
+  },
+  deleteOutreach(id: string) {
+    return request<void>("DELETE", `/network/messages/${id}`);
+  },
+  /** A draft in the person's own Gmail; nothing is sent. */
+  draftOutreach(id: string) {
+    return request<Outreach>("POST", `/network/messages/${id}/draft`);
+  },
+  reminders(all = false, signal?: AbortSignal) {
+    return request<{ items: Reminder[] }>("GET", all ? "/network/reminders?all=true" : "/network/reminders", { signal });
+  },
+  addReminder(contactId: string, dueAt: string, note: string) {
+    return request<Reminder>("POST", `/network/contacts/${contactId}/reminders`, { body: { dueAt, note } });
+  },
+  completeReminder(id: string, done: boolean) {
+    return request<Reminder>("PUT", `/network/reminders/${id}`, { body: { done } });
+  },
+  deleteReminder(id: string) {
+    return request<void>("DELETE", `/network/reminders/${id}`);
+  },
+  searchRecruiters(query: { company?: string; role?: string; industry?: string; specialization?: string; location?: string }, signal?: AbortSignal) {
+    const params = new URLSearchParams(Object.entries(query).filter(([, v]) => v && v.trim()) as [string, string][]);
+    return request<NetworkSearch>("GET", `/network/search?${params.toString()}`, { signal });
+  },
+  jobRecruiters(positionId: string, signal?: AbortSignal) {
+    return request<JobRecruiters>("GET", `/positions/${positionId}/recruiters`, { signal });
   },
   getAcquisitionMetrics(signal?: AbortSignal) {
     return request<AcquisitionMetrics>("GET", "/job-inventory/metrics", { signal });

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { hasAccount } from "@/lib/account";
 import { signOutAndLeave, useSession } from "./Session";
+import { Icon } from "./icons";
 
 /**
  * The person's own corner of the bar, on a wide screen: one round button that opens to who is signed in, their
@@ -49,10 +50,7 @@ export function AccountMenu() {
       }}
     >
       <button ref={buttonRef} type="button" className="btn" title="Your account" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((o) => !o)}>
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
-        </svg>
+        <Icon name="profile" size={22} />
         <span className="bar-label">Your account</span>
       </button>
       {open && (

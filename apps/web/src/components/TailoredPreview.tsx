@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import * as d from "@/lib/editor/document";
 import type { Doc } from "@/lib/editor/document";
@@ -258,14 +259,17 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
         <DownloadControl resumeId={resumeId} announce={announce} before={save} revision={revision} />
       </div>
 
-      <div className="tp-panes" role="group" aria-label="Show">
-        <button type="button" className="btn btn-sm" aria-pressed={pane === "preview"} onClick={() => setPane("preview")}>
-          Preview
-        </button>
-        <button type="button" className="btn btn-sm" aria-pressed={pane === "edit"} onClick={() => setPane("edit")}>
-          Change something
-        </button>
-      </div>
+
+      <Segmented
+        className="tp-panes"
+        label="Show"
+        options={[
+          { id: "preview", label: "Preview" },
+          { id: "edit", label: "Change something" },
+        ]}
+        value={pane}
+        onChange={(id) => setPane(id as "preview" | "edit")}
+      />
 
       <div className="tp-layout" data-pane={pane}>
         <section className="tp-edit" aria-label="Change something">

@@ -62,7 +62,7 @@ test.describe("Profile", () => {
     expect(box.width).toBeGreaterThan(box.height * 5);
     const [account, resumes, settings] = await Promise.all([
       page.getByRole("button", { name: "Your account" }).boundingBox(),
-      nav.getByRole("link", { name: "Resumes" }).boundingBox(),
+      nav.getByRole("link", { name: "Learn" }).boundingBox(),
       page.getByRole("button", { name: "Settings" }).boundingBox(),
     ]);
     expect(account!.x).toBeGreaterThan(resumes!.x + 300); // set apart, at the right

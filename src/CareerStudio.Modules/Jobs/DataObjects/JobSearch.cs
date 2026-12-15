@@ -52,7 +52,11 @@ internal sealed class JobSearchUseConfiguration : IEntityTypeConfiguration<JobSe
 public sealed record JobListingDto(
     string Id, string Title, string? Company, string? Location, bool Remote, DateTime? PostedAt, string? Source,
     string? ApplyUrl, string Description, string? EmploymentType, string? Salary, IReadOnlyList<string> MatchedSkills, int MatchedTopStrengths,
-    IReadOnlyList<string> Sources, IReadOnlyList<string> Categories, bool FromEmployer = false);
+    IReadOnlyList<string> Sources, IReadOnlyList<string> Categories, bool FromEmployer = false)
+{
+    /// <summary>How many recruiters or hiring contacts the employer named on this job.</summary>
+    public int Contacts { get; init; }
+}
 
 /// <param name="Configured">False when this copy has no listings service: there is nothing to search.</param>
 /// <param name="FromKept">True when the listings were kept from an earlier, identical search.</param>
