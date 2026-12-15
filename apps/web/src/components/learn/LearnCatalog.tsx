@@ -26,7 +26,6 @@ export function LearnCatalog() {
   const { all } = useLessons();
   const session = useSession();
   const open = COURSES.filter((c) => lessonsIn(c.key, all).length > 0);
-  const coming = COURSES.filter((c) => lessonsIn(c.key, all).length === 0);
   const begun = Object.keys(progress).length > 0;
   const { audience, known, role } = useAudience();
   const { forYou, others } = coursesFor(open, audience);
@@ -159,24 +158,6 @@ export function LearnCatalog() {
           </ul>
         </section>
       ))}
-
-      <section aria-labelledby="learn-coming-heading" className="learn-courses-section">
-        <h2 id="learn-coming-heading">Coming courses</h2>
-        <p className="muted">Not written yet. They are listed so you can see what is planned.</p>
-        <ul className="learn-courses" aria-label="Coming courses">
-          {coming.map((c) => (
-            <li key={c.key} className="card learn-course is-coming" style={courseStyle(c.key)}>
-              <div className="learn-course-head">
-                <CourseIcon course={c.key} />
-                <h3>{c.title}</h3>
-              </div>
-              <p>{c.about}</p>
-              <p className="hint">Will cover: {c.topics.join(", ")}.</p>
-              <span className="badge">Coming</span>
-            </li>
-          ))}
-        </ul>
-      </section>
 
       <ConfirmDialog
         open={asking}

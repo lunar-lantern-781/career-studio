@@ -75,14 +75,7 @@ public static partial class PortfolioRules
     }
 
     /// <summary>Only an ordinary web address may be a link; anything else (javascript:, data:, a bare word) becomes nothing.</summary>
-    public static string WebAddress(string? value)
-    {
-        var text = (value ?? "").Trim();
-        if (text.Length == 0 || text.Length > MaxUrl) return "";
-        // What people type: "github.com/avery" is meant as a web address.
-        if (!text.Contains("://", StringComparison.Ordinal) && text.Contains('.') && !text.Contains(' ') && !text.Contains(':')) text = "https://" + text;
-        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.Host.Contains('.') && uri.AbsoluteUri.Length <= MaxUrl ? uri.AbsoluteUri : "";
-    }
+    public static string WebAddress(string? value) => CareerStudio.Modules.Shared.WebAddresses.Normalize(value, "Link", max: MaxUrl).Value ?? "";
 
     private static string Line(string? value, int max)
     {

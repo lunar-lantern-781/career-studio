@@ -136,7 +136,7 @@ test.describe("Jobs", () => {
     await expectNoA11yViolations(page);
 
     await page.getByLabel("Job title").fill(title);
-    await page.getByLabel(/^Client/).fill("Contoso Bank");
+    await page.getByLabel(/^Company/).fill("Contoso Bank");
     await page.getByLabel("Job description").fill(DESCRIPTION);
     await expect(page.getByText(`${DESCRIPTION.length} of 20,000 characters.`, { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "Save only" }).click();
@@ -145,7 +145,7 @@ test.describe("Jobs", () => {
     created.push(page.url().split("/").pop()!);
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
     await expect(page.getByText("Contoso Bank · Added today")).toBeVisible();
-    await expect(page.getByText("Not analysed yet")).toBeVisible();
+    await expect(page.getByText("Not analyzed yet")).toBeVisible();
     // The page is in parts; Match is shown first for a job with nothing proposed yet.
     const tabs = page.getByRole("tablist", { name: "Parts of this job" }).getByRole("tab");
     await expect(tabs).toHaveText(["Match", "Tailor", "Reply", "Recruiters", "Interview prep", "Job description"]);
@@ -156,7 +156,7 @@ test.describe("Jobs", () => {
     await expect(tabs.nth(5)).toBeFocused();
     await expect(tabs.nth(5)).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel", { name: "Job description" }).getByText("Nice to have: Kubernetes, Terraform.")).toBeVisible();
-    await expect(page.getByText("Not analysed yet")).toBeHidden();
+    await expect(page.getByText("Not analyzed yet")).toBeHidden();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tabpanel", { name: "Interview prep" }).getByRole("heading", { name: "Prepare for the interview" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
@@ -168,7 +168,7 @@ test.describe("Jobs", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tabpanel", { name: "Tailor" }).getByRole("heading", { name: "Tailored resume" })).toBeVisible();
     await page.keyboard.press("Home");
-    await expect(page.getByText("Not analysed yet")).toBeVisible();
+    await expect(page.getByText("Not analyzed yet")).toBeVisible();
     await expectNoA11yViolations(page);
     expect(posts).toBe(1);
 
@@ -195,7 +195,7 @@ test.describe("Jobs", () => {
     await row.getByLabel(`Status of ${title}`).selectOption("interviewing");
     await expect(row.getByLabel(`Status of ${title}`)).toHaveValue("interviewing");
     await expectNoA11yViolations(page);
-    await expect(row).toContainText("Not analysed");
+    await expect(row).toContainText("Not analyzed");
 
     // Delete asks first.
     await row.getByRole("link", { name: title }).click();
@@ -255,7 +255,7 @@ test.describe("Jobs", () => {
 
     await page.goto("/jobs#history");
     const rows = page.getByRole("list", { name: "Your positions" }).getByRole("listitem");
-    await expect(rows).toHaveText([/Contoso Bank.*Added Nov 28, 9:15 AM.*2 versions, last Nov 29, 4:40 PM.*84% match/, /Added Nov 28, 9:15 AM.*Not tailored yet.*Not analysed/]);
+    await expect(rows).toHaveText([/Contoso Bank.*Added Nov 28, 9:15 AM.*2 versions, last Nov 29, 4:40 PM.*84% match/, /Added Nov 28, 9:15 AM.*Not tailored yet.*Not analyzed/]);
 
     // Deleting asks first, and says what goes with the job. Cancel changes nothing.
     await rows.nth(0).getByRole("button", { name: /^Delete/ }).click();
@@ -341,12 +341,12 @@ test.describe("Jobs", () => {
     await mockAnalysis(page, 200, ANALYSIS);
     await page.goto(`/jobs/${id}`);
 
-    await page.getByRole("button", { name: "Analyse against my profile" }).click();
+    await page.getByRole("button", { name: "Analyze against my profile" }).click();
 
     await expect(page.getByRole("heading", { name: "How you match" })).toBeFocused();
     await expect(page.getByLabel("63 percent match")).toContainText("Partial match");
     await expect(page.getByText("Strong on C# and SQL Server; ASP.NET Core is the main gap.")).toBeVisible();
-    await expect(page.getByText(/Analysed by the AI agent \(example-model\)/)).toBeVisible();
+    await expect(page.getByText(/Analyzed by the AI agent \(example-model\)/)).toBeVisible();
 
     const have = page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem");
     await expect(have).toHaveText([/^C#Required/, /^Relational databasesRequiredWhere Relational databases comes fromCovered by your skill: Microsoft SQL Server$/, /^KubernetesNice to have$/]);
@@ -356,7 +356,7 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { name: "Gaps (2)" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Skills to lead with" }).getByRole("listitem")).toHaveText(["C#", "Microsoft SQL Server"]);
     await expect(page.getByRole("list", { name: "Keywords" }).getByRole("listitem")).toHaveText(["banking", "backend"]);
-    await expect(page.getByRole("button", { name: "Analyse again" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Analyze again" })).toBeVisible();
     await expectNoA11yViolations(page);
 
     await page.setViewportSize({ width: 390, height: 800 });
@@ -374,7 +374,7 @@ test.describe("Jobs", () => {
       warnings: ["The AI agent was not available, so basic analysis was used. It only recognises named skills."],
     });
     await page.goto(`/jobs/${id}`);
-    await page.getByRole("button", { name: "Analyse against my profile" }).click();
+    await page.getByRole("button", { name: "Analyze against my profile" }).click();
     await expect(page.getByText("The AI agent was not available", { exact: false })).toBeVisible();
     await expect(page.getByText(/Basic analysis \(named skills only\)/)).toBeVisible();
     await expectNoA11yViolations(page);
@@ -513,8 +513,8 @@ test.describe("Jobs", () => {
       await route.fulfill({ json: prep });
     });
     // Coding and system design are only offered once this job's questions include them: here only coding-free kinds are.
-    await expect(questions.getByLabel("Kind").getByRole("option")).toHaveText(["Any kind", "Technical", "Behavioural", "About the role"]);
-    await questions.getByLabel("Kind").selectOption("Behavioural");
+    await expect(questions.getByLabel("Kind").getByRole("option")).toHaveText(["Any kind", "Technical", "Behavioral", "About the role"]);
+    await questions.getByLabel("Kind").selectOption("Behavioral");
     await questions.getByRole("button", { name: "More questions" }).click();
     await expect(questions.getByRole("status")).toHaveText("1 more question added at the end of the list.");
     await expect(questions.getByText("Design a payment API that is safe to retry.")).toBeVisible();
@@ -580,17 +580,17 @@ test.describe("Jobs", () => {
       code: "profile_empty",
       detail: "Add your skills to your profile first, so there is something to compare this position with.",
     });
-    await page.getByRole("button", { name: "Analyse against my profile" }).click();
+    await page.getByRole("button", { name: "Analyze against my profile" }).click();
     const alert = page.getByRole("alert").filter({ hasText: "The analysis could not be done." });
     await expect(alert).toContainText("Add your skills to your profile first");
     await expect(alert.getByRole("link", { name: "Go to your profile" })).toHaveAttribute("href", "/profile");
 
     await page.unroute("**/api/v1/positions/*/analysis");
     await page.route("**/api/v1/positions/*/analysis", (route) => route.abort());
-    await page.getByRole("button", { name: "Analyse against my profile" }).click();
+    await page.getByRole("button", { name: "Analyze against my profile" }).click();
     await expect(alert).toContainText("Could not reach the server.");
     await expect(alert.getByRole("link", { name: "Go to your profile" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Analyse against my profile" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Analyze against my profile" })).toBeEnabled();
   });
 
   test("a job can be tailored from a resume uploaded for it instead of the base resume", async ({ page, request }) => {
@@ -634,7 +634,7 @@ test.describe("Jobs", () => {
     });
     await card.getByLabel("Resume file").setInputFiles(file);
     await expect(card.getByText("Tailoring for this job starts from the resume you uploaded for it.", { exact: false })).toBeVisible();
-    await expect(card.getByRole("link", { name: "Own resume role – uploaded resume" })).toHaveAttribute("href", "/resumes/00000000-0000-7000-8000-00000000b001");
+    await expect(card.getByRole("link", { name: "Own resume role – uploaded resume" })).toHaveAttribute("href", "/resumes/00000000-0000-7000-8000-00000000b001/edit"); // Sprint 02 fix: /resumes/{id} has no page (flow audit)
     await expect(card.getByLabel("Upload a different resume")).toBeVisible();
     await expect(card.getByRole("alert")).toHaveCount(0);
 
@@ -739,11 +739,11 @@ test.describe("Jobs", () => {
     await page.goto(`/jobs/${id}`);
     await page.getByRole("tab", { name: "Job description" }).click();
     const about = page.getByRole("region", { name: "About Contoso Bank" });
-    await expect(about.getByText(/Only the client name and job title are sent to OpenAI/)).toBeVisible();
+    await expect(about.getByText(/Only the company name and job title are sent to OpenAI/)).toBeVisible();
 
     // No AI key in tests, so the real call is refused with an explanation.
     await about.getByRole("button", { name: "Research Contoso Bank" }).click();
-    await expect(about.getByRole("alert")).toContainText("Client research needs the AI provider, which is not configured.");
+    await expect(about.getByRole("alert")).toContainText("Company research needs the AI provider, which is not configured.");
 
     let sent: string | null = "unset";
     await page.route("**/api/v1/positions/*/client-research", (route) => {
@@ -774,7 +774,7 @@ test.describe("Jobs", () => {
     // Anything that is not an ordinary web address is shown as text, never as a link.
     await expect(about.getByRole("listitem").filter({ hasText: "Not a web link" })).toBeVisible();
     await expect(about.getByRole("link", { name: /Not a web link/ })).toHaveCount(0);
-    await expect(about.getByText(/It can be wrong or about a different organisation/)).toBeVisible();
+    await expect(about.getByText(/It can be wrong or about a different organization/)).toBeVisible();
     await expect(about.getByRole("button", { name: "Research again" })).toBeVisible();
     expect(sent).toBeNull(); // the browser sends no body: the server reads the client name from the position
     await expectNoA11yViolations(page);
@@ -979,7 +979,7 @@ test.describe("Jobs", () => {
       await page.goto("/jobs#tailor");
       await expect(page.getByRole("heading", { name: "Tailor a resume to a job" })).toBeVisible();
       await page.getByLabel("Job title").fill(title);
-      await page.getByLabel(/^Client/).fill("Contoso Bank");
+      await page.getByLabel(/^Company/).fill("Contoso Bank");
       await page.getByLabel("Job description").fill(DESCRIPTION);
       // Only the essentials are open; the rest is under Options.
       await expect(page.getByLabel(/^Keywords the resume must cover/)).toBeHidden();

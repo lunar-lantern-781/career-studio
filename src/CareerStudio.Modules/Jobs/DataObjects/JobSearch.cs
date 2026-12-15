@@ -93,4 +93,4 @@ public sealed record JobLatestDto(bool Configured, bool CanSearch, IReadOnlyList
 /// <param name="Keywords">The job title to search for: the role in the profile.</param>
 /// <param name="SkillWords">The profile's leading skills, the top strengths first, with commas between them.</param>
 /// <param name="Skills">How many skills the profile has: listings are ordered by them.</param>
-public sealed record JobSearchDefaultsDto(bool Configured, string? Keywords, string? SkillWords, string? Location, int SearchesLeftToday, int Skills);
+public sealed record JobSearchDefaultsDto(bool Configured, string? Keywords, string? SkillWords, string? Location, int SearchesLeftToday, int Skills, int Limit = 0);

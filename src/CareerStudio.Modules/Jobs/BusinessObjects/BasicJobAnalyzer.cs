@@ -26,8 +26,8 @@ public sealed partial class BasicJobAnalyzer(RuleBasedResumeExtractor reader)
         var strengths = matched.OrderByDescending(s => s.TopStrength).Select(s => (string?)s.Name).ToList();
 
         var summary = mentions.Count == 0
-            ? "No skills from the application's lists were recognised in this description, so there is nothing to compare."
-            : $"The description names {mentions.Count} recognised {(mentions.Count == 1 ? "skill" : "skills")}; {matched.Count} {(matched.Count == 1 ? "is" : "are")} in your profile.";
+            ? "No skills from the application's lists were recognized in this description, so there is nothing to compare."
+            : $"The description names {mentions.Count} recognized {(mentions.Count == 1 ? "skill" : "skills")}; {matched.Count} {(matched.Count == 1 ? "is" : "are")} in your profile.";
 
         return new RawAnalysis(summary, requirements, strengths, mentions.Select(m => (string?)m.Name).ToList());
     }

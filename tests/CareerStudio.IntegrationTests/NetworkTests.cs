@@ -151,6 +151,8 @@ public class NetworkTests(JobInventoryFactory factory) : IClassFixture<JobInvent
         var reminder = await (await me.PostAsJsonAsync($"{Url}/contacts/{id}/reminders", new { dueAt = DateTime.UtcNow.AddHours(2), note = "Follow up if no answer" })).ReadJsonAsync();
         var overview = await (await me.GetAsync(Url)).ReadJsonAsync();
         Assert.Equal((1, 1, 4), (overview["contacts"]!.GetValue<int>(), overview["remindersDue"]!.GetValue<int>(), overview["messagesThisMonth"]!.GetValue<int>()));
+        // The month's limit is reported beside what is left, so the allowances card can say "X of N".
+        Assert.Equal(30, overview["aiMessagesLimit"]!.GetValue<int>());
         await me.PutAsJsonAsync($"{Url}/reminders/{reminder["id"]!.GetValue<string>()}", new { done = true });
         Assert.Empty((await (await me.GetAsync($"{Url}/reminders")).ReadJsonAsync())["items"]!.AsArray());
 

@@ -144,6 +144,8 @@ public class JobSearchUnavailableTests(JobSearchFactory factory) : IClassFixture
         factory.Jobs.Fail = false;
         // A failed search is not counted against the account.
         Assert.Equal(3, (await (await client.GetAsync($"{Url}/defaults")).ReadJsonAsync())["searchesLeftToday"]!.GetValue<int>());
+        // The day's limit is reported beside what is left, so the allowances card can say "X of N".
+        Assert.Equal(3, (await (await client.GetAsync($"{Url}/defaults")).ReadJsonAsync())["limit"]!.GetValue<int>());
     }
 }
 

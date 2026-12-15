@@ -19,7 +19,7 @@ import { signInUrl, type Session } from "./account";
 import type { JobLatest, JobSearch, JobSearchDefaults } from "./jobSearch";
 import type { JobLead, MailStatus } from "./mail";
 import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
-import type { ImportOptions, ProfileDto, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
+import type { ApplyImport, ImportOptions, ProfileDto, RecordSection, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
 /** What a visitor is shown of interview preparation: the start of what an account gets. */
@@ -603,6 +603,28 @@ export const api = {
   },
   saveProfile(body: ReturnType<typeof toSaveBody>, etag: string) {
     return request<ProfileDto>("PUT", "/profile", { body, ifMatch: etag });
+  },
+  // ---- Full profile records (ADR 0054). Each write needs the profile's current ETag and returns the whole profile with its new one. ----
+  addProfileRecord<T>(section: RecordSection, body: T, etag: string) {
+    return request<ProfileDto>("POST", `/profile/${section}`, { body, ifMatch: etag });
+  },
+  saveProfileRecord<T>(section: RecordSection, id: string, body: T, etag: string) {
+    return request<ProfileDto>("PUT", `/profile/${section}/${id}`, { body, ifMatch: etag });
+  },
+  deleteProfileRecord(section: RecordSection, id: string, etag: string) {
+    return request<ProfileDto>("DELETE", `/profile/${section}/${id}`, { ifMatch: etag });
+  },
+  /** `ids` must name every record of the section exactly once. */
+  reorderProfileRecords(section: RecordSection, ids: string[], etag: string) {
+    return request<ProfileDto>("PUT", `/profile/${section}/order`, { body: { ids }, ifMatch: etag });
+  },
+  /** "Fill from my base resume": a proposal built from the stored resume, no AI. Nothing is stored by this call. */
+  readBaseResume(signal?: AbortSignal) {
+    return request<ResumeImport>("GET", "/profile/import/base-resume", { signal });
+  },
+  /** Adds or updates the reviewed items in one save. Never deletes anything. */
+  applyProfileImport(body: ApplyImport, etag: string) {
+    return request<ProfileDto>("POST", "/profile/import/apply", { body, ifMatch: etag });
   },
   searchRoles(search: string, signal?: AbortSignal) {
     return request<{ items: RoleMatch[] }>("GET", `/roles?search=${encodeURIComponent(search)}`, { signal });

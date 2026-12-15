@@ -42,8 +42,8 @@ export interface PortfolioContent {
 
 export type PortfolioDesign = "classic" | "modern" | "minimal" | "interactive";
 export const DESIGN_LABELS: Record<PortfolioDesign, { name: string; note: string }> = {
-  modern: { name: "Modern", note: "A coloured band at the top, projects as cards." },
-  classic: { name: "Classic", note: "Centred name, serif headings, like a printed page." },
+  modern: { name: "Modern", note: "A colored band at the top, projects as cards." },
+  classic: { name: "Classic", note: "Centered name, serif headings, like a printed page." },
   minimal: { name: "Minimal", note: "Plain and quiet: text first, hardly any decoration." },
   interactive: { name: "Interactive", note: "A website of its own: your name fills the first screen, sections glide in, and the page follows the cursor." },
 };

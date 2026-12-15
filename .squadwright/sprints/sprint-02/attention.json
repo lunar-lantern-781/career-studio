@@ -1,0 +1,250 @@
+{
+  "measured_by": "attention-analyst",
+  "source": "sprint-02 screenshots (shots/, shots/audit/, shots/after/) and ux-metrics.json of 2026-12-15 (re-measured 14:03) (app not run by the analyst). Screens the tester measured keep the tester's primary_actions and words_above_fold (same method as the baseline, so the comparison is like for like). Screens the tester did not measure are the analyst's counts of words visible in the 390x844 shot, not hidden under the bottom bar; that method reads about 25-30% lower than the tester's (Profile (view): 155 visible vs 169). Settings allowances is from SettingsTabs.tsx/AiAllowance.tsx plus a stale 09:23 shot: estimate. decisions and interruptions are the analyst's. Re-check after the fixes (aria-required, Tailor-tab resume link, Home #tailor): Home (needs you), the job page Tailor tab and the add-project form re-scored; counts unchanged (the Tailor tab has no measured row, so none is added). My jobs words follow the tester's re-measure (132).",
+  "screens": [
+    {
+      "name": "Profile (view)",
+      "primary_actions": 1,
+      "words_above_fold": 169,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Profile tab: About you",
+      "primary_actions": 1,
+      "words_above_fold": 60,
+      "decisions": 2,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "Profile tab: Target role",
+      "primary_actions": 1,
+      "words_above_fold": 51,
+      "decisions": 2,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "Profile tab: Experience",
+      "primary_actions": 1,
+      "words_above_fold": 70,
+      "decisions": 2,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "Profile tab: Projects",
+      "primary_actions": 1,
+      "words_above_fold": 68,
+      "decisions": 2,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "Profile tab: Education & certifications",
+      "primary_actions": 1,
+      "words_above_fold": 57,
+      "decisions": 2,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "Profile tab: Skills",
+      "primary_actions": 1,
+      "words_above_fold": 101,
+      "decisions": 3,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Fine"
+    },
+    {
+      "name": "Profile tab: Resume",
+      "primary_actions": 1,
+      "words_above_fold": 96,
+      "decisions": 3,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Fine"
+    },
+    {
+      "name": "Experience tab, empty",
+      "primary_actions": 0,
+      "words_above_fold": 82,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Fill review (what the resume holds)",
+      "primary_actions": 1,
+      "words_above_fold": 167,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Fill review, a changed entry (field by field)",
+      "primary_actions": 1,
+      "words_above_fold": 126,
+      "decisions": 5,
+      "interruptions": 0,
+      "primary_action_above_fold": false,
+      "score": "Demanding"
+    },
+    {
+      "name": "Fill done",
+      "primary_actions": 1,
+      "words_above_fold": 165,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Add job form",
+      "primary_actions": 1,
+      "words_above_fold": 75,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Add job form, filled",
+      "primary_actions": 1,
+      "words_above_fold": 75,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Experience list with the new job",
+      "primary_actions": 0,
+      "words_above_fold": 65,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Add project form",
+      "primary_actions": 1,
+      "words_above_fold": 70,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Add project form, filled",
+      "primary_actions": 1,
+      "words_above_fold": 70,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Projects list with the new project",
+      "primary_actions": 0,
+      "words_above_fold": 59,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Settings: account and allowances",
+      "primary_actions": 0,
+      "words_above_fold": 70,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Home (signed in)",
+      "primary_actions": 1,
+      "words_above_fold": 121,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Home (signed in, setting up)",
+      "primary_actions": 1,
+      "words_above_fold": 89,
+      "decisions": 1,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "Find jobs results",
+      "primary_actions": 2,
+      "words_above_fold": 115,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Find jobs results (listing card with its buttons)",
+      "primary_actions": 2,
+      "words_above_fold": 115,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Listing page (account)",
+      "primary_actions": 1,
+      "words_above_fold": 74,
+      "decisions": 3,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Effortless"
+    },
+    {
+      "name": "My jobs (history)",
+      "primary_actions": 1,
+      "words_above_fold": 132,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page: Next steps row",
+      "primary_actions": 2,
+      "words_above_fold": 78,
+      "decisions": 5,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page: Interview prep tab",
+      "primary_actions": 2,
+      "words_above_fold": 110,
+      "decisions": 5,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Demanding"
+    },
+    {
+      "name": "Reply tab",
+      "primary_actions": 2,
+      "words_above_fold": 160,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Job emails (one new lead)",
+      "primary_actions": 2,
+      "words_above_fold": 115,
+      "decisions": 5,
+      "interruptions": 0,
+      "primary_action_above_fold": true,
+      "score": "Demanding"
+    }
+  ]
+}

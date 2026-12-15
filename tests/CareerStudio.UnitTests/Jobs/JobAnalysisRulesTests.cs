@@ -148,7 +148,7 @@ public class BasicJobAnalyzerTests
         Assert.Equal("Microsoft SQL Server", result.Requirements[2].ProfileSkill);
         Assert.Equal(63, result.MatchScore); // (2+2+1) of (2+2+2+1+1)
         Assert.Equal(["Microsoft SQL Server", "C#", "Kubernetes"], result.StrengthsToLead); // top strength first
-        Assert.Contains("names 5 recognised skills; 3 are in your profile", result.Summary);
+        Assert.Contains("names 5 recognized skills; 3 are in your profile", result.Summary);
         Assert.All(result.Requirements, r => Assert.NotEqual("", r.Evidence));
     }
 

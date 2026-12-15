@@ -96,7 +96,7 @@ export function JobResume({
       <h2 id={`${id}-heading`}>Resume for this job</h2>
       <p>
         {jobResumeStatus(resume)}{" "}
-        {resume ? <Link href={`/resumes/${resume.id}`}>{resume.name}</Link> : <Link href="/profile">Go to your profile</Link>}
+        {resume ? <Link href={`/resumes/${resume.id}/edit`}>{resume.name}</Link> : <Link href="/profile">Go to your profile</Link>}
       </p>
       <fieldset className="choice-group" disabled={busy !== ""}>
         <legend>Tailor from</legend>
@@ -123,7 +123,7 @@ export function JobResume({
           />
           <span id={`${id}-hint`} className="hint">
             Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI. It is used for this job only and
-            saved in your resumes; a Word file keeps its formatting in the tailored copy.
+            saved in your resumes; a Word file keeps its formatting in the Word download when every change can be placed in it, otherwise a clean, ATS-friendly layout is used.
           </span>
         </div>
       )}

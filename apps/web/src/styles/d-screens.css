@@ -1,5 +1,7 @@
 /* Career Studio, redesign D: screen styles (Find jobs, My jobs, job page, Network, Profile, Resumes). Owner: developer 2. Loaded after globals.css. */
 
+@layer legacy, base, shell, screens;
+@layer screens {
 /* ==================================================================================================
    Shared by the screens below: initials tiles (Avatar),
    the muted hint dot. Each pastel keeps one meaning: peach where you are, mint have it, sky information, butter
@@ -42,9 +44,6 @@
   display: grid;
   grid-template-columns: 1.3fr 1.3fr 1.1fr 0.9fr auto auto;
   align-items: end;
-  gap: var(--s-3) var(--s-4);
-  padding: var(--s-5);
-  margin-bottom: var(--s-3);
 }
 .find-form .field.grow {
   flex: none;
@@ -67,6 +66,8 @@
   gap: 8px;
   align-items: baseline;
   margin: 0 0 var(--s-5) var(--s-2);
+  margin-bottom: var(--s-3);
+  font-size: var(--t-sm);
 }
 #find-skills-note::before {
   content: "";
@@ -81,9 +82,9 @@
   /* The sources are a rail beside the listings; narrower, they are a sideways strip above them. */
   section[aria-labelledby="find-results"] {
     display: grid;
-    grid-template-columns: 260px minmax(0, 1fr);
-    column-gap: var(--s-6);
     align-items: start;
+    grid-template-columns: 210px minmax(0, 1fr);
+    column-gap: var(--s-5);
   }
   section[aria-labelledby="find-results"] > * {
     grid-column: 2;
@@ -99,20 +100,10 @@
   }
   .find-tabs .tabs {
     display: grid;
-    gap: 2px;
     padding: 0;
     border: 0;
     background: none;
     white-space: normal;
-  }
-  .find-tabs .tabs button {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    min-height: 42px;
-    padding: 0 var(--s-3) 0 var(--s-4);
-    border-radius: 14px;
-    text-align: left;
   }
 }
 .find-tabs {
@@ -120,7 +111,7 @@
 }
 .find-tabs .small-h {
   padding-left: var(--s-3);
-  margin-bottom: var(--s-2);
+  margin-bottom: var(--s-1);
 }
 .find-tabs .tabs button {
   color: var(--text-2);
@@ -155,6 +146,7 @@
 }
 .find-results-head h2 {
   font-size: var(--t-lg);
+  margin-right: 0;
 }
 .find-count {
   flex-basis: auto;
@@ -171,34 +163,26 @@
   font-weight: 600;
 }
 .find-list {
-  gap: var(--s-4);
-}
-.find-job {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  column-gap: var(--s-4);
-  row-gap: 4px;
-  padding: var(--s-5);
-  transition: box-shadow var(--dur, 160ms) var(--ease, ease), border-color var(--dur, 160ms);
+  gap: var(--s-2);
 }
 .find-job:hover {
   box-shadow: var(--shadow-2);
   border-color: var(--line-strong);
-}
-.find-job > .avatar {
-  grid-row: 1 / span 4;
-  grid-column: 1;
 }
 .find-job > :not(.avatar) {
   grid-column: 2;
   min-width: 0;
 }
 .find-job h3 {
-  font-size: 19px;
+  font-size: var(--t-md);
 }
 .find-facts {
   color: var(--text-2);
   font-size: var(--t-sm);
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  user-select: text;
 }
 .find-facts .co-name {
   font-weight: 650;
@@ -230,16 +214,17 @@
   font-weight: 600;
 }
 .find-skills {
-  margin-top: var(--s-2);
+  margin-top: 0;
+  gap: 4px;
 }
 .find-skill {
-  padding: 4px 12px;
   border: 0;
   border-radius: var(--r-pill);
   background: var(--mint);
   color: var(--mint-ink);
   font-size: var(--t-sm);
   font-weight: 600;
+  padding: 1px 10px;
 }
 .find-description {
   margin-top: var(--s-2);
@@ -258,12 +243,13 @@
   color: var(--text);
 }
 .find-job .reply-actions {
-  margin-top: var(--s-3);
-  padding-top: var(--s-4);
-  border-top: 1.5px dashed var(--line);
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px dashed var(--line);
 }
 .find-job .notice {
-  margin-top: var(--s-3);
+  margin-top: var(--s-2);
 }
 .find-more-open {
   margin-bottom: var(--s-4);
@@ -316,14 +302,6 @@
     background: var(--surface);
     box-shadow: 0 0 0 1px var(--line);
   }
-  .find-job {
-    grid-template-columns: 40px minmax(0, 1fr);
-    padding: var(--s-4);
-  }
-  .find-job > .avatar {
-    width: 40px;
-    height: 40px;
-  }
   .find-job .reply-actions .btn {
     flex: 1 1 auto;
   }
@@ -336,7 +314,7 @@
    My jobs: history first; the Tailor panel is a peach-headed sheet beside it (a full-screen sheet on a phone)
    ================================================================================================== */
 .jobs-layout {
-  gap: var(--s-5);
+  gap: var(--s-4);
 }
 @media (min-width: 1000px) {
   .jobs-layout[data-open] {
@@ -352,13 +330,13 @@
 .jobs-layout .resume-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  gap: 4px var(--s-3);
   align-items: start;
-  padding: var(--s-3);
   border: 0;
   border-radius: var(--r-md);
   background: transparent;
   box-shadow: none;
+  padding: var(--s-2) var(--s-3);
+  gap: 2px var(--s-3);
 }
 .jobs-layout .resume-row:hover {
   background: var(--surface-2);
@@ -390,7 +368,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
-  margin-top: 6px;
+  margin-top: 2px;
 }
 .jobs-layout .row-actions .btn-danger {
   margin-left: auto;
@@ -424,15 +402,15 @@
 /* The sheet */
 .jobs-panel > .card {
   padding: 0 0 var(--s-5);
-  gap: var(--s-4);
   overflow: clip;
   border-color: var(--peach-line);
   box-shadow: var(--shadow-3);
+  gap: var(--s-3);
+  padding-bottom: var(--s-4);
 }
 .jobs-panel .jobs-panel-head {
   align-items: center;
   flex-wrap: nowrap;
-  padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5);
   background: var(--peach);
   color: var(--peach-ink);
 }
@@ -450,14 +428,11 @@
   background: color-mix(in srgb, var(--surface) 55%, transparent);
   border-color: transparent;
 }
-.jobs-panel > .card > :not(.jobs-panel-head) {
-  margin-inline: var(--s-5);
-}
 .jobs-panel > .card > form,
 .jobs-panel .card > form.stack {
   display: grid;
-  gap: var(--s-4);
   align-content: start;
+  gap: var(--s-3);
 }
 .jobs-panel .choice-group {
   gap: var(--s-2);
@@ -494,18 +469,6 @@
 }
 .jobs-panel .options[open] {
   padding-bottom: var(--s-4);
-}
-/* Footer: stays in view while the form scrolls. `overflow: clip` on the sheet (not hidden) keeps it sticky. */
-.jobs-panel .tailor-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  justify-content: flex-end;
-  margin: 0 calc(-1 * var(--s-5)) calc(-1 * var(--s-5));
-  padding: var(--s-4) var(--s-5);
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: 0 -10px 20px -12px rgba(74, 48, 24, 0.18);
 }
 html[data-mode="dark"] .jobs-panel .tailor-actions {
   box-shadow: 0 -10px 20px -12px rgba(0, 0, 0, 0.6);
@@ -563,23 +526,20 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   width: max-content;
   max-width: 100%;
   margin: 0 0 var(--s-5);
-  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
   background: var(--surface);
   box-shadow: var(--shadow-1);
+  margin-bottom: var(--s-3);
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-3);
 }
 .job-quick-status {
-  margin-left: var(--s-3);
-  padding-left: var(--s-4);
   border-left: 1px solid var(--line);
 }
 .match-ring {
   position: relative;
   display: grid;
   place-items: center;
-  width: 150px;
-  height: 150px;
   min-width: 0;
   padding: 0;
   border: 0;
@@ -607,10 +567,9 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   display: grid;
   justify-items: center;
   text-align: center;
-  max-width: 96px;
+  max-width: 76px;
 }
 .match-ring .score-number {
-  font-size: 40px;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -623,7 +582,7 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   line-height: 1.2;
 }
 .score-row {
-  gap: var(--s-4) var(--s-6);
+  gap: var(--s-3) var(--s-5);
 }
 .score-text {
   max-width: 70ch;
@@ -633,18 +592,8 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   font-weight: 550;
 }
 .req-columns {
-  gap: var(--s-5);
   align-items: start;
-}
-.req-columns > div {
-  display: grid;
   gap: var(--s-3);
-  align-content: start;
-  padding: var(--s-5);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
 }
 .req-columns > div:nth-child(2) {
   border-color: var(--butter-line);
@@ -657,18 +606,18 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   width: max-content;
 }
 .req-list {
-  gap: 6px;
   margin: 0;
+  gap: 4px;
 }
 .req-list li {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px var(--s-3);
-  padding: 10px 14px;
   border: 0;
   border-radius: 14px;
   background: var(--surface-2);
+  padding: 6px 12px;
 }
 .req-list li.have {
   background: color-mix(in srgb, var(--mint) 55%, var(--surface));
@@ -728,10 +677,6 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
     padding-left: 0;
     border-left: 0;
   }
-  .match-ring {
-    width: 120px;
-    height: 120px;
-  }
   .match-ring .score-number {
     font-size: 32px;
   }
@@ -744,9 +689,6 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   .jobs-layout .resume-row {
     transition: none;
   }
-}
-.find-results-head h2 {
-  margin-right: 0;
 }
 .head-actions .btn[aria-expanded="true"] {
   background: var(--peach);
@@ -772,8 +714,8 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 }
 @media (min-width: 1000px) {
   .net-split {
-    grid-template-columns: 300px minmax(0, 1fr);
     gap: var(--s-5);
+    grid-template-columns: 280px minmax(0, 1fr);
   }
   .net-split.net-even {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -782,33 +724,31 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .net-split > * {
   min-width: 0;
 }
-.net-list {
-  padding: var(--s-4);
-}
 .net-list-head {
   align-items: center;
   flex-wrap: nowrap;
   padding: var(--s-1) var(--s-1) var(--s-3) var(--s-2);
+  padding-bottom: var(--s-2);
 }
 .net-list-head h2 {
   font-size: var(--t-md);
 }
-.net-list ul {
-  gap: 4px;
-}
 .net-row {
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: 0 var(--s-3);
   align-items: center;
-  padding: var(--s-3);
   border: 0;
   border-radius: var(--r-md);
   background: transparent;
   transition: background var(--dur) var(--ease);
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 0 var(--s-2);
+  padding: var(--s-2);
 }
 .net-row > .avatar {
-  grid-row: 1 / span 4;
-  align-self: start;
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 .net-row > :not(.avatar) {
   grid-column: 2;
@@ -856,22 +796,12 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   background: var(--surface);
   color: var(--peach-ink);
 }
-.net-contact {
-  padding: var(--s-6);
-  gap: var(--s-4);
-}
 .net-contact-head {
   flex-wrap: nowrap;
   align-items: start;
-  gap: var(--s-4);
-  padding-bottom: var(--s-5);
   border-bottom: 1.5px dashed var(--line);
-}
-.net-who {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  gap: 2px var(--s-4);
-  min-width: 0;
+  padding-bottom: var(--s-3);
+  gap: var(--s-3);
 }
 .net-who > .avatar {
   grid-row: 1 / span 3;
@@ -880,12 +810,12 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   grid-column: 2;
 }
 .net-contact-head h2 {
-  font-size: var(--t-xl);
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
+  font-size: var(--t-lg);
 }
 .net-contact-head > .field {
-  min-width: 200px;
+  min-width: 180px;
 }
 .net-contact-head > .field select {
   background-color: var(--mint);
@@ -902,7 +832,7 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   color: var(--sky-ink);
 }
 .net-two {
-  gap: var(--s-6);
+  gap: var(--s-4);
 }
 @media (min-width: 1200px) {
   .net-two {
@@ -943,12 +873,13 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   color: var(--text);
 }
 .net-message {
-  padding: var(--s-4);
   border: 0;
   border-radius: var(--r-md);
   border-bottom-left-radius: 4px;
   background: var(--sky);
   color: var(--sky-ink);
+  padding: var(--s-3);
+  gap: 4px;
 }
 .net-message .hint,
 .net-message .muted {
@@ -960,6 +891,7 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .net-body {
   background: var(--surface);
   color: var(--text);
+  padding: var(--s-2) var(--s-3);
 }
 .net-message .net-subject,
 .net-message > p {
@@ -1092,41 +1024,33 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .find-form .btn-ink {
   min-height: 40px;
 }
-#find-skills-note,
-.find-note {
-  margin-bottom: var(--s-3);
-  font-size: var(--t-sm);
-}
 @media (min-width: 1021px) {
-  section[aria-labelledby="find-results"] {
-    grid-template-columns: 210px minmax(0, 1fr);
-    column-gap: var(--s-5);
-  }
   .find-tabs .tabs {
     gap: 0;
   }
   .find-tabs .tabs button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-align: left;
     min-height: 34px;
     padding: 0 var(--s-2) 0 var(--s-3);
     border-radius: 10px;
   }
 }
-.find-tabs .small-h {
-  margin-bottom: var(--s-1);
-}
 .find-results-head {
   margin-bottom: var(--s-2);
 }
-.find-list {
-  gap: var(--s-2);
-}
 .find-job {
+  display: grid;
+  transition: box-shadow var(--dur, 160ms) var(--ease, ease), border-color var(--dur, 160ms);
   grid-template-columns: 36px minmax(0, 1fr);
   column-gap: var(--s-3);
   row-gap: 2px;
   padding: var(--s-3) var(--s-4);
 }
 .find-job > .avatar {
+  grid-column: 1;
   width: 36px;
   height: 36px;
   border-radius: 12px;
@@ -1138,9 +1062,6 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px var(--s-3);
-}
-.find-job h3 {
-  font-size: var(--t-md);
 }
 .find-meta {
   display: flex;
@@ -1160,19 +1081,6 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px var(--s-3);
-}
-.find-skills {
-  margin-top: 0;
-  gap: 4px;
-}
-.find-skill {
-  padding: 1px 10px;
-}
-.find-job .reply-actions {
-  gap: var(--s-2);
-  margin-top: var(--s-2);
-  padding-top: var(--s-2);
-  border-top: 1px dashed var(--line);
 }
 .find-job .reply-actions .btn-sm {
   min-height: 34px;
@@ -1196,28 +1104,12 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .find-job .find-description .description-text {
   margin-top: var(--s-2);
   max-height: 320px;
-}
-.find-job .notice {
-  margin-top: var(--s-2);
-}
-/* My jobs: tighter history rows and sheet. */
-.jobs-layout {
-  gap: var(--s-4);
-}
-.jobs-layout .resume-row {
-  padding: var(--s-2) var(--s-3);
-  gap: 2px var(--s-3);
-}
-.jobs-layout .row-actions {
-  margin-top: 2px;
+  position: relative;
+  z-index: 1;
 }
 .jobs-layout .input.stage-select {
   min-height: 32px;
   padding-block: 2px;
-}
-.jobs-panel > .card {
-  gap: var(--s-3);
-  padding-bottom: var(--s-4);
 }
 .jobs-panel .jobs-panel-head {
   padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
@@ -1225,11 +1117,14 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .jobs-panel > .card > :not(.jobs-panel-head) {
   margin-inline: var(--s-4);
 }
-.jobs-panel > .card > form,
-.jobs-panel .card > form.stack {
-  gap: var(--s-3);
-}
 .jobs-panel .tailor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 -10px 20px -12px rgba(74, 48, 24, 0.18);
   margin: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-4));
   padding: var(--s-3) var(--s-4);
 }
@@ -1271,10 +1166,6 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .shell-main:has(.job-quick) .page-head {
   margin-bottom: var(--s-3);
 }
-.job-quick {
-  margin-bottom: var(--s-3);
-  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-3);
-}
 .job-quick-status {
   margin-left: var(--s-2);
   padding-left: var(--s-3);
@@ -1293,57 +1184,25 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .match-ring .score-number {
   font-size: 30px;
 }
-.match-ring .ring-text {
-  max-width: 76px;
-}
-.score-row {
-  gap: var(--s-3) var(--s-5);
-}
-.req-columns {
-  gap: var(--s-3);
-}
 .req-columns > div {
+  display: grid;
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
   padding: var(--s-4);
   gap: var(--s-2);
-}
-.req-list {
-  gap: 4px;
-}
-.req-list li {
-  padding: 6px 12px;
 }
 /* Network */
 .net-split {
   gap: var(--s-4);
 }
-@media (min-width: 1000px) {
-  .net-split {
-    grid-template-columns: 280px minmax(0, 1fr);
-  }
-  .net-split.net-even {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
 .net-list {
   padding: var(--s-3);
 }
-.net-list-head {
-  padding-bottom: var(--s-2);
-}
 .net-list ul {
   gap: 2px;
-}
-.net-row {
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-  gap: 0 var(--s-2);
-  padding: var(--s-2);
-}
-.net-row > .avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 12px;
-  grid-row: 1 / span 2;
-  align-self: center;
 }
 .net-row > strong {
   grid-column: 2;
@@ -1369,26 +1228,16 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   padding: var(--s-4);
   gap: var(--s-3);
 }
-.net-contact-head {
-  padding-bottom: var(--s-3);
-  gap: var(--s-3);
-}
 .net-who {
+  display: grid;
+  gap: 2px var(--s-4);
+  min-width: 0;
   grid-template-columns: 48px minmax(0, 1fr);
 }
 .net-who > .avatar.is-large {
   width: 48px;
   height: 48px;
   font-size: 17px;
-}
-.net-contact-head h2 {
-  font-size: var(--t-lg);
-}
-.net-contact-head > .field {
-  min-width: 180px;
-}
-.net-two {
-  gap: var(--s-4);
 }
 .net-two > .stack:first-child,
 .net-compose {
@@ -1398,15 +1247,8 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 .net-two .stack {
   gap: var(--s-2);
 }
-.net-message {
-  padding: var(--s-3);
-  gap: 4px;
-}
 .net-messages {
   gap: var(--s-2);
-}
-.net-body {
-  padding: var(--s-2) var(--s-3);
 }
 /* Find recruiters: results as compact rows */
 .net-found {
@@ -1582,17 +1424,6 @@ section.card[aria-labelledby="analysis-heading"] {
 .find-job .find-description[hidden] {
   display: none;
 }
-.find-job .find-description .description-text {
-  position: relative;
-  z-index: 1;
-}
-/* Company and pay stay selectable and copyable on a card (they sit above the whole-card link). */
-.find-facts {
-  position: relative;
-  z-index: 1;
-  width: fit-content;
-  user-select: text;
-}
 
 /* Story 12: "+N more" skills. A small quiet chip-like button; above the whole-row overlay, so it never opens the page. */
 .chip-more {
@@ -1683,4 +1514,32 @@ section.card[aria-labelledby="analysis-heading"] {
   .mail-promo input[role="switch"]::after {
     transition: none;
   }
+}
+
+/* Moved here from globals.css (Sprint 02, story 6): the job page's slim status select. Its higher specificity beat .input.stage-select above
+   in the old order; in a later layer the rule has to sit here to keep doing so. */
+.job-quick-status .input.stage-select {
+  min-width: 112px;
+  min-height: 30px;
+  padding-block: 3px;
+  font-size: var(--fs-1);
+}
+
+/* Moved here from globals.css (Sprint 02, story 6): on a wide screen the Edit/Preview switch is not needed, because both panes are shown. Its
+   display: none beat the shared .tabs look by specificity in the old order; in a later layer the rule has to be in a later layer than that look. */
+@media (min-width: 1500px) {
+  .tabs.edit-panes {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  .tabs.pf-panes {
+    display: none;
+  }
+}
+@media (min-width: 1000px) {
+  .tabs.tp-panes {
+    display: none;
+  }
+}
 }

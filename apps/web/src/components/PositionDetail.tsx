@@ -206,17 +206,17 @@ export function PositionDetail() {
   const researchClient = async () => {
     if (research.kind === "running") return;
     setResearch({ kind: "running" });
-    setAnnouncement("Researching the client…");
+    setAnnouncement("Researching the company…");
     try {
       const r = await api.researchClient(id, brief !== null);
       setBrief(r.data);
       setResearch({ kind: "idle" });
-      setAnnouncement("Client research finished.");
+      setAnnouncement("Company research finished.");
       queueMicrotask(() => briefRef.current?.focus());
     } catch (e) {
       const message = describeError(e);
       setResearch({ kind: "error", message });
-      setAnnouncement(`The client could not be researched. ${message}`);
+      setAnnouncement(`The company could not be researched. ${message}`);
     }
   };
 
@@ -281,7 +281,7 @@ export function PositionDetail() {
         </div>
         <div className="head-actions">
           <button type="button" className={tab === "match" ? "btn btn-sm btn-primary" : "btn btn-sm btn-quiet"} onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
-            {run.kind === "running" ? "Analysing…" : analysis ? "Analyse again" : "Analyse against my profile"}
+            {run.kind === "running" ? "Analyzing…" : analysis ? "Analyze again" : "Analyze against my profile"}
           </button>
           <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
             Delete
@@ -324,8 +324,8 @@ export function PositionDetail() {
         {!analysis && run.kind !== "error" && (
           <div className="notice">
             <div>
-              <strong>Not analysed yet</strong>
-              <p className="muted">Choose “Analyse against my profile” to see which requirements your skills cover and which they do not.</p>
+              <strong>Not analyzed yet</strong>
+              <p className="muted">Choose “Analyze against my profile” to see which requirements your skills cover and which they do not.</p>
             </div>
           </div>
         )}
@@ -533,20 +533,20 @@ export function PositionDetail() {
                 )}
                 <p className="hint">
                   Found by web search {relativeDay(brief.createdAt)}
-                  {brief.model ? ` (${brief.model})` : ""}. It can be wrong or about a different organisation with the same name: check
-                  the sources. Analyse again to take it into account.
+                  {brief.model ? ` (${brief.model})` : ""}. It can be wrong or about a different organization with the same name: check
+                  the sources. Analyze again to take it into account.
                 </p>
               </>
             ) : (
               <p className="muted">
-                Find out what this client does, so the analysis and later tailoring can take its business into account. Only the
-                client name and job title are sent to OpenAI, which searches the web. Nothing about you is sent.
+                Find out what this company does, so the analysis and later tailoring can take its business into account. Only the
+                company name and job title are sent to OpenAI, which searches the web. Nothing about you is sent.
               </p>
             )}
             {research.kind === "error" && (
               <div className="notice error" role="alert">
                 <div>
-                  <strong>The client could not be researched.</strong>
+                  <strong>The company could not be researched.</strong>
                   <p>{research.message}</p>
                 </div>
               </div>

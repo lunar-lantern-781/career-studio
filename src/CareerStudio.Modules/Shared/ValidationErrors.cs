@@ -19,4 +19,11 @@ public sealed class ValidationErrors
         foreach (var (path, messages) in other._errors)
             foreach (var m in messages) Add(path, m);
     }
+
+    /// <summary>Adds another set of errors under a path, e.g. <c>experience[2].</c>.</summary>
+    public void Merge(ValidationErrors other, string prefix)
+    {
+        foreach (var (path, messages) in other._errors)
+            foreach (var m in messages) Add(prefix + path, m);
+    }
 }

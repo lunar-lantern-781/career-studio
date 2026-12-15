@@ -38,20 +38,20 @@ test.describe("Learning Studio", () => {
     await expect(courses.first()).toContainText("0 of 6 finished");
     await expect(courses.nth(1)).toContainText("0 of 3 finished");
     await expect(courses.nth(1).getByRole("link", { name: "Start: Copies that are not copies" })).toBeVisible();
-    const coming = page.getByRole("list", { name: "Coming courses" }).getByRole("listitem");
-    await expect(coming.getByRole("heading")).toHaveText(["Angular"]);
-    await expect(coming.getByRole("link")).toHaveCount(0);
+    // A course with no lessons yet (Angular) is not listed until it has some.
+    await expect(page.getByRole("list", { name: "Coming courses" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Angular" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0); // nothing to forget yet
     await expectNoA11yViolations(page);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-courses.png`, fullPage: true });
 
-    // The course: its lessons, grouped by module, with what is still to come.
+    // The course: its lessons, grouped by module, titles without a lesson yet are not listed.
     await courses.first().getByRole("link", { name: "System design", exact: true }).click();
     await expect(page).toHaveURL(/\/learn\/system-design$/);
     await expect(page.getByRole("heading", { level: 1, name: "System design" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Scalability lessons" }).getByRole("link")).toHaveText(["One server is not enough", "Load balancing"]);
     await expect(page.getByRole("region", { name: "Your progress" })).toContainText("0 of 6 lessons finished. Saved to your account.");
-    await expect(page.getByText("Coming: Latency and throughput, HTTP in ten minutes.")).toBeVisible();
+    await expect(page.getByText(/Coming:/)).toHaveCount(0); // titles without a lesson are not listed (trust pack, hide until ready)
     await expectNoA11yViolations(page);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/learn-course.png`, fullPage: true });
 

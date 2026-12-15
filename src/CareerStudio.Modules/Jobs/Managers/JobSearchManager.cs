@@ -61,7 +61,7 @@ public sealed class JobSearchManager(
         }
         // The location answer is free text for recruiters ("Chicago, IL; open to remote"): its first part is the place.
         var place = profile?.LocationPreference?.Split([';', '(', '|'], 2)[0].Trim();
-        return new JobSearchDefaultsDto(provider.IsConfigured || inventory.Shown, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count);
+        return new JobSearchDefaultsDto(provider.IsConfigured || inventory.Shown, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count, _options.DailySearchesPerAccount);
     }
 
     /// <summary>How many of the newest listings the start page is given.</summary>

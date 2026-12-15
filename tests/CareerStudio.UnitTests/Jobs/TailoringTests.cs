@@ -630,7 +630,7 @@ public class MostRecentPositionTests
         var one = TailoringRules.ProposeSwaps(resume, [New("chg_1", "ent_1")], terms, ["ent_1", "ent_2"], 2, TailoringSample.Reader, RelatedSkills.Default);
         var swap = Assert.Single(one);
         Assert.Equal(("chg_2", ChangeTypes.RemoveBullet, "ent_1", "b1c", "Kept the office plants alive.", true), (swap.Id, swap.Type, swap.EntryId, swap.BulletId, swap.Before, swap.ForNewPoints));
-        Assert.Contains("in favour of the new points", swap.Reason);
+        Assert.Contains("in favor of the new points", swap.Reason);
 
         // Three new points: the position still keeps three of its own, so two go, and never a relevant one or the "Environment:" line.
         var three = TailoringRules.ProposeSwaps(resume, [New("chg_1", "ent_1"), New("chg_2", "ent_1"), New("chg_3", "ent_1")], terms, ["ent_1", "ent_2"], 4, TailoringSample.Reader, RelatedSkills.Default);

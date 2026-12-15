@@ -8,10 +8,18 @@ test.describe.configure({ mode: "serial" });
 const headers = { "X-CareerStudio-Client": "web" };
 
 async function resetProfile(page: Page) {
-  const current = await page.request.get("/api/v1/profile");
+  // Sprint 02: jobs, projects, education and links belong to the profile too (another spec on this worker may have left some).
+  let etag = (await page.request.get("/api/v1/profile")).headers()["etag"]!;
+  const body = (await (await page.request.get("/api/v1/profile")).json()) as Record<string, { id: string }[]>;
+  for (const section of ["experience", "projects", "education", "certifications"])
+    for (const item of body[section] ?? []) {
+      const r = await page.request.delete(`/api/v1/profile/${section}/${item.id}`, { headers: { ...headers, "If-Match": etag } });
+      expect(r.ok()).toBeTruthy();
+      etag = r.headers()["etag"]!;
+    }
   const response = await page.request.put("/api/v1/profile", {
-    headers: { ...headers, "If-Match": current.headers()["etag"]! },
-    data: { skills: [] },
+    headers: { ...headers, "If-Match": etag },
+    data: { skills: [], links: { linkedin: "", github: "", portfolio: "", website: "" } },
   });
   expect(response.ok()).toBeTruthy();
 }
@@ -21,17 +29,22 @@ const saveButton = (page: Page) => page.getByRole("button", { name: "Save profil
 
 const editButton = (page: Page) => page.getByRole("button", { name: "Edit profile" });
 const editForm = (page: Page) => page.getByRole("tablist", { name: "Parts of your profile" });
-/** Opens one part of the form: Resume, About you, Target role, Suggestions or Skills. */
-const go = (page: Page, part: "Resume" | "About you" | "Target role" | "Suggestions" | "Skills") =>
-  page.getByRole("tablist", { name: "Parts of your profile" }).getByRole("tab", { name: part === "Skills" ? /^Skills/ : part, exact: part !== "Skills" }).click();
+/** Opens one part of the form. Suggestions is a switch inside the Skills tab (Sprint 02: seven tabs, Suggestions beside Your skills). */
+const go = async (page: Page, part: "Resume" | "About you" | "Target role" | "Suggestions" | "Skills") => {
+  const tabName = part === "Suggestions" ? "Skills" : part;
+  await page.getByRole("tablist", { name: "Parts of your profile" }).getByRole("tab", { name: tabName === "Skills" ? /^Skills/ : tabName, exact: tabName !== "Skills" }).click();
+  const sw = page.getByRole("group", { name: "Your skills or suggestions" });
+  if ((part === "Suggestions" || part === "Skills") && (await sw.count()) > 0) await sw.getByRole("button", { name: part === "Skills" ? "Your skills" : "Suggestions" }).click();
+};
 const viewSkills = (page: Page, group: string) => page.getByRole("list", { name: group }).getByRole("listitem");
 
 /** Opens the profile in its form, on one of its parts (Skills unless said). A saved profile opens as read-only labels first, so this chooses Edit. */
 async function open(page: Page, part: Parameters<typeof go>[1] = "Skills") {
   await page.goto("/profile");
-  await expect(editForm(page).or(editButton(page))).toBeVisible();
-  if (await editButton(page).isVisible()) await editButton(page).click();
+  // Sprint 02: the tab strip is on the labels view too, so the Edit button (not the strip) tells the two apart.
   await expect(editForm(page)).toBeVisible();
+  if (await editButton(page).isVisible()) await editButton(page).click();
+  await expect(editButton(page)).toBeHidden();
   await go(page, part);
 }
 
@@ -39,7 +52,7 @@ async function open(page: Page, part: Parameters<typeof go>[1] = "Skills") {
 async function expectSavedView(page: Page) {
   await expect(page.getByText("Profile saved.", { exact: true }).first()).toBeVisible();
   await expect(editButton(page)).toBeFocused();
-  await expect(editForm(page)).toBeHidden();
+  await expect(saveButton(page)).toBeHidden();
 }
 
 async function save(page: Page) {
@@ -74,12 +87,13 @@ test.describe("Profile", () => {
     await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
     await expect(page).toHaveURL(/\/profile$/);
     // A new profile is in parts, and starts on the resume, which can fill in the rest.
-    await expect(editForm(page).getByRole("tab")).toHaveText(["Resume", "About you", "Target role", "Suggestions", /^Skills\s*0$/]);
+    await expect(editForm(page).getByRole("tab")).toHaveText(["About you", "Target role", "Experience", "Projects", "Education & certifications", /^Skills\s*0$/, "Resume"]);
     await expect(page.getByRole("tab", { name: "Resume" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("heading", { name: "Start from your resume" })).toBeVisible();
     await page.getByRole("tab", { name: "Resume" }).focus();
-    await page.keyboard.press("End");
-    await expect(page.getByRole("tab", { name: /^Skills/ })).toBeFocused();
+    await page.keyboard.press("Home");
+    await expect(page.getByRole("tab", { name: "About you" })).toBeFocused();
+    await go(page, "Skills");
     await expect(page.getByRole("heading", { name: "No skills yet" })).toBeVisible();
     await expect(page.getByText("0 skills · 0 of 10 top strengths marked")).toBeVisible();
     await expect(saveButton(page)).toBeDisabled();
@@ -102,7 +116,7 @@ test.describe("Profile", () => {
     await expect(page.getByText("Suggestions are for Software Developers.")).toBeVisible();
     // The suggestions are a tab of their own.
     await page.getByRole("button", { name: "See the suggested skills" }).click();
-    await expect(page.getByRole("tab", { name: "Suggestions" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Suggested skills" })).toBeFocused();
 
     // Choosing a suggestion moves it up into "Selected", ahead of everything still on offer.
     const tech = page.getByRole("group", { name: "Tools and technologies" });
@@ -143,13 +157,18 @@ test.describe("Profile", () => {
     // Saved: shown as labels, top strength first, with no text boxes.
     await expectSavedView(page);
     await expect(page.getByRole("textbox")).toHaveCount(0);
+    await go(page, "Target role");
     await expect(page.getByText("Senior Software Engineer", { exact: true })).toBeVisible();
-    await expect(viewSkills(page, "Top strengths")).toHaveText(["PythonExpert · 8 yrs"]);
-    await expect(viewSkills(page, "Professional skills")).toHaveText(["Critical ThinkingIntermediate"]);
+    await go(page, "Skills");
+    // One row in full: the level, the typed years, and (new in Sprint 02) that it is not yet tied to a job or project.
+    await expect(viewSkills(page, "Top strengths")).toHaveText(["PythonExpert · 8 yrs8 yrs as you enteredNot yet tied to a job or project. Add where used"]);
+    await go(page, "Skills");
+    await expect(viewSkills(page, "Professional skills")).toHaveText([/^Critical\ ThinkingIntermediate/]);
     await expectNoA11yViolations(page);
 
     // Still labels after a reload; Edit profile brings the form back with everything in place.
     await page.reload();
+    await go(page, "Skills");
     await expect(viewSkills(page, "Top strengths")).toHaveCount(1);
     await editButton(page).click();
     await expect(page.getByRole("heading", { name: "Edit profile", level: 1 })).toBeFocused();
@@ -244,7 +263,8 @@ test.describe("Profile", () => {
     await save(page);
     await expectSavedView(page);
     await page.reload();
-    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["DDDIntermediate"]);
+    await go(page, "Skills");
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText([/^DDDIntermediate/]);
   });
 
   test("selecting a skill suggests the ones that go with it", async ({ page }) => {
@@ -291,7 +311,8 @@ test.describe("Profile", () => {
       data: { targetRole: "Data Engineer", skills: [{ name: "Spark" }] },
     });
     await page.goto("/profile");
-    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["SparkIntermediate"]);
+    await go(page, "Skills");
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText([/^SparkIntermediate/]);
 
     // No changes: Cancel goes straight back.
     await editButton(page).click();
@@ -309,9 +330,11 @@ test.describe("Profile", () => {
 
     await page.getByRole("button", { name: "Cancel" }).click();
     await dialog.getByRole("button", { name: "Discard changes" }).click();
-    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["SparkIntermediate"]);
+    await go(page, "Skills");
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText([/^SparkIntermediate/]);
     await page.reload();
-    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["SparkIntermediate"]);
+    await go(page, "Skills");
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText([/^SparkIntermediate/]);
   });
 
   test("top strengths lead the list when a saved profile is edited", async ({ page }) => {
@@ -403,7 +426,8 @@ test.describe("Profile", () => {
     await expect(saveButton(page)).toBeDisabled();
 
     await page.getByRole("button", { name: "Reload profile" }).click();
-    await expect(viewSkills(page, "Tools and technologies")).toHaveText(["TheirsIntermediate"]);
+    await go(page, "Skills");
+    await expect(viewSkills(page, "Tools and technologies")).toHaveText([/^TheirsIntermediate/]);
   });
 
   test("a failed save keeps the edits and says so", async ({ page }) => {
@@ -431,6 +455,7 @@ test.describe("Profile", () => {
     await page.getByLabel("Add a skill").press("Enter");
     await save(page);
     await expectSavedView(page);
+    await go(page, "About you"); // the recruiter details sit with About you
 
     const card = page.getByRole("region", { name: "Details for recruiters" });
     await expect(card.getByText("Your work authorization is stated in every reply")).toBeVisible();
@@ -555,7 +580,7 @@ test.describe("Profile", () => {
       await expect(review(page).getByRole("button", { name: "Preview this file" })).toBeFocused();
       await expect(review(page).getByRole("checkbox", { name: "Name: Avery Example" })).toBeChecked();
       await expect(review(page).getByRole("checkbox", { name: "Current position: Senior Software Engineer" })).toBeChecked();
-      await expect(review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" })).toBeChecked();
+      await expect(review(page).getByRole("checkbox", { name: "Current company: Contoso Bank" })).toBeChecked();
       for (const skill of ["C#", "TypeScript", "ASP.NET Core", "Entity Framework Core", "Docker"])
         await expect(review(page).getByRole("checkbox", { name: skill, exact: true })).toBeChecked();
       await expectNoA11yViolations(page);
@@ -564,7 +589,7 @@ test.describe("Profile", () => {
       await expect(editForm(page).getByRole("tab", { name: /^Skills/ })).toHaveText(/^Skills\s*0$/);
 
       // Leave out one detail and one skill.
-      await review(page).getByRole("checkbox", { name: "Current client: Contoso Bank" }).uncheck();
+      await review(page).getByRole("checkbox", { name: "Current company: Contoso Bank" }).uncheck();
       await review(page).getByRole("checkbox", { name: "Docker", exact: true }).uncheck();
       await review(page).getByRole("button", { name: "Add to profile" }).click();
 
@@ -573,7 +598,7 @@ test.describe("Profile", () => {
       await go(page, "About you");
       await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Avery Example");
       await expect(page.getByLabel("Current position")).toHaveValue("Senior Software Engineer");
-      await expect(page.getByLabel("Current client")).toHaveValue("");
+      await expect(page.getByLabel("Current company")).toHaveValue("");
       await go(page, "Skills");
       await expect(page.getByLabel("Name of ASP.NET Core", { exact: true })).toBeVisible();
       await expect(page.getByLabel("Name of Docker", { exact: true })).toHaveCount(0);
@@ -582,7 +607,7 @@ test.describe("Profile", () => {
 
       // Saving is still my decision; afterwards the details show as labels.
       await go(page, "About you");
-      await page.getByLabel("Current client").fill("Contoso Bank");
+      await page.getByLabel("Current company").fill("Contoso Bank");
       await save(page);
       await expectSavedView(page);
       const about = page.getByRole("region", { name: "About you" });
@@ -700,7 +725,7 @@ test.describe("Profile", () => {
 
       await review(page).getByRole("button", { name: "Select none" }).click();
       await review(page).getByRole("checkbox", { name: /Current position/ }).uncheck();
-      await review(page).getByRole("checkbox", { name: /Current client/ }).uncheck();
+      await review(page).getByRole("checkbox", { name: /Current company/ }).uncheck();
       await expect(review(page).getByRole("button", { name: "Add to profile" })).toBeDisabled();
 
       await review(page).getByRole("button", { name: "Discard" }).click();
@@ -749,7 +774,7 @@ test.describe("Profile", () => {
       await open(page, "Resume");
       await page.getByLabel("Resume file").setInputFiles(file("r.docx", ["Some unrelated text about gardening that names no skills whatsoever."]));
       await page.getByRole("button", { name: "Read resume" }).click();
-      await expect(review(page).getByText("No skills were recognised. You can add them by hand.")).toBeVisible();
+      await expect(review(page).getByText("No skills were recognized. You can add them by hand.")).toBeVisible();
       await expect(review(page).getByText("Name: not found")).toBeVisible();
       await expectNoA11yViolations(page);
 
@@ -779,7 +804,7 @@ test.describe("Profile", () => {
     const id = ((await created.json()) as { id: string }).id;
     try {
       await page.goto(`/jobs/${id}`);
-      await page.getByRole("button", { name: "Analyse against my profile" }).click();
+      await page.getByRole("button", { name: "Analyze against my profile" }).click();
 
       await expect(page.getByLabel("63 percent match")).toBeVisible();
       await expect(page.getByText(/Basic analysis \(named skills only\)/)).toBeVisible();
@@ -806,6 +831,7 @@ test.describe("Profile", () => {
       await page.getByRole("link", { name: "Back to My jobs" }).click();
       await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("88% match");
       await page.goto("/profile");
+      await go(page, "Skills");
       await expect(page.getByText("ASP.NET Core", { exact: true }).first()).toBeVisible();
     } finally {
       await page.request.delete(`/api/v1/positions/${id}`, { headers });
@@ -921,6 +947,7 @@ test.describe("Profile", () => {
     try {
       // On the profile: nothing kept yet, so tailored copies would use the standard layout.
       await page.goto("/profile");
+      await go(page, "Resume"); // the base resume and its formatting are on the Resume tab
       const card = page.getByRole("group", { name: "Formatting of tailored resumes" });
       await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
       await expect(card.getByRole("button", { name: "Remove file" })).toHaveCount(0);
@@ -985,6 +1012,7 @@ test.describe("Profile", () => {
 
       // Removing the file goes back to the standard layout.
       await page.goto("/profile");
+      await go(page, "Resume"); // the base resume and its formatting are on the Resume tab
       await card.getByRole("button", { name: "Remove file" }).click();
       await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
       expect(docxParagraphs(await (await page.request.get(`/api/v1/resumes/${baseId}/download`)).body())[0]).toBe("Avery Example");

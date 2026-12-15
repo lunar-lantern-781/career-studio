@@ -108,7 +108,7 @@ export const linkedLists: StepLesson = {
         "An array jumps to any position at once, but adding or removing in the middle moves everything after it. A linked list is the reverse: slow to reach a position, and one arrow to add or remove once you are there.",
         "In everyday code the array usually wins, because computers are very fast at walking memory that sits in one block.",
       ],
-      callout: { kind: "know", text: "Linked lists earn their place inside other structures: queues, the chains in a hash table, undo history. And they are a favourite in interviews." },
+      callout: { kind: "know", text: "Linked lists earn their place inside other structures: queues, the chains in a hash table, undo history. And they are a favorite in interviews." },
       code: run.at("unlink"),
     },
     {

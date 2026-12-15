@@ -1,3 +1,4 @@
+using CareerStudio.Modules.Resumes.DataObjects;
 using CareerStudio.Modules.Profiles.BusinessObjects;
 using CareerStudio.Modules.Profiles.DataObjects;
 using CareerStudio.Modules.Profiles.Managers;
@@ -34,6 +35,22 @@ public static class ProfileEndpoints
             return Results.Ok(result.Value);
         });
 
+
+        // One record at a time, each with the profile's ETag (ADR 0054). The whole profile comes back with its new ETag.
+        MapRecords<SaveExperienceRequest>(api, "experience", (m, b, i, ct) => m.CreateExperienceAsync(b, i, ct), (m, id, b, i, ct) => m.UpdateExperienceAsync(id, b, i, ct),
+            (m, id, i, ct) => m.DeleteExperienceAsync(id, i, ct), (m, b, i, ct) => m.ReorderExperienceAsync(b, i, ct));
+        MapRecords<SaveProjectRequest>(api, "projects", (m, b, i, ct) => m.CreateProjectAsync(b, i, ct), (m, id, b, i, ct) => m.UpdateProjectAsync(id, b, i, ct),
+            (m, id, i, ct) => m.DeleteProjectAsync(id, i, ct), (m, b, i, ct) => m.ReorderProjectsAsync(b, i, ct));
+        MapRecords<SaveEducationRequest>(api, "education", (m, b, i, ct) => m.CreateEducationAsync(b, i, ct), (m, id, b, i, ct) => m.UpdateEducationAsync(id, b, i, ct),
+            (m, id, i, ct) => m.DeleteEducationAsync(id, i, ct), (m, b, i, ct) => m.ReorderEducationAsync(b, i, ct));
+        MapRecords<SaveCertificationRequest>(api, "certifications", (m, b, i, ct) => m.CreateCertificationAsync(b, i, ct), (m, id, b, i, ct) => m.UpdateCertificationAsync(id, b, i, ct),
+            (m, id, i, ct) => m.DeleteCertificationAsync(id, i, ct), (m, b, i, ct) => m.ReorderCertificationsAsync(b, i, ct));
+
+        // "Fill from my base resume": a proposal built from the stored resume (no AI, nothing stored), then the reviewed items applied.
+        api.MapGet("/profile/import/base-resume", async (ProfileImportRecordsManager svc, CancellationToken ct) => Results.Ok(await svc.PreviewBaseResumeAsync(ct)));
+        api.MapPost("/profile/import/apply", async (ApplyProfileImportRequest? body, [FromHeader(Name = "If-Match")] string? ifMatch,
+            ProfileImportRecordsManager svc, HttpContext http, CancellationToken ct) => Respond(http, await svc.ApplyAsync(body, ifMatch, ct)));
+
         api.MapGet("/profile/import", (ResumeImportManager svc) => Results.Ok(svc.Options));
 
         // Reads an uploaded resume and returns what it found; stores nothing. The body limit is raised for
@@ -68,5 +85,29 @@ public static class ProfileEndpoints
         });
 
         return api;
+    }
+
+    private static IResult Respond(HttpContext http, WithETag<ProfileDto> result)
+    {
+        ResumeEndpoints.SetETag(http, result.ETag);
+        return Results.Ok(result.Value);
+    }
+
+    private static void MapRecords<TRequest>(RouteGroupBuilder api, string name,
+        Func<ProfileRecordsManager, TRequest?, string?, CancellationToken, Task<WithETag<ProfileDto>>> create,
+        Func<ProfileRecordsManager, Guid, TRequest?, string?, CancellationToken, Task<WithETag<ProfileDto>>> update,
+        Func<ProfileRecordsManager, Guid, string?, CancellationToken, Task<WithETag<ProfileDto>>> delete,
+        Func<ProfileRecordsManager, ReorderRequest?, string?, CancellationToken, Task<WithETag<ProfileDto>>> reorder)
+        where TRequest : class
+    {
+        var route = $"/profile/{name}";
+        api.MapPost(route, async (TRequest? body, [FromHeader(Name = "If-Match")] string? ifMatch, ProfileRecordsManager svc, HttpContext http, CancellationToken ct) =>
+            Respond(http, await create(svc, body, ifMatch, ct)));
+        api.MapPut(route + "/{id:guid}", async (Guid id, TRequest? body, [FromHeader(Name = "If-Match")] string? ifMatch, ProfileRecordsManager svc, HttpContext http, CancellationToken ct) =>
+            Respond(http, await update(svc, id, body, ifMatch, ct)));
+        api.MapDelete(route + "/{id:guid}", async (Guid id, [FromHeader(Name = "If-Match")] string? ifMatch, ProfileRecordsManager svc, HttpContext http, CancellationToken ct) =>
+            Respond(http, await delete(svc, id, ifMatch, ct)));
+        api.MapPut(route + "/order", async (ReorderRequest? body, [FromHeader(Name = "If-Match")] string? ifMatch, ProfileRecordsManager svc, HttpContext http, CancellationToken ct) =>
+            Respond(http, await reorder(svc, body, ifMatch, ct)));
     }
 }

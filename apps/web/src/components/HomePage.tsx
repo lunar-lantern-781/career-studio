@@ -67,7 +67,7 @@ function needsFrom(jobs: PositionSummary[], reminders: Reminder[]): Need[] {
     out.push({
       key: `t-${p.id}`,
       title: `${p.title}${p.clientName ? `, ${p.clientName}` : ""}`,
-      href: `/jobs/${p.id}`,
+      href: `/jobs/${p.id}#tailor`,
       badge: p.clientName ?? p.title,
       detail: `Saved ${relativeDay(p.createdAt)}, no tailored resume yet.`,
       action: "Tailor my resume",

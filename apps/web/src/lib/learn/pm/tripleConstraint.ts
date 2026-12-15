@@ -24,7 +24,7 @@ export const tripleConstraint: StepLesson = {
       kind: "problem",
       title: "\"Can you just add six more features?\"",
       body: [
-        "You are running a project to launch an online shop: 20 features, 12 weeks, a budget of £60,000. In week four the client asks for six more features.",
+        "You are running a project to launch an online shop: 20 features, 12 weeks, a budget of $60,000. In week four the client asks for six more features.",
         "They also say the launch date cannot move, and there is no more money. It sounds like a small request. It is the most common way projects fail.",
       ],
       predict: {
@@ -33,7 +33,7 @@ export const tripleConstraint: StepLesson = {
         answer: 1,
         why: "The work has to come from somewhere. If time and money are fixed, it comes out of testing, polish and care.",
       },
-      scene: { stats: [stat("Scope", "20 features"), stat("Time", "12 weeks"), stat("Budget", "£60,000")], nodes: [node("client", "Client", "people", 0, undefined, "wants 6 more"), project()], links: [link("client", "project", "feeds", "asks")] },
+      scene: { stats: [stat("Scope", "20 features"), stat("Time", "12 weeks"), stat("Budget", "$60,000")], nodes: [node("client", "Client", "people", 0, undefined, "wants 6 more"), project()], links: [link("client", "project", "feeds", "asks")] },
     },
     {
       short: "Three pulls",
@@ -44,8 +44,8 @@ export const tripleConstraint: StepLesson = {
         "They are tied together. A plan is a statement that this much scope fits in this much time for this much cost. Change one, and at least one other has to change.",
       ],
       callout: { kind: "key", text: "Scope, time and cost are three ends of one rope. Pull one and the others move." },
-      changes: [{ sign: "+", text: "Scope: 20 features" }, { sign: "+", text: "Time: 12 weeks" }, { sign: "+", text: "Cost: £60,000" }],
-      scene: { stats: [stat("Scope", "20 features"), stat("Time", "12 weeks"), stat("Budget", "£60,000")], nodes: [...three("20 features", "12 weeks", "£60,000"), project()], links: pulls },
+      changes: [{ sign: "+", text: "Scope: 20 features" }, { sign: "+", text: "Time: 12 weeks" }, { sign: "+", text: "Cost: $60,000" }],
+      scene: { stats: [stat("Scope", "20 features"), stat("Time", "12 weeks"), stat("Budget", "$60,000")], nodes: [...three("20 features", "12 weeks", "$60,000"), project()], links: pulls },
     },
     {
       short: "More scope",
@@ -56,19 +56,19 @@ export const tripleConstraint: StepLesson = {
         "If you say yes and change nothing else, the plan is now a wish. The project is late from this moment; you just will not see it for a few weeks.",
       ],
       changes: [{ sign: "~", text: "Scope: 20 → 26 features" }, { sign: "~", text: "The project is now running late" }],
-      scene: { stats: [stat("Scope", "26 features", "bad"), stat("Time", "12 weeks"), stat("Budget", "£60,000")], nodes: [node("scope", "Scope", "doc", 1, "late", "26 features"), node("time", "Time", "milestone", 1, undefined, "12 weeks"), node("cost", "Cost", "task", 1, undefined, "£60,000"), project("late", "does not fit")], links: pulls },
+      scene: { stats: [stat("Scope", "26 features", "bad"), stat("Time", "12 weeks"), stat("Budget", "$60,000")], nodes: [node("scope", "Scope", "doc", 1, "late", "26 features"), node("time", "Time", "milestone", 1, undefined, "12 weeks"), node("cost", "Cost", "task", 1, undefined, "$60,000"), project("late", "does not fit")], links: pulls },
     },
     {
       short: "Three answers",
       kind: "solution",
       title: "The three honest answers",
       body: [
-        "You can say yes, in three ways. Take more time: launch in week 15. Spend more: add people, at about £15,000. Or swap: add the six and drop six others of the same size.",
+        "You can say yes, in three ways. Take more time: launch in week 15. Spend more: add people, at about $15,000. Or swap: add the six and drop six others of the same size.",
         "Each is a real yes. What you cannot honestly say is yes with none of the three. Your job is to put the choice in front of the client, with the numbers.",
       ],
       callout: { kind: "key", text: "Never answer a scope request with yes or no. Answer with the options and what each one costs." },
-      changes: [{ sign: "+", text: "Option: 15 weeks" }, { sign: "+", text: "Option: £75,000" }, { sign: "+", text: "Option: swap six features" }],
-      scene: { stats: [stat("Scope", "26 features"), stat("Options", "3", "good")], nodes: [node("client", "Client", "people", 0, undefined, "chooses"), node("t", "More time", "milestone", 2, "new", "15 weeks"), node("c", "More money", "task", 2, "new", "£75,000"), node("s", "Swap scope", "doc", 2, "new", "drop 6 others"), project(undefined, "fits again")], links: [link("client", "t"), link("client", "c"), link("client", "s"), link("t", "project", "feeds"), link("c", "project", "feeds"), link("s", "project", "feeds")] },
+      changes: [{ sign: "+", text: "Option: 15 weeks" }, { sign: "+", text: "Option: $75,000" }, { sign: "+", text: "Option: swap six features" }],
+      scene: { stats: [stat("Scope", "26 features"), stat("Options", "3", "good")], nodes: [node("client", "Client", "people", 0, undefined, "chooses"), node("t", "More time", "milestone", 2, "new", "15 weeks"), node("c", "More money", "task", 2, "new", "$75,000"), node("s", "Swap scope", "doc", 2, "new", "drop 6 others"), project(undefined, "fits again")], links: [link("client", "t"), link("client", "c"), link("client", "s"), link("t", "project", "feeds"), link("c", "project", "feeds"), link("s", "project", "feeds")] },
     },
     {
       short: "Quality",
@@ -80,7 +80,7 @@ export const tripleConstraint: StepLesson = {
       ],
       callout: { kind: "watch", text: "\"We will just work harder\" is not a fourth option. It works for a week or two, and then mistakes and tiredness cost more than the hours gained." },
       changes: [{ sign: "~", text: "Quality drops, unplanned" }],
-      scene: { stats: [stat("Scope", "26 features", "bad"), stat("Time", "12 weeks"), stat("Budget", "£60,000"), stat("Bugs at launch", "many", "bad")], nodes: [...three("26 features", "fixed", "fixed"), node("quality", "Quality", "risk", 3, "down", "tests skipped"), node("project", "Shop website", "goal", 4, "late", "launches broken")], links: [link("scope", "quality", "feeds"), link("time", "quality", "feeds"), link("cost", "quality", "feeds"), link("quality", "project", "feeds")] },
+      scene: { stats: [stat("Scope", "26 features", "bad"), stat("Time", "12 weeks"), stat("Budget", "$60,000"), stat("Bugs at launch", "many", "bad")], nodes: [...three("26 features", "fixed", "fixed"), node("quality", "Quality", "risk", 3, "down", "tests skipped"), node("project", "Shop website", "goal", 4, "late", "launches broken")], links: [link("scope", "quality", "feeds"), link("time", "quality", "feeds"), link("cost", "quality", "feeds"), link("quality", "project", "feeds")] },
     },
     {
       short: "Day one",
@@ -102,7 +102,7 @@ export const tripleConstraint: StepLesson = {
         "Scope, time and cost are tied together. A change to one must be paid for by another, or quality pays without anyone deciding it should.",
         "Meet every request with the options and their cost, and know from day one which of the three is fixed.",
       ],
-      scene: { stats: [stat("Scope", "26 features"), stat("Time", "12 weeks", "good"), stat("Budget", "£60,000", "good")], nodes: [node("scope", "Scope", "doc", 1, "done", "6 swapped in"), node("time", "Time", "milestone", 1, "done", "12 weeks"), node("cost", "Cost", "task", 1, "done", "£60,000"), project(undefined, "fits")], links: pulls },
+      scene: { stats: [stat("Scope", "26 features"), stat("Time", "12 weeks", "good"), stat("Budget", "$60,000", "good")], nodes: [node("scope", "Scope", "doc", 1, "done", "6 swapped in"), node("time", "Time", "milestone", 1, "done", "12 weeks"), node("cost", "Cost", "task", 1, "done", "$60,000"), project(undefined, "fits")], links: pulls },
     },
   ],
   quiz: [

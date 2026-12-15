@@ -62,6 +62,11 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
           client is the end client for that position if the resume names one, otherwise null. current is true only for a position held now.
           Dates are "YYYY-MM". If the resume gives a year without a month, use null: never invent a month.
           skill_groups: the resume's own skills section, group by group (name may be "" if the list has no heading).
+          github: the address of the person's GitHub profile if the resume states one, otherwise null. website: the person's own
+          website if stated, otherwise null (not LinkedIn, not GitHub).
+          projects: projects the resume lists apart from a job (a projects section, open-source or freelance work). Never list a
+          job as a project. kind is "freelance", "personal", "academic" or "open-source" ("personal" when unclear). url is the
+          address given for it, otherwise null. technologies: the tools the resume names for that project, word for word.
         """;
 
     private static readonly JsonNode Schema = JsonNode.Parse(
@@ -77,13 +82,15 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
             "resume": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["email", "phone", "location", "linkedin", "portfolio", "summary", "experience", "education", "certifications", "skill_groups"],
+              "required": ["email", "phone", "location", "linkedin", "portfolio", "github", "website", "summary", "experience", "education", "certifications", "skill_groups", "projects"],
               "properties": {
                 "email": { "type": ["string", "null"] },
                 "phone": { "type": ["string", "null"] },
                 "location": { "type": ["string", "null"] },
                 "linkedin": { "type": ["string", "null"] },
                 "portfolio": { "type": ["string", "null"] },
+                "github": { "type": ["string", "null"] },
+                "website": { "type": ["string", "null"] },
                 "summary": { "type": ["string", "null"] },
                 "experience": {
                   "type": "array",
@@ -131,6 +138,25 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
                     }
                   }
                 },
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["title", "role", "kind", "description", "start", "end", "current", "url", "technologies"],
+                    "properties": {
+                      "title": { "type": ["string", "null"] },
+                      "role": { "type": ["string", "null"] },
+                      "kind": { "type": ["string", "null"], "enum": ["freelance", "personal", "academic", "open-source", null] },
+                      "description": { "type": ["string", "null"] },
+                      "start": { "type": ["string", "null"] },
+                      "end": { "type": ["string", "null"] },
+                      "current": { "type": "boolean" },
+                      "url": { "type": ["string", "null"] },
+                      "technologies": { "type": "array", "items": { "type": "string" } }
+                    }
+                  }
+                },
                 "skill_groups": {
                   "type": "array",
                   "items": {
@@ -173,6 +199,7 @@ public sealed class OpenAiResumeExtractor(HttpClient http, IOptions<OpenAiOption
         var body = new JsonObject
         {
             ["model"] = _options.ModelFor("extraction"),
+            ["store"] = false, // the resume is not kept by the provider
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = Instructions },
                 new JsonObject { ["role"] = "user", ["content"] = resumeText }),

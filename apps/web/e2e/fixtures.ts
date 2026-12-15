@@ -64,7 +64,7 @@ export const test = base.extend<object, { workerAccount: Account; workerStorageS
 
 /** A brand-new account (nothing saved: no profile, jobs or resumes), signed in on the given context, for specs that need that. */
 export async function freshAccount(page: import("@playwright/test").Page, label: string): Promise<Account> {
-  const account = { email: `browser.tests+${label}-${runId}-${Date.now().toString(36)}@example.test`, password: PASSWORD };
+  const account = { email: `browser.tests+${label}-${runId}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@example.test`, password: PASSWORD };
   const response = await page.context().request.post("/api/v1/auth/register", { headers, data: account });
   expect(response.status()).toBe(200);
   return account;

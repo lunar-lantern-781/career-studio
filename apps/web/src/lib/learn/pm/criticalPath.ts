@@ -117,11 +117,11 @@ export const criticalPath: StepLesson = {
       title: "To finish sooner, shorten the critical path",
       body: [
         "The client wants 8 weeks, not 9. Putting more people on Content achieves nothing: it is not what sets the date. Only shortening a critical task helps.",
-        "Two ways. Crashing: add people or money to a critical task, such as Build. Fast-tracking: start a task before the one before it has finished, such as testing the catalogue while payments are still being built.",
+        "Two ways. Crashing: add people or money to a critical task, such as Build. Fast-tracking: start a task before the one before it has finished, such as testing the catalog while payments are still being built.",
       ],
       callout: { kind: "watch", text: "Both have a price. Crashing costs money, and new people slow a team down before they speed it up. Fast-tracking risks doing work twice." },
       changes: [{ sign: "~", text: "Build crashed: 4 → 3 weeks" }, { sign: "~", text: "Project: 9 → 8 weeks" }],
-      scene: { stats: [stat("Project length", "8 weeks", "good"), stat("Extra cost", "£6,000", "bad")], nodes: tasks({ ...critical, build: "new", buildNote: "3 weeks, 2 people", content: "key" }), links: order },
+      scene: { stats: [stat("Project length", "8 weeks", "good"), stat("Extra cost", "$6,000", "bad")], nodes: tasks({ ...critical, build: "new", buildNote: "3 weeks, 2 people", content: "key" }), links: order },
     },
     {
       short: "Recap",

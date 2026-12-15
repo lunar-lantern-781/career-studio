@@ -234,6 +234,44 @@ public class DeleteAccountTests(EmailAccountsFactory factory) : IClassFixture<Em
         return total;
     });
 
+
+    /// <summary>The profile's own record tables hang off the profile (not a UserId column), so they are counted here.</summary>
+    internal static Task<int> ProfileRecordRowsAsync(ApiFactory factory) => factory.WithDbAsync(async db =>
+        await db.ProfileExperiences.CountAsync() + await db.ProfileProjects.CountAsync() + await db.ProfileEducation.CountAsync()
+        + await db.ProfileCertifications.CountAsync() + await db.ProfileExperienceSkills.CountAsync() + await db.ProfileProjectSkills.CountAsync());
+
+    /// <summary>A job, a project in it, a degree and a certificate, with skills used: every table of the full profile (ADR 0054).</summary>
+    internal static async Task AddProfileRecordsAsync(HttpClient client)
+    {
+        async Task Post(string path, object body)
+        {
+            var etag = (await client.GetAsync("/api/v1/profile")).ETagOf();
+            var response = await client.SendJsonAsync(HttpMethod.Post, $"/api/v1/profile/{path}", body, etag);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+        await Post("experience", new { employer = "Northwind", title = "Dev", start = "2020-01", end = "2021-01", skills = new[] { "C#", "Go" } });
+        var job = (await (await client.GetAsync("/api/v1/profile")).ReadJsonAsync())["experience"]![0]!["id"]!.GetValue<string>();
+        await Post("projects", new { kind = "personal", title = "Tool", experienceId = job, skills = new[] { "Go", "Rust" } });
+        await Post("education", new { institution = "MIT" });
+        await Post("certifications", new { name = "AZ-900" });
+    }
+
+    /// <summary>Puts a job, a project and their skill links under the one profile that exists, as an older free try might have held.</summary>
+    internal static Task<int> SeedProfileRecordsDirectlyAsync(ApiFactory factory) => factory.WithDbAsync(async db =>
+    {
+        var profile = await db.Profiles.OrderBy(p => p.CreatedAt).FirstAsync();
+        var skill = new CareerStudio.Modules.Profiles.DataObjects.ProfileSkill { Id = Guid.CreateVersion7(), ProfileId = profile.Id, Name = "Go", Kind = "technology", Level = "intermediate", Source = "experience" };
+        var job = new CareerStudio.Modules.Profiles.DataObjects.ProfileExperience { Id = Guid.CreateVersion7(), ProfileId = profile.Id, Employer = "A", Title = "B" };
+        var project = new CareerStudio.Modules.Profiles.DataObjects.ProfileProject { Id = Guid.CreateVersion7(), ProfileId = profile.Id, Kind = "personal", Title = "P", ExperienceId = job.Id };
+        db.ProfileSkills.Add(skill);
+        db.ProfileExperiences.Add(job);
+        db.ProfileProjects.Add(project);
+        await db.SaveChangesAsync();
+        db.ProfileExperienceSkills.Add(new() { ExperienceId = job.Id, ProfileSkillId = skill.Id });
+        db.ProfileProjectSkills.Add(new() { ProjectId = project.Id, ProfileSkillId = skill.Id });
+        return await db.SaveChangesAsync();
+    });
+
     private async Task<Guid> IdOfAsync(string email) => await factory.WithDbAsync(db => db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync());
 
     [Fact]
@@ -248,7 +286,10 @@ public class DeleteAccountTests(EmailAccountsFactory factory) : IClassFixture<Em
             await c.SetSkillsAsync("C#", "SQL Server");
             await c.SetBaseResumeAsync();
             await c.CreatePositionAsync();
+            await AddProfileRecordsAsync(c);
         }
+        var recordsBefore = await ProfileRecordRowsAsync(factory);
+        Assert.True(recordsBefore > 0 && recordsBefore % 2 == 0);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/job-search?keywords=Delete%20Engineer")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.SendJsonAsync(HttpMethod.Post, "/api/v1/learning/run", new { language = "csharp", code = "System.Console.WriteLine(15);" })).StatusCode);
         var (id, otherId) = (await IdOfAsync(email), await IdOfAsync(otherEmail));
@@ -267,6 +308,8 @@ public class DeleteAccountTests(EmailAccountsFactory factory) : IClassFixture<Em
 
         // Nothing is left under the account, the session is over, and the address can no longer sign in.
         Assert.Equal(0, await RowsKeptForAsync(id));
+        // The profile's jobs, projects, schooling and skill usage went too (they do not cascade by themselves), and only theirs.
+        Assert.Equal(recordsBefore / 2, await ProfileRecordRowsAsync(factory));
         Assert.False((await (await client.GetAsync("/api/v1/auth/session")).ReadJsonAsync())["signedIn"]!.GetValue<bool>());
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/profile")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.Browser().PostAsJsonAsync("/api/v1/auth/sign-in", new { email, password = AccountsFactory.Password })).StatusCode);
@@ -1017,6 +1060,13 @@ public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
             foreach (var guest in await db.Users.Where(u => u.AuthProviderId.StartsWith("guest:")).ToListAsync()) guest.CreatedAt = DateTime.UtcNow - ago;
             return await db.SaveChangesAsync();
         });
+        // A free try cannot add records through the API; whatever of a profile remained is still cleaned away.
+        var etag = (await visitor.GetAsync("/api/v1/profile")).ETagOf();
+        await (await visitor.SendJsonAsync(HttpMethod.Post, "/api/v1/profile/experience", new { employer = "A", title = "B" }, etag)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        await (await visitor.SendJsonAsync(HttpMethod.Post, "/api/v1/profile/import/apply", new { }, etag)).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        await (await visitor.GetAsync("/api/v1/profile/import/base-resume")).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
+        await DeleteAccountTests.SeedProfileRecordsDirectlyAsync(factory);
+        Assert.True(await DeleteAccountTests.ProfileRecordRowsAsync(factory) > 0);
         await StartedAsync(TimeSpan.FromHours(23.9));
         Assert.Equal(24, (await SessionAsync(visitor))["guestKeepHours"]!.GetValue<int>());
         Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{PositionHelpers.Url}/{job}")).StatusCode);
@@ -1027,6 +1077,7 @@ public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await third.PostAsync($"{Auth}/guest", null)).StatusCode);
         Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.AuthProviderId.StartsWith("guest:"))));
         Assert.Equal(0, await factory.WithDbAsync(db => db.Positions.CountAsync()));
+        Assert.Equal(0, await DeleteAccountTests.ProfileRecordRowsAsync(factory)); // nothing of the full profile is left behind by the clean-up
         await (await visitor.GetAsync("/api/v1/resumes")).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
 
         // Only so many tries may start from one network address in a day (three here), whatever the browser.

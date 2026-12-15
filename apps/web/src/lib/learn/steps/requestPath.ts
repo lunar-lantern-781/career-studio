@@ -124,7 +124,7 @@ export const requestPath: StepLesson = {
     },
     {
       question: "Why is the second visit to a site usually faster than the first?",
-      options: ["The server recognises you", "The database is warmed up by your first visit only", "The address and many files are already remembered on your device", "The connection is no longer encrypted"],
+      options: ["The server recognizes you", "The database is warmed up by your first visit only", "The address and many files are already remembered on your device", "The connection is no longer encrypted"],
       answer: 2,
       why: "The browser keeps the DNS answer and files like images and scripts for a while, so it does not have to fetch them again.",
     },

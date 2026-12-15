@@ -340,7 +340,7 @@ const bubbleSort: Algorithm = {
       for (let i = 0; i < end; i++) {
         comparisons++;
         const bigger = num(i) > num(i + 1);
-        frames.push({ point: "compare", items, marks: { ...marks, [i]: "active", [i + 1]: "active" }, pointers: [{ name: "i", at: i }, { name: "end", at: end }], variables: vars(end, swapped, i, "i"), note: `Compare neighbours: ${num(i)} and ${num(i + 1)}. ${bigger ? "The left one is bigger, so they are in the wrong order." : "They are already in order: leave them."}` });
+        frames.push({ point: "compare", items, marks: { ...marks, [i]: "active", [i + 1]: "active" }, pointers: [{ name: "i", at: i }, { name: "end", at: end }], variables: vars(end, swapped, i, "i"), note: `Compare neighbors: ${num(i)} and ${num(i + 1)}. ${bigger ? "The left one is bigger, so they are in the wrong order." : "They are already in order: leave them."}` });
         if (bigger) {
           items = items.map((item, at) => (at === i ? items[i + 1]! : at === i + 1 ? items[i]! : item));
           swaps++;

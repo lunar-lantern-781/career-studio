@@ -91,7 +91,7 @@ test.describe("Find jobs", () => {
     await expect(page).toHaveURL(/\/jobs#tailor$/);
     await expect(page.getByText("The job is filled in from the listing")).toBeVisible();
     await expect(page.getByLabel("Job title")).toHaveValue("Senior Backend Engineer");
-    await expect(page.getByLabel(/Client/).first()).toHaveValue("Contoso Mutual");
+    await expect(page.getByLabel(/Company/).first()).toHaveValue("Contoso Mutual");
     await expect(page.getByLabel("Job description")).toHaveValue(/Design and build microservices in C# and ASP\.NET Core\./);
 
     // It was a one-time hand-off: opening Jobs again starts with an empty form.

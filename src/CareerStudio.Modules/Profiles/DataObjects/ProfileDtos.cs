@@ -17,10 +17,18 @@ public sealed record ProfileDto(
     string? RoleTitle,
     string? Seniority,
     IReadOnlyList<ProfileSkillDto> Skills,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    ProfileLinksDto? Links = null,
+    IReadOnlyList<ExperienceDto>? Experience = null,
+    IReadOnlyList<ProjectDto>? Projects = null,
+    IReadOnlyList<EducationDto>? Education = null,
+    IReadOnlyList<CertificationDto>? Certifications = null);
 
+/// <param name="UsedMonths">Months of dated jobs and projects that used the skill, overlaps counted once; null when none is dated.</param>
+/// <param name="UndatedUses">Jobs and projects that used it but have no start month.</param>
 public sealed record ProfileSkillDto(
-    Guid Id, string Name, string Kind, string? Group, string Level, int? Years, bool TopStrength, string Source);
+    Guid Id, string Name, string Kind, string? Group, string Level, int? Years, bool TopStrength, string Source,
+    int? UsedMonths = null, int UndatedUses = 0, IReadOnlyList<SkillUseDto>? UsedIn = null);
 
 /// <summary>Replaces the whole profile. Skills keep their id when it is sent back; skills left out are removed.</summary>
 public sealed record SaveProfileRequest(string? TargetRole, string? RoleCode, string? Seniority, List<SaveProfileSkill>? Skills)
@@ -28,6 +36,8 @@ public sealed record SaveProfileRequest(string? TargetRole, string? RoleCode, st
     public string? FullName { get; init; }
     public string? CurrentTitle { get; init; }
     public string? CurrentClient { get; init; }
+    /// <summary>Null leaves the links as they are, so a client that never sends them cannot erase them.</summary>
+    public ProfileLinksDto? Links { get; init; }
 }
 
 public sealed record SaveProfileSkill(
@@ -54,7 +64,8 @@ public sealed record ResumeImportDto(
     IReadOnlyList<ImportedSkillDto> Skills,
     string Method,
     IReadOnlyList<string> Warnings,
-    ResumeContent? Resume = null);
+    ResumeContent? Resume = null,
+    ImportedRecordsDto? Records = null);
 
 public sealed record ImportedSkillDto(string Name, string Kind);
 

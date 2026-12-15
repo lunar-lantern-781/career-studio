@@ -11,7 +11,7 @@ export default function SettingsPage() {
         <div>
           <h1>Settings</h1>
           <p className="muted">
-            Appearance and colour theme are under the Settings button in the bar. Formatting is in each resume’s Design tab, and your skills are on the Profile page.
+            Appearance and color theme are under the Settings button in the bar. Formatting is in each resume’s Design tab, and your skills are on the Profile page.
           </p>
         </div>
       </div>

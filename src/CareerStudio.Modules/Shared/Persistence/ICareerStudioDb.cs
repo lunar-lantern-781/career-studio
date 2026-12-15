@@ -22,6 +22,12 @@ public interface ICareerStudioDb
     DbSet<Artifact> Artifacts { get; }
     DbSet<Profile> Profiles { get; }
     DbSet<ProfileSkill> ProfileSkills { get; }
+    DbSet<ProfileExperience> ProfileExperiences { get; }
+    DbSet<ProfileProject> ProfileProjects { get; }
+    DbSet<ProfileEducation> ProfileEducation { get; }
+    DbSet<ProfileCertification> ProfileCertifications { get; }
+    DbSet<ProfileExperienceSkill> ProfileExperienceSkills { get; }
+    DbSet<ProfileProjectSkill> ProfileProjectSkills { get; }
     DbSet<Position> Positions { get; }
     DbSet<PositionAnalysis> PositionAnalyses { get; }
     DbSet<PositionTailoring> PositionTailorings { get; }

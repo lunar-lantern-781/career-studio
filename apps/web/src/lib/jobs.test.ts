@@ -181,8 +181,8 @@ describe("labels", () => {
   it("names importance and the method used", () => {
     expect(importanceLabel("must")).toBe("Required");
     expect(importanceLabel("nice")).toBe("Nice to have");
-    expect(methodLabel({ method: "ai", model: "some-model" })).toBe("Analysed by the AI agent (some-model)");
-    expect(methodLabel({ method: "ai", model: null })).toBe("Analysed by the AI agent");
+    expect(methodLabel({ method: "ai", model: "some-model" })).toBe("Analyzed by the AI agent (some-model)");
+    expect(methodLabel({ method: "ai", model: null })).toBe("Analyzed by the AI agent");
     expect(methodLabel({ method: "basic", model: null })).toBe("Basic analysis (named skills only)");
   });
 });

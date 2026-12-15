@@ -20,6 +20,12 @@ public sealed class CareerStudioDbContext(DbContextOptions<CareerStudioDbContext
     public DbSet<Artifact> Artifacts => Set<Artifact>();
     public DbSet<Profile> Profiles => Set<Profile>();
     public DbSet<ProfileSkill> ProfileSkills => Set<ProfileSkill>();
+    public DbSet<ProfileExperience> ProfileExperiences => Set<ProfileExperience>();
+    public DbSet<ProfileProject> ProfileProjects => Set<ProfileProject>();
+    public DbSet<ProfileEducation> ProfileEducation => Set<ProfileEducation>();
+    public DbSet<ProfileCertification> ProfileCertifications => Set<ProfileCertification>();
+    public DbSet<ProfileExperienceSkill> ProfileExperienceSkills => Set<ProfileExperienceSkill>();
+    public DbSet<ProfileProjectSkill> ProfileProjectSkills => Set<ProfileProjectSkill>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<PositionAnalysis> PositionAnalyses => Set<PositionAnalysis>();
     public DbSet<PositionTailoring> PositionTailorings => Set<PositionTailoring>();
