@@ -215,51 +215,122 @@ test.describe("Find jobs", () => {
     }
   });
 
-  test("a listing opens its description from anywhere on the card; its buttons keep their own action", async ({ page }) => {
+  test("a card opens the listing's own page from anywhere on it; its buttons keep their own action", async ({ page }) => {
     await standIn(page, [job("1"), job("2", { title: "Platform Engineer" })]);
     await page.goto("/find-jobs");
     await expect(page.getByRole("heading", { level: 2, name: "2 jobs" })).toBeVisible();
-    const card = page.getByRole("listitem").filter({ hasText: "Contoso Mutual" }).first();
-    const title = card.getByRole("button", { name: "Senior Backend Engineer", exact: true });
-    await expect(title).toHaveAttribute("aria-expanded", "false");
-    // The empty top-left corner of the card (not the title) opens it.
-    await card.click({ position: { x: 4, y: 4 } });
-    await expect(title).toHaveAttribute("aria-expanded", "true");
-    await expect(card.locator("details")).toHaveJSProperty("open", true);
-    await card.click({ position: { x: 4, y: 4 } });
-    await expect(title).toHaveAttribute("aria-expanded", "false");
-    // A button inside does only its own action: Prepare does not open the description.
+    const card = page.getByRole("listitem").filter({ hasText: "Senior Backend Engineer" }).first();
+    await expect(card.getByRole("link", { name: "Senior Backend Engineer", exact: true })).toHaveAttribute("href", "/find-jobs/1");
+    // A button inside does only its own action: Prepare does not open the page.
     await page.route("**/api/v1/positions", (route) => route.abort());
     await card.getByRole("button", { name: /^Prepare for the interview/ }).click();
-    await expect(title).toHaveAttribute("aria-expanded", "false");
-    await expectNoA11yViolations(page);
+    await expect(page).toHaveURL(/\/find-jobs$/);
+    // The empty top-left corner of the card (not the title) opens it.
+    await card.click({ position: { x: 4, y: 4 } });
+    await expect(page).toHaveURL(/\/find-jobs\/1$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Senior Backend Engineer" })).toBeVisible();
   });
 
-  test("a link with ?job= shows the kept latest listing, scrolled to and opened, without spending a search", async ({ page }) => {
+  test("+N more shows the skills a card had no room for, in place, and toggles back", async ({ page }) => {
+    const many = Array.from({ length: 11 }, (_, i) => `Skill${i + 1}`);
+    await standIn(page, [job("1", { matchedSkills: many })]);
+    await page.goto("/find-jobs");
+    await expect(page.getByRole("heading", { level: 2, name: "1 job" })).toBeVisible();
+    const card = page.getByRole("listitem").filter({ hasText: "Contoso Mutual" }).first();
+    const more = card.getByRole("button", { name: /^\+3 more/ });
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(more).toHaveAttribute("title", "Skill9, Skill10, Skill11");
+    await expect(card.getByText("Skill9", { exact: true })).toHaveCount(0);
+    await more.click();
+    // Nothing navigated: the card is still on Find jobs and shows the rest as chips.
+    await expect(page).toHaveURL(/\/find-jobs$/);
+    await expect(card.getByText("Skill11", { exact: true })).toBeVisible();
+    const fewer = card.getByRole("button", { name: "Show fewer" });
+    await expect(fewer).toHaveAttribute("aria-expanded", "true");
+    await expectNoA11yViolations(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectNoA11yViolations(page);
+    await page.emulateMedia({ colorScheme: "light" });
+    await fewer.click();
+    await expect(card.getByText("Skill11", { exact: true })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: /^\+3 more/ })).toBeVisible();
+  });
+
+  test("the Job description toggle stays where it is when it opens", async ({ page }) => {
+    // Without motion a button does not lift under the pointer, so the box is exactly the same before and after.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await standIn(page, [job("1")]);
+    await page.goto("/find-jobs");
+    const card = page.getByRole("listitem").filter({ hasText: "Contoso Mutual" }).first();
+    const toggle = card.getByRole("button", { name: /^Job description/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.hover();
+    const before = await toggle.boundingBox();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(card.getByText("Deploy them to Azure in Docker containers")).toBeVisible();
+    expect(await toggle.boundingBox()).toEqual(before);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(card.getByText("Deploy them to Azure in Docker containers")).toBeHidden();
+  });
+
+  test("a listing's own page: opened from a card, resolved from the latest result on reload, its actions, and a not-found state", async ({ page }) => {
+    await standIn(page, [job("1"), job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })]);
+    await page.route("**/api/v1/job-search/latest", (route) =>
+      route.fulfill({ json: { configured: true, canSearch: true, items: [job("1"), job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 2 } }),
+    );
+    await page.goto("/find-jobs");
+    await page.getByRole("list", { name: "Jobs found" }).getByRole("link", { name: "Platform Engineer", exact: true }).click();
+    await expect(page).toHaveURL(/\/find-jobs\/2$/);
+    const showAll = async () => {
+      await expect(page.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
+      await expect(page.getByText("Lakeshore Credit").first()).toBeVisible();
+      await expect(page.getByText("Direct from the employer")).toBeVisible();
+      await expect(page.getByText("$120,000 to 150,000 a year")).toBeVisible();
+      await expect(page.getByRole("list", { name: "Your skills it names" })).toContainText("ASP.NET Core");
+      await expect(page.getByRole("region", { name: "Job description" })).toContainText("Deploy them to Azure in Docker containers");
+      const apply = page.getByRole("link", { name: /^Apply on the employer/ });
+      await expect(apply).toHaveAttribute("href", "https://jobs.example/apply/2");
+      await expect(apply).toHaveAttribute("rel", /noopener/);
+      await expectNoA11yViolations(page);
+    };
+    await showAll();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectNoA11yViolations(page);
+    await page.emulateMedia({ colorScheme: "light" });
+    // Reloaded in a fresh tab (nothing kept there): found in the latest result, with no search made.
+    const fresh = await page.context().newPage();
     const searched: string[] = [];
+    await fresh.route("**/api/v1/job-search?*", (route) => { searched.push(route.request().url()); return route.abort(); });
+    await fresh.route("**/api/v1/job-search/latest", (route) =>
+      route.fulfill({ json: { configured: true, canSearch: true, items: [job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 1 } }),
+    );
+    await fresh.goto("/find-jobs/2");
+    await expect(fresh.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
+    expect(searched).toEqual([]);
+    // Tailor my resume hands the listing over exactly as a card does.
+    await fresh.getByRole("button", { name: "Tailor my resume" }).click();
+    await expect(fresh).toHaveURL(/\/jobs#tailor$/);
+    await expect(fresh.getByLabel("Job title")).toHaveValue("Platform Engineer");
+    await fresh.close();
+    // An id that is not there: the not-found state with the way back.
+    await page.goto("/find-jobs/nope");
+    await expect(page.getByRole("heading", { name: "This listing is not here any more" })).toBeVisible();
+    await page.getByRole("link", { name: "Back to Find jobs" }).first().click();
+    await expect(page).toHaveURL(/\/find-jobs$/);
+  });
+
+  test("an old ?job= link goes to that listing's page", async ({ page }) => {
     await page.route("**/api/v1/job-search/defaults", (route) =>
       route.fulfill({ json: { configured: true, keywords: "Backend Engineer", location: "Chicago, IL", skillWords: "C#", searchesLeftToday: 15, skills: 6 } }),
     );
-    await page.route("**/api/v1/job-search?*", (route) => {
-      searched.push(route.request().url());
-      return route.abort();
-    });
     await page.route("**/api/v1/job-search/latest", (route) =>
       route.fulfill({ json: { configured: true, canSearch: true, items: [job("a1"), job("b2", { title: "Platform Engineer", company: "Lakeshore Credit" })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 2 } }),
     );
     await page.goto("/find-jobs?job=b2");
-    const card = page.getByRole("listitem").filter({ hasText: "Lakeshore Credit" });
-    await expect(card.getByRole("button", { name: "Platform Engineer", exact: true })).toHaveAttribute("aria-expanded", "true");
-    await expect(card.locator("details")).toHaveJSProperty("open", true);
-    await expect(card).toBeInViewport();
-    expect(searched).toEqual([]);
-
-    // An id that is not there leaves the normal page, with the normal search.
-    await page.unroute("**/api/v1/job-search?*");
-    await standIn(page, [job("1")]);
-    await page.goto("/find-jobs?job=nope");
-    await expect(page.getByRole("heading", { level: 2, name: "1 job" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Senior Backend Engineer", exact: true })).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/\/find-jobs\/b2$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
   });
 
   test("a search of one's own is checked, sent, and says when nothing or a limit comes back", async ({ page }) => {

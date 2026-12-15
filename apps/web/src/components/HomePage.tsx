@@ -77,6 +77,19 @@ function needsFrom(jobs: PositionSummary[], reminders: Reminder[]): Need[] {
   return out;
 }
 
+/** Whether a media query matches now, and as it changes. False until the browser has answered. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener("change", update);
+    return () => list.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
 const greeting = () => {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
@@ -91,6 +104,9 @@ export function HomePage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  // "unknown" until the answer arrives, "failed" when it could not be had: the page then never claims that nothing waits.
+  const [remindersState, setRemindersState] = useState<"unknown" | "ok" | "failed">("unknown");
+  const phone = useMediaQuery("(max-width: 760px)");
   const [latest, setLatest] = useLatestJobs();
   const [column, setColumn] = useState<"needs" | "new">("needs");
 
@@ -113,11 +129,16 @@ export function HomePage() {
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setState({ kind: "error", message: describeError(e) });
       });
+    setRemindersState("unknown");
     api
       .reminders(false, controller.signal)
-      .then((r) => setReminders(r.data.items))
+      .then((r) => {
+        setReminders(r.data.items);
+        setRemindersState("ok");
+      })
       .catch(() => {
-        // Reminders are an extra: the page works without them.
+        // The rest of the page works without them, but it must not say that nothing waits.
+        if (!controller.signal.aborted) setRemindersState("failed");
       });
     return () => controller.abort();
   }, [reloadToken]);
@@ -151,6 +172,12 @@ export function HomePage() {
   const counts = stageCounts(jobs);
   const notTailored = jobs.filter((j) => stageOf(j) === "saved" && (j.tailoredCount ?? 0) === 0).length;
   const prepReady = jobs.filter((j) => stageOf(j) === "interviewing" && j.hasPrep).length;
+  // Only a settled "nothing" is said as "nothing waits": not while reminders are still on their way, and not when they failed.
+  const nothingKnown = remindersState === "ok";
+  const newShown = Boolean(latest && latest.configured && latest.canSearch);
+  const leftOver = needs.slice(NEEDS_SHOWN);
+  const remindersLeft = leftOver.filter((n) => n.key.startsWith("r-")).length;
+  const jobsLeft = leftOver.length - remindersLeft;
   const newTotal = latest && latest.configured && latest.canSearch && latest.fetchedAt !== null ? latest.total : 0;
 
   const learnLine = course && nextLesson && (
@@ -281,7 +308,7 @@ export function HomePage() {
                 <p className="hm-date">{date}</p>
                 {heading}
                 <p className="hm-line">
-                  {needs.length > 0 ? <strong>{needs.length === 1 ? "One thing needs you" : `${needs.length} things need you`}</strong> : <strong>Nothing waits for you today</strong>}
+                  {needs.length > 0 ? <strong>{needs.length === 1 ? "One thing needs you" : `${needs.length} things need you`}</strong> : nothingKnown ? <strong>Nothing waits for you today</strong> : <strong>{remindersState === "failed" ? "Follow-ups could not be checked" : "Checking what needs you"}</strong>}
                   {newTotal > 0 ? `, and ${newTotal} new ${newTotal === 1 ? "job" : "jobs"} came in.` : "."}
                 </p>
               </div>
@@ -314,35 +341,54 @@ export function HomePage() {
             </header>
             <HomeJobEmails />
 
-            <div className="hm-col-tabs">
-              <Tabs
-                label="Today"
-                tabs={[
-                  { id: "needs", label: "Needs you", note: needs.length },
-                  { id: "new", label: "New for you", note: newTotal > 0 ? newTotal : undefined },
-                ]}
-                value={column}
-                onChange={(id) => setColumn(id as "needs" | "new")}
-                tabPrefix="home-tab"
-                panelPrefix="home-col"
-              />
-            </div>
-            <div className="hm-today" data-show={column}>
-              <section className="hm-col hm-col-needs" id="home-col-needs" aria-labelledby="home-needs-heading">
+            {/* Two tabs on a phone, one only if only one section has anything to show; none are offered for a section that is not there. */}
+            {newShown && (
+              <div className="hm-col-tabs">
+                <Tabs
+                  label="Today"
+                  tabs={[
+                    { id: "needs", label: "Needs you", note: needs.length },
+                    { id: "new", label: "New for you", note: newTotal > 0 ? newTotal : undefined },
+                  ]}
+                  value={column}
+                  onChange={(id) => setColumn(id as "needs" | "new")}
+                  tabPrefix="home-tab"
+                  panelPrefix="home-col"
+                />
+              </div>
+            )}
+            <div className="hm-today" data-show={newShown ? column : "needs"}>
+              <section
+                className="hm-col hm-col-needs"
+                id="home-col-needs"
+                {...(phone && newShown ? { role: "tabpanel", "aria-labelledby": "home-tab-needs" } : { "aria-labelledby": "home-needs-heading" })}
+              >
                 <div className="hm-col-head">
                   <h2 id="home-needs-heading">Needs you</h2>
                   {needs.length > 0 && <span className="hm-count">{needs.length}</span>}
                   <p>Soonest first</p>
                 </div>
-                {needs.length === 0 ? (
-                  <div className="hm-empty">
-                    <p className="muted">Nothing waits for you today. A good moment to tailor your resume to a new job.</p>
-                    {!(latest && latest.items.length > 0) && (
-                      <Link className="btn btn-primary" href="/jobs#tailor">
-                        Tailor a resume
-                      </Link>
-                    )}
+                {remindersState === "failed" && (
+                  <div className="notice warning" role="status">
+                    <div>Follow-ups could not be checked, so this list may be missing some.</div>
+                    <div className="actions">
+                      <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
+                        Try again
+                      </button>
+                    </div>
                   </div>
+                )}
+                {needs.length === 0 ? (
+                  nothingKnown ? (
+                    <div className="hm-empty">
+                      <p className="muted">Nothing waits for you today. A good moment to tailor your resume to a new job.</p>
+                      {!(newShown && latest && latest.items.length > 0) && (
+                        <Link className="btn btn-primary" href="/jobs#tailor">
+                          Tailor a resume
+                        </Link>
+                      )}
+                    </div>
+                  ) : null
                 ) : (
                   <ul className="hm-items" aria-label="Things that need you">
                     {needs.slice(0, NEEDS_SHOWN).map((n, i) => (
@@ -357,23 +403,30 @@ export function HomePage() {
                           {n.tag && <span className={`hm-tag is-${n.tag.tone}`}>{n.tag.text}</span>}
                           <span>{n.detail}</span>
                         </p>
-                        <Link className={`btn hm-act${i === 0 ? " btn-primary" : " btn-sm"}`} href={n.href}>
+                        {/* What the row does, drawn as a button. It is not a second link: the title is the row's one link. */}
+                        <span className={`btn hm-act${i === 0 ? " btn-primary" : " btn-sm"}`} aria-hidden="true">
                           {n.action}
-                          <span className="sr-only"> for {n.title}</span>
-                        </Link>
+                        </span>
                       </li>
                     ))}
                   </ul>
                 )}
                 {needs.length > NEEDS_SHOWN && (
                   <div className="hm-col-foot">
-                    <Link href="/jobs" className="link-go">
-                      {needs.length - NEEDS_SHOWN} more in My jobs
-                    </Link>
+                    {jobsLeft > 0 && (
+                      <Link href="/jobs" className="link-go">
+                        {jobsLeft} more in My jobs
+                      </Link>
+                    )}
+                    {remindersLeft > 0 && (
+                      <Link href="/network#reminders" className="link-go">
+                        {remindersLeft} more in Network
+                      </Link>
+                    )}
                   </div>
                 )}
               </section>
-              <HomeNewJobs latest={latest} onLatest={setLatest} variant="column" primary={needs.length === 0} role={ready.role} />
+              <HomeNewJobs latest={latest} onLatest={setLatest} variant="column" primary={needs.length === 0 && nothingKnown} role={ready.role} panel={phone ? { labelledBy: "home-tab-new" } : undefined} />
             </div>
             {learnLine}
           </>

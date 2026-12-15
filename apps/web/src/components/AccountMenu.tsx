@@ -65,6 +65,11 @@ export function AccountMenu() {
             My profile
           </Link>
           {account && (
+            <Link href="/resumes" onClick={() => setOpen(false)}>
+              My resumes
+            </Link>
+          )}
+          {account && (
             <Link href="/job-emails" onClick={() => setOpen(false)}>
               Job emails
             </Link>

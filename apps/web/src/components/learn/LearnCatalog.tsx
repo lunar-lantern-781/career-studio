@@ -7,6 +7,7 @@ import { lessonPath, lessonsIn } from "@/lib/learn/catalog";
 import { coursesFor } from "@/lib/learn/audience";
 import { AUDIENCE_WORDS, COURSES } from "@/lib/learn/course";
 import { doneCount } from "@/lib/learn/progress";
+import { BackLink } from "../BackLink";
 import { AppShell } from "../AppShell";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
@@ -41,7 +42,10 @@ export function LearnCatalog() {
       {/* The top of the page: what Learn is, how much of it there is, and how far this person has got. */}
       <div className="learn-hero">
         <div className="learn-hero-text">
-          <h1>Learn</h1>
+          <div className="learn-hero-title">
+            <BackLink href="/home" to="Home" />
+            <h1>Learn</h1>
+          </div>
           <p>Choose a course. Each one is made of small lessons, about ten minutes each, told step by step with a picture that changes as you go.</p>
           <dl className="learn-hero-stats" aria-label="What there is to learn">
             <div>

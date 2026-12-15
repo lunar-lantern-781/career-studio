@@ -5,7 +5,7 @@ export interface MailStatus {
   forwardAddress: string | null;
   /** What Gmail sent to confirm the forwarding address, if it has. */
   forwardConfirm: { code: string | null; link: string | null; at: string } | null;
-  gmail: { available: boolean; connected: boolean; address: string | null; checkedAt: string | null; problem: string | null; /** A reply can be left in the mailbox as a draft. */ canDraft?: boolean };
+  gmail: { available: boolean; connected: boolean; address: string | null; checkedAt: string | null; problem: string | null; /** A reply can be left in the mailbox as a draft. */ canDraft?: boolean; /** A check also reads Gmail's Promotions tab. Off by default. */ includePromotions?: boolean };
   /** Whether replies are prepared without being asked, and for how many top strengths named. */
   auto?: { on: boolean; minTopStrengths: number };
   digest: { on: boolean; hour: number; timeZone: string };

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
 
 // The pages reached from emailed links. The test API sends no email, so its answers are stood in for here;

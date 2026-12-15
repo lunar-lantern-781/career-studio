@@ -43,10 +43,10 @@ const EMPTY: PositionForm = { title: "", clientName: "", description: "", keywor
 
 const countWord = (n: number) => ["no", "one", "two", "three"][n] ?? String(n);
 
-/** Jobs: describe a position, and the app compares it with the profile and proposes a tailored resume for it. */
 /** The pastel a job's tile takes from where it stands: sky for saved, peach in motion, mint for an offer, plain when closed. */
 const STAGE_TONE: Record<Stage, AvatarTone> = { saved: "sky", applied: "peach", interviewing: "peach", offer: "mint", closed: "plain" };
 
+/** Jobs: describe a position, and the app compares it with the profile and proposes a tailored resume for it. */
 export function JobsList() {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });

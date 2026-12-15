@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { binarySearch } from "../src/lib/learn/dsa/binarySearch";
 import { closures } from "../src/lib/learn/js/closures";
 import { expectNoA11yViolations } from "./helpers";
@@ -59,12 +59,12 @@ test.describe("Learning Studio", () => {
     await expect(page).toHaveURL(/\/learn\/system-design\/what-happens-when-you-open-a-page$/);
     await expect(page.getByRole("heading", { level: 1, name: "What happens when you open a page" })).toBeVisible();
     await expect(page.getByRole("list", { name: "About this lesson" }).getByRole("listitem")).toHaveText(["8 min", "Beginner", "8 steps"]);
-    // The back arrow leads up a level each time: lesson, course, Learn, and from there the logo leads Home.
+    // The back arrow leads up a level each time: lesson, course, Learn, and from there Home.
     await page.getByRole("link", { name: "Back to System design" }).click();
     await expect(page).toHaveURL(/\/learn\/system-design$/);
     await page.getByRole("link", { name: "Back to Learn" }).click();
     await expect(page).toHaveURL(/\/learn$/);
-    await page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i }).click();
+    await page.getByRole("link", { name: "Back to Home" }).click();
     await expect(page).toHaveURL(/\/home$/);
   });
 

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { expectNoA11yViolations } from "./helpers";
+import { expect, test, type Page } from "./fixtures";
+import { expectNoA11yViolations, pageReady } from "./helpers";
 
 /** Opens one part of the page: Found in your email, Connect, Automatic, or What is kept. */
 const part = (page: Page, name: "Found in your email" | "Connect" | "Automatic" | "What is kept") =>
@@ -239,6 +239,43 @@ test.describe("Job emails", () => {
     expect((await page.request.post("/hooks/mail/inbound", { data: {} })).status()).toBe(404);
     expect((await page.request.post("/hooks/mail/run")).status()).toBe(404);
   });
+
+  test("Also check Promotions: shown only when Gmail is connected, saved when turned on, put back with the reason when it fails", async ({ page }) => {
+    const state = { status: status(), leads: [] as ReturnType<typeof lead>[] };
+    await serve(page, state);
+    await page.goto("/job-emails");
+    await expect(page.getByRole("heading", { level: 1, name: "Job emails" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Also check Promotions" })).toHaveCount(0);
+
+    state.status = status({ gmail: { available: true, connected: true, address: "avery@gmail.example", checkedAt: new Date().toISOString(), problem: null, canDraft: false } });
+    const sent: unknown[] = [];
+    let fail = false;
+    await page.route("**/api/v1/mail/gmail/promotions", async (route) => {
+      sent.push(route.request().postDataJSON());
+      if (fail) return route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Server error" }) });
+      const on = (route.request().postDataJSON() as { on: boolean }).on;
+      state.status = status({ gmail: { available: true, connected: true, address: "avery@gmail.example", checkedAt: null, problem: null, canDraft: false, includePromotions: on } });
+      return route.fulfill({ json: state.status });
+    });
+    await page.reload();
+    const toggle = page.getByRole("switch", { name: "Also check Promotions" });
+    await expect(toggle).not.toBeChecked();
+    await expect(page.getByText("Job alerts and some recruiters land there. Social is never read.")).toBeVisible();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    expect(sent).toEqual([{ on: true }]);
+    await expect(page.getByRole("status").filter({ hasText: "also reads the Promotions tab" })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectNoA11yViolations(page);
+    await page.emulateMedia({ colorScheme: "light" });
+
+    fail = true;
+    await toggle.click();
+    await expect(page.getByRole("alert").filter({ hasText: "The setting was not saved" })).toBeVisible();
+    await expect(toggle).toBeChecked();
+  });
+
 });
 
 test.describe("Preparing a reply", () => {
@@ -332,10 +369,8 @@ test.describe("Preparing a reply", () => {
     const row = page.getByRole("list", { name: "New job requirements" }).getByRole("listitem").first();
     await expect(row).toContainText("Example role 1");
     // The row's own empty top edge (clear of every button) opens the email.
-    const box = (await row.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + 3);
-    await page.mouse.down();
-    await page.mouse.up();
+    await pageReady(page);
+    await row.click({ position: { x: 40, y: 3 } });
     await expect(page.getByRole("group", { name: "The email about Example role 1" })).toBeVisible();
     // A button inside does only its own thing: "Not for me" sets the job aside and opens nothing else.
     const second = page.getByRole("list", { name: "New job requirements" }).getByRole("listitem").nth(1);

@@ -1,10 +1,13 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { expectNoA11yViolations } from "./helpers";
+import { expect, test, type Locator } from "./fixtures";
+import { expectNoA11yViolations, pageReady } from "./helpers";
 
-/** Clicks a row's own empty space: the top edge at the middle, inside its padding, where no button or link of the row is. */
+/**
+ * Clicks a row's own empty space: its top edge, inside its padding, where no button or link of the row is. A locator click
+ * waits for the row to be stable and checks that the click would reach it, after the page has its data.
+ */
 async function clickEmptyEdge(page: import("@playwright/test").Page, row: Locator) {
-  const box = (await row.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + 3);
+  await pageReady(page);
+  await row.click({ position: { x: 40, y: 3 } });
 }
 
 const STAGE_OF = ["saved", "interviewing", "applied"];
@@ -36,12 +39,12 @@ test.describe("Whole rows open their one thing", () => {
     // New for you: the row opens that listing in Find jobs; its own button still tailors, and goes nowhere else.
     await page.goto("/home");
     const fresh = page.getByRole("list", { name: "New jobs for you" }).getByRole("listitem");
-    await expect(fresh.getByRole("link", { name: "Backend Engineer 1" })).toHaveAttribute("href", "/find-jobs?job=l1");
+    await expect(fresh.getByRole("link", { name: "Backend Engineer 1" })).toHaveAttribute("href", "/find-jobs/l1");
     await fresh.getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" }).click();
     await expect(page).toHaveURL(/\/jobs#tailor$/);
     await page.goto("/home");
     await clickEmptyEdge(page, page.getByRole("list", { name: "New jobs for you" }).getByRole("listitem"));
-    await expect(page).toHaveURL(/\/find-jobs\?job=l1$/);
+    await expect(page).toHaveURL(/\/find-jobs\/l1$/);
   });
 
   test("Resumes: a row opens the resume; its menu button only opens the menu", async ({ page }) => {

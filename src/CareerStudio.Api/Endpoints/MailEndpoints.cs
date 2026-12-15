@@ -14,6 +14,7 @@ public static class MailEndpoints
         var g = api.MapGroup("/mail");
         g.MapGet("/", async (MailManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(ct)));
         g.MapPut("/auto-prepare", async (SetAutoPrepareRequest? body, MailManager svc, CancellationToken ct) => Results.Ok(await svc.SetAutoPrepareAsync(body, ct)));
+        g.MapPut("/gmail/promotions", async (SetPromotionsRequest? body, MailManager svc, CancellationToken ct) => Results.Ok(await svc.SetPromotionsAsync(body, ct)));
         g.MapPut("/digest", async (SetDigestRequest? body, MailManager svc, CancellationToken ct) => Results.Ok(await svc.SetDigestAsync(body, ct)));
         g.MapDelete("/", async (MailManager svc, CancellationToken ct) =>
         {

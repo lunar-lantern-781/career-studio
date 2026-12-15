@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, freshAccount, test, type Page } from "./fixtures";
 import { SAMPLE_RESUME, docx, expectNoA11yViolations } from "./helpers";
 
 // Creating an account where email can be sent: details first, then a password from the emailed link.
@@ -147,6 +147,16 @@ test.describe("Creating an account by email", () => {
 });
 
 test.describe("The resume uploaded when signing up", () => {
+  // The notice is in the profile editor's Resume tab, which opens by itself only when nothing is saved on the profile
+  // (otherwise the read-only view opens). So each test starts as a brand-new account with an empty profile.
+  let account: { password: string };
+  test.beforeEach(async ({ page }) => {
+    account = await freshAccount(page, "signup");
+  });
+  test.afterEach(async ({ page }) => {
+    await page.context().request.post("/api/v1/auth/delete-account", { headers: { "X-CareerStudio-Client": "web" }, data: { password: account.password } }).catch(() => undefined);
+  });
+
   const waiting = (page: Page) =>
     page.route("**/api/v1/auth/session", (route) =>
       route.fulfill({ json: { mode: "accounts", signedIn: true, email: "avery@example.test", registrationOpen: true, signupResume: "avery-resume.docx" } }),

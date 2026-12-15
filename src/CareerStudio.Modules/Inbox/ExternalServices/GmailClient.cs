@@ -53,8 +53,8 @@ public interface IGmailClient
     string AuthUrl(string state, string redirectUri);
     /// <summary>Turns the code Google sends back into a lasting permission, and says whose mailbox it is.</summary>
     Task<GmailGrant> ExchangeAsync(string code, string redirectUri, CancellationToken ct);
-    /// <summary>Inbox mail received after <paramref name="since"/>, newest first, leaving out promotions and social mail.</summary>
-    Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct);
+    /// <summary>Inbox mail received after <paramref name="since"/>, newest first, leaving out promotions and social mail, or (<paramref name="promotions"/>) only the Promotions tab.</summary>
+    Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct, bool promotions = false);
     /// <summary>Tells Google the permission is given up. Best effort.</summary>
     Task RevokeAsync(string refreshToken, CancellationToken ct);
     /// <summary>Leaves a reply in the mailbox as a draft. It is not sent: only the person can do that, in Gmail. Returns the draft's id.</summary>
@@ -92,11 +92,16 @@ public sealed class GoogleGmailClient(HttpClient http, IOptions<GmailOptions> op
         return new GmailGrant(refresh, Text(profile, "emailAddress"), allowed.Contains(DraftScope));
     }
 
-    public async Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct)
+    /// <summary>The Gmail search for a look at the inbox. Social mail is never included; Promotions only when asked, and then on its own.</summary>
+    public static string Query(long after, bool promotions) => promotions
+        ? $"in:inbox category:promotions after:{after} -from:me"
+        : $"in:inbox after:{after} -category:promotions -category:social -from:me";
+
+    public async Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct, bool promotions = false)
     {
         var access = Text(await TokenAsync(new() { ["refresh_token"] = refreshToken, ["grant_type"] = "refresh_token" }, ct), "access_token");
         var after = new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc)).ToUnixTimeSeconds();
-        var query = Uri.EscapeDataString($"in:inbox after:{after} -category:promotions -category:social -from:me");
+        var query = Uri.EscapeDataString(Query(after, promotions));
         var list = await GetAsync($"messages?maxResults={Math.Clamp(max, 1, 50)}&q={query}", access, ct);
         var found = new List<GmailMessage>();
         if (!list.TryGetProperty("messages", out var ids) || ids.ValueKind != JsonValueKind.Array) return found;

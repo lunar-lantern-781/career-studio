@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { createResume, expectNoA11yViolations, unique } from "./helpers";
+import { expect, test, type Page } from "./fixtures";
+import { createResume, expectNoA11yViolations, pageReady, unique } from "./helpers";
 
 /**
  * Every screen, in light and dark and at a wide and a phone width: the automated accessibility checks, one
@@ -19,9 +19,9 @@ async function audit(page: Page, path: string, ready: () => Promise<void>) {
         await page.setViewportSize({ width: size.width, height: size.height });
         await page.goto(path);
         await ready();
-        // Rows that arrive with the page's data fade in as they arrive: wait until nothing more is on its way, so
-        // what is measured is the page at rest and not a row half faded in.
-        await page.waitForLoadState("networkidle");
+        // Rows that arrive with the page's data fade in as they arrive: wait until the page has its data (nothing busy, no
+        // "Loading" status), so what is measured is the page at rest and not a row half faded in.
+        await pageReady(page);
         await expect(page.locator("html")).toHaveAttribute("data-mode", mode);
         expect(await page.locator("html").getAttribute("lang")).toBeTruthy();
         expect((await page.title()).trim().length).toBeGreaterThan(0);
@@ -72,8 +72,8 @@ test.describe("Using the keyboard alone", () => {
       // Walk the page once it has loaded: since the main pages lost their back row (Sprint 01) a page still
       // loading can have nothing in it to stop on yet. (The loading screens have their own audit below.)
       await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
-      // and once its first requests have settled: some pages redraw their first section when the account check returns.
-      await page.waitForLoadState("networkidle");
+      // and once nothing on it is marked busy: some pages redraw their first section when the account check returns.
+      await pageReady(page);
 
       // The first Tab lands on the link that jumps past the navigation; using it puts focus in the page itself.
       await page.keyboard.press("Tab");

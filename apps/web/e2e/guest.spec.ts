@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { expectNoA11yViolations, unique } from "./helpers";
 
 // Trying the app without an account: two jobs, a tailored resume for each, then an account is asked for.

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { docx, expectNoA11yViolations, unique } from "./helpers";
 
 const headers = { "X-CareerStudio-Client": "web" };

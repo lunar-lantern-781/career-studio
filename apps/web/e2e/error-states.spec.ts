@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
 
 /** What each screen does when things go wrong: an address that is no page, a fault in a page, and a server that cannot be reached. */

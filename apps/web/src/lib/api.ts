@@ -495,6 +495,10 @@ export const api = {
   setMailAutoPrepare(body: { on: boolean; minTopStrengths: number }) {
     return request<MailStatus>("PUT", "/mail/auto-prepare", { body });
   },
+  /** Whether a Gmail check also reads the Promotions tab. */
+  setGmailPromotions(on: boolean) {
+    return request<MailStatus>("PUT", "/mail/gmail/promotions", { body: { on } });
+  },
   /** Tailors the resume, writes the reply and leaves it in the person's Gmail as a draft. Slow: several AI runs. */
   prepareJobLead(id: string) {
     return request<JobLead>("POST", `/mail/leads/${id}/prepare`);

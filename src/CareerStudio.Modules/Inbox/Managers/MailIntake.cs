@@ -43,6 +43,8 @@ public sealed class MailOptions
     public int DailyReceivedPerAccount { get; set; } = 100;
     /// <summary>How many emails one look at a Gmail inbox reads.</summary>
     public int GmailMessagesPerCheck { get; set; } = 25;
+    /// <summary>How many emails the separate look at the Promotions tab reads, when the person has asked for it. Kept apart so it never crowds out the main inbox.</summary>
+    public int GmailPromotionsPerCheck { get; set; } = 25;
     /// <summary>How far back the first look at a newly connected Gmail inbox goes.</summary>
     public int FirstCheckDays { get; set; } = 2;
     /// <summary>Looks at Gmail the person may ask for in a day, beside the morning one.</summary>
@@ -232,6 +234,11 @@ public sealed partial class MailIntake(
         try
         {
             messages = await gmail.RecentAsync(token, since, _options.GmailMessagesPerCheck, ct);
+            if (settings.GmailIncludePromotions)
+            {
+                var promotions = await gmail.RecentAsync(token, since, _options.GmailPromotionsPerCheck, ct, promotions: true);
+                messages = [.. messages, .. promotions.Where(p => messages.All(m => m.Id != p.Id))];
+            }
         }
         catch (GmailException e)
         {
