@@ -324,6 +324,27 @@ test.describe("Preparing a reply", () => {
     await expect(prepared.getByRole("link", { name: "Open my Gmail drafts" })).toHaveCount(0);
     await expectNoA11yViolations(page);
   });
+
+  test("a whole row opens its email, and a button inside it does only its own action", async ({ page }) => {
+    const state = { status: status(), leads: [lead(1), lead(2)] };
+    const calls = await serve(page, state);
+    await page.goto("/job-emails");
+    const row = page.getByRole("list", { name: "New job requirements" }).getByRole("listitem").first();
+    await expect(row).toContainText("Example role 1");
+    // The row's own empty top edge (clear of every button) opens the email.
+    const box = (await row.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 3);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.getByRole("group", { name: "The email about Example role 1" })).toBeVisible();
+    // A button inside does only its own thing: "Not for me" sets the job aside and opens nothing else.
+    const second = page.getByRole("list", { name: "New job requirements" }).getByRole("listitem").nth(1);
+    await expect(second).toContainText("Example role 2");
+    await second.getByRole("button", { name: "Not for me (Example role 2)" }).click();
+    await expect(page.getByRole("group", { name: "The email about Example role 2" })).toHaveCount(0);
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path.split("/").pop())).toEqual(["dismiss"]);
+    await expectNoA11yViolations(page);
+  });
 });
 
 test.describe("Job emails without an account", () => {
@@ -335,4 +356,5 @@ test.describe("Job emails without an account", () => {
     expect((await page.request.get("/api/v1/mail")).status()).toBe(401);
     expect((await page.request.get("/api/v1/mail/leads")).status()).toBe(401);
   });
+
 });

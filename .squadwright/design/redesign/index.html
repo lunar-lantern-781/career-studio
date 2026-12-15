@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Career Studio: three redesign directions</title>
+<style>
+  body { margin: 0; background: #f6f5f2; color: #1b1b1a; font: 16px/1.55 -apple-system, "Helvetica Neue", system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 48px 24px 64px; }
+  h1 { font-size: 32px; margin: 0 0 8px; }
+  .lede { color: #55534e; max-width: 64ch; margin: 0 0 32px; }
+  section { border-top: 2px solid #1b1b1a; padding: 20px 0 28px; display: grid; grid-template-columns: 240px 1fr; gap: 24px; }
+  h2 { font-size: 22px; margin: 0; }
+  .pitch { margin: 0 0 12px; font-size: 18px; }
+  ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  a { color: #1b1b1a; text-underline-offset: 3px; font-weight: 600; }
+  .small { color: #55534e; font-size: 14px; margin-top: 10px; }
+  a:focus-visible { outline: 2px solid #1b1b1a; outline-offset: 2px; }
+  @media (max-width: 700px) { section { grid-template-columns: 1fr; gap: 8px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Three redesign directions</h1>
+  <p class="lede">Same features, same places, same flows; a different look. Each screen works at desktop and phone width and has a light/dark button in its header. Add <code>?mode=dark</code> or <code>?theme=…</code> to any link.</p>
+
+  <section aria-labelledby="ha">
+    <h2 id="ha">A · Proof</h2>
+    <div>
+      <p class="pitch">Your resume, marked up like a proofreader's page, so you can see that nothing was made up.</p>
+      <ul><li><a href="a/home-visitor.html">Home (visitor)</a></li><li><a href="a/find-jobs.html">Find jobs</a></li><li><a href="a/my-jobs.html">My jobs + Tailor</a></li><li><a href="a/job-match.html">Job page, Match</a></li><li><a href="a/network.html">Network</a></li></ul>
+      <p class="small">Inks: <a href="a/job-match.html?theme=blue">blue pencil</a> · <a href="a/job-match.html?theme=green">green</a> · <a href="a/notes.md">notes</a> · <a href="a/tokens.json">tokens</a></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="hb">
+    <h2 id="hb">B · Marked listings</h2>
+    <div>
+      <p class="pitch">A dense, fast job-hunting desk where the highlighter marks what is yours.</p>
+      <ul><li><a href="b/home-visitor.html">Home (visitor)</a></li><li><a href="b/find-jobs.html">Find jobs</a></li><li><a href="b/my-jobs.html">My jobs + Tailor</a></li><li><a href="b/job-match.html">Job page, Match</a></li><li><a href="b/network.html">Network</a></li></ul>
+      <p class="small">Highlighters: <a href="b/find-jobs.html?theme=pink">pink</a> · <a href="b/find-jobs.html?theme=green">green</a> · <a href="b/notes.md">notes</a> · <a href="b/tokens.json">tokens</a></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="hc">
+    <h2 id="hc">C</h2>
+    <div>
+      <p class="pitch">By the second designer: pitch in <a href="c/notes.md">c/notes.md</a>.</p>
+      <ul><li><a href="c/home.html">Home (visitor)</a></li><li><a href="c/find-jobs.html">Find jobs</a></li><li><a href="c/my-jobs.html">My jobs + Tailor</a></li><li><a href="c/job-match.html">Job page, Match</a></li><li><a href="c/network.html">Network</a></li></ul>
+    </div>
+  </section>
+
+  <p class="small">Screenshots (desktop, light) in <a href="shots/">shots/</a>. Build: <code>node .squadwright/design/tools/build-redesign.mjs</code>; shots and contrast audit: <code>node .squadwright/design/tools/shoot-redesign.mjs</code>.</p>
+</main>
+</body>
+</html>

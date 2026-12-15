@@ -69,6 +69,11 @@ test.describe("Using the keyboard alone", () => {
     test(`${path}: the first stop skips to the content, and every stop can be seen`, async ({ page }) => {
       await page.goto(path);
       await expect(page.locator("h1:visible")).toHaveCount(1);
+      // Walk the page once it has loaded: since the main pages lost their back row (Sprint 01) a page still
+      // loading can have nothing in it to stop on yet. (The loading screens have their own audit below.)
+      await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+      // and once its first requests have settled: some pages redraw their first section when the account check returns.
+      await page.waitForLoadState("networkidle");
 
       // The first Tab lands on the link that jumps past the navigation; using it puts focus in the page itself.
       await page.keyboard.press("Tab");

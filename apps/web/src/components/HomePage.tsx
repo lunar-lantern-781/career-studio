@@ -4,57 +4,120 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { STAGES, STAGE_LABELS, nextStep, stageCounts, stageOf, type PositionSummary } from "@/lib/jobs";
-import type { BaseResume } from "@/lib/profile";
+import { stageCounts, stageOf, type PositionSummary } from "@/lib/jobs";
+import type { Reminder } from "@/lib/network";
 import { audienceOf, coursesFor } from "@/lib/learn/audience";
 import { lessonPath, lessonsIn } from "@/lib/learn/catalog";
 import { AUDIENCE_WORDS, COURSES, type Audience } from "@/lib/learn/course";
 import { AppShell } from "./AppShell";
+import { Avatar } from "./Avatar";
 import { HomeJobEmails } from "./HomeJobEmails";
-import { HomeNewJobs } from "./HomeNewJobs";
-import { HomeScene } from "./HomeScene";
+import { HomeNewJobs, useLatestJobs } from "./HomeNewJobs";
+import { Icon } from "./icons";
+import { Tabs } from "./Tabs";
 import { useProgress } from "./learn/useProgress";
-
-const icon = (d: string) => (
-  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d={d} />
-  </svg>
-);
-
-/** The places the start page offers, in the order people use them. */
-const TILES = [
-  { href: "/find-jobs", title: "Find jobs", text: "Search new openings that fit your role and your strongest skills.", tone: "a", icon: icon("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4") },
-  { href: "/jobs", title: "My jobs", text: "The jobs you are applying for: tailored resume, match, reply and interview prep for each.", tone: "b", icon: icon("M4 8h16v11H4zM9 8V5h6v3M4 13h16") },
-  { href: "/learn", title: "Courses and lessons", text: "Short lessons with pictures that move, chosen for your line of work.", tone: "c", icon: icon("M3 9l9-4 9 4-9 4-9-4ZM7 11v5c2 2 8 2 10 0v-5") },
-  { href: "/resumes", title: "Your resumes", text: "Edit, preview and download every version.", tone: "d", icon: icon("M7 3h8l4 4v14H7zM14 3v5h5M10 13h6M10 17h6") },
-] as const;
+import type { BaseResume } from "@/lib/profile";
 
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; base: BaseResume | null; name: string | null; jobs: PositionSummary[]; audience: Audience | null; described: boolean; jobCount: number };
+  | { kind: "ready"; base: BaseResume | null; name: string | null; role: string | null; jobs: PositionSummary[]; audience: Audience | null; described: boolean };
 
-/** How many recent jobs the start page shows; the rest are on the Jobs page. */
-export const HOME_JOBS = 5;
+/** One thing waiting for the person. Only things the app really knows: an interview-stage job, a reminder that is due, a saved job with no tailored resume. */
+type Need = { key: string; title: string; href: string; badge: string; detail: string; tag?: { text: string; tone: "mint" | "butter" }; action: string; tone: "peach" | "butter" | "mint" | "sky" };
 
-/** The start page: one button for the main task, the resume everything is tailored from, and the latest jobs. */
+const NEEDS_SHOWN = 6;
+
+const endOfToday = () => {
+  const d = new Date();
+  d.setHours(23, 59, 59, 999);
+  return d;
+};
+
+function needsFrom(jobs: PositionSummary[], reminders: Reminder[]): Need[] {
+  const out: Need[] = [];
+  // Soonest first: what is nearest an employer (interviews), then what is dated (reminders), then saved jobs waiting for a resume.
+  for (const p of jobs.filter((j) => stageOf(j) === "interviewing")) {
+    out.push({
+      key: `i-${p.id}`,
+      title: `Interviewing: ${p.title}${p.clientName ? `, ${p.clientName}` : ""}`,
+      href: `/jobs/${p.id}#prepare`,
+      badge: p.clientName ?? p.title,
+      detail: "At the interview stage.",
+      tag: p.hasPrep ? { text: "Prep ready", tone: "mint" } : { text: "Prep not started", tone: "butter" },
+      action: p.hasPrep ? "Open your prep" : "Prepare for it",
+      tone: "peach",
+    });
+  }
+  const limit = endOfToday().getTime();
+  for (const r of reminders.filter((x) => !x.doneAt && new Date(x.dueAt).getTime() <= limit).sort((a, b) => a.dueAt.localeCompare(b.dueAt))) {
+    const overdue = new Date(r.dueAt).getTime() < new Date().setHours(0, 0, 0, 0);
+    out.push({
+      key: `r-${r.id}`,
+      title: `Follow up with ${r.contactName}`,
+      href: `/network#contact=${r.contactId}`,
+      badge: r.contactName,
+      detail: r.note || "A reminder you set.",
+      tag: { text: overdue ? `Due ${relativeDay(r.dueAt)}` : "Due today", tone: "butter" },
+      action: "Write the follow-up",
+      tone: "butter",
+    });
+  }
+  for (const p of jobs.filter((j) => stageOf(j) === "saved" && (j.tailoredCount ?? 0) === 0)) {
+    out.push({
+      key: `t-${p.id}`,
+      title: `${p.title}${p.clientName ? `, ${p.clientName}` : ""}`,
+      href: `/jobs/${p.id}`,
+      badge: p.clientName ?? p.title,
+      detail: `Saved ${relativeDay(p.createdAt)}, no tailored resume yet.`,
+      action: "Tailor my resume",
+      tone: "butter",
+    });
+  }
+  return out;
+}
+
+const greeting = () => {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+};
+
+/**
+ * The start page. Two states, chosen from what the person has already done:
+ * setting up (a role or skills, a base resume, a first job: one card whose only filled button is the next step) and
+ * today (what needs them, what is new, and where their applications stand: one filled button on the page).
+ */
 export function HomePage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [latest, setLatest] = useLatestJobs();
+  const [column, setColumn] = useState<"needs" | "new">("needs");
 
   useEffect(() => {
     const controller = new AbortController();
     setState({ kind: "loading" });
     Promise.all([api.getProfile(controller.signal), api.listPositions(controller.signal)])
       .then(([profile, positions]) =>
-        setState({ kind: "ready", base: profile.data.baseResume, name: profile.data.fullName, jobs: positions.data.items, audience: audienceOf(profile.data),
+        setState({
+          kind: "ready",
+          base: profile.data.baseResume,
+          name: profile.data.fullName,
+          role: profile.data.targetRole?.trim() || profile.data.currentTitle?.trim() || null,
+          jobs: positions.data.items,
+          audience: audienceOf(profile.data),
           // "Said what they do": a role, or enough skills to go on.
           described: Boolean(profile.data.currentTitle?.trim() || profile.data.targetRole?.trim()) || (profile.data.skills?.length ?? 0) >= 3,
-          jobCount: positions.data.items.length,
         }),
       )
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setState({ kind: "error", message: describeError(e) });
+      });
+    api
+      .reminders(false, controller.signal)
+      .then((r) => setReminders(r.data.items))
+      .catch(() => {
+        // Reminders are an extra: the page works without them.
       });
     return () => controller.abort();
   }, [reloadToken]);
@@ -62,7 +125,6 @@ export function HomePage() {
   // A name typed in capitals on a resume is greeted in ordinary case.
   const given = state.kind === "ready" ? state.name?.trim().split(/\s+/)[0] : null;
   const first = given && given.length > 1 && given === given.toUpperCase() ? given[0] + given.slice(1).toLowerCase() : given;
-  const hasBase = state.kind === "ready" && state.base !== null;
 
   // What to learn next: the first course for the person's line of work that is not finished, and the lesson to open in it.
   const { progress } = useProgress();
@@ -75,105 +137,61 @@ export function HomePage() {
   const lessons = course ? lessonsIn(course.key) : [];
   const nextLesson = lessons.find((l) => progress[l.slug] && !progress[l.slug]!.done) ?? lessons.find((l) => !progress[l.slug]?.done);
   const finished = lessons.filter((l) => progress[l.slug]?.done).length;
-  // Across everything offered to this person: how much of it they have finished.
-  const offered = candidates.flatMap((c) => lessonsIn(c.key));
-  const finishedInAll = offered.filter((l) => progress[l.slug]?.done).length;
 
-  // Applications: how many jobs are at each stage, and the open ones with the next thing to do for each.
-  const allJobs = state.kind === "ready" ? state.jobs : [];
-  const counts = stageCounts(allJobs);
-  const open = allJobs.filter((j) => stageOf(j) !== "closed").slice(0, HOME_JOBS);
-
-  // The steps a new account takes, in the order that helps most: saying what you do first means the jobs
-  // and the courses offered fit from the start.
   const ready = state.kind === "ready" ? state : null;
-  const started = [
-    { title: "Say what you do", text: "Your role and skills, so that jobs, courses and interview preparation fit you.", href: "/profile", action: "Open your profile", done: ready?.described ?? false },
-    { title: "Add your resume", text: "Upload the resume every tailored copy will be made from.", href: "/profile", action: "Upload it", done: ready ? ready.base !== null : false },
-    { title: "Add your first job", text: "Paste a job description to get a tailored resume, a match and interview preparation.", href: "/jobs#tailor", action: "Add a job", done: (ready?.jobCount ?? 0) > 0 },
-    { title: "Take your first lesson", text: nextLesson ? `${nextLesson.title}: ${nextLesson.minutes} minutes.` : "Short lessons with pictures that move.", href: nextLesson ? lessonPath(nextLesson) : "/learn", action: "Open the lesson", done: Object.keys(progress).length > 0 },
+  const jobs = ready?.jobs ?? [];
+  const steps = [
+    { title: "Say what you do", what: "Your role and skills, so that jobs, courses and interview preparation fit you.", done: ready?.described ?? false, href: "/profile", action: "Open your profile", edit: "Edit" },
+    { title: "Add your resume", what: "Upload the resume every tailored copy will be made from. The one you upload is never changed.", done: ready ? ready.base !== null : false, href: "/profile", action: "Upload your resume", edit: "Replace" },
+    { title: "Add your first job", what: "Paste a job description, or tailor to one of the jobs below.", done: jobs.length > 0, href: "/jobs#tailor", action: "Add your first job", edit: "Add another" },
   ];
+  const nowAt = steps.findIndex((s) => !s.done);
+  const settingUp = ready !== null && nowAt >= 0;
+  const needs = ready && !settingUp ? needsFrom(jobs, reminders) : [];
+  const counts = stageCounts(jobs);
+  const notTailored = jobs.filter((j) => stageOf(j) === "saved" && (j.tailoredCount ?? 0) === 0).length;
+  const prepReady = jobs.filter((j) => stageOf(j) === "interviewing" && j.hasPrep).length;
+  const newTotal = latest && latest.configured && latest.canSearch && latest.fetchedAt !== null ? latest.total : 0;
+
+  const learnLine = course && nextLesson && (
+    <section className="hm-later" aria-label="Learn next">
+      <span>
+        Later, if you like: <strong>{course.title}</strong>
+        {audience && course.audience.includes(audience) ? <span className="hm-tag is-plain">For {AUDIENCE_WORDS[audience]}</span> : null}
+        {" · "}
+        {finished > 0 ? `Next: ${nextLesson.title}` : `First: ${nextLesson.title}`} ({nextLesson.minutes} minutes).
+      </span>
+      <progress value={finished} max={lessons.length} aria-label={`Lessons finished in ${course.title}`} />
+      <span className="hint">
+        {finished} of {lessons.length} in this course
+      </span>
+      <Link href={lessonPath(nextLesson)} className="link-go">
+        {progress[nextLesson.slug] ? "Continue the lesson" : "Start the lesson"}
+      </Link>
+    </section>
+  );
+
+  const date = new Date().toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" });
+  const heading = (
+    <h1>
+      {greeting()}
+      {first ? (
+        <>
+          , <span className="hm-name">{first}<svg className="hm-scribble" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12c60-7 130-9 200-6 30 1 62 3 92 6" /></svg></span>
+        </>
+      ) : null}
+    </h1>
+  );
 
   return (
     <AppShell>
-      <div className="home">
-        {/* The top of the page: the greeting, the one main thing to do, and a picture of what the app does. */}
-        <section className="home-hero" aria-labelledby="home-start-heading">
-          <div className="home-hero-text">
-            <h1>{first ? `Welcome back, ${first}` : "Welcome"}</h1>
-            <h2 id="home-start-heading">Tailor a resume to a job</h2>
-            <p>
-              {state.kind === "ready" && !hasBase
-                ? "First add the resume to tailor from: upload it on your profile."
-                : "Paste the job description and download a Word file made for that job. Your base resume is never changed."}
-            </p>
-            <div className="home-hero-actions">
-              {state.kind === "ready" && !hasBase ? (
-                <Link className="btn btn-primary btn-lg" href="/profile">
-                  Upload your resume
-                </Link>
-              ) : (
-                <Link className="btn btn-primary btn-lg" href="/jobs#tailor">
-                  Tailor a resume
-                </Link>
-              )}
-            </div>
-          </div>
-          <HomeScene match={state.kind === "ready" ? (state.jobs.find((j) => j.analysis)?.analysis?.matchScore ?? null) : null} />
-        </section>
-
-        {/* For a new account: the four things that make the rest of the app work, ticked off as they are done. */}
-        {state.kind === "ready" && started.some((s) => !s.done) && (
-          <section className="card home-started" aria-labelledby="home-started-heading">
-            <div className="home-started-head">
-              <div>
-                <h2 id="home-started-heading">Get started</h2>
-                <p className="muted">Four steps, a few minutes each. Everything else in Career Studio builds on them.</p>
-              </div>
-              <div className="home-started-count">
-                <progress value={started.filter((s) => s.done).length} max={started.length} aria-label="Steps done" />
-                <span>
-                  {started.filter((s) => s.done).length} of {started.length} done
-                </span>
-              </div>
-            </div>
-            <ol className="home-steps">
-              {started.map((s, i) => (
-                <li key={s.title} className={s.done ? "is-done" : started.findIndex((x) => !x.done) === i ? "is-next" : undefined}>
-                  <span className="home-step-mark" aria-hidden="true">
-                    {s.done ? "✓" : i + 1}
-                  </span>
-                  <span className="home-step-text">
-                    <strong>
-                      {s.title}
-                      <span className="sr-only">{s.done ? " (done)" : " (to do)"}</span>
-                    </strong>
-                    <span className="hint">{s.text}</span>
-                  </span>
-                  {!s.done && (
-                    <Link href={s.href} className={started.findIndex((x) => !x.done) === i ? "btn btn-sm btn-primary" : "btn btn-sm"}>
-                      {s.action}
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </section>
+      <div className="hm">
+        {/* The page always has its heading, so it reads the same while it loads and when loading fails. */}
+        {!ready && (
+          <header className="hm-greet">
+            <div>{heading}</div>
+          </header>
         )}
-
-        {/* The four places people go from here, each one a tile that lifts towards you. */}
-        <nav className="home-tiles" aria-label="Where to go">
-          {TILES.map((t) => (
-            <Link key={t.href} href={t.href} className={`home-tile is-${t.tone}`}>
-              <span className="home-tile-icon" aria-hidden="true">
-                {t.icon}
-              </span>
-              <span className="home-tile-title">{t.title}</span>
-              <span className="home-tile-text">{t.text}</span>
-            </Link>
-          ))}
-        </nav>
-
         {state.kind === "loading" && (
           <div role="status" aria-busy="true" aria-label="Loading your resume and jobs">
             <div className="skeleton" />
@@ -193,125 +211,172 @@ export function HomePage() {
           </div>
         )}
 
-        {state.kind === "ready" && <HomeJobEmails />}
-
-        {state.kind === "ready" && (
-          <section className="card home-apps" aria-labelledby="home-jobs-heading">
-            <div className="home-card-head">
-              <h2 id="home-jobs-heading">Your applications</h2>
-              {allJobs.length > 0 && (
-                <Link href="/jobs" className="link-go">
-                  All my jobs
-                </Link>
-              )}
-            </div>
-            {allJobs.length === 0 ? (
-              <p className="muted">
-                None yet. <Link href="/jobs#tailor">Add a job you want to apply for</Link> and it is tracked here, with the next thing to do for it.
-              </p>
-            ) : (
-              <>
-                {/* How many jobs are at each stage, in the order an application moves through them. */}
-                <dl className="home-stages" aria-label="Jobs at each stage">
-                  {STAGES.map((s) => (
-                    <div key={s} className={`home-stage is-${s}${counts[s] === 0 ? " is-empty" : ""}`}>
-                      <dt>{STAGE_LABELS[s]}</dt>
-                      <dd>{counts[s]}</dd>
-                    </div>
+        {ready && settingUp && (
+          <>
+            <header className="hm-greet">
+              <div>
+                <p className="hm-date">{date}</p>
+                {heading}
+                <p className="hm-line">
+                  <strong>{steps.length - nowAt === 1 ? "One step left" : `${steps.length - nowAt} steps left`}</strong>: {steps[nowAt]!.title.toLowerCase()}.
+                </p>
+              </div>
+            </header>
+            <HomeJobEmails />
+            <section className="hm-setup" aria-labelledby="home-next-heading">
+              <div className="hm-next">
+                <p className="hm-stepof">Step {nowAt + 1} of {steps.length}</p>
+                <h2 id="home-next-heading">{steps[nowAt]!.title}</h2>
+                <p>{steps[nowAt]!.what}</p>
+                <div className="hm-actions">
+                  <Link className="btn btn-primary btn-lg" href={steps[nowAt]!.href}>
+                    {nowAt === 1 && <Icon name="upload" />}
+                    {steps[nowAt]!.action}
+                  </Link>
+                </div>
+              </div>
+              <div className="hm-steps" role="region" aria-labelledby="home-steps-heading">
+                <div className="hm-steps-head">
+                  <h2 id="home-steps-heading">Getting set up</h2>
+                  <span>
+                    {steps.filter((s) => s.done).length} of {steps.length} done
+                  </span>
+                </div>
+                <div className="hm-progress" aria-hidden="true">
+                  {steps.map((s, i) => (
+                    <i key={s.title} className={s.done ? "is-done" : i === nowAt ? "is-now" : undefined} />
                   ))}
-                </dl>
-                {open.length === 0 ? (
-                  <p className="muted">Every job you added is closed.</p>
+                </div>
+                <ol className="hm-list">
+                  {steps.map((s, i) => (
+                    <li key={s.title} className={s.done ? "is-done" : i === nowAt ? "is-now" : undefined} aria-current={i === nowAt ? "step" : undefined}>
+                      <span className="hm-dot" aria-hidden="true">
+                        {s.done ? <Icon name="check" size={16} /> : i + 1}
+                      </span>
+                      <strong>
+                        {s.title}
+                        <span className="sr-only">{s.done ? " (done)" : i === nowAt ? " (next)" : " (to do)"}</span>
+                      </strong>
+                      <span className="hm-what">{s.done ? s.what.split(".")[0] + "." : i === nowAt ? "You are here" : s.what}</span>
+                      {s.done && (
+                        <Link className="hm-side" href={s.href}>
+                          {s.edit}
+                          <span className="sr-only"> {s.title.toLowerCase()}</span>
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                {learnLine}
+              </div>
+            </section>
+            <HomeNewJobs latest={latest} onLatest={setLatest} variant="row" role={ready.role} />
+          </>
+        )}
+
+        {ready && !settingUp && (
+          <>
+            <header className="hm-greet">
+              <div>
+                <p className="hm-date">{date}</p>
+                {heading}
+                <p className="hm-line">
+                  {needs.length > 0 ? <strong>{needs.length === 1 ? "One thing needs you" : `${needs.length} things need you`}</strong> : <strong>Nothing waits for you today</strong>}
+                  {newTotal > 0 ? `, and ${newTotal} new ${newTotal === 1 ? "job" : "jobs"} came in.` : "."}
+                </p>
+              </div>
+              <div className="hm-stages-wrap">
+                <p className="hm-stages-label" id="home-stages-heading">
+                  Your applications <Link href="/jobs">All in My jobs</Link>
+                </p>
+                <nav className="hm-stages" aria-labelledby="home-stages-heading">
+                  <Link href="/jobs">
+                    <b>{counts.saved}</b>
+                    <span>Saved</span>
+                    {notTailored > 0 && <small>{notTailored} not tailored yet</small>}
+                  </Link>
+                  <Link href="/jobs">
+                    <b>{counts.applied}</b>
+                    <span>Applied</span>
+                  </Link>
+                  <Link href="/jobs" className={counts.interviewing > 0 ? "is-live" : undefined}>
+                    <b>{counts.interviewing}</b>
+                    <span>Interviewing</span>
+                    {prepReady > 0 && <small>{prepReady} with prep ready</small>}
+                  </Link>
+                  <Link href="/jobs" className={counts.offer === 0 ? "is-none" : undefined}>
+                    <b>{counts.offer}</b>
+                    <span>Offer</span>
+                    {counts.offer === 0 && <small>None yet</small>}
+                  </Link>
+                </nav>
+              </div>
+            </header>
+            <HomeJobEmails />
+
+            <div className="hm-col-tabs">
+              <Tabs
+                label="Today"
+                tabs={[
+                  { id: "needs", label: "Needs you", note: needs.length },
+                  { id: "new", label: "New for you", note: newTotal > 0 ? newTotal : undefined },
+                ]}
+                value={column}
+                onChange={(id) => setColumn(id as "needs" | "new")}
+                tabPrefix="home-tab"
+                panelPrefix="home-col"
+              />
+            </div>
+            <div className="hm-today" data-show={column}>
+              <section className="hm-col hm-col-needs" id="home-col-needs" aria-labelledby="home-needs-heading">
+                <div className="hm-col-head">
+                  <h2 id="home-needs-heading">Needs you</h2>
+                  {needs.length > 0 && <span className="hm-count">{needs.length}</span>}
+                  <p>Soonest first</p>
+                </div>
+                {needs.length === 0 ? (
+                  <div className="hm-empty">
+                    <p className="muted">Nothing waits for you today. A good moment to tailor your resume to a new job.</p>
+                    {!(latest && latest.items.length > 0) && (
+                      <Link className="btn btn-primary" href="/jobs#tailor">
+                        Tailor a resume
+                      </Link>
+                    )}
+                  </div>
                 ) : (
-                  <ul className="resume-list" aria-label="Open applications">
-                    {open.map((p) => {
-                      const next = nextStep(p);
-                      return (
-                        <li key={p.id} className="resume-row">
-                          <div className="info">
-                            <Link className="name" href={`/jobs/${p.id}`}>
-                              {p.title}
-                            </Link>
-                            <div className="meta">
-                              {p.clientName && <span>{p.clientName}</span>}
-                              <span>Added {relativeDay(p.createdAt)}</span>
-                              {p.analysis && <span>{p.analysis.matchScore}% match</span>}
-                            </div>
-                            {next && (
-                              <Link href={next.href} className="home-next">
-                                <span className="sr-only">Next for {p.title}: </span>
-                                {next.text}
-                              </Link>
-                            )}
-                          </div>
-                          <span className={`badge stage-badge is-${stageOf(p)}`}>{STAGE_LABELS[stageOf(p)]}</span>
-                        </li>
-                      );
-                    })}
+                  <ul className="hm-items" aria-label="Things that need you">
+                    {needs.slice(0, NEEDS_SHOWN).map((n, i) => (
+                      <li key={n.key} className={`hm-item is-row${i === 0 ? " is-top" : ""}`}>
+                        <Avatar name={n.badge} tone={n.tone} round={n.key.startsWith("r-")} />
+                        <p className="hm-t">
+                          <Link href={n.href} className="row-main">
+                            {n.title}
+                          </Link>
+                        </p>
+                        <p className="hm-d">
+                          {n.tag && <span className={`hm-tag is-${n.tag.tone}`}>{n.tag.text}</span>}
+                          <span>{n.detail}</span>
+                        </p>
+                        <Link className={`btn hm-act${i === 0 ? " btn-primary" : " btn-sm"}`} href={n.href}>
+                          {n.action}
+                          <span className="sr-only"> for {n.title}</span>
+                        </Link>
+                      </li>
+                    ))}
                   </ul>
                 )}
-              </>
-            )}
-          </section>
-        )}
-
-        {state.kind === "ready" && (
-          <div className="home-columns">
-            <HomeNewJobs />
-            <section className="card" aria-labelledby="home-base-heading">
-              <h2 id="home-base-heading">Your base resume</h2>
-              {state.base ? (
-                <>
-                  <p>
-                    <Link className="home-name" href={`/resumes/${state.base.id}/edit`}>
-                      {state.base.name}
+                {needs.length > NEEDS_SHOWN && (
+                  <div className="hm-col-foot">
+                    <Link href="/jobs" className="link-go">
+                      {needs.length - NEEDS_SHOWN} more in My jobs
                     </Link>
-                  </p>
-                  <p className="hint">Updated {relativeDay(state.base.updatedAt)}. Every tailored resume starts from this one.</p>
-                  <p>
-                    <Link href="/profile" className="link-go">
-                      Replace it on your profile
-                    </Link>
-                  </p>
-                </>
-              ) : (
-                <p className="muted">
-                  None yet. <Link href="/profile">Upload your resume on your profile</Link> and it becomes the one every job is tailored from.
-                </p>
-              )}
-            </section>
-          </div>
-        )}
-
-        {state.kind === "ready" && course && nextLesson && (
-          <section className="card home-learn" aria-labelledby="home-learn-heading">
-            <div>
-              <h2 id="home-learn-heading">Learn next</h2>
-              <p>
-                <strong>{course.title}</strong>
-                {audience && course.audience.includes(audience) ? <span className="badge">For {AUDIENCE_WORDS[audience]}</span> : null}
-              </p>
-              <p className="muted">
-                {finished > 0 ? `${finished} of ${lessons.length} lessons finished. Next: ` : `${lessons.length} short lessons. First: `}
-                {nextLesson.title} ({nextLesson.minutes} minutes).
-              </p>
-              <div className="home-learn-progress">
-                <progress value={finished} max={lessons.length} aria-label={`Lessons finished in ${course.title}`} />
-                <span className="hint">
-                  {finished} of {lessons.length} in this course
-                  {offered.length > lessons.length ? ` · ${finishedInAll} of ${offered.length} across your courses` : ""}
-                </span>
-              </div>
+                  </div>
+                )}
+              </section>
+              <HomeNewJobs latest={latest} onLatest={setLatest} variant="column" primary={needs.length === 0} role={ready.role} />
             </div>
-            <div className="home-learn-actions">
-              <Link href={lessonPath(nextLesson)} className="btn btn-primary">
-                {progress[nextLesson.slug] ? "Continue the lesson" : "Start the lesson"}
-              </Link>
-              <Link href="/learn" className="link-go">
-                All courses
-              </Link>
-            </div>
-          </section>
+            {learnLine}
+          </>
         )}
       </div>
     </AppShell>

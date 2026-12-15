@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { learnLinkFor } from "@/lib/learn/skillLinks";
 import { RecruiterDetails } from "./RecruiterDetails";
@@ -72,10 +73,10 @@ export function ProfileEditor() {
   const [mode, setMode] = useState<"view" | "edit">("edit");
   // A new profile starts on the resume, which can fill in everything else at once.
   const [part, setPart] = useState<Part>("about");
-  const partRefs = useRef<Partial<Record<Part, HTMLButtonElement | null>>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [related, setRelated] = useState<RelatedSkill[]>([]);
   const [baseResume, setBaseResume] = useState<BaseResume | null>(null);
+  const partRefs = useRef<Partial<Record<Part, HTMLButtonElement | null>>>({});
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusAfterMode = useRef(false);
@@ -380,14 +381,6 @@ export function ProfileEditor() {
     setPart(next);
     if (focus) partRefs.current[next]?.focus();
   };
-  const onPartKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const ids = PARTS.map((p) => p.id);
-    const at = ids.indexOf(part);
-    const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length;
-    choosePart(ids[to] ?? "about", true);
-  };
   const panel = (id: Part) => ({ role: "tabpanel" as const, id: `profile-panel-${id}`, "aria-labelledby": `profile-tab-${id}`, hidden: part !== id });
 
   // ---- Save ----
@@ -623,26 +616,17 @@ export function ProfileEditor() {
       </div>
 
       <div ref={formRef} className="profile">
-        <div className="job-tabs" role="tablist" aria-label="Parts of your profile" onKeyDown={onPartKey}>
-          {PARTS.map((p) => (
-            <button
-              key={p.id}
-              ref={(el) => {
-                partRefs.current[p.id] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`profile-tab-${p.id}`}
-              aria-selected={part === p.id}
-              aria-controls={`profile-panel-${p.id}`}
-              tabIndex={part === p.id ? 0 : -1}
-              onClick={() => choosePart(p.id)}
-            >
-              {p.label}
-              {p.id === "skills" && <span className="tab-note">{draft.skills.length}</span>}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Parts of your profile"
+          tabs={PARTS.map((p) => ({ id: p.id, label: p.label, note: p.id === "skills" ? draft.skills.length : undefined }))}
+          value={part}
+          onChange={(id) => choosePart(id as Part)}
+          tabRef={(id, el) => {
+            partRefs.current[id as Part] = el;
+          }}
+          tabPrefix="profile-tab"
+          panelPrefix="profile-panel"
+        />
 
         <div {...panel("resume")}>
         <ResumeImportCard

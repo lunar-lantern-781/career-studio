@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEFAULT_PREFS, MODES, THEMES, WASHES, loadPrefs, savePrefs, type Mode, type ThemePrefs } from "@/lib/theme";
+import { DEFAULT_PREFS, MODES, THEMES, loadPrefs, savePrefs, type Mode, type ThemePrefs } from "@/lib/theme";
 
 const MODE_LABEL: Record<Mode, { name: string; blurb: string }> = {
   system: { name: "System", blurb: "Follow this computer’s setting" },
@@ -26,8 +26,7 @@ export function ThemeSettings({ basic = false }: { basic?: boolean }) {
     setStatus(announcement);
   };
 
-  const isDefault = prefs.mode === DEFAULT_PREFS.mode && prefs.theme === DEFAULT_PREFS.theme && prefs.wash === DEFAULT_PREFS.wash;
-  const swatchOf = THEMES.find((t) => t.id === prefs.theme) ?? THEMES[0];
+  const isDefault = prefs.mode === DEFAULT_PREFS.mode && prefs.theme === DEFAULT_PREFS.theme;
 
   return (
     <section className="theme-controls" aria-labelledby="theme-heading">
@@ -71,7 +70,7 @@ export function ThemeSettings({ basic = false }: { basic?: boolean }) {
               <span
                 className="swatch"
                 aria-hidden="true"
-                style={{ background: `linear-gradient(135deg, ${theme.colors[0]}, ${theme.colors[1]} 55%, ${theme.colors[2]})` }}
+                style={{ background: `linear-gradient(90deg, ${theme.colors[0]} 50%, ${theme.colors[1]} 50%)` }}
               />
               <span>
                 <strong>{theme.name}</strong>
@@ -80,33 +79,6 @@ export function ThemeSettings({ basic = false }: { basic?: boolean }) {
             </label>
           ))}
         </div>
-      </fieldset>
-
-      <fieldset className="plain">
-        <legend>Background colour</legend>
-        <div className="radio-cards">
-          {WASHES.map((wash, i) => (
-            <label className="radio-card" key={wash.id}>
-              <input
-                type="radio"
-                name="theme-wash"
-                value={wash.id}
-                checked={prefs.wash === wash.id}
-                disabled={prefs.theme === "plain"}
-                onChange={() => update({ wash: wash.id }, `Background colour set to ${wash.name}.`)}
-              />
-              {/* The chosen theme's colours at this strength, as a small preview. */}
-              <span className="swatch swatch-wash" aria-hidden="true">
-                <span style={{ opacity: [0.22, 0.5, 0.85][i], background: `linear-gradient(135deg, ${swatchOf.colors[0]}, ${swatchOf.colors[1]} 55%, ${swatchOf.colors[2]})` }} />
-              </span>
-              <span>
-                <strong>{wash.name}</strong>
-                <span className="hint">{wash.blurb}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-        {prefs.theme === "plain" && <p className="hint">The Plain theme has no background colour. Choose another theme to use this.</p>}
       </fieldset>
 
       <div>

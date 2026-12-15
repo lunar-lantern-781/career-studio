@@ -94,12 +94,12 @@ export function JobRecruiters({ positionId, title, company }: { positionId: stri
         ) : (
           <ul className="net-found-list" aria-label="Your contacts for this job">
             {data.saved.map((c) => (
-              <li key={c.id} className="net-found">
+              <li key={c.id} className="net-found is-row">
                 <div>
                   <strong>{c.name}</strong>
                   <span className="muted"> · {[c.title, c.company].filter(Boolean).join(", ")}</span>
                   <p className="hint">
-                    {c.messages} {c.messages === 1 ? "message" : "messages"} · <Link href={`/network#contact=${c.id}`}>Open in Network</Link>
+                    {c.messages} {c.messages === 1 ? "message" : "messages"} · <Link className="row-main" href={`/network#contact=${c.id}`}>Open in Network</Link>
                   </p>
                 </div>
                 <button type="button" className="btn btn-sm" aria-expanded={writing === c.id} onClick={() => { setWriting(writing === c.id ? null : c.id); setWritten(null); }}>

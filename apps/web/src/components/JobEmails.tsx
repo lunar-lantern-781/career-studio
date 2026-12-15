@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { GMAIL_DRAFTS_URL, browserTimeZone, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, preparingLabel, type JobLead, type MailStatus } from "@/lib/mail";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
+import { Tabs } from "./Tabs";
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: MailStatus; leads: JobLead[] };
 
@@ -47,14 +48,6 @@ export function JobEmails() {
     setPart(next);
     window.history.replaceState(null, "", next === "found" ? window.location.pathname + window.location.search : `#${next}`);
     if (focus) partRefs.current[next]?.focus();
-  };
-  const onPartKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const ids = PARTS.map((p) => p.id);
-    const at = ids.indexOf(part);
-    const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length;
-    choosePart(ids[to] ?? "found", true);
   };
   useEffect(() => {
     const named = PARTS.find((p) => `#${p.id}` === window.location.hash);
@@ -181,7 +174,7 @@ export function JobEmails() {
     const place = leadPlace(lead);
     const text = opened[lead.id];
     return (
-      <li key={lead.id} className={`card lead is-${lead.status}`}>
+      <li key={lead.id} className={`card lead is-row is-${lead.status}`}>
         <div className="lead-head">
           <div className="lead-what">
             <h3>{lead.title}</h3>
@@ -225,7 +218,7 @@ export function JobEmails() {
               <span className="sr-only"> ({lead.title})</span>
             </button>
           )}
-          <button type="button" className="btn btn-sm" aria-expanded={text !== undefined} onClick={() => void open(lead)}>
+          <button type="button" className="lead-toggle row-main" aria-expanded={text !== undefined} onClick={() => void open(lead)}>
             {text !== undefined ? "Hide the email" : "Show the email"}
             <span className="sr-only"> ({lead.title})</span>
           </button>
@@ -331,26 +324,17 @@ export function JobEmails() {
 
       {ready && (
         <>
-          <div className="job-tabs" role="tablist" aria-label="Parts of job emails" onKeyDown={onPartKey}>
-            {PARTS.map((p) => (
-              <button
-                key={p.id}
-                ref={(el) => {
-                  partRefs.current[p.id] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`mail-tab-${p.id}`}
-                aria-selected={part === p.id}
-                aria-controls={`mail-panel-${p.id}`}
-                tabIndex={part === p.id ? 0 : -1}
-                onClick={() => choosePart(p.id)}
-              >
-                {p.label}
-                {p.id === "found" && fresh.length > 0 && <span className="tab-note">{fresh.length} new</span>}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            label="Parts of job emails"
+            tabs={PARTS.map((p) => ({ id: p.id, label: p.label, note: p.id === "found" && fresh.length > 0 ? `${fresh.length} new` : undefined }))}
+            value={part}
+            onChange={(id) => choosePart(id as Part)}
+            tabRef={(id, el) => {
+              partRefs.current[id as Part] = el;
+            }}
+            tabPrefix="mail-tab"
+            panelPrefix="mail-panel"
+          />
 
           <div {...panel("found")}>
           <section aria-labelledby="leads-heading" className="lead-section">

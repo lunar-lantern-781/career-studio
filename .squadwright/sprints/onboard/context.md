@@ -41,6 +41,6 @@ naming, libraries and styling; recommend incremental change, never a rewrite.
 
 ## Standing product rules (from the owner)
 - New sections go in a tab or a column, never stacked at the bottom of a long page.
-- Keep the look: 3D hero, coloured backgrounds, themes, hover effects. Do not flatten it.
+- The theme and look may change (owner, 2026-12-14); every feature and behaviour must keep working.
 - Never apply for jobs or send email on a person's behalf (drafts only). No scraping restricted platforms.
 - Budget: $10 a month in total for job sources (recruiter data within it); nothing paid without approval.

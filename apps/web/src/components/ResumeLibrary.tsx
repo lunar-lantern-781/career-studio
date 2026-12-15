@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { pages, relativeDay } from "@/lib/format";
 import type { Paged, ResumeSummary } from "@/lib/types";
@@ -171,29 +172,27 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
             <option value="name">Name</option>
           </select>
         </div>
-        <div className="tabs" role="group" aria-label="Show">
-          {(["active", "archived"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => {
-                setView(v);
-                setPage(1);
-                setState({ kind: "loading" });
-              }}
-            >
-              {v === "active" ? "Active" : "Archived"}
-            </button>
-          ))}
-        </div>
+
+        <Segmented
+          label="Show"
+          options={[
+            { id: "active", label: "Active" },
+            { id: "archived", label: "Archived" },
+          ]}
+          value={view}
+          onChange={(id) => {
+            setView(id as View);
+            setPage(1);
+            setState({ kind: "loading" });
+          }}
+        />
       </div>
 
       <section aria-label={view === "active" ? "Resumes" : "Archived resumes"} aria-busy={state.kind === "loading"}>
         {state.kind === "loading" && (
           <div role="status">
             <span className="sr-only">Loading resumes…</span>
-            <div className="resume-list" aria-hidden="true">
+            <div className="resume-list lib-list" aria-hidden="true">
               <div className="skeleton" />
               <div className="skeleton" />
               <div className="skeleton" />
@@ -256,7 +255,7 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
                   <section className="library-base" aria-labelledby="library-base-heading">
                     <h2 id="library-base-heading">Base resume</h2>
                     <p className="hint">Every tailored resume starts from this one. It is never changed by tailoring.</p>
-                    <ul className="resume-list" aria-label="Base resume">
+                    <ul className="resume-list lib-list" aria-label="Base resume">
                       {rowFor(library!.base, { tag: "Base" })}
                     </ul>
                   </section>
@@ -273,7 +272,7 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
                             {g.clientName && <span className="muted"> · {g.clientName}</span>}
                             <span className="count">{g.resumes.length === 1 ? "1 resume" : `${g.resumes.length} resumes`}</span>
                           </h3>
-                          <ul className="resume-list" aria-label={`Resumes for ${job}`}>
+                          <ul className="resume-list lib-list" aria-label={`Resumes for ${job}`}>
                             {g.resumes.map((jr) => rowFor(jr.resume, { made: jr }))}
                           </ul>
                         </div>
@@ -284,14 +283,14 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
                 {library!.others.length > 0 && (
                   <section aria-labelledby="library-others-heading">
                     <h2 id="library-others-heading">{library!.base || library!.jobs.length > 0 ? "Other resumes" : "Resumes"}</h2>
-                    <ul className="resume-list" aria-label="Other resumes">
+                    <ul className="resume-list lib-list" aria-label="Other resumes">
                       {library!.others.map((r) => rowFor(r, {}))}
                     </ul>
                   </section>
                 )}
               </div>
             ) : (
-              <ul className="resume-list">{data.items.map((r) => rowFor(r, { role: resumeRole(r.id, links) }))}</ul>
+              <ul className="resume-list lib-list">{data.items.map((r) => rowFor(r, { role: resumeRole(r.id, links) }))}</ul>
             )}
             <div className="pager">
               <span className="muted">
@@ -389,12 +388,12 @@ function ResumeRow({ resume: r, busy, tag, made, role, onDuplicate, onArchive, o
   if (!isBase) more.push({ label: "Delete permanently…", onSelect: onDelete, danger: true });
 
   return (
-    <li className="resume-row" aria-busy={busy}>
+    <li className={`resume-row${archived ? "" : " is-row"}`} aria-busy={busy}>
       <div className="info">
         {archived ? (
           <span className="name">{r.name}</span>
         ) : (
-          <Link className="name" href={`/resumes/${r.id}/edit`}>
+          <Link className="name row-main" href={`/resumes/${r.id}/edit`}>
             {r.name}
           </Link>
         )}

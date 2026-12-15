@@ -18,7 +18,11 @@ import {
   type Outreach,
   type SavedContact,
 } from "@/lib/network";
+import { Avatar, type AvatarTone } from "../Avatar";
 import { Composer, OutreachCard } from "./Outreach";
+
+/** The pastel a contact takes from where it stands: sky saved, butter waiting for a reply, peach in conversation, mint a meeting, plain closed. */
+const CONTACT_TONE: Record<ContactStage, AvatarTone> = { saved: "sky", contacted: "butter", replied: "peach", meeting: "mint", closed: "plain" };
 
 type Job = { id: string; title: string; clientName: string | null };
 
@@ -50,6 +54,7 @@ export function ContactsPanel({ contacts, jobs, selected, onSelect, onChanged, o
             {contacts.map((c) => (
               <li key={c.id}>
                 <button type="button" className="net-row" aria-current={c.id === selected ? "true" : undefined} onClick={() => onSelect(c.id)}>
+                  <Avatar name={c.name} tone={CONTACT_TONE[c.stage]} round />
                   <strong>{c.name}</strong>
                   <span className="muted">{[c.title, c.company].filter(Boolean).join(" · ") || kindLabel(c.kind)}</span>
                   <span className={`badge net-stage is-${c.stage}`}>{STAGE_WORDS[c.stage]}</span>
@@ -204,7 +209,8 @@ function ContactDetail({ contact, jobs, onChanged, onRemoved }: { contact: Saved
   return (
     <section className="card net-contact" aria-labelledby="net-contact-heading">
       <div className="net-contact-head">
-        <div>
+        <div className="net-who">
+          <Avatar name={contact.name} tone={CONTACT_TONE[contact.stage]} round large />
           <h2 id="net-contact-heading">{contact.name}</h2>
           <p className="muted">{[contact.title, contact.company, contact.location].filter(Boolean).join(" · ")}</p>
           <p className="hint">

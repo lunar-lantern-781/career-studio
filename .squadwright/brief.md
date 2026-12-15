@@ -42,7 +42,7 @@ Live at https://careerstudio.scoutzo.app.
 ## Standing rules from the owner (carried over)
 - Commit, push and deploy only when the owner asks; stop for review at each milestone.
 - New sections go in a tab or a column, never stacked at the bottom of a long page.
-- Keep the look (3D hero, coloured backgrounds, themes, hover effects).
+- The theme and look may change (owner, 2026-12-14); every feature must keep working.
 - Never apply for jobs or send email on a person's behalf; no scraping restricted platforms; no paid service without approval.
 
 ## UX budgets

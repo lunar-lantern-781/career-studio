@@ -490,3 +490,6 @@ infra/home/backups/
 
 # Squadwright scratch files
 .squadwright/tmp/
+
+# Squadwright screenshots stay on this Mac: they are large and regenerated each sprint.
+.squadwright/**/shots/

@@ -17,11 +17,11 @@ const job = (n: number, score: number | null) => ({
 });
 
 test.describe("Home and navigation", () => {
-  test("the app opens on a start page with one main button, the base resume and the latest jobs", async ({ page }) => {
+  test("the app opens on a start page with what needs you, the latest jobs and where applications stand", async ({ page }) => {
     await page.route("**/api/v1/profile", async (route) => {
       const real = await route.fetch();
       const body = (await real.json()) as Record<string, unknown>;
-      await route.fulfill({ response: real, json: { ...body, fullName: "AVERY Example", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
+      await route.fulfill({ response: real, json: { ...body, fullName: "AVERY Example", currentTitle: "Backend engineer", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
     });
     await page.route("**/api/v1/positions", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [1, 2, 3, 4, 5, 6, 7].map((n) => job(n, n === 2 ? null : 80 + n)), aiEnabled: false }) }),
@@ -43,20 +43,28 @@ test.describe("Home and navigation", () => {
       return route.fulfill({ json: { configured: true, items: [], fromKept: false, fetchedAt: new Date().toISOString(), searchesLeftToday: 14, page: 1, hasMore: false, skillsCompared: 4 } });
     });
 
+    // A follow-up that is due today, kept for a contact.
+    const contactId = "00000000-0000-7000-8000-00000000c001";
+    await page.route("**/api/v1/network/reminders**", (route) =>
+      route.fulfill({ json: { items: [{ id: "00000000-0000-7000-8000-00000000e001", contactId, contactName: "Sam Okafor", dueAt: new Date().toISOString(), note: "You applied last week and set this reminder.", doneAt: null }] } }),
+    );
+
     await page.goto("/");
     await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Welcome back, Avery" })).toBeVisible();
+    // (Changed with the new Home: "Welcome back, Avery" became a greeting with the time of day and the first name.)
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), Avery$/ })).toBeVisible();
 
     // The places, in working order, with settings once and not among them.
     const nav = page.getByRole("navigation", { name: "Primary" });
     // (On a wide screen Profile is in the person's own menu, not among the places.)
     await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Interview prep", "Network", "Learn", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
-    // Every main page has a back arrow to Home; Home itself has none.
+    // The main pages have no back row (owner's choice, Sprint 01): the logo leads Home from each of them.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
     for (const path of ["/jobs", "/find-jobs", "/network", "/profile", "/settings", "/learn"]) {
       await page.goto(path);
-      await page.getByRole("link", { name: "Back to Home" }).click();
+      await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
+      await page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i }).click();
       await expect(page).toHaveURL(/\/home$/);
     }
     // Resumes are kept under Profile: their page leads back there, and Profile is where the bar says you are.
@@ -94,31 +102,44 @@ test.describe("Home and navigation", () => {
     await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    // The four places to go, as tiles.
-    await expect(page.getByRole("navigation", { name: "Where to go" }).getByRole("link")).toHaveCount(4);
+    // (Changed with the new Home: the four tiles repeated the top navigation and are gone; so is the base resume card, which
+    // is on Profile and Resumes.)
+    await expect(page.getByRole("navigation", { name: "Where to go" })).toHaveCount(0);
 
-    await expect(page.getByRole("region", { name: "Your base resume" }).getByRole("link", { name: "Avery base" })).toHaveAttribute("href", /\/resumes\/.+\/edit$/);
-    // Applications: how many jobs are at each stage, then the open ones, each with its status and the next thing to do.
-    const apps = page.getByRole("region", { name: "Your applications" });
-    await expect(apps.getByLabel("Jobs at each stage").getByRole("definition")).toHaveText(["2", "1", "2", "1", "1"]);
-    await expect(apps.getByLabel("Jobs at each stage").getByRole("term")).toHaveText(["Saved", "Applied", "Interviewing", "Offer", "Closed"]);
-    const open = apps.getByRole("list", { name: "Open applications" }).getByRole("listitem");
-    await expect(open).toHaveCount(5); // the closed one is not among them, and there is room for five
-    await expect(open.nth(0)).toContainText("81% match");
-    await expect(open.nth(0)).toContainText("Saved");
-    await expect(open.nth(0).getByRole("link", { name: "Next for Example role 1: Tailor your resume for it" })).toHaveAttribute("href", /\/jobs\/.+01#tailor$/);
-    await expect(open.nth(1).getByRole("link", { name: /Send your resume, then mark it applied/ })).toHaveAttribute("href", /#reply$/);
-    await expect(open.nth(2).getByRole("link", { name: /Prepare for the interview/ })).toHaveAttribute("href", /#prepare$/);
-    await expect(open.nth(3)).toContainText("Interviewing");
-    await expect(open.nth(4).getByRole("link", { name: /Go over your interview notes/ })).toHaveAttribute("href", /#prepare$/);
-    await expect(apps.getByRole("link", { name: "All my jobs" })).toHaveAttribute("href", "/jobs");
+    // Applications: how many jobs are at each stage, in the order an application moves through them.
+    // (Changed: the Closed count and the list of open jobs with a next step each are gone; what is next for a job now
+    // shows under "Needs you".)
+    const stages = page.getByRole("navigation", { name: /^Your applications/ }).getByRole("link");
+    await expect(stages).toHaveCount(4);
+    await expect(stages.nth(0)).toContainText(/2\s*Saved\s*1 not tailored yet/);
+    await expect(stages.nth(1)).toContainText(/1\s*Applied/);
+    await expect(stages.nth(2)).toContainText(/2\s*Interviewing\s*1 with prep ready/);
+    await expect(stages.nth(3)).toContainText(/1\s*Offer/);
+    await expect(page.getByRole("link", { name: "All in My jobs" })).toHaveAttribute("href", "/jobs");
+
+    // What needs the person, soonest first: interviews, then follow-ups that are due, then saved jobs without a resume.
+    const needs = page.getByRole("list", { name: "Things that need you" }).getByRole("listitem");
+    await expect(needs).toHaveCount(4);
+    await expect(page.getByRole("heading", { level: 2, name: "Needs you" })).toBeVisible();
+    await expect(needs.nth(0).getByRole("link", { name: "Interviewing: Example role 4", exact: true })).toHaveAttribute("href", /\/jobs\/.+04#prepare$/);
+    await expect(needs.nth(0)).toContainText("Prep not started");
+    await expect(needs.nth(1).getByRole("link", { name: "Interviewing: Example role 5, Contoso Bank", exact: true })).toHaveAttribute("href", /\/jobs\/.+05#prepare$/);
+    await expect(needs.nth(1)).toContainText("Prep ready");
+    await expect(needs.nth(2).getByRole("link", { name: "Follow up with Sam Okafor", exact: true })).toHaveAttribute("href", `/network#contact=${contactId}`);
+    await expect(needs.nth(2)).toContainText("Due today");
+    await expect(needs.nth(3).getByRole("link", { name: "Example role 1, Contoso Bank", exact: true })).toHaveAttribute("href", /\/jobs\/.+01$/);
+    await expect(needs.nth(3).getByRole("link", { name: /^Tailor my resume/ })).toHaveAttribute("href", /\/jobs\/.+01$/);
+    // One filled button on the page, and it is the first thing that needs the person.
+    const filled = page.getByRole("main").locator(".btn-primary");
+    await expect(filled).toHaveCount(1);
+    await expect(needs.nth(0).locator(".btn-primary")).toHaveText(/Prepare for it/);
 
     // New jobs: the page does not search by itself. Asked to, it makes the search Find jobs opens with, once.
     // (Visiting Find jobs earlier in this test made its own opening search; start again from a day with none.)
     checked = false;
     searches.length = 0;
     await page.reload();
-    const fresh = page.getByRole("region", { name: "New jobs for you" });
+    const fresh = page.getByRole("region", { name: "New for you" });
     await expect(fresh.getByText("Today's jobs for your role have not been checked yet.")).toBeVisible();
     await expect(fresh.getByText("Uses one of your 15 job searches left today.")).toBeVisible();
     expect(searches).toEqual([]);
@@ -131,9 +152,10 @@ test.describe("Home and navigation", () => {
     await expect(found.nth(1)).toContainText("Fabrikam · Remote");
     await expect(fresh.getByRole("link", { name: "See all 9 in Find jobs" })).toHaveAttribute("href", "/find-jobs");
     await expect(fresh.getByRole("button", { name: "Check today's jobs" })).toHaveCount(0);
+    await expect(filled).toHaveCount(1); // still the one: other buttons here are plain while something waits for the person
     if (process.env.LOOK_SHOTS) {
       await page.waitForTimeout(1500); // let the entrance animations finish
-      await apps.scrollIntoViewIfNeeded();
+      await stages.first().scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-signed-in.png` });
       await fresh.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-signed-in-2.png` });
@@ -175,15 +197,63 @@ test.describe("Home and navigation", () => {
 
     // A new job goes straight into the form for tailoring to it.
     await page.unroute("**/api/v1/positions");
-    await page.getByRole("button", { name: "Tailor to this job: Backend Engineer 1 at Fabrikam" }).click();
+    await page.getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" }).click();
     await expect(page).toHaveURL(/\/jobs#tailor$/);
     await expect(page.getByLabel("Job title")).toHaveValue("Backend Engineer 1");
-    await page.goto("/home");
+  });
 
-    // The main button goes to the new-job form with the first field ready.
-    await page.getByRole("link", { name: "Tailor a resume", exact: true }).click();
+  test("when nothing waits for the person, the one filled button moves to the first new job", async ({ page }) => {
+    await page.route("**/api/v1/profile", async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...body, fullName: "Avery Example", currentTitle: "Backend engineer", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
+    });
+    // One job, already applied for: nothing to prepare or tailor, and no follow-up is due.
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: [job(3, 80)], aiEnabled: false } }));
+    await page.route("**/api/v1/network/reminders**", (route) => route.fulfill({ json: { items: [] } }));
+    const listing = { id: "l1", title: "Backend Engineer 1", company: "Fabrikam", location: "Austin, TX", remote: false, postedAt: new Date().toISOString(), source: "LinkedIn", applyUrl: null, description: "Build services in C#. ".repeat(6), employmentType: null, salary: null, matchedSkills: ["C#"], matchedTopStrengths: 0, sources: ["LinkedIn"], categories: [] };
+    await page.route("**/api/v1/job-search/latest", (route) => route.fulfill({ json: { configured: true, canSearch: true, items: [listing], fetchedAt: new Date().toISOString(), searchesLeftToday: 14, total: 1 } }));
+
+    await page.goto("/home");
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening), Avery$/ })).toBeVisible();
+    await expect(page.getByText("Nothing waits for you today")).toHaveCount(2); // the greeting's line and the column's own words
+    const filled = page.getByRole("main").locator(".btn-primary");
+    await expect(filled).toHaveCount(1);
+    await expect(filled).toHaveText(/Tailor my resume/);
+    await expect(page.getByRole("region", { name: "New for you" }).getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" })).toHaveClass(/btn-primary/);
+    await expectNoA11yViolations(page);
+    await filled.click();
     await expect(page).toHaveURL(/\/jobs#tailor$/);
     await expect(page.getByLabel("Job title")).toBeFocused();
+  });
+
+  test("a phone shows Needs you and New for you as two tabs, one at a time", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/v1/profile", async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...body, fullName: "Avery Example", currentTitle: "Backend engineer", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
+    });
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: [job(4, 80)], aiEnabled: false } }));
+    await page.route("**/api/v1/network/reminders**", (route) => route.fulfill({ json: { items: [] } }));
+    const listing = { id: "l1", title: "Backend Engineer 1", company: "Fabrikam", location: "Austin, TX", remote: false, postedAt: new Date().toISOString(), source: "LinkedIn", applyUrl: null, description: "Build services in C#. ".repeat(6), employmentType: null, salary: null, matchedSkills: [], matchedTopStrengths: 0, sources: ["LinkedIn"], categories: [] };
+    await page.route("**/api/v1/job-search/latest", (route) => route.fulfill({ json: { configured: true, canSearch: true, items: [listing], fetchedAt: new Date().toISOString(), searchesLeftToday: 14, total: 1 } }));
+    await page.goto("/home");
+    const needsTab = page.getByRole("tab", { name: /^Needs you/ });
+    const newTab = page.getByRole("tab", { name: /^New for you/ });
+    await expect(needsTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("list", { name: "Things that need you" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "New jobs for you" })).toBeHidden();
+    await newTab.click();
+    await expect(page.getByRole("list", { name: "New jobs for you" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Things that need you" })).toBeHidden();
+    await newTab.focus();
+    await page.keyboard.press("ArrowRight"); // wraps round to the first
+    await expect(needsTab).toBeFocused();
+    await expect(needsTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("list", { name: "Things that need you" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await expectNoA11yViolations(page);
   });
 
   test("without a base resume the start page asks for one, and a failure can be retried", async ({ page }) => {
@@ -201,18 +271,39 @@ test.describe("Home and navigation", () => {
     fail = false;
     await page.getByRole("button", { name: "Try again" }).click();
 
-    await expect(page.getByRole("heading", { level: 1, name: "Welcome" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Upload your resume", exact: true })).toHaveAttribute("href", "/profile");
-    await expect(page.getByText("None yet. Add a job you want to apply for and it is tracked here, with the next thing to do for it.")).toBeVisible();
+    // (Changed with the new Home: "Welcome" and the Upload button in a hero became a greeting and one card whose only filled
+    // button is the next unfinished step; the steps, now three in the order they depend on each other, sit beside it.)
+    await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeVisible();
+    const next = page.getByRole("region", { name: "Say what you do" });
+    await expect(next.getByText("Step 1 of 3")).toBeVisible();
+    await expect(next.getByRole("link", { name: "Open your profile", exact: true })).toHaveAttribute("href", "/profile");
+    await expect(page.getByRole("main").locator(".btn-primary")).toHaveCount(1);
 
-    // A new account is shown its first steps, in order, with the next one marked.
-    const started = page.getByRole("region", { name: "Get started" });
-    const steps = started.getByRole("listitem");
-    await expect(steps.locator("strong")).toHaveText([/^Say what you do \(to do\)$/, /^Add your resume \(to do\)$/, /^Add your first job \(to do\)$/, /^Take your first lesson/]);
-    await expect(steps.first().getByRole("link", { name: "Open your profile" })).toHaveAttribute("href", "/profile");
-    await expect(steps.nth(2).getByRole("link", { name: "Add a job" })).toHaveAttribute("href", "/jobs#tailor");
-    await expect(started.getByText(/^[01] of 4 done$/)).toBeVisible();
+    const steps = page.getByRole("region", { name: "Getting set up" });
+    await expect(steps.getByText("0 of 3 done")).toBeVisible();
+    const items = steps.getByRole("listitem");
+    await expect(items.locator("strong")).toHaveText([/^Say what you do \(next\)$/, /^Add your resume \(to do\)$/, /^Add your first job \(to do\)$/]);
+    await expect(items.first()).toHaveAttribute("aria-current", "step");
     if (process.env.LOOK_SHOTS) await page.screenshot({ path: `${process.env.LOOK_SHOTS}/home-new-account.png`, fullPage: true });
+    await expectNoA11yViolations(page);
+  });
+
+  test("with a role said, the next step is the resume, and the first job is the step after", async ({ page }) => {
+    await page.route("**/api/v1/profile", async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...body, fullName: "Avery Example", baseResume: null, currentTitle: "Backend engineer", skills: [] } });
+    });
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: [], aiEnabled: false } }));
+    await page.goto("/home");
+    const next = page.getByRole("region", { name: "Add your resume" });
+    await expect(next.getByText("Step 2 of 3")).toBeVisible();
+    await expect(next.getByRole("link", { name: "Upload your resume", exact: true })).toHaveAttribute("href", "/profile");
+    await expect(page.getByRole("main").locator(".btn-primary")).toHaveCount(1);
+    const steps = page.getByRole("region", { name: "Getting set up" });
+    await expect(steps.getByText("1 of 3 done")).toBeVisible();
+    await expect(steps.getByRole("listitem").first()).toContainText("(done)");
+    await expect(steps.getByRole("link", { name: "Edit say what you do" })).toHaveAttribute("href", "/profile");
     await expectNoA11yViolations(page);
   });
 });

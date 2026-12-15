@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en" data-dir="d">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start · Career Studio (mockup d)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="is-visitor">
+<a class="skip-link" href="#main">Skip to the page</a>
+<header class="bar">
+  <a class="brand" href="#"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 6.5h10l5 5V24c0 1-.8 1.8-1.8 1.8H9.8C8.8 25.8 8 25 8 24V8.3c0-1 .6-1.8 1-1.8z"/><path d="M12.2 17.4l2.8 2.8 5-5.4"/></svg></span><span class="brand-name">Career Studio</span></a>
+  <nav class="nav" aria-label="Primary">
+    <a href="#" data-nav="find"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.6" cy="10.4" r="6.3"/><path d="M15.3 15.4c1.7 1.5 3.1 3 4.5 4.6"/></svg>Find jobs</a>
+    <a href="#" data-nav="learn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.6C10 5.1 7 4.6 4 5.1v12.8c3-.4 6 .1 8 1.6 2-1.5 5-2 8-1.6V5.1c-3-.5-6 0-8 1.5zM12 6.6v12.6"/></svg>Learn</a>
+  </nav>
+  <div class="bar-end">
+    <button type="button" class="icon-btn" data-mode-toggle aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18V3Z" fill="currentColor"/><circle cx="12" cy="12" r="9"/></svg></button>
+    <a href="#" class="link-quiet bar-signin">Sign in</a>
+  </div>
+</header>
+<main id="main" class="page" tabindex="-1">
+<section class="hero" aria-labelledby="hero-h">
+  <div class="hero-text">
+    <h1 id="hero-h">A resume written <span class="mark">for each job<svg class="scribble" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12c60-7 130-9 200-6 30 1 62 3 92 6"/></svg></span></h1>
+    <p class="lede">Paste a job description, upload your resume, and download a copy tailored to that job. It only uses what your resume already says: nothing is made up.</p>
+    <div class="actions">
+      <button type="button" class="btn btn-primary btn-lg" data-primary>Tailor a resume</button>
+      <a class="btn" href="#">Sign in</a>
+      <a class="btn" href="#">Create an account</a>
+    </div>
+    <p class="hint">Your first two tailored resumes are free and need no account. To tailor more, and keep them, create an account: that is free too.</p>
+    <form class="hero-search" role="search" aria-label="Find jobs" onsubmit="return false">
+      <label for="hero-role">No job in hand yet? What job are you looking for?</label>
+      <div class="inline-field">
+        <input id="hero-role" type="search" placeholder="Backend engineer, nurse, project manager" autocomplete="off">
+        <button type="submit" class="btn">Show me jobs</button>
+      </div>
+    </form>
+  </div>
+  <figure class="proof" aria-labelledby="proof-cap">
+<div class="scene" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+  <div class="ghost-sheet"><b>Your resume</b><i></i><i></i><i class="s"></i><i></i><i class="s"></i></div>
+  <svg class="doodle-arrow" viewBox="0 0 140 90"><path d="M8 70c18-34 52-52 98-44"/><path d="M94 14c6 4 10 8 13 12-5 3-10 5-16 6"/></svg>
+  <svg class="doodle-pencil" viewBox="0 0 80 80"><path d="M14 64l6-18 36-36c3-3 7-3 10 0s3 7 0 10L30 56z"/><path d="M50 16l12 12M20 46l12 12"/><path d="M14 64l12-4"/></svg>
+  <svg class="doodle-squiggle" viewBox="0 0 120 30"><path d="M4 18c10-12 18-12 24 0s14 12 22 0 16-12 24 0 14 12 22 0 12-10 20-4"/></svg>
+</div>
+    <div class="proof-sheet">
+      <p class="proof-for">Tailored to <strong>Senior Backend Engineer</strong>, Northwind Freight</p>
+      <p class="proof-name">Priya Raman</p>
+      <p class="proof-role">Backend engineer · Chicago</p>
+      <ul class="proof-lines">
+        <li>Built <del>backend services</del> <ins>event-driven C# services</ins> that move 2 million shipment updates a day.<span class="proof-note">Reworded</span></li>
+        <li>Moved the billing database to SQL Server 2022 with no downtime.<span class="proof-note">Moved up: the job asks for SQL Server</span></li>
+        <li>Cut API response times by 40% <del>on the team</del> <ins>across 12 REST APIs</ins> in ASP.NET Core.<span class="proof-note">Reworded</span></li>
+        <li class="proof-ask">Kafka is asked for. Your resume does not say it.<span class="proof-note">Waits for your yes or no</span></li>
+      </ul>
+    </div>
+    <figcaption id="proof-cap"><span class="tally"><b>3</b> reworded</span><span class="tally"><b>1</b> moved up</span><span class="tally"><b>1</b> waits for you</span><span class="tally"><b>0</b> made up</span><span class="cap-text">Every change is shown to you before the file is made.</span></figcaption>
+  </figure>
+</section>
+
+<section class="more-about" aria-label="About Career Studio">
+  <div class="tablist" role="tablist" aria-label="About Career Studio">
+    <button role="tab" id="t-how" aria-controls="p-how" aria-selected="true" tabindex="0">How it works</button>
+    <button role="tab" id="t-what" aria-controls="p-what" aria-selected="false" tabindex="-1">What it does</button>
+    <button role="tab" id="t-control" aria-controls="p-control" aria-selected="false" tabindex="-1">You stay in control</button>
+    <button role="tab" id="t-free" aria-controls="p-free" aria-selected="false" tabindex="-1">Free or with an account</button>
+    <button role="tab" id="t-faq" aria-controls="p-faq" aria-selected="false" tabindex="-1">Questions</button>
+  </div>
+
+  <div role="tabpanel" id="p-how" aria-labelledby="t-how" class="panel">
+    <div class="cols-how">
+      <ol class="steps">
+        <li><svg class="ic step-ic t-peach" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.4 5.2H6.6c-.9 0-1.6.7-1.6 1.6v12.6c0 .9.7 1.6 1.6 1.6h10.8c.9 0 1.6-.7 1.6-1.6V6.8c0-.9-.7-1.6-1.6-1.6h-1.8"/><rect x="8.4" y="3.4" width="7.2" height="3.6" rx="1.4"/><path d="M8.6 11.4h6.8M8.6 14.6h4.6"/></svg><h2>Paste the job</h2><p>The title and the full description, as the employer wrote them.</p></li>
+        <li><svg class="ic step-ic t-mint" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.8h7.4l4.6 4.6v11.2c0 .9-.7 1.6-1.6 1.6H6.5c-.9 0-1.6-.7-1.6-1.6V5.4c0-.9.7-1.6 1.6-1.6z"/><path d="M13.6 4v4.6h4.6M12 17.6v-6.4M9.4 13.6 12 11l2.6 2.6"/></svg><h2>Upload your resume</h2><p>A Word document or a PDF. A Word file keeps its own look.</p></li>
+        <li><svg class="ic step-ic t-sky" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.8h7.4l4.6 4.6v11.2c0 .9-.7 1.6-1.6 1.6H6.5c-.9 0-1.6-.7-1.6-1.6V5.4c0-.9.7-1.6 1.6-1.6z"/><path d="M13.6 4v4.6h4.6M8.8 14.6l2.2 2.2 4.2-4.6"/></svg><h2>Download it tailored</h2><p>Reworded and reordered for that job, with every change shown to you.</p></li>
+      </ol>
+      <div class="look">
+        <h2>Look around before you sign up</h2>
+        <a class="look-link" href="#"><strong>See real jobs for your role</strong><span>Type a job title or a skill and see the newest listings from the public job sites. You can also get a start on preparing for an interview.</span><span class="go">Open Find jobs<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.2c4.6-.3 9.3-.2 13.6 0M13.8 7.4c1.7 1.7 3.3 3.2 4.9 4.8-1.6 1.6-3.2 3.2-4.9 4.8"/></svg></span></a>
+        <a class="look-link" href="#"><strong>Read a lesson</strong><span>Short lessons told step by step with pictures that move: software, algorithms, project management. The first steps of every lesson are open.</span><span class="go">Open Learn<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.2c4.6-.3 9.3-.2 13.6 0M13.8 7.4c1.7 1.7 3.3 3.2 4.9 4.8-1.6 1.6-3.2 3.2-4.9 4.8"/></svg></span></a>
+      </div>
+    </div>
+  </div>
+
+  <div role="tabpanel" id="p-what" aria-labelledby="t-what" class="panel" hidden>
+    <h2 class="panel-h">Everything for the job hunt, in one place</h2>
+    <dl class="features">
+      <div><dt>A resume for each job</dt><dd>Reworded and reordered for the job you paste, using only what your own resume says.</dd></div>
+      <div><dt>Jobs that fit you</dt><dd>Search new openings by your role and your strongest skills, newest first.</dd></div>
+      <div><dt>How well you match</dt><dd>What each job asks for, set against your profile: what you have and what is missing.</dd></div>
+      <div><dt>Replies to recruiters</dt><dd>A reply written from the recruiter's email, the job and your own facts, for you to send.</dd></div>
+      <div><dt>Interview preparation</dt><dd>What the role really expects, what to study, likely questions, and full answers on request.</dd></div>
+      <div><dt>Courses with moving pictures</dt><dd>Short lessons chosen for your line of work: software, algorithms, project management.</dd></div>
+    </dl>
+  </div>
+
+  <div role="tabpanel" id="p-control" aria-labelledby="t-control" class="panel" hidden>
+    <ul class="promises">
+      <li><strong>Nothing is made up.</strong> A tailored resume rewords and reorders what your own resume says. Anything that would say something new about you waits for your yes or no.</li>
+      <li><strong>You see every change first.</strong> Each change is shown beside what your resume says now. The file is made only after you have looked.</li>
+      <li><strong>Your own resume is never changed.</strong> Every tailored resume is a new copy. The one you uploaded stays as it is.</li>
+      <li><strong>Your name stays out of the AI.</strong> When the AI rewords your resume it is sent the text without your name or contact details.</li>
+      <li><strong>Nothing is sent to employers.</strong> Career Studio never applies for a job or emails a recruiter. It writes; you decide what to send.</li>
+      <li><strong>A free try does not linger.</strong> Work made without an account can be opened for 24 hours and is then deleted.</li>
+    </ul>
+  </div>
+
+  <div role="tabpanel" id="p-free" aria-labelledby="t-free" class="panel" hidden>
+    <h2 class="panel-h">What you get, with and without an account</h2>
+    <p class="muted">An account is free. No card is asked for.</p>
+    <div class="table-scroll" tabindex="0" role="group" aria-label="Comparison, scrolls sideways on a narrow screen">
+      <table class="data-table">
+        <thead><tr><th scope="col"><span class="sr-only">Feature</span></th><th scope="col">Without an account</th><th scope="col">With a free account</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Tailored resumes</th><td>Two, to try it</td><td>For every job you apply to, kept in your library</td></tr>
+          <tr><th scope="row">Job search</th><td>The newest few listings, two searches a day, two of them opened in full</td><td>Every listing, ordered by how well it fits your skills</td></tr>
+          <tr><th scope="row">Interview preparation</th><td>A short preview, twice</td><td>The whole of it for each job, against your own profile, with full answers on request</td></tr>
+          <tr><th scope="row">Lessons</th><td>The first four steps of any lesson</td><td>Every lesson in full, with exercises, and your progress kept</td></tr>
+          <tr><th scope="row">Match and replies</th><td>For your two jobs</td><td>For every job: what it asks for against your profile, and a reply to the recruiter</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div role="tabpanel" id="p-faq" aria-labelledby="t-faq" class="panel" hidden>
+    <div class="faq">
+      <details><summary>Is it free?</summary><p>Yes. Trying it once needs no account, and an account is free with no card asked for. There are daily limits on the AI features so that the service stays free for everyone.</p></details>
+      <details><summary>Will it invent experience I do not have?</summary><p>No. A tailored resume is made from what your own resume says. Where a suggestion would add something your resume does not say today, it is set apart for your yes or no.</p></details>
+      <details><summary>Does it apply for jobs or contact recruiters for me?</summary><p>No. It prepares your resume, a reply and your interview notes. You send them yourself, from your own email, when you are ready.</p></details>
+      <details><summary>What happens to my resume?</summary><p>It is kept in your account so that it can be tailored to each job, and you can delete it. When the AI rewords it, the text is sent without your name or contact details.</p></details>
+      <details><summary>What kind of file can I upload?</summary><p>A Word document or a PDF. A Word document keeps its own layout in the tailored copy; a PDF is rebuilt in a clean standard layout.</p></details>
+      <details><summary>Which jobs does the job search cover?</summary><p>Listings gathered from the public job sites, such as LinkedIn, Indeed and Dice, for the United States. You can also paste any job description from anywhere.</p></details>
+      <details><summary>Who are the lessons for?</summary><p>So far: software developers (system design, JavaScript, TypeScript, C#, data structures and algorithms) and project managers. More lines of work are being added.</p></details>
+      <details><summary>Is the AI always right?</summary><p>No. It is a helper, and it can be wrong. That is why every change to your resume is shown to you first.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="closing" aria-labelledby="close-h">
+<svg class="closing-art" viewBox="0 0 160 120" aria-hidden="true"><path d="M18 70 142 18 104 104 78 78z"/><path d="M142 18 78 78l-6 30 18-22"/><path d="M10 104c14-6 26-6 38 0"/></svg>
+  <div>
+    <h2 id="close-h">Start with one job</h2>
+    <p>Paste a job you want, upload your resume, and see what a version written for that job looks like. It takes a few minutes.</p>
+  </div>
+  <div class="actions"><a class="btn btn-ink" href="#">Create your free account</a><a class="btn" href="#">Look at jobs first</a></div>
+</section>
+
+</main>
+<script>
+(function(){
+  var d=document.documentElement, q=new URLSearchParams(location.search);
+  d.dataset.mode = q.has("dark") || q.get("mode")==="dark" ? "dark" : "light";
+  function sync(){document.querySelectorAll("[data-mode-toggle]").forEach(function(b){b.setAttribute("aria-pressed", d.dataset.mode==="dark"?"true":"false");});}
+  document.addEventListener("click",function(e){
+    var b=e.target.closest&&e.target.closest("[data-mode-toggle]");
+    if(b){d.dataset.mode=d.dataset.mode==="dark"?"light":"dark";sync();}
+    var tab=e.target.closest&&e.target.closest("[role=tab]");
+    if(tab){var list=tab.closest("[role=tablist]");list.querySelectorAll("[role=tab]").forEach(function(x){x.setAttribute("aria-selected",x===tab?"true":"false");x.tabIndex=x===tab?0:-1;var pn=document.getElementById(x.getAttribute("aria-controls")||"");if(pn)pn.hidden=x!==tab;});}
+  });
+  document.addEventListener("keydown",function(e){
+    var tab=e.target.closest&&e.target.closest("[role=tab]"); if(!tab) return;
+    var tabs=[].slice.call(tab.closest("[role=tablist]").querySelectorAll("[role=tab]")), i=tabs.indexOf(tab);
+    var n=e.key==="ArrowRight"?i+1:e.key==="ArrowLeft"?i-1:e.key==="Home"?0:e.key==="End"?tabs.length-1:null;
+    if(n===null) return; e.preventDefault(); var to=tabs[(n+tabs.length)%tabs.length]; to.click(); to.focus();
+  });
+  sync();
+})();
+</script>
+</body>
+</html>

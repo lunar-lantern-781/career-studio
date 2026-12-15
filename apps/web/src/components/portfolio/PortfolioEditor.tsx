@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Segmented } from "../Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import {
   DESIGN_LABELS,
@@ -19,6 +20,7 @@ import {
   type PortfolioDesign,
 } from "@/lib/portfolio";
 import { AppShell } from "../AppShell";
+import { Tabs } from "../Tabs";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
 import { PortfolioPage } from "./PortfolioPage";
@@ -240,14 +242,6 @@ export function PortfolioEditor() {
     setSection(next);
     if (focus) sectionRefs.current[next]?.focus();
   };
-  const onSectionKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const ids = SECTIONS.map((t) => t.id);
-    const at = ids.indexOf(section);
-    const to = e.key === "Home" ? 0 : e.key === "End" ? ids.length - 1 : (at + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length;
-    chooseSection(ids[to] ?? "about", true);
-  };
   const panel = (id: Section) => ({ role: "tabpanel" as const, id: `pf-panel-${id}`, "aria-labelledby": `pf-tab-${id}`, hidden: section !== id });
 
   const address = typeof window === "undefined" ? "" : `${window.location.origin}/p/${portfolio.slug}`;
@@ -327,35 +321,31 @@ export function PortfolioEditor() {
       )}
 
       <div className="pf-layout" data-pane={pane}>
-      <div className="tabs pf-panes" role="group" aria-label="Show">
-        <button type="button" aria-pressed={pane === "edit"} onClick={() => setPane("edit")}>
-          Edit
-        </button>
-        <button type="button" aria-pressed={pane === "preview"} onClick={() => setPane("preview")}>
-          Preview
-        </button>
-      </div>
+
+      <Segmented
+        className="pf-panes"
+        label="Show"
+        options={[
+          { id: "edit", label: "Edit" },
+          { id: "preview", label: "Preview" },
+        ]}
+        value={pane}
+        onChange={(id) => setPane(id as "edit" | "preview")}
+      />
 
         <form className="profile pf-form" onSubmit={(e) => void save(e)} noValidate>
-          <div className="job-tabs pf-tabs" role="tablist" aria-label="Parts of the portfolio" onKeyDown={onSectionKey}>
-            {SECTIONS.map((t) => (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  sectionRefs.current[t.id] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`pf-tab-${t.id}`}
-                aria-selected={section === t.id}
-                aria-controls={`pf-panel-${t.id}`}
-                tabIndex={section === t.id ? 0 : -1}
-                onClick={() => chooseSection(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            wrap
+            label="Parts of the portfolio"
+            tabs={SECTIONS}
+            value={section}
+            onChange={(id) => chooseSection(id as Section)}
+            tabRef={(id, el) => {
+              sectionRefs.current[id as Section] = el;
+            }}
+            tabPrefix="pf-tab"
+            panelPrefix="pf-panel"
+          />
           <div {...panel("about")}>
           <section className="card" aria-labelledby="pf-e-about">
             <h2 id="pf-e-about">About you</h2>

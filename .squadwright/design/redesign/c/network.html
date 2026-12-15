@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network · Career Studio (direction C)</title>
+<link rel="stylesheet" href="c.css">
+<script>if(/dark/.test(location.search))document.documentElement.dataset.theme='dark'</script>
+<style>
+.tabs { margin-top: 20px; border-bottom-color: var(--ink); }
+.layout { display: grid; grid-template-columns: 380px minmax(0,1fr); gap: 48px; margin-top: 24px; align-items: start; }
+.list-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.list-head h2 { font-size: 21px; }
+.letter { font: 500 13px var(--serif); font-style: italic; color: var(--ink-3); padding: 14px 0 4px; }
+.people { list-style: none; margin: 0; padding: 0; }
+.people a { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 12px; padding: 10px 12px; margin: 0 -12px; text-decoration: none; border-bottom: 1px solid var(--rule); }
+.people a:hover { background: var(--paper-2); }
+.people a[aria-current="true"] { background: var(--paper-2); box-shadow: inset 3px 0 0 var(--accent); }
+.people b { font-weight: 600; }
+.people .sub { grid-column: 1; font-size: 13px; color: var(--ink-2); }
+.people .due { grid-row: 1 / 3; grid-column: 2; align-self: center; font-size: 12px; color: var(--accent); font-weight: 600; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--ink); padding: 28px 32px 32px; }
+.card-head { display: flex; justify-content: space-between; align-items: start; gap: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--rule); }
+.card-head h2 { font-size: 30px; }
+.card-head p { color: var(--ink-2); margin-top: 4px; }
+.card-head .actions { gap: 10px 18px; }
+.grid { display: grid; grid-template-columns: minmax(0,1fr) 260px; gap: 40px; padding-top: 22px; }
+dl.facts { margin: 0; display: grid; grid-template-columns: 120px 1fr; gap: 0; font-size: 14px; }
+dl.facts dt, dl.facts dd { padding: 9px 0; border-bottom: 1px solid var(--rule); margin: 0; }
+dl.facts dt { color: var(--ink-3); }
+.side { display: grid; gap: 22px; align-content: start; }
+.side h3 { font: 600 13px var(--sans); margin-bottom: 6px; }
+.rem { border-left: 3px solid var(--accent); padding-left: 12px; font-size: 14px; }
+.rem p { color: var(--ink-2); }
+.rem .actions { margin-top: 8px; gap: 14px; font-size: 13.5px; }
+@media (max-width: 700px) {
+  .tabs { margin: 16px -20px 0; padding: 0 20px; gap: 22px; }
+  .layout { grid-template-columns: 1fr; gap: 24px; }
+  .detail { display: none; }
+}
+
+.layout { gap: 20px; margin-top: 16px; }
+.tabs { margin-top: 0; }
+.lst { background: var(--pane); border-radius: var(--r-pane); box-shadow: var(--shadow); padding: 18px 20px; }
+.list-head h2 { font-size: 17px; }
+.letter { font-family: var(--sans); font-style: normal; font-weight: 700; font-size: 11.5px; color: var(--ink-3); }
+.people a { border-radius: var(--r-control); border-bottom: 0; }
+.people a[aria-current="true"] { background: var(--accent-wash); box-shadow: inset 3px 0 0 var(--accent); }
+.people .due { background: var(--accent-wash); padding: 2px 8px; border-radius: 999px; }
+.card { border: 0; border-radius: var(--r-pane); box-shadow: var(--shadow); }
+.card-head h2 { font-size: 24px; }
+.rem { border-left: 0; background: var(--accent-wash); border-radius: var(--r-control); padding: 12px 14px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<aside class="rail" aria-label="Career Studio">
+  <a class="wordmark" href="#">Career Studio</a>
+  <nav class="nav" aria-label="Primary"><a href="#">Find jobs</a><a href="#">My jobs<span class="c">4</span></a><a href="#">Interview prep</a><a href="#" aria-current="page">Network<span class="c due">2 due</span></a><a href="#">Learn</a><a href="#">Portfolio</a></nav>
+  <div class="mast-end">
+    <button type="button" class="hide-phone" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'" aria-label="Switch between light and dark">Light / dark</button>
+    <a href="#" aria-label="Settings" class="hide-phone">Settings</a>
+    <a href="#" class="avatar" data-initials="PR" aria-label="Profile, Priya Raman"><span class="hide-phone">Priya Raman</span></a>
+  </div>
+</aside>
+
+<main id="main" class="page">
+  <p class="crumb"><a href="#">Home</a> / Network</p>
+  <div class="head">
+    <div><h1 class="t-h1">Network</h1><p class="lead">The recruiters and hiring contacts for your jobs: find them, keep them, and write to them. Messages are written from your own profile; you send them yourself.</p></div>
+    <div class="head-aside"><dl><dt>Contacts</dt><dd>6</dd><dt>Reminders due</dt><dd style="color:var(--accent);font-weight:600">2</dd></dl></div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Network">
+    <button role="tab" aria-selected="true">Contacts <span class="n">6</span></button>
+    <button role="tab" aria-selected="false" tabindex="-1">Find recruiters</button>
+    <button role="tab" aria-selected="false" tabindex="-1">Messages <span class="n">3</span></button>
+    <button role="tab" aria-selected="false" tabindex="-1">Reminders <span class="n">2</span></button>
+  </div>
+
+  <div class="layout">
+    <section class="lst" aria-labelledby="yc">
+      <div class="list-head"><h2 id="yc">Your contacts</h2><button type="button" class="btn btn-sm">Add someone</button></div>
+      <p class="letter" aria-hidden="true">C</p>
+      <ul class="people">
+        <li><a href="#"><b>Marcus Chen</b><span class="sub">Engineering Manager · Fabrikam Health</span></a></li>
+      </ul>
+      <p class="letter" aria-hidden="true">O</p>
+      <ul class="people">
+        <li><a href="#"><b>Ada Okafor</b><span class="sub">Talent Partner · Northwind Logistics</span><span class="due">Due today</span></a></li>
+      </ul>
+      <p class="letter" aria-hidden="true">P</p>
+      <ul class="people">
+        <li><a href="#"><b>Sam Patel</b><span class="sub">Recruiter, agency · Hays</span></a></li>
+      </ul>
+      <p class="letter" aria-hidden="true">R</p>
+      <ul class="people">
+        <li><a href="#"><b>Leah Romero</b><span class="sub">Technical Recruiter · Adventure Works</span></a></li>
+      </ul>
+      <p class="letter" aria-hidden="true">W</p>
+      <ul class="people">
+        <li><a href="#" aria-current="true"><b>Dana Whitfield</b><span class="sub">Senior Technical Recruiter · Contoso Bank</span><span class="due">Due Thu</span></a></li>
+        <li><a href="#"><b>Tom Wu</b><span class="sub">Hiring Manager · Contoso Bank</span></a></li>
+      </ul>
+    </section>
+
+    <article class="card detail" aria-labelledby="dn">
+      <div class="card-head">
+        <div><h2 id="dn">Dana Whitfield</h2><p>Senior Technical Recruiter at Contoso Bank</p></div>
+        <div class="actions"><button type="button" class="btn btn-primary btn-sm">Write a message</button><button type="button" class="link">Edit</button><button type="button" class="link link-danger">Remove</button></div>
+      </div>
+      <div class="grid">
+        <dl class="facts">
+          <dt>They are</dt><dd>Recruiter at the company</dd>
+          <dt>Email</dt><dd><a href="#">dana.whitfield@contoso.com</a></dd>
+          <dt>Profile address</dt><dd><a href="#">linkedin.com/in/danawhitfield</a></dd>
+          <dt>Location</dt><dd>Charlotte, NC</dd>
+          <dt>Recruits for</dt><dd>Software engineers, payments and platform</dd>
+          <dt>Job</dt><dd><label class="sr-only" for="tie">Tie to one of your jobs</label><select id="tie" style="height:32px;font-size:13px"><option>Tie to one of your jobs…</option><option selected>Senior Backend Engineer, Payments · Contoso Bank</option></select></dd>
+        </dl>
+        <div class="side">
+          <div class="rem">
+            <h3>Reminder</h3>
+            <p>Follow up on Thursday, Dec 17: ask about the second round.</p>
+            <div class="actions"><button type="button" class="link">Done</button><button type="button" class="link">Change</button></div>
+          </div>
+          <div><label for="nt">Notes</label><textarea id="nt" rows="5">Replied within a day to my first message. Prefers a call over email. Team lead is Tom Wu.</textarea><p class="hint">Saved as you type.</p></div>
+        </div>
+      </div>
+    </article>
+  </div>
+</main>
+<nav class="tabbar" aria-label="Primary, phone"><a href="#">Find jobs</a><a href="#">My jobs</a><a href="#">Prep</a><a href="#" aria-current="page">Network</a><a href="#">More</a></nav>
+</body>
+</html>

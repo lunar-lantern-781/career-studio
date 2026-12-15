@@ -59,12 +59,12 @@ test.describe("Learning Studio", () => {
     await expect(page).toHaveURL(/\/learn\/system-design\/what-happens-when-you-open-a-page$/);
     await expect(page.getByRole("heading", { level: 1, name: "What happens when you open a page" })).toBeVisible();
     await expect(page.getByRole("list", { name: "About this lesson" }).getByRole("listitem")).toHaveText(["8 min", "Beginner", "8 steps"]);
-    // The back arrow leads up a level each time: lesson, course, Learn, and from there Home.
+    // The back arrow leads up a level each time: lesson, course, Learn, and from there the logo leads Home.
     await page.getByRole("link", { name: "Back to System design" }).click();
     await expect(page).toHaveURL(/\/learn\/system-design$/);
     await page.getByRole("link", { name: "Back to Learn" }).click();
     await expect(page).toHaveURL(/\/learn$/);
-    await page.getByRole("link", { name: "Back to Home" }).click();
+    await page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i }).click();
     await expect(page).toHaveURL(/\/home$/);
   });
 

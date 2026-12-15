@@ -6,7 +6,8 @@ import { hasAccount, keptFor } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
 import { HomePage } from "./HomePage";
-import { HomeScene } from "./HomeScene";
+import { HeroProof } from "./HeroProof";
+import { Icon } from "./icons";
 
 /** The questions a first-time visitor asks, answered as the application really behaves. */
 const FAQ = [
@@ -66,9 +67,17 @@ function Landing() {
   return (
     <AppShell>
       <div className="landing">
-        <section className="home-hero landing-hero" aria-labelledby="landing-heading">
-          <div className="home-hero-text">
-          <h1 id="landing-heading">A resume written for each job</h1>
+        <section className="dh-hero landing-hero" aria-labelledby="landing-heading">
+          <div className="dh-hero-text">
+          <h1 id="landing-heading">
+            A resume written{" "}
+            <span className="dh-mark">
+              for each job
+              <svg className="dh-scribble" viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M4 12c60-7 130-9 200-6 30 1 62 3 92 6" />
+              </svg>
+            </span>
+          </h1>
           <p className="landing-lead">
             Paste a job description, upload your resume, and download a copy tailored to that job. It only uses what your resume already says:
             nothing is made up.
@@ -144,23 +153,26 @@ function Landing() {
             </>
           )}
           </div>
-          <HomeScene match={null} />
+          <HeroProof />
         </section>
 
         {/* How it works, straight after the promise: three steps, in the order they happen. */}
         <section className="landing-steps" aria-label="How it works">
           <div className="card">
             <span className="landing-step-number" aria-hidden="true">1</span>
+            <Icon name="paste" size={26} className="dh-step-icon" />
             <h2>1. Paste the job</h2>
             <p className="muted">The title and the full description, as the employer wrote them.</p>
           </div>
           <div className="card">
             <span className="landing-step-number" aria-hidden="true">2</span>
+            <Icon name="upload" size={26} className="dh-step-icon" />
             <h2>2. Upload your resume</h2>
             <p className="muted">A Word document or a PDF. A Word file keeps its own look.</p>
           </div>
           <div className="card">
             <span className="landing-step-number" aria-hidden="true">3</span>
+            <Icon name="download" size={26} className="dh-step-icon" />
             <h2>3. Download it tailored</h2>
             <p className="muted">Reworded and reordered for that job, with every change shown to you.</p>
           </div>
@@ -288,8 +300,13 @@ function Landing() {
           ))}
         </section>
 
-        <section className="home-hero landing-close" aria-labelledby="landing-close-heading">
-          <div className="home-hero-text">
+        <section className="dh-close landing-close" aria-labelledby="landing-close-heading">
+          <svg className="dh-close-art" viewBox="0 0 160 120" aria-hidden="true">
+            <path d="M18 70 142 18 104 104 78 78z" />
+            <path d="M142 18 78 78l-6 30 18-22" />
+            <path d="M10 104c14-6 26-6 38 0" />
+          </svg>
+          <div className="dh-close-text">
             <h2 id="landing-close-heading">Start with one job</h2>
             <p>Paste a job you want, upload your resume, and see what a version written for that job looks like. It takes a few minutes.</p>
             <div className="reply-actions">

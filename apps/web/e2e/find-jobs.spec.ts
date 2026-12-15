@@ -215,6 +215,53 @@ test.describe("Find jobs", () => {
     }
   });
 
+  test("a listing opens its description from anywhere on the card; its buttons keep their own action", async ({ page }) => {
+    await standIn(page, [job("1"), job("2", { title: "Platform Engineer" })]);
+    await page.goto("/find-jobs");
+    await expect(page.getByRole("heading", { level: 2, name: "2 jobs" })).toBeVisible();
+    const card = page.getByRole("listitem").filter({ hasText: "Contoso Mutual" }).first();
+    const title = card.getByRole("button", { name: "Senior Backend Engineer", exact: true });
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    // The empty top-left corner of the card (not the title) opens it.
+    await card.click({ position: { x: 4, y: 4 } });
+    await expect(title).toHaveAttribute("aria-expanded", "true");
+    await expect(card.locator("details")).toHaveJSProperty("open", true);
+    await card.click({ position: { x: 4, y: 4 } });
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    // A button inside does only its own action: Prepare does not open the description.
+    await page.route("**/api/v1/positions", (route) => route.abort());
+    await card.getByRole("button", { name: /^Prepare for the interview/ }).click();
+    await expect(title).toHaveAttribute("aria-expanded", "false");
+    await expectNoA11yViolations(page);
+  });
+
+  test("a link with ?job= shows the kept latest listing, scrolled to and opened, without spending a search", async ({ page }) => {
+    const searched: string[] = [];
+    await page.route("**/api/v1/job-search/defaults", (route) =>
+      route.fulfill({ json: { configured: true, keywords: "Backend Engineer", location: "Chicago, IL", skillWords: "C#", searchesLeftToday: 15, skills: 6 } }),
+    );
+    await page.route("**/api/v1/job-search?*", (route) => {
+      searched.push(route.request().url());
+      return route.abort();
+    });
+    await page.route("**/api/v1/job-search/latest", (route) =>
+      route.fulfill({ json: { configured: true, canSearch: true, items: [job("a1"), job("b2", { title: "Platform Engineer", company: "Lakeshore Credit" })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 2 } }),
+    );
+    await page.goto("/find-jobs?job=b2");
+    const card = page.getByRole("listitem").filter({ hasText: "Lakeshore Credit" });
+    await expect(card.getByRole("button", { name: "Platform Engineer", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(card.locator("details")).toHaveJSProperty("open", true);
+    await expect(card).toBeInViewport();
+    expect(searched).toEqual([]);
+
+    // An id that is not there leaves the normal page, with the normal search.
+    await page.unroute("**/api/v1/job-search?*");
+    await standIn(page, [job("1")]);
+    await page.goto("/find-jobs?job=nope");
+    await expect(page.getByRole("heading", { level: 2, name: "1 job" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Senior Backend Engineer", exact: true })).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("a search of one's own is checked, sent, and says when nothing or a limit comes back", async ({ page }) => {
     const asked: string[] = [];
     await standIn(page, [], asked);

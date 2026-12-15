@@ -25,7 +25,7 @@ export function HomeJobEmails() {
         <p>Found for you and ready to add to My jobs.</p>
       </div>
       <div className="actions">
-        <Link className="btn btn-sm btn-primary" href="/job-emails">
+        <Link className="btn btn-sm" href="/job-emails">
           See {count === 1 ? "it" : "them"}
         </Link>
       </div>

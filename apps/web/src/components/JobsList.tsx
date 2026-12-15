@@ -20,12 +20,14 @@ import {
   type PositionForm,
   type PositionSummary,
   type ResumeChoice,
+  type Stage,
   type TailorMode,
   type TailorStep,
   stageOf,
   versionsLabel,
 } from "@/lib/jobs";
 import { StageSelect } from "./StageSelect";
+import { Avatar, type AvatarTone } from "./Avatar";
 import { checkResumeFile } from "@/lib/profile";
 import { keptFor } from "@/lib/account";
 import { takeHandoff } from "@/lib/jobSearch";
@@ -42,6 +44,9 @@ const EMPTY: PositionForm = { title: "", clientName: "", description: "", keywor
 const countWord = (n: number) => ["no", "one", "two", "three"][n] ?? String(n);
 
 /** Jobs: describe a position, and the app compares it with the profile and proposes a tailored resume for it. */
+/** The pastel a job's tile takes from where it stands: sky for saved, peach in motion, mint for an offer, plain when closed. */
+const STAGE_TONE: Record<Stage, AvatarTone> = { saved: "sky", applied: "peach", interviewing: "peach", offer: "mint", closed: "plain" };
+
 export function JobsList() {
   const router = useRouter();
   const [state, setState] = useState<LoadState>({ kind: "loading" });
@@ -396,9 +401,10 @@ export function JobsList() {
               ) : (
                 <ul className="resume-list" aria-label="Your positions">
                   {state.items.map((p) => (
-                    <li key={p.id} className="resume-row">
+                    <li key={p.id} className="resume-row is-row">
+                      <Avatar name={p.clientName ?? p.title} tone={STAGE_TONE[stageOf(p)]} />
                       <div className="info">
-                        <Link className="name" href={`/jobs/${p.id}`}>
+                        <Link className="name row-main" href={`/jobs/${p.id}`}>
                           {p.title}
                         </Link>
                         <div className="meta">

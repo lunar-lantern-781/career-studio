@@ -909,6 +909,9 @@ test.describe("Jobs", () => {
       await expect(changes.nth(1)).toContainText("Not used");
       await expect(panel.getByRole("checkbox")).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Propose again" })).toBeVisible();
+      // Back to the top first: the test tool's own scroll for the click above ignores the bar's scroll padding and leaves the
+      // length dropdown under the fixed top bar, which axe then reads as two overlapping targets (Sprint 01, layout shift).
+      await page.evaluate(() => window.scrollTo(0, 0));
       await expectNoA11yViolations(page);
 
       // The created resume can be downloaded again in the other format.
@@ -1205,6 +1208,19 @@ test.describe("Jobs", () => {
       await expect(panel.getByRole("button", { name: "Create and preview" })).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Propose again" })).toBeVisible();
     });
+  });
+
+  test("a row in My jobs opens the job from anywhere on it; its Delete button only asks to delete", async ({ page, request }) => {
+    const title = unique("Whole row");
+    const id = await createPosition(request, title);
+    await page.goto("/jobs");
+    const row = page.getByRole("listitem").filter({ hasText: title });
+    await row.getByRole("button", { name: new RegExp(`^Delete ${title}`) }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page).toHaveURL(/\/jobs$/);
+    await page.keyboard.press("Escape");
+    await row.click({ position: { x: 4, y: 4 } });
+    await expect(page).toHaveURL(new RegExp(`/jobs/${id}$`));
   });
 });
 

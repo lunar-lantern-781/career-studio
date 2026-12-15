@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { dueLabel, type NetworkOverview, type Outreach, type Reminder, type SavedContact } from "@/lib/network";
 import { AppShell } from "../AppShell";
+import { Tabs } from "../Tabs";
 import { ContactsPanel } from "./Contacts";
 import { FindRecruiters } from "./FindRecruiters";
 import { OutreachCard } from "./Outreach";
@@ -62,13 +63,6 @@ export function NetworkPage() {
     window.history.replaceState(null, "", next === "contacts" ? window.location.pathname : `#${next}`);
     if (focus) refs.current[next]?.focus();
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const at = TABS.findIndex((t) => t.id === tab);
-    const to = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : (at + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
-    choose(TABS[to]!.id, true);
-  };
   const changed = (c: SavedContact) => {
     setContacts((list) => (list ?? []).some((x) => x.id === c.id) ? (list ?? []).map((x) => (x.id === c.id ? c : x)) : [c, ...(list ?? [])]);
     api.networkOverview().then((r) => setOverview(r.data)).catch(() => undefined);
@@ -91,16 +85,21 @@ export function NetworkPage() {
         )}
       </div>
 
-      <div className="job-tabs" role="tablist" aria-label="Network" onKeyDown={onKey}>
-        {TABS.map((t) => (
-          <button key={t.id} ref={(el) => { refs.current[t.id] = el; }} type="button" role="tab" id={`net-tab-${t.id}`} aria-selected={tab === t.id}
-            aria-controls={`net-panel-${t.id}`} tabIndex={tab === t.id ? 0 : -1} onClick={() => choose(t.id)}>
-            {t.label}
-            {t.id === "contacts" && contacts && <span className="tab-note">{contacts.length}</span>}
-            {t.id === "reminders" && overview && overview.remindersDue > 0 && <span className="tab-note">{overview.remindersDue}</span>}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Network"
+        tabs={TABS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          note: t.id === "contacts" ? (contacts ? contacts.length : undefined) : t.id === "reminders" && overview && overview.remindersDue > 0 ? overview.remindersDue : undefined,
+        }))}
+        value={tab}
+        onChange={(id) => choose(id as Tab)}
+        tabRef={(id, el) => {
+          refs.current[id as Tab] = el;
+        }}
+        tabPrefix="net-tab"
+        panelPrefix="net-panel"
+      />
 
       {problem && (
         <div className="notice error" role="alert">

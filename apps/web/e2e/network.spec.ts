@@ -163,6 +163,26 @@ test.describe("Network", () => {
     await expect(page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").first()).toContainText("A recruiter is named on this job");
   });
 
+  test("a saved contact on a job's Recruiters tab opens in Network from anywhere on the row; Write keeps its own action", async ({ page, request }) => {
+    const job = (await (await request.post("/api/v1/positions", { headers, data: { title: unique("Row Engineer"), clientName: "Fabrikam Robotics", description: "Build robot software in C++ for the arms that move parts across the line, and keep them safe." } })).json()) as { id: string };
+    const cid = "0190a000-0000-7000-8000-000000000001";
+    try {
+      await page.route(`**/api/v1/positions/${job.id}/recruiters`, (route) => route.fulfill({ json: {
+        confirmed: [], fromEmail: [], atCompany: [], search: [], company: "Fabrikam Robotics",
+        saved: [{ id: cid, name: "Dana Lee", title: "Recruiter", company: "Fabrikam Robotics", kind: "job_contact", stage: "saved", messages: 0 }],
+      } }));
+      await page.goto(`/jobs/${job.id}`);
+      await page.getByRole("group", { name: "Next steps" }).getByRole("button", { name: "Find recruiters" }).click();
+      const row = page.getByRole("list", { name: "Your contacts for this job" }).getByRole("listitem");
+      await row.getByRole("button", { name: /^Write to Dana Lee/ }).click();
+      await expect(page).toHaveURL(new RegExp(`/jobs/${job.id}`));
+      await row.click({ position: { x: 4, y: 4 } });
+      await expect(page).toHaveURL(new RegExp(`/network#contact=${cid}`));
+    } finally {
+      await request.delete(`/api/v1/positions/${job.id}`, { headers });
+    }
+  });
+
   test("networking belongs to an account", async ({ browser }) => {
     const visitor = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
     await visitor.goto("/network");

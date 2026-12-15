@@ -1,0 +1,1510 @@
+/* Career Studio, redesign D: screen styles (Find jobs, My jobs, job page, Network, Profile, Resumes). Owner: developer 2. Loaded after globals.css. */
+
+/* ==================================================================================================
+   Shared by the screens below: initials tiles (Avatar),
+   the muted hint dot. Each pastel keeps one meaning: peach where you are, mint have it, sky information, butter
+   waits for you, rose delete only.
+   ================================================================================================== */
+.avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  background: var(--surface-2);
+  color: var(--text-2);
+  user-select: none;
+}
+.avatar.is-round {
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+}
+.avatar.is-large {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+.avatar.tone-peach { background: var(--peach); color: var(--peach-ink); }
+.avatar.tone-mint { background: var(--mint); color: var(--mint-ink); }
+.avatar.tone-sky { background: var(--sky); color: var(--sky-ink); }
+.avatar.tone-butter { background: var(--butter); color: var(--butter-ink); }
+
+/* ==================================================================================================
+   Find jobs
+   ================================================================================================== */
+.find-form {
+  display: grid;
+  grid-template-columns: 1.3fr 1.3fr 1.1fr 0.9fr auto auto;
+  align-items: end;
+  gap: var(--s-3) var(--s-4);
+  padding: var(--s-5);
+  margin-bottom: var(--s-3);
+}
+.find-form .field.grow {
+  flex: none;
+}
+.find-form .field-msg {
+  grid-column: auto;
+}
+.find-remote {
+  min-height: 46px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.find-form .btn-ink {
+  min-height: 46px;
+  padding: 0 28px;
+}
+#find-skills-note,
+.find-note {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 0 0 var(--s-5) var(--s-2);
+}
+#find-skills-note::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mint-line);
+  transform: translateY(-1px);
+}
+@media (min-width: 1021px) {
+  /* The sources are a rail beside the listings; narrower, they are a sideways strip above them. */
+  section[aria-labelledby="find-results"] {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    column-gap: var(--s-6);
+    align-items: start;
+  }
+  section[aria-labelledby="find-results"] > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+  section[aria-labelledby="find-results"] > .find-tabs {
+    grid-column: 1;
+    grid-row: 1 / span 40;
+    position: sticky;
+    top: calc(68px + var(--s-5));
+    margin: 0;
+    overflow: visible;
+  }
+  .find-tabs .tabs {
+    display: grid;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+    white-space: normal;
+  }
+  .find-tabs .tabs button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 42px;
+    padding: 0 var(--s-3) 0 var(--s-4);
+    border-radius: 14px;
+    text-align: left;
+  }
+}
+.find-tabs {
+  margin-bottom: var(--s-4);
+}
+.find-tabs .small-h {
+  padding-left: var(--s-3);
+  margin-bottom: var(--s-2);
+}
+.find-tabs .tabs button {
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  font-weight: 600;
+  min-height: 42px;
+  border-radius: 14px;
+}
+.find-tabs .tabs button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.find-tabs .tabs button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
+}
+.find-tab-count {
+  min-width: 28px;
+  margin-left: var(--s-2);
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  text-align: center;
+  font-size: var(--t-xs);
+  font-weight: 750;
+}
+.find-tabs .tabs button[aria-pressed="true"] .find-tab-count {
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+.find-results-head h2 {
+  font-size: var(--t-lg);
+}
+.find-count {
+  flex-basis: auto;
+  order: 2;
+}
+.find-sort {
+  margin-left: auto;
+  order: 3;
+}
+.find-sort .input {
+  min-height: 38px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.find-list {
+  gap: var(--s-4);
+}
+.find-job {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: var(--s-4);
+  row-gap: 4px;
+  padding: var(--s-5);
+  transition: box-shadow var(--dur, 160ms) var(--ease, ease), border-color var(--dur, 160ms);
+}
+.find-job:hover {
+  box-shadow: var(--shadow-2);
+  border-color: var(--line-strong);
+}
+.find-job > .avatar {
+  grid-row: 1 / span 4;
+  grid-column: 1;
+}
+.find-job > :not(.avatar) {
+  grid-column: 2;
+  min-width: 0;
+}
+.find-job h3 {
+  font-size: 19px;
+}
+.find-facts {
+  color: var(--text-2);
+  font-size: var(--t-sm);
+}
+.find-facts .co-name {
+  font-weight: 650;
+  color: var(--text);
+}
+.pay-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.find-direct {
+  width: max-content;
+  padding: 1px 10px;
+  border-radius: var(--r-pill);
+  background: var(--sky);
+  color: var(--sky-ink);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+.find-contact {
+  color: var(--text-2);
+}
+.find-skills-label {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.find-skills {
+  margin-top: var(--s-2);
+}
+.find-skill {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--mint);
+  color: var(--mint-ink);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.find-description {
+  margin-top: var(--s-2);
+}
+.find-description summary {
+  width: max-content;
+  padding: 2px 10px 2px 6px;
+  margin-left: -6px;
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  font-weight: 650;
+}
+.find-description summary:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.find-job .reply-actions {
+  margin-top: var(--s-3);
+  padding-top: var(--s-4);
+  border-top: 1.5px dashed var(--line);
+}
+.find-job .notice {
+  margin-top: var(--s-3);
+}
+.find-more-open {
+  margin-bottom: var(--s-4);
+}
+.find-pages {
+  margin-top: var(--s-5);
+}
+@media (max-width: 1020px) {
+  .find-form {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .find-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .find-tabs .small-h {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .find-form {
+    grid-template-columns: 1fr 1fr;
+    padding: var(--s-4);
+    gap: var(--s-3);
+  }
+  .find-form > .field.grow:nth-child(-n + 3),
+  .find-form > .field-msg {
+    grid-column: 1 / -1;
+  }
+  .find-remote {
+    grid-column: 1;
+  }
+  .find-form .btn-ink {
+    grid-column: 2;
+  }
+  #find-skills-note {
+    display: none;
+  }
+  .find-tabs .tabs {
+    gap: 6px;
+    padding: 0 0 4px;
+    border: 0;
+    background: none;
+    white-space: nowrap;
+  }
+  .find-tabs .tabs button {
+    flex: none;
+    gap: var(--s-2);
+    border-radius: var(--r-pill);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  .find-job {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding: var(--s-4);
+  }
+  .find-job > .avatar {
+    width: 40px;
+    height: 40px;
+  }
+  .find-job .reply-actions .btn {
+    flex: 1 1 auto;
+  }
+  .find-sort {
+    margin-left: 0;
+  }
+}
+
+/* ==================================================================================================
+   My jobs: history first; the Tailor panel is a peach-headed sheet beside it (a full-screen sheet on a phone)
+   ================================================================================================== */
+.jobs-layout {
+  gap: var(--s-5);
+}
+@media (min-width: 1000px) {
+  .jobs-layout[data-open] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  }
+}
+.jobs-layout > * {
+  min-width: 0;
+}
+.jobs-layout .resume-list {
+  gap: 2px;
+}
+.jobs-layout .resume-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 4px var(--s-3);
+  align-items: start;
+  padding: var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  box-shadow: none;
+}
+.jobs-layout .resume-row:hover {
+  background: var(--surface-2);
+  transform: none;
+  box-shadow: none;
+}
+.jobs-layout .resume-row > .avatar {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.jobs-layout .resume-row > .info,
+.jobs-layout .resume-row > .row-actions {
+  grid-column: 2;
+  min-width: 0;
+}
+.jobs-layout .resume-row .name {
+  font-weight: 700;
+  text-decoration: none;
+}
+.jobs-layout .resume-row a.name:hover {
+  text-decoration: underline;
+}
+.jobs-layout .resume-row .meta {
+  color: var(--text-2);
+  font-size: var(--t-xs);
+}
+.jobs-layout .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: 6px;
+}
+.jobs-layout .row-actions .btn-danger {
+  margin-left: auto;
+}
+.score-badge {
+  border-color: var(--mint-line);
+  background: var(--mint);
+  color: var(--mint-ink);
+  font-weight: 750;
+}
+.jobs-history .notice,
+.jobs-layout > section.card > .hint {
+  border-radius: 14px;
+}
+
+/* The stage chosen for a job or a contact keeps its meaning in the select. */
+.input.stage-select {
+  min-height: 36px;
+  padding-block: 4px;
+  border-left-width: 1.5px;
+  border-radius: var(--r-pill);
+  font-size: var(--t-sm);
+  font-weight: 600;
+}
+.input.stage-select.is-saved { background-color: var(--sky); color: var(--sky-ink); border-color: var(--sky-line); }
+.input.stage-select.is-applied,
+.input.stage-select.is-interviewing { background-color: var(--peach); color: var(--peach-ink); border-color: var(--peach-line); }
+.input.stage-select.is-offer { background-color: var(--mint); color: var(--mint-ink); border-color: var(--mint-line); }
+.input.stage-select.is-closed { background-color: var(--surface-2); color: var(--text-2); border-color: var(--line-strong); }
+
+/* The sheet */
+.jobs-panel > .card {
+  padding: 0 0 var(--s-5);
+  gap: var(--s-4);
+  overflow: clip;
+  border-color: var(--peach-line);
+  box-shadow: var(--shadow-3);
+}
+.jobs-panel .jobs-panel-head {
+  align-items: center;
+  flex-wrap: nowrap;
+  padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5);
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+.jobs-panel .jobs-panel-head h2 {
+  color: inherit;
+  font-size: 19px;
+}
+.jobs-panel .jobs-panel-close {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--peach-ink);
+}
+.jobs-panel .jobs-panel-close:hover {
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  border-color: transparent;
+}
+.jobs-panel > .card > :not(.jobs-panel-head) {
+  margin-inline: var(--s-5);
+}
+.jobs-panel > .card > form,
+.jobs-panel .card > form.stack {
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+}
+.jobs-panel .choice-group {
+  gap: var(--s-2);
+}
+.jobs-panel .choice-group legend {
+  margin-bottom: var(--s-2);
+}
+.jobs-panel .choice-group .choice {
+  padding: 8px 14px 8px 10px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  font-size: var(--t-sm);
+}
+.jobs-panel .choice-group .choice:has(input:checked) {
+  background: var(--peach);
+  border-color: var(--peach-line);
+  color: var(--peach-ink);
+}
+.jobs-panel .options {
+  padding: 0;
+  border: 0;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+.jobs-panel .options > summary {
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-md);
+}
+.jobs-panel .options[open] > summary {
+  margin-bottom: 0;
+}
+.jobs-panel .options[open] > :not(summary) {
+  margin: var(--s-3) var(--s-4) 0;
+}
+.jobs-panel .options[open] {
+  padding-bottom: var(--s-4);
+}
+/* Footer: stays in view while the form scrolls. `overflow: clip` on the sheet (not hidden) keeps it sticky. */
+.jobs-panel .tailor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  justify-content: flex-end;
+  margin: 0 calc(-1 * var(--s-5)) calc(-1 * var(--s-5));
+  padding: var(--s-4) var(--s-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 -10px 20px -12px rgba(74, 48, 24, 0.18);
+}
+html[data-mode="dark"] .jobs-panel .tailor-actions {
+  box-shadow: 0 -10px 20px -12px rgba(0, 0, 0, 0.6);
+}
+.jobs-panel .tailor-actions > :first-child {
+  margin-right: auto;
+}
+.tailor-progress {
+  border-radius: var(--r-md);
+}
+@media (max-width: 999px) {
+  /* A full-screen sheet: a back control at its top, the footer at its bottom, the form scrolling between. */
+  .jobs-panel:not([hidden]) {
+    padding: 0;
+    background: var(--bg);
+  }
+  .jobs-panel:not([hidden]) > .card {
+    min-height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding-bottom: calc(var(--s-5) + env(safe-area-inset-bottom));
+  }
+  .jobs-panel .jobs-panel-head {
+    position: sticky;
+    top: 0;
+    margin: 0;
+    padding: var(--s-3) var(--s-4);
+    border-bottom: 0;
+    background: var(--peach);
+  }
+  .jobs-panel > .card > :not(.jobs-panel-head) {
+    margin-inline: var(--s-4);
+  }
+  .jobs-panel .tailor-actions {
+    margin: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-5) - env(safe-area-inset-bottom));
+    padding: var(--s-3) var(--s-4) calc(var(--s-3) + env(safe-area-inset-bottom));
+  }
+  .jobs-panel .tailor-actions .btn {
+    flex: 1;
+  }
+  .jobs-panel .tailor-actions > :first-child {
+    display: none;
+  }
+}
+
+/* ==================================================================================================
+   The job page: the next steps in one pill, the match as a flat two-colour ring, gaps in butter
+   ================================================================================================== */
+.job-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 var(--s-5);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.job-quick-status {
+  margin-left: var(--s-3);
+  padding-left: var(--s-4);
+  border-left: 1px solid var(--line);
+}
+.match-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  flex: none;
+}
+.match-ring .ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 11;
+}
+.match-ring .ring-track {
+  stroke: var(--ring-track, var(--surface-3));
+}
+.match-ring .ring-fill {
+  stroke: var(--mint-ink);
+  stroke-linecap: round;
+}
+.match-ring .ring-text {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  max-width: 96px;
+}
+.match-ring .score-number {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.match-ring .score-label {
+  margin-top: 4px;
+  color: var(--mint-ink);
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.score-row {
+  gap: var(--s-4) var(--s-6);
+}
+.score-text {
+  max-width: 70ch;
+}
+.score-text > p:first-child {
+  font-size: var(--t-md);
+  font-weight: 550;
+}
+.req-columns {
+  gap: var(--s-5);
+  align-items: start;
+}
+.req-columns > div {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+  padding: var(--s-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+.req-columns > div:nth-child(2) {
+  border-color: var(--butter-line);
+  background: color-mix(in srgb, var(--butter) 50%, var(--surface));
+}
+.req-columns h3 {
+  margin: 0;
+}
+.req-columns .actions .btn {
+  width: max-content;
+}
+.req-list {
+  gap: 6px;
+  margin: 0;
+}
+.req-list li {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--s-3);
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.req-list li.have {
+  background: color-mix(in srgb, var(--mint) 55%, var(--surface));
+}
+.req-list li.missing {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--butter-line);
+}
+.req-main {
+  flex: 1 1 auto;
+}
+.req-list li.have .req-main strong::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  vertical-align: -4px;
+  background: var(--mint-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 0a9 9 0 1 1 0 18A9 9 0 0 1 9 0zm3.3 5.7L7.6 10.6 5.7 8.7 4.6 9.8l3 3 5.8-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M9 0a9 9 0 1 1 0 18A9 9 0 0 1 9 0zm3.3 5.7L7.6 10.6 5.7 8.7 4.6 9.8l3 3 5.8-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.req-list li.have .req-main strong {
+  font-weight: 700;
+}
+.req-list .badge {
+  border: 0;
+  background: var(--sky);
+  color: var(--sky-ink);
+  font-weight: 700;
+}
+.req-list .badge.must {
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+.skill-label {
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--sky);
+  color: var(--sky-ink);
+  font-weight: 600;
+}
+.skill-label.top {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+.tab-panel .card {
+  box-shadow: var(--shadow-1);
+}
+@media (max-width: 760px) {
+  .job-quick {
+    width: 100%;
+    border-radius: var(--r-lg);
+  }
+  .job-quick-status {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .match-ring {
+    width: 120px;
+    height: 120px;
+  }
+  .match-ring .score-number {
+    font-size: 32px;
+  }
+  .req-columns > div {
+    padding: var(--s-4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .find-job,
+  .jobs-layout .resume-row {
+    transition: none;
+  }
+}
+.find-results-head h2 {
+  margin-right: 0;
+}
+.head-actions .btn[aria-expanded="true"] {
+  background: var(--peach);
+  border-color: var(--peach-line);
+  color: var(--peach-ink);
+}
+
+/* ==================================================================================================
+   Network: contacts beside the chosen one; initials in pastel tiles (by where the contact stands)
+   ================================================================================================== */
+.net-overview {
+  align-self: end;
+  padding: 8px 16px;
+  border-radius: var(--r-pill);
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-weight: 650;
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+.net-overview a {
+  text-decoration-color: currentColor;
+}
+@media (min-width: 1000px) {
+  .net-split {
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: var(--s-5);
+  }
+  .net-split.net-even {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.net-split > * {
+  min-width: 0;
+}
+.net-list {
+  padding: var(--s-4);
+}
+.net-list-head {
+  align-items: center;
+  flex-wrap: nowrap;
+  padding: var(--s-1) var(--s-1) var(--s-3) var(--s-2);
+}
+.net-list-head h2 {
+  font-size: var(--t-md);
+}
+.net-list ul {
+  gap: 4px;
+}
+.net-row {
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 0 var(--s-3);
+  align-items: center;
+  padding: var(--s-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  transition: background var(--dur) var(--ease);
+}
+.net-row > .avatar {
+  grid-row: 1 / span 4;
+  align-self: start;
+}
+.net-row > :not(.avatar) {
+  grid-column: 2;
+  min-width: 0;
+}
+.net-row .muted,
+.net-row .hint {
+  font-size: var(--t-xs);
+  color: var(--text-2);
+}
+.net-row:hover {
+  background: var(--surface-2);
+}
+.net-row[aria-current="true"] {
+  background: var(--peach);
+  box-shadow: none;
+}
+.net-row[aria-current="true"] .muted,
+.net-row[aria-current="true"] .hint,
+.net-row[aria-current="true"] strong {
+  color: var(--peach-ink);
+}
+.net-row[aria-current="true"] .avatar {
+  background: var(--surface);
+}
+.net-row .net-stage {
+  margin-top: 6px;
+  border: 0;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.net-row[aria-current="true"] .net-stage {
+  background: var(--surface);
+  color: var(--peach-ink);
+}
+/* A badge for where a contact stands keeps the same meaning as its tile. */
+.net-stage.is-saved { background: var(--sky); color: var(--sky-ink); }
+.net-stage.is-contacted { background: var(--butter); color: var(--butter-ink); }
+.net-stage.is-replied { background: var(--peach); color: var(--peach-ink); }
+.net-stage.is-meeting { background: var(--mint); color: var(--mint-ink); }
+.net-row[aria-current="true"] .net-stage.is-saved,
+.net-row[aria-current="true"] .net-stage.is-contacted,
+.net-row[aria-current="true"] .net-stage.is-replied,
+.net-row[aria-current="true"] .net-stage.is-meeting {
+  background: var(--surface);
+  color: var(--peach-ink);
+}
+.net-contact {
+  padding: var(--s-6);
+  gap: var(--s-4);
+}
+.net-contact-head {
+  flex-wrap: nowrap;
+  align-items: start;
+  gap: var(--s-4);
+  padding-bottom: var(--s-5);
+  border-bottom: 1.5px dashed var(--line);
+}
+.net-who {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 2px var(--s-4);
+  min-width: 0;
+}
+.net-who > .avatar {
+  grid-row: 1 / span 3;
+}
+.net-who > :not(.avatar) {
+  grid-column: 2;
+}
+.net-contact-head h2 {
+  font-size: var(--t-xl);
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.net-contact-head > .field {
+  min-width: 200px;
+}
+.net-contact-head > .field select {
+  background-color: var(--mint);
+  color: var(--mint-ink);
+  border-color: var(--mint-line);
+  font-weight: 650;
+}
+.net-links {
+  gap: var(--s-2) var(--s-4);
+  font-weight: 650;
+  font-size: var(--t-sm);
+}
+.net-links a {
+  color: var(--sky-ink);
+}
+.net-two {
+  gap: var(--s-6);
+}
+@media (min-width: 1200px) {
+  .net-two {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  }
+}
+.net-two h3,
+.net-compose h3 {
+  margin: var(--s-2) 0 var(--s-2);
+}
+.net-two > .stack:first-child {
+  padding: var(--s-5);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  align-content: start;
+}
+.net-two > .stack:first-child .input,
+.net-two > .stack:first-child .textarea {
+  background-color: var(--surface);
+}
+.net-compose {
+  padding: var(--s-5);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--peach);
+  color: var(--peach-ink);
+  align-content: start;
+}
+.net-compose h3,
+.net-compose .hint {
+  color: var(--peach-ink);
+}
+.net-compose .field label {
+  color: var(--peach-ink);
+}
+.net-compose .input {
+  background-color: var(--surface);
+  color: var(--text);
+}
+.net-message {
+  padding: var(--s-4);
+  border: 0;
+  border-radius: var(--r-md);
+  border-bottom-left-radius: 4px;
+  background: var(--sky);
+  color: var(--sky-ink);
+}
+.net-message .hint,
+.net-message .muted {
+  color: var(--sky-ink);
+}
+.net-message h4 {
+  color: var(--sky-ink);
+}
+.net-body {
+  background: var(--surface);
+  color: var(--text);
+}
+.net-message .net-subject,
+.net-message > p {
+  color: var(--text);
+}
+.net-message .net-reply label {
+  color: var(--sky-ink);
+}
+.net-message .notice {
+  background: var(--surface);
+}
+.net-reminders li.is-late {
+  color: var(--rose-ink);
+}
+@media (max-width: 999px) {
+  /* The contacts are a sideways strip above the chosen one. */
+  .net-list {
+    padding: var(--s-3);
+  }
+  .net-list ul {
+    display: flex;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+  .net-list ul > li {
+    flex: none;
+    width: 230px;
+  }
+  .net-list ul .net-row {
+    height: 100%;
+    align-items: start;
+  }
+}
+@media (max-width: 760px) {
+  .net-overview {
+    width: max-content;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .net-contact {
+    padding: var(--s-4);
+  }
+  .net-contact-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .net-who {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .net-who > .avatar.is-large {
+    width: 48px;
+    height: 48px;
+    font-size: 17px;
+  }
+  .net-compose,
+  .net-two > .stack:first-child {
+    padding: var(--s-4);
+  }
+}
+
+/* ==================================================================================================
+   Profile and Resumes
+   ================================================================================================== */
+.profile .tab-panel,
+.profile [role="tabpanel"] {
+  margin-top: 0;
+}
+.lib-list {
+  gap: var(--s-2);
+}
+.lib-list .resume-row {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-left-width: 1px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transition: box-shadow var(--dur) var(--ease), border-color var(--dur);
+}
+.lib-list .resume-row:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-2);
+}
+.lib-list .resume-row .meta {
+  color: var(--text-2);
+  align-items: center;
+}
+.library-base h2,
+.library-job h3 {
+  margin-bottom: var(--s-2);
+}
+.library-job .count {
+  padding: 1px 9px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--t-xs);
+  font-weight: 750;
+}
+@media (max-width: 760px) {
+  .lib-list .resume-row {
+    padding: var(--s-3);
+  }
+}
+
+/* ==================================================================================================
+   Story 7: density on Find jobs and My jobs. Wider page, slimmer filter column, job cards about half as tall.
+   Body text stays 14px or more; on a phone every control keeps a 44px target.
+   ================================================================================================== */
+.shell-main:has(.find-form),
+.shell-main:has(.jobs-layout) {
+  max-width: 1360px;
+}
+.find-form {
+  padding: var(--s-3) var(--s-4);
+  gap: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-2);
+}
+.find-form .field {
+  gap: 2px;
+}
+.find-form .input,
+.find-form input,
+.find-form select {
+  min-height: 40px;
+  padding-block: 6px;
+}
+.find-remote,
+.find-form .btn-ink {
+  min-height: 40px;
+}
+#find-skills-note,
+.find-note {
+  margin-bottom: var(--s-3);
+  font-size: var(--t-sm);
+}
+@media (min-width: 1021px) {
+  section[aria-labelledby="find-results"] {
+    grid-template-columns: 210px minmax(0, 1fr);
+    column-gap: var(--s-5);
+  }
+  .find-tabs .tabs {
+    gap: 0;
+  }
+  .find-tabs .tabs button {
+    min-height: 34px;
+    padding: 0 var(--s-2) 0 var(--s-3);
+    border-radius: 10px;
+  }
+}
+.find-tabs .small-h {
+  margin-bottom: var(--s-1);
+}
+.find-results-head {
+  margin-bottom: var(--s-2);
+}
+.find-list {
+  gap: var(--s-2);
+}
+.find-job {
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: var(--s-3);
+  row-gap: 2px;
+  padding: var(--s-3) var(--s-4);
+}
+.find-job > .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  font-size: 13px;
+  grid-row: 1 / span 5;
+}
+.find-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-3);
+}
+.find-job h3 {
+  font-size: var(--t-md);
+}
+.find-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s-3);
+}
+.find-meta p {
+  margin: 0;
+}
+.find-facts,
+.find-meta .hint {
+  font-size: var(--t-sm);
+}
+.find-skill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--s-3);
+}
+.find-skills {
+  margin-top: 0;
+  gap: 4px;
+}
+.find-skill {
+  padding: 1px 10px;
+}
+.find-job .reply-actions {
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px dashed var(--line);
+}
+.find-job .reply-actions .btn-sm {
+  min-height: 34px;
+}
+.find-job .reply-actions .find-description {
+  margin: 0 0 0 auto;
+  order: 5;
+}
+.find-job .reply-actions .find-description[open] {
+  flex: 1 0 100%;
+  margin-left: 0;
+}
+.find-job .find-description summary {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--peach-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.find-job .find-description .description-text {
+  margin-top: var(--s-2);
+  max-height: 320px;
+}
+.find-job .notice {
+  margin-top: var(--s-2);
+}
+/* My jobs: tighter history rows and sheet. */
+.jobs-layout {
+  gap: var(--s-4);
+}
+.jobs-layout .resume-row {
+  padding: var(--s-2) var(--s-3);
+  gap: 2px var(--s-3);
+}
+.jobs-layout .row-actions {
+  margin-top: 2px;
+}
+.jobs-layout .input.stage-select {
+  min-height: 32px;
+  padding-block: 2px;
+}
+.jobs-panel > .card {
+  gap: var(--s-3);
+  padding-bottom: var(--s-4);
+}
+.jobs-panel .jobs-panel-head {
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+}
+.jobs-panel > .card > :not(.jobs-panel-head) {
+  margin-inline: var(--s-4);
+}
+.jobs-panel > .card > form,
+.jobs-panel .card > form.stack {
+  gap: var(--s-3);
+}
+.jobs-panel .tailor-actions {
+  margin: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-4));
+  padding: var(--s-3) var(--s-4);
+}
+@media (max-width: 760px) {
+  .find-job {
+    grid-template-columns: 36px minmax(0, 1fr);
+    padding: var(--s-3);
+  }
+  .find-job > .avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .find-job .reply-actions .btn-sm,
+  .find-job .find-description summary,
+  .jobs-layout .row-actions .btn,
+  .jobs-layout .input.stage-select {
+    min-height: 44px;
+  }
+  .jobs-panel .tailor-actions {
+    margin: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-5) - env(safe-area-inset-bottom));
+  }
+  .find-form .input,
+  .find-form input,
+  .find-form select,
+  .find-remote,
+  .find-form .btn-ink {
+    min-height: 44px;
+  }
+}
+
+/* ==================================================================================================
+   Story 7, part 2: the job page and Network, denser. Same rules: 14px body minimum, 44px targets on a phone.
+   ================================================================================================== */
+.shell-main:has(.net-split),
+.shell-main:has(.job-quick),
+.shell-main:has(.job-tabs) {
+  max-width: 1360px;
+}
+/* Job page */
+.shell-main:has(.job-quick) .page-head {
+  margin-bottom: var(--s-3);
+}
+.job-quick {
+  margin-bottom: var(--s-3);
+  padding: var(--s-2) var(--s-3) var(--s-2) var(--s-3);
+}
+.job-quick-status {
+  margin-left: var(--s-2);
+  padding-left: var(--s-3);
+}
+.shell-main:has(.job-quick) .tabs-strip [role="tab"] {
+  min-height: 34px;
+  padding: 0 14px;
+}
+.shell-main:has(.job-quick) .tabs-strip {
+  margin-bottom: var(--s-3);
+}
+.match-ring {
+  width: 112px;
+  height: 112px;
+}
+.match-ring .score-number {
+  font-size: 30px;
+}
+.match-ring .ring-text {
+  max-width: 76px;
+}
+.score-row {
+  gap: var(--s-3) var(--s-5);
+}
+.req-columns {
+  gap: var(--s-3);
+}
+.req-columns > div {
+  padding: var(--s-4);
+  gap: var(--s-2);
+}
+.req-list {
+  gap: 4px;
+}
+.req-list li {
+  padding: 6px 12px;
+}
+/* Network */
+.net-split {
+  gap: var(--s-4);
+}
+@media (min-width: 1000px) {
+  .net-split {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+  .net-split.net-even {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.net-list {
+  padding: var(--s-3);
+}
+.net-list-head {
+  padding-bottom: var(--s-2);
+}
+.net-list ul {
+  gap: 2px;
+}
+.net-row {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 0 var(--s-2);
+  padding: var(--s-2);
+}
+.net-row > .avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.net-row > strong {
+  grid-column: 2;
+  grid-row: 1;
+}
+.net-row > .muted {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.net-row > .net-stage {
+  grid-column: 3;
+  grid-row: 1;
+  margin: 0;
+  justify-self: end;
+}
+.net-row > .hint {
+  grid-column: 2 / -1;
+}
+.net-contact {
+  padding: var(--s-4);
+  gap: var(--s-3);
+}
+.net-contact-head {
+  padding-bottom: var(--s-3);
+  gap: var(--s-3);
+}
+.net-who {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+.net-who > .avatar.is-large {
+  width: 48px;
+  height: 48px;
+  font-size: 17px;
+}
+.net-contact-head h2 {
+  font-size: var(--t-lg);
+}
+.net-contact-head > .field {
+  min-width: 180px;
+}
+.net-two {
+  gap: var(--s-4);
+}
+.net-two > .stack:first-child,
+.net-compose {
+  padding: var(--s-4);
+}
+.net-compose,
+.net-two .stack {
+  gap: var(--s-2);
+}
+.net-message {
+  padding: var(--s-3);
+  gap: 4px;
+}
+.net-messages {
+  gap: var(--s-2);
+}
+.net-body {
+  padding: var(--s-2) var(--s-3);
+}
+/* Find recruiters: results as compact rows */
+.net-found {
+  padding: var(--s-2) 0;
+  gap: 4px var(--s-3);
+  align-items: center;
+}
+.net-found > div {
+  flex: 1 1 320px;
+}
+.net-found p {
+  margin: 0;
+}
+.net-found-list {
+  gap: 0;
+}
+.net-search-links {
+  margin-top: var(--s-2);
+}
+@media (max-width: 760px) {
+  .net-row {
+    min-height: 44px;
+  }
+  .net-contact,
+  .net-two > .stack:first-child,
+  .net-compose {
+    padding: var(--s-3);
+  }
+  .net-contact .btn-sm,
+  .net-found .btn-sm,
+  .net-message .btn-sm,
+  .net-list-head .btn-sm,
+  .job-quick .btn-sm,
+  .page-head .btn-sm,
+  .match-ring ~ * .btn-sm,
+  .req-columns .btn-sm {
+    min-height: 44px;
+  }
+  .shell-main:has(.job-quick) .tabs-strip [role="tab"] {
+    min-height: 44px;
+  }
+  .match-ring {
+    width: 100px;
+    height: 100px;
+  }
+}
+section.card[aria-labelledby="analysis-heading"] {
+  padding: var(--s-4);
+  gap: var(--s-2);
+}
+
+/* ==================================================================================================
+   Story 9: whole rows and cards open their one main thing (pattern in d-shell.css, "Whole-row links").
+   ================================================================================================== */
+.find-job h3 .row-main {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.find-job .description-text {
+  position: relative;
+  z-index: 1;
+  cursor: text;
+}
+.find-job.is-target {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent);
+  animation: find-target 2.8s var(--ease) 1;
+}
+@keyframes find-target {
+  0%, 60% { background-color: var(--peach); }
+  100% { background-color: var(--surface); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .find-job.is-target {
+    animation: none;
+  }
+}
+.is-row .row-main:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.find-job.is-row,
+.jobs-layout .resume-row.is-row,
+.net-found.is-row {
+  transition: none;
+}
+.jobs-layout .resume-row .name.row-main,
+.net-found .row-main {
+  display: inline-block;
+  min-height: 24px;
+  line-height: 24px;
+}
+.find-job h3 .row-main {
+  min-height: 24px;
+}

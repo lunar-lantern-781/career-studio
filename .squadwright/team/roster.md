@@ -12,3 +12,5 @@
 | product-strategist | installed | Onboard | Competitors and differentiators (goal is UX/conversion) | Onboard | Active |
 | ux-test-engineer | installed | Onboard | UX baseline of the core journeys | Onboard | Active |
 | attention-analyst | installed | Onboard | Attention and time-to-value on the baseline screens | Onboard | Active |
+| frontend-dev | installed | Sprint 01 | Design tidy stories 1-6 | Sprint 01 | Active |
+| frontend-dev (developer 2) | installed | Sprint 01 | Redesign to D: stories 3 and 4 in parallel with developer 1 | Sprint 01 | Active |

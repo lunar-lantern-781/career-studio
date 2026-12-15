@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
@@ -17,6 +18,7 @@ import { InterviewPrep } from "./InterviewPrep";
 import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
 import { Says } from "./Says";
+import { MatchRing } from "./MatchRing";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
@@ -125,13 +127,6 @@ export function PositionDetail() {
       setTab(named.id);
     }
   }, []);
-  const onTabKey = (e: KeyboardEvent) => {
-    const at = tabs.findIndex((t) => t.id === tab);
-    const to = e.key === "ArrowRight" ? at + 1 : e.key === "ArrowLeft" ? at - 1 : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : null;
-    if (to === null) return;
-    e.preventDefault();
-    choose(tabs[(to + tabs.length) % tabs.length]!.id, true);
-  };
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
@@ -285,10 +280,10 @@ export function PositionDetail() {
           </p>
         </div>
         <div className="head-actions">
-          <button type="button" className="btn btn-primary" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
+          <button type="button" className={tab === "match" ? "btn btn-sm btn-primary" : "btn btn-sm btn-quiet"} onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
             {run.kind === "running" ? "Analysing…" : analysis ? "Analyse again" : "Analyse against my profile"}
           </button>
-          <button type="button" className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
+          <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
             Delete
           </button>
         </div>
@@ -296,26 +291,17 @@ export function PositionDetail() {
 
       <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} onRecruiters={guest ? undefined : () => choose("recruiters", true)} />
 
-      <div className="job-tabs" role="tablist" aria-label="Parts of this job" onKeyDown={onTabKey}>
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              tabRefs.current[t.id] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onClick={() => choose(t.id)}
-          >
-            {t.label}
-            {t.id === "match" && analysis && <span className="tab-note">{analysis.matchScore}%</span>}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Parts of this job"
+        tabs={tabs.map((t) => ({ id: t.id, label: t.label, note: t.id === "match" && analysis ? `${analysis.matchScore}%` : undefined }))}
+        value={tab}
+        onChange={(id) => choose(id as TabId)}
+        tabRef={(id, el) => {
+          tabRefs.current[id as TabId] = el;
+        }}
+        tabPrefix="tab"
+        panelPrefix="panel"
+      />
 
       {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
       <div className="profile tab-panel" role="tabpanel" id="panel-match" aria-labelledby="tab-match" hidden={tab !== "match"}>
@@ -350,10 +336,7 @@ export function PositionDetail() {
               How you match
             </h2>
             <div className="score-row">
-              <div className="score" aria-label={`${analysis.matchScore} percent match`}>
-                <span className="score-number">{analysis.matchScore}%</span>
-                <span className="score-label">{matchLabel(analysis.matchScore, analysis.requirements.length)}</span>
-              </div>
+              <MatchRing score={analysis.matchScore} label={matchLabel(analysis.matchScore, analysis.requirements.length)} />
               <div className="score-text">
                 {analysis.summary && <p>{analysis.summary}</p>}
                 <p className="hint">

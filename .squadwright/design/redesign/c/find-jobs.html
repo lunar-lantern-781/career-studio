@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find jobs · Career Studio (direction C)</title>
+<link rel="stylesheet" href="c.css">
+<script>if(/dark/.test(location.search))document.documentElement.dataset.theme='dark'</script>
+<style>
+.layout { display: grid; grid-template-columns: 280px minmax(0,1fr); gap: 56px; margin-top: 32px; }
+.query { position: sticky; top: 24px; align-self: start; display: grid; gap: 18px; }
+.query h2 { font-size: 13px; font-family: var(--sans); font-weight: 600; color: var(--ink-3); border-bottom: 1px solid var(--rule); padding-bottom: 8px; }
+.query .btn { width: 100%; justify-content: center; }
+.query .limits { font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--rule); padding-top: 12px; }
+.bar { display: flex; justify-content: space-between; align-items: end; gap: 24px; }
+.bar .sort { display: flex; align-items: center; gap: 10px; }
+.bar .sort label { margin: 0; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.bar select { width: 220px; height: 34px; }
+.count { font-family: var(--serif); font-size: 22px; }
+.count span { font-family: var(--sans); font-size: 14px; color: var(--ink-2); }
+.list { list-style: none; margin: 0; padding: 0; }
+.job { display: grid; grid-template-columns: 72px minmax(0,1fr) 210px; gap: 24px; padding: 22px 0 24px; border-bottom: 1px solid var(--rule); }
+.fit { font-family: var(--serif); font-size: 30px; line-height: 1; }
+.fit small { display: block; font: 12px/1.3 var(--sans); color: var(--ink-3); margin-top: 6px; }
+.fit.low { color: var(--ink-3); }
+.job h3 { font-size: 21px; line-height: 1.25; }
+.job h3 a { text-decoration: none; } .job h3 a:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+.facts { font-size: 14px; color: var(--ink-2); margin-top: 4px; }
+.skills { margin-top: 10px; font-size: 13.5px; color: var(--ink-2); }
+.skills b { font-weight: 600; color: var(--ink); }
+.skills b + b::before { content: " · "; font-weight: 400; color: var(--ink-3); }
+.job details { margin-top: 10px; font-size: 13.5px; }
+.job summary { cursor: pointer; color: var(--ink-2); }
+.job-act { display: grid; gap: 10px; align-content: start; justify-items: start; }
+.job-act .btn { width: 100%; justify-content: center; }
+.kept { grid-column: 2 / 4; border-left: 3px solid var(--ok); padding: 2px 0 2px 14px; font-size: 14px; }
+.kept strong { color: var(--ok); }
+.tabs { margin: 18px 0 0; }
+.q-phone { display: none; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); font-size: 14px; }
+.q-phone b { font-weight: 600; }
+@media (max-width: 700px) {
+  .layout { grid-template-columns: minmax(0,1fr); gap: 20px; margin-top: 16px; }
+  .query { display: none; }
+  .q-phone { display: flex !important; }
+  .head-aside { display: none; }
+  .query h2, .query .q-wide, .query .btn, .query .limits { grid-column: 1 / -1; }
+  .query .limits { display: none; }
+  .bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .bar select { width: 100%; }
+  .job { grid-template-columns: 52px minmax(0,1fr); gap: 14px; }
+  .fit { font-size: 24px; }
+  .job-act { grid-column: 2; grid-template-columns: 1fr; }
+  .kept { grid-column: 1 / -1; }
+}
+
+.query { background: var(--pane); border-radius: var(--r-pane); box-shadow: var(--shadow); padding: 20px; top: 16px; }
+.layout { gap: 20px; margin-top: 4px; }
+.results { background: var(--pane); border-radius: var(--r-pane); box-shadow: var(--shadow); padding: 20px 24px 8px; }
+.count { font-family: var(--sans); font-weight: 650; }
+.fit { font-weight: 700; font-size: 26px; color: var(--accent); }
+.fit.low { color: var(--ink-3); }
+.job:last-child { border-bottom: 0; }
+.kept { border-left: 0; background: var(--ok-wash); border-radius: var(--r-control); padding: 10px 14px; }
+@media (max-width: 700px) { .results { padding: 16px; margin: 0 -8px; } .q-phone { background: var(--pane); border: 0; border-radius: var(--r-pane); box-shadow: var(--shadow); padding: 12px 14px; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<aside class="rail" aria-label="Career Studio">
+  <a class="wordmark" href="#">Career Studio</a>
+  <nav class="nav" aria-label="Primary"><a href="#" aria-current="page">Find jobs</a><a href="#">My jobs<span class="c">4</span></a><a href="#">Interview prep</a><a href="#">Network<span class="c due">2 due</span></a><a href="#">Learn</a><a href="#">Portfolio</a></nav>
+  <div class="mast-end">
+    <button type="button" class="hide-phone" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'':'dark'" aria-label="Switch between light and dark">Light / dark</button>
+    <a href="#" aria-label="Settings" class="hide-phone">Settings</a>
+    <a href="#" class="avatar" data-initials="PR" aria-label="Profile, Priya Raman"><span class="hide-phone">Priya Raman</span></a>
+  </div>
+</aside>
+
+<main id="main" class="page">
+  <div class="head">
+    <div><h1 class="t-h1">Find jobs</h1><p class="lead">The latest listings from the public job sites, compared with the skills in your profile. Pick one and tailor your resume to it.</p></div>
+    <div class="head-aside"><dl><dt>Profile skills</dt><dd>14 &nbsp;<a href="#">Add your skills</a></dd><dt>Searches today</dt><dd>3 of 20</dd></dl></div>
+  </div>
+
+  <div class="layout">
+    <form class="query" role="search" aria-label="Search jobs" onsubmit="return false">
+      <h2>Search</h2>
+      <div class="q-wide"><label for="k">Job title</label><input id="k" type="text" value="Backend engineer"></div>
+      <div class="q-wide"><label for="s">Skills or keywords <span class="opt">(optional)</span></label><input id="s" type="text" placeholder="C#, SQL Server" value="C#, .NET"></div>
+      <div><label for="l">Location <span class="opt">(optional)</span></label><input id="l" type="text" placeholder="City, state" value="Charlotte, NC"></div>
+      <div><label for="p">Posted</label><select id="p"><option>Any time</option><option>Past 24 hours</option><option>Past 3 days</option><option selected>Past week</option><option>Past month</option></select></div>
+      <label class="check q-wide"><input type="checkbox"> Remote only</label>
+      <button type="submit" class="btn btn-primary">Search</button>
+      <p class="limits">Listings from LinkedIn, Indeed, Dice, Monster and employers' own sites, United States.</p>
+    </form>
+
+    <div class="q-phone"><span><b>Backend engineer</b> · C#, .NET · Charlotte, NC · Past week</span><button type="button" class="btn btn-sm" aria-expanded="false">Change search</button></div>
+    <section class="results" aria-labelledby="r">
+      <div class="bar">
+        <h2 id="r" class="count">42 jobs <span>for backend engineer, past week</span></h2>
+        <div class="sort"><label for="o">Sort by</label><select id="o"><option>Most recent</option><option selected>Best match for my skills</option></select></div>
+      </div>
+      <div class="tabs" role="group" aria-label="Show jobs from">
+        <button type="button" aria-pressed="true">All <span class="n">42</span></button>
+        <button type="button" aria-pressed="false">Employers' own sites <span class="n">9</span></button>
+        <button type="button" aria-pressed="false">LinkedIn <span class="n">17</span></button>
+        <button type="button" aria-pressed="false">Indeed <span class="n">8</span></button>
+        <button type="button" aria-pressed="false">Dice <span class="n">6</span></button>
+        <button type="button" aria-pressed="false">Monster <span class="n">2</span></button>
+      </div>
+      <ul class="list" aria-label="Jobs found">
+        <li class="job">
+          <div class="fit" aria-label="9 of your skills named">9<small>of your skills</small></div>
+          <div>
+            <h3><a href="#">Senior Backend Engineer, Payments</a></h3>
+            <p class="facts">Contoso Bank · Charlotte, NC · Hybrid · Full time · Posted 2 days ago &nbsp;<span class="stamp">Direct from the employer</span></p>
+            <p class="skills">Names <b>C#</b><b>.NET 8</b><b>SQL Server</b><b>Azure Service Bus</b><b>REST APIs</b> and 4 more</p>
+            <details><summary>Description</summary><p class="small measure" style="margin-top:8px">You will own the settlement services that move $4B a day between Contoso accounts…</p></details>
+          </div>
+          <div class="job-act">
+            <button type="button" class="btn btn-primary">Tailor my resume</button>
+            <button type="button" class="link">Prepare for the interview</button>
+            <a href="#" class="link">Apply on the employer’s site</a>
+          </div>
+        </li>
+        <li class="job">
+          <div class="fit" aria-label="7 of your skills named">7<small>of your skills</small></div>
+          <div>
+            <h3><a href="#">Software Engineer II, Platform</a></h3>
+            <p class="facts">Fabrikam Health · Remote, US · Full time · $135k–$160k · Posted today · LinkedIn</p>
+            <p class="skills">Names <b>C#</b><b>SQL Server</b><b>Kubernetes</b><b>gRPC</b> and 3 more</p>
+            <details><summary>Description</summary></details>
+          </div>
+          <div class="job-act">
+            <button type="button" class="btn">Tailor my resume</button>
+            <button type="button" class="link">Prepare for the interview</button>
+            <a href="#" class="link">Apply on LinkedIn</a>
+          </div>
+          <p class="kept" role="status"><strong>Kept as applied for.</strong> It is under <a href="#">My jobs</a>, where you can prepare for the interview and write to the recruiter.</p>
+        </li>
+        <li class="job">
+          <div class="fit" aria-label="5 of your skills named">5<small>of your skills</small></div>
+          <div>
+            <h3><a href="#">Backend Developer (.NET)</a></h3>
+            <p class="facts">Northwind Logistics · Raleigh, NC · Contract, 12 months · Posted 4 days ago · Dice</p>
+            <p class="skills">Names <b>C#</b><b>.NET</b><b>Entity Framework</b><b>SQL</b><b>Azure</b></p>
+            <details><summary>Description</summary></details>
+          </div>
+          <div class="job-act">
+            <button type="button" class="btn">Tailor my resume</button>
+            <button type="button" class="link">Prepare for the interview</button>
+            <a href="#" class="link">Apply on Dice</a>
+          </div>
+        </li>
+        <li class="job">
+          <div class="fit low" aria-label="No skills named">0<small>of your skills</small></div>
+          <div>
+            <h3><a href="#">Site Reliability Engineer</a></h3>
+            <p class="facts">Tailspin Toys · Charlotte, NC · Full time · Posted 6 days ago · Indeed</p>
+            <p class="hint">Names none of the skills in your profile.</p>
+          </div>
+          <div class="job-act">
+            <button type="button" class="btn">Tailor my resume</button>
+            <button type="button" class="link">Prepare for the interview</button>
+          </div>
+        </li>
+      </ul>
+    </section>
+  </div>
+</main>
+<nav class="tabbar" aria-label="Primary, phone"><a href="#" aria-current="page">Find jobs</a><a href="#">My jobs</a><a href="#">Prep</a><a href="#">Network</a><a href="#">More</a></nav>
+</body>
+</html>
