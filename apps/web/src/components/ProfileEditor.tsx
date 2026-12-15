@@ -603,9 +603,19 @@ export function ProfileEditor() {
   const status = saving ? "Saving…" : dirty ? "Unsaved changes" : justSaved ? "Saved" : "No unsaved changes";
 
   return (
-    <AppShell>
+    <AppShell back={!canCancel}>
       <div className="page-head">
         <div>
+          {/* Editing a saved profile: the round arrow goes back to the profile view, asking first about unsaved edits just as Cancel does. */}
+          {canCancel && (
+            <button type="button" className="back-link" disabled={saving} title="Back to your profile" onClick={() => (dirty ? setConfirmDiscard(true) : discardEdits())}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M19 12H5" />
+                <path d="M11 6l-6 6 6 6" />
+              </svg>
+              <span className="sr-only">Back to your profile</span>
+            </button>
+          )}
           <h1 ref={headingRef} tabIndex={-1}>
             {canCancel ? "Edit profile" : "Profile"}
           </h1>

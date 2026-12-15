@@ -24,6 +24,8 @@ const PLACES: { href: string; label: string; icon: IconName }[] = [
 ];
 
 /** Pages one step below Profile, now that resumes are kept there. */
+/** The pages one step below Home: a small round arrow beside the title leads back to it. */
+const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/network", "/portfolio", "/profile", "/settings", "/job-emails"];
 const PROFILE_PAGES = ["/resumes", "/resumes/new"];
 
 /**
@@ -48,7 +50,8 @@ function Logo({ current }: { current: boolean }) {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+/** `back={false}`: the page draws its own back control (the profile editor, whose way back is to the profile view). */
+export function AppShell({ children, back = true }: { children: ReactNode; back?: boolean }) {
   const pathname = usePathname();
   const session = useSession();
   // A free try has no profile, library or settings of its own: those pages say what an account adds.
@@ -98,7 +101,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
-          {/* Main pages need no way back: the logo goes Home and the bar shows them all. Pages below them carry a small arrow to the page above. */}
+          {/* The main pages lead back to Home; pages below them carry their own arrow to the page above. */}
+          {back && TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" />}
           {PROFILE_PAGES.includes(pathname) && <BackLink href="/profile" to="Profile" />}
           {gated ? <AccountNeeded /> : children}
         </main>

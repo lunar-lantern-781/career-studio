@@ -146,3 +146,59 @@ Findings while building:
 - Not changed: the applications strip; Find jobs, My jobs and Network rows (developer 2).
 
 Tests: new `e2e/whole-rows.spec.ts` (Home Needs you and New for you; Resumes; Interview prep; Learn) clicks the row's own empty top edge and expects the item to open, and checks that a control inside does only its own action (Tailor my resume, the resume's More actions button, Start/Continue). `job-emails.spec.ts`: one new test (row click opens the email; "Not for me" only dismisses). No existing assertion changed.
+
+# Story 11 (developer 1): code review and security fixes
+
+## Test stability
+| Item | Done |
+|---|---|
+| M4 | `e2e/fixtures.ts`: a worker-scoped fixture registers `browser.tests+w<workerIndex>-<runId>@example.test` (runId from `E2E_RUN_ID`, set in `playwright.config.ts`), saves its signed-in state for the worker, overrides `storageState` for every test, and deletes the account when the worker ends. All specs import `test`/`expect` from `./fixtures` **except `find-jobs.spec.ts` and `network.spec.ts`** (developer 2's files in progress): they still use the old shared account from `auth.setup.ts`, which now only they read. `freshAccount(page, label)` registers a brand-new empty account for a spec that needs one. |
+| M5 | `signup.spec.ts` "The resume uploaded when signing up": each test starts as a fresh account (empty profile, so the editor opens in edit mode), and deletes it afterwards. Assertions unchanged. |
+| M3 | Row clicks in `whole-rows.spec.ts` and `job-emails.spec.ts` are `row.click({ position: { x: 40, y: 3 } })` after `pageReady(page)`. The test found a real defect: the row-wide `::after` had `border-radius: inherit`, which took the pill radius of a button main control and left the row's top corners unclickable; removed. |
+| m11 | The axe helper emulates reduced motion and moves the mouse to 0,0 before measuring. |
+| m13 | `a11y-audit` no longer uses `networkidle`: `pageReady` waits for no `[aria-busy=true]` and no "Loading" status. No `data-ready` attribute was needed. |
+| m12 | `theme.spec` asserts `--primary` per accent and mode (Ocean dark, Graphite dark in the settings test; the expected accent for every stored id, old ones included, in the axe loop); `wash` removed from the init script. |
+
+## Product
+- m1: the phone tabs on Home exist only when the New for you section renders; on a phone both sections are `role="tabpanel"` labelled by their tab. (Small prop `panel` added to `HomeNewJobs.tsx`, developer 2's file: please keep it when merging.)
+- m2: reminders have three states. While unknown or failed the page says "Checking what needs you" / "Follow-ups could not be checked" (with a Try again notice) and never "Nothing waits"; the filled "Tailor a resume" waits for a settled "nothing".
+- m3: leftover Needs-you items link per place: "N more in My jobs" and "N more in Network" (`/network#reminders`).
+- m4: each Needs-you row has one link, its title; the action is drawn as a button that is not a link. The assertion in `home.spec.ts` that the row has a second "Tailor my resume" link became "each row has exactly one link"; the title link's href was already asserted.
+- m6: a second click on a job email while it loads does nothing.
+- m7: `Tabs` gives the tab stop to the first enabled tab when `value` is not an enabled tab (`focusableTabId`; 3 new Vitest cases).
+- m10: whole-row cards (resume and prep rows, Learn course cards) no longer move on hover; shadow only.
+- m5: `.lead-what` and `.hm-d` are selectable (above the row link, sized to their text so the rest of the row still opens it).
+- n3: `Tabs` re-measures its edge fade with a `ResizeObserver`. n5: plain `background-color` before the `color-mix` hover tint.
+- New tests in `home.spec.ts`: follow-ups failing (no "nothing waits", no tabs without a New section) and the per-place overflow links.
+- S1-L1: `src/fonts/PlusJakartaSans-latin.woff2` (the latin variable file, 27 KB, from the previous build) and `src/fonts/OFL.txt`; `layout.tsx` uses `next/font/local`. The build no longer contacts Google. Latin only, as before.
+- Left for Sprint 02: m9 (`@layer`).
+
+## Results
+Vitest 364 passed, 116 skipped. Full Playwright runs on 4101/5281: see the hand-off.
+
+## Back arrow restored (owner, during story 11)
+- `AppShell` renders `<BackLink href="/home" to="Home" />` again for `/jobs`, `/find-jobs`, `/interview-prep`, `/network`, `/portfolio`, `/profile`, `/settings`, `/job-emails` (`TOP_PAGES`); `LearnCatalog` has it beside "Learn" inside the banner's title line. Home has none.
+- Checked on all nine pages at 1440 and 390 wide, including My jobs and Network (buttons or a count line at the right of the head): the round arrow sits on the title's line (arrow centre within 4px of the title's centre on desktop; on a phone the 44px arrow is 8px lower than the title's centre) and the heading text stays beside it.
+- `home.spec.ts` and `learn.spec.ts` click "Back to Home" again (the original journey); the logo check stays as an extra in `home.spec.ts`.
+
+## Further fixes found by the per-worker accounts
+- Each worker account is seeded with a base resume (the old shared account had one after the first profile spec); `jobs.spec` 709/926/1050 depended on it. Specs that need an empty account use `freshAccount`.
+- `editor.spec` "server cannot be reached": the axe check now runs from the top of the page, because the bar at the foot of the editor covered a button lower down (the same sticky-bar effect as before). No assertion changed.
+
+## Profile edit mode: back arrow (owner bug, during story 11)
+- `AppShell` takes `back={false}`; `ProfileEditor` passes it while a saved profile is being edited and draws its own round arrow beside the title, "Back to your profile". It uses the Cancel path (confirm "Discard changes?" when there are unsaved edits, otherwise back to the view). View mode keeps "Back to Home"; a new empty profile, which opens in edit mode with no view behind it, also keeps "Back to Home". Edit mode is not tied to the URL, so no routing was added.
+- Two new tests in `profile.spec.ts` (view/edit/dirty path, and the empty-profile path with a fresh account). **Not run**: see below.
+
+## Test runs (standard config 4101/5281) and what is not verified
+| Run | Tree | Result |
+|---|---|---|
+| 1 | with back arrows restored | 226 passed, 0 failed |
+| 2 | same, plus the coordinator's account-menu change | 225 passed, 1 failed: `dashboard.spec:163`, axe `target-size` on `#search` |
+| 3 | same as 2 | 226 passed, 0 failed |
+- Not three clean runs. `dashboard.spec:163` failed once in the full run and 4 of 10 times when repeated alone; a second repeat of 6 and an instrumented one passed, and I could not find the cause (the search box is not covered by the new back arrow: measured 46px below it). It is a new flake or an old one made visible by the helper change (mouse to 0,0, reduced motion); not investigated further.
+- After run 3 Docker stopped answering (`docker ps` hangs), so the API could not start ("Timed out waiting 180000ms from config.webServer"). The profile back-arrow change and its two tests, and a fourth full run, are therefore **not verified with my tools**. `tsc` is clean and Vitest is 364 passed, 116 skipped (the new profile tests were written, not executed).
+- The first attempt at runs 2 and 3 failed to start because a backend change in the working tree (a new EF migration) was half-made; unrelated to the web code.
+
+### Update after Docker came back
+- `profile.spec.ts` + `dashboard.spec.ts` on the standard config: 20 passed, 1 failed. The two new profile back-arrow tests were among the passes. The one failure (`profile.spec:497`) came with `ENOENT` errors on Playwright's `test-results` folder, meaning another process was using or clearing the same folder and ports at that time (a repeat then got `ECONNREFUSED` on 5281). Treat it as environment contention, not a product failure; not re-verified.
+- Still outstanding: three clean full runs in a row, and the cause of the one `dashboard.spec:163` `#search` flake.

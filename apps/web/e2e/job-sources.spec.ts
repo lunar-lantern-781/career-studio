@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
 
 const headers = { "X-CareerStudio-Client": "web" };

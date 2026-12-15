@@ -19,8 +19,18 @@ export async function getResume(request: APIRequestContext, id: string) {
   return { body: await response.json(), etag: response.headers()["etag"]! };
 }
 
+/** The page has its first data: nothing is marked busy and no "Loading..." status is showing. */
+export async function pageReady(page: Page) {
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0);
+}
+
 /** WCAG 2.x A/AA automated checks. Fails on any violation. */
 export async function expectNoA11yViolations(page: Page) {
+  // Where the pointer last rested would start hover transitions (and tints) under the measurement: move it away, and
+  // take movement out of the page, before anything is measured.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.move(0, 0);
   // Entrance animations fade content in; measure contrast only once they have finished.
   await page.evaluate(() =>
     Promise.all(

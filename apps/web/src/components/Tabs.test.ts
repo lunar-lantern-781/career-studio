@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Segmented, Tabs, nextTabId, type TabItem } from "./Tabs";
+import { Segmented, Tabs, focusableTabId, nextTabId, type TabItem } from "./Tabs";
 
 const TABS: TabItem[] = [
   { id: "a", label: "Alpha" },
@@ -31,6 +31,20 @@ describe("nextTabId", () => {
     expect(nextTabId(TABS, "a", "Enter")).toBeNull();
     expect(nextTabId(TABS, "a", "ArrowDown")).toBeNull();
     expect(nextTabId([], "a", "ArrowRight")).toBeNull();
+  });
+});
+
+describe("focusableTabId", () => {
+  it("keeps the chosen tab when it is an enabled tab", () => expect(focusableTabId(TABS, "b")).toBe("b"));
+  it("falls back to the first enabled tab when the value is unknown or disabled", () => {
+    expect(focusableTabId(TABS, "gone")).toBe("a");
+    expect(focusableTabId([{ id: "a", label: "A", disabled: true }, { id: "b", label: "B" }], "a")).toBe("b");
+    expect(focusableTabId([], "a")).toBeNull();
+  });
+  it("gives the tab stop to that fallback in the markup", () => {
+    const html = renderToStaticMarkup(createElement(Tabs, { label: "P", tabs: TABS, value: "gone", onChange: () => undefined, tabPrefix: "t", panelPrefix: "p" }));
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html.match(/<button[^>]*id="t-a"[^>]*>/)![0]).toContain('tabindex="0"');
   });
 });
 

@@ -19,6 +19,8 @@ public sealed class FakeGmail : IGmailClient
 {
     public bool IsConfigured { get; set; } = true;
     public List<GmailMessage> Inbox { get; } = [];
+    public List<GmailMessage> Promotions { get; } = [];
+    public List<int> PromotionCaps { get; } = [];
     public GmailException? Fail { get; set; }
     public List<string> Revoked { get; } = [];
     public List<(string Token, DateTime Since)> Asked { get; } = [];
@@ -39,11 +41,12 @@ public sealed class FakeGmail : IGmailClient
         return Task.FromResult($"draft-{Drafts.Count}");
     }
 
-    public Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct)
+    public Task<IReadOnlyList<GmailMessage>> RecentAsync(string refreshToken, DateTime since, int max, CancellationToken ct, bool promotions = false)
     {
         if (Fail is not null) throw Fail;
         Asked.Add((refreshToken, since));
-        return Task.FromResult<IReadOnlyList<GmailMessage>>(Inbox.Where(m => m.ReceivedAt > since).Take(max).ToList());
+        if (promotions) PromotionCaps.Add(max);
+        return Task.FromResult<IReadOnlyList<GmailMessage>>((promotions ? Promotions : Inbox).Where(m => m.ReceivedAt > since).Take(max).ToList());
     }
 
     public Task RevokeAsync(string refreshToken, CancellationToken ct)
@@ -622,6 +625,45 @@ public class MailPrepareTests(MailFactory factory) : IClassFixture<MailFactory>
         Assert.Single(on["toPrepare"]!.AsArray());
         Assert.Equal(2, match["topStrengthsNamed"]!.GetValue<int>());
         Assert.Equal(0, leads.Single(l => l!["title"]!.GetValue<string>() == "Forklift Driver")!["topStrengthsNamed"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task The_promotions_switch_is_off_by_default_can_be_set_and_needs_an_account()
+    {
+        var client = await ConnectedAsync();
+        Assert.False((await (await client.GetAsync(Url)).ReadJsonAsync())["gmail"]!["includePromotions"]!.GetValue<bool>());
+        await (await client.PutAsJsonAsync($"{Url}/gmail/promotions", new { })).AssertProblemAsync(HttpStatusCode.UnprocessableEntity, "validation_failed");
+        var on = await (await client.PutAsJsonAsync($"{Url}/gmail/promotions", new { on = true })).ReadJsonAsync();
+        Assert.True(on["gmail"]!["includePromotions"]!.GetValue<bool>());
+        Assert.True((await (await client.GetAsync(Url)).ReadJsonAsync())["gmail"]!["includePromotions"]!.GetValue<bool>());
+        var off = await (await client.PutAsJsonAsync($"{Url}/gmail/promotions", new { on = false })).ReadJsonAsync();
+        Assert.False(off["gmail"]!["includePromotions"]!.GetValue<bool>());
+
+        var anonymous = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        anonymous.DefaultRequestHeaders.Add("X-CareerStudio-Client", "web");
+        await (await anonymous.PutAsJsonAsync($"{Url}/gmail/promotions", new { on = true })).AssertProblemAsync(HttpStatusCode.Unauthorized, "unauthenticated");
+    }
+
+    [Fact]
+    public async Task A_check_reads_promotions_separately_only_when_the_switch_is_on()
+    {
+        var client = await ConnectedAsync();
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Promotions.Clear();
+        factory.Gmail.PromotionCaps.Clear();
+        factory.Gmail.Inbox.Add(Message("m1"));
+        factory.Gmail.Promotions.Add(Message("pr1") with { Subject = "Urgent requirement - Senior .NET Developer | Dallas, TX" });
+        var off = await (await client.PostAsync($"{Url}/check", null)).ReadJsonAsync();
+        Assert.Equal(1, off["checked"]!.GetValue<int>());
+        Assert.Empty(factory.Gmail.PromotionCaps);
+
+        await client.PutAsJsonAsync($"{Url}/gmail/promotions", new { on = true });
+        factory.Gmail.Inbox.Add(Message("m2") with { ReceivedAt = DateTime.UtcNow.AddSeconds(5) });
+        factory.Gmail.Promotions.Add(Message("m2") with { ReceivedAt = DateTime.UtcNow.AddSeconds(5) });
+        factory.Gmail.Promotions.Add(Message("pr2") with { ReceivedAt = DateTime.UtcNow.AddSeconds(6) });
+        var on = await (await client.PostAsync($"{Url}/check", null)).ReadJsonAsync();
+        Assert.Equal(2, on["checked"]!.GetValue<int>());
+        Assert.Equal([25], factory.Gmail.PromotionCaps);
     }
 }
 

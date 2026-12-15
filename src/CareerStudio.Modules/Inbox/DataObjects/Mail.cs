@@ -32,6 +32,8 @@ public sealed class MailSettings
 
     /// <summary>Prepare a reply without being asked for a requirement that names enough of the person's top strengths.</summary>
     public bool AutoPrepare { get; set; }
+    /// <summary>Also look in Gmail's Promotions tab, where job alerts and agency mail often land (ADR 0053). Off unless the person asks.</summary>
+    public bool GmailIncludePromotions { get; set; }
     /// <summary>How many top strengths a requirement must name for that (1 to 5).</summary>
     public int AutoPrepareMin { get; set; } = 1;
 
@@ -116,6 +118,7 @@ internal sealed class MailSettingsConfiguration : IEntityTypeConfiguration<MailS
         e.Property(x => x.GmailAddress).HasMaxLength(320);
         e.Property(x => x.GmailProblem).HasMaxLength(300);
         e.Property(x => x.AutoPrepareMin).HasDefaultValue(1);
+        e.Property(x => x.GmailIncludePromotions).HasDefaultValue(false);
         e.Property(x => x.TimeZone).HasMaxLength(64).IsRequired();
         e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
@@ -164,12 +167,14 @@ public sealed record AutoPrepareDto(bool On, int MinTopStrengths);
 
 public sealed record SetAutoPrepareRequest(bool? On, int? MinTopStrengths);
 
+public sealed record SetPromotionsRequest(bool? On);
+
 /// <summary>Gmail asks the receiving address to confirm forwarding; this is what it sent.</summary>
 public sealed record ForwardConfirmDto(string? Code, string? Link, DateTime At);
 
 /// <param name="Available">True when this copy has been set up with Google, so a mailbox can be connected.</param>
 /// <param name="CanDraft">True when the permission given lets a reply be put in the mailbox as a draft. Nothing is ever sent.</param>
-public sealed record GmailStatusDto(bool Available, bool Connected, string? Address, DateTime? CheckedAt, string? Problem, bool CanDraft = false);
+public sealed record GmailStatusDto(bool Available, bool Connected, string? Address, DateTime? CheckedAt, string? Problem, bool CanDraft = false, bool IncludePromotions = false);
 
 public sealed record DigestDto(bool On, int Hour, string TimeZone);
 

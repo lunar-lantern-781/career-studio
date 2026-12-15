@@ -5,11 +5,29 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { leaveHandoff, searchQuery, type JobLatest, type JobListing } from "@/lib/jobSearch";
+import { keepListing, leaveHandoff, searchQuery, type JobLatest, type JobListing } from "@/lib/jobSearch";
 import { Avatar, type AvatarTone } from "./Avatar";
+import { MoreSkills } from "./SkillChips";
 
 const TONES: AvatarTone[] = ["peach", "sky", "butter", "mint"];
 const toneOf = (s: string) => TONES[Array.from(s).reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length]!;
+
+/** The skills a listing names, the first four with a "+N more" that shows the rest in place. */
+function HomeSkills({ skills }: { skills: string[] }) {
+  const [open, setOpen] = useState(false);
+  const hidden = skills.slice(4);
+  return (
+    <span className="hm-tag is-mint">
+      Names your skills: {(open ? skills : skills.slice(0, 4)).join(", ")}
+      {hidden.length > 0 && (
+        <>
+          {" "}
+          <MoreSkills hidden={hidden} open={open} onToggle={() => setOpen((o) => !o)} />
+        </>
+      )}
+    </span>
+  );
+}
 
 /** What today's search already found (it costs nothing to read). Null until known, and when nothing can be shown. */
 export function useLatestJobs() {
@@ -34,7 +52,7 @@ export function useLatestJobs() {
  * `column` is the Today layout (a list in a card); `row` is the Setting up layout (cards across). `primary` makes the
  * first "Tailor my resume" the page's one filled button, which happens only when nothing else waits for the person.
  */
-export function HomeNewJobs({ latest, onLatest, variant, primary = false, role }: { latest: JobLatest | null; onLatest: (l: JobLatest) => void; variant: "column" | "row"; primary?: boolean; role?: string | null }) {
+export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, panel }: { latest: JobLatest | null; onLatest: (l: JobLatest) => void; variant: "column" | "row"; primary?: boolean; role?: string | null; panel?: { labelledBy: string } }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -71,7 +89,7 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role }
   const subtitle = !checked ? "" : row ? `${role ? `${role}, ` : ""}posted in the past day, checked ${relativeDay(latest.fetchedAt!)}` : (role ?? "Posted in the past day");
 
   return (
-    <section className={row ? "hm-preview" : "hm-col hm-col-new"} id="home-col-new" aria-labelledby="home-new-heading">
+    <section className={row ? "hm-preview" : "hm-col hm-col-new"} id="home-col-new" {...(panel ? { role: "tabpanel", "aria-labelledby": panel.labelledBy } : { "aria-labelledby": "home-new-heading" })}>
       <div className={row ? "hm-preview-head" : "hm-col-head"}>
         <h2 id="home-new-heading">{row ? "New jobs for you" : "New for you"}</h2>
         {subtitle && <p>{subtitle}</p>}
@@ -92,13 +110,13 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role }
             <li key={job.id} className={`${row ? "hm-jobcard" : "hm-item"} is-row`}>
               <Avatar name={job.company ?? job.title} tone={toneOf(job.company ?? job.title)} />
               <p className="hm-t">
-                <Link href={`/find-jobs?job=${encodeURIComponent(job.id)}`} className="row-main">
+                <Link href={`/find-jobs/${encodeURIComponent(job.id)}`} className="row-main" onClick={() => keepListing(job)}>
                   <strong>{job.title}</strong>
                 </Link>
               </p>
               <p className="hm-d">
                 <span>{[job.company, job.remote ? "Remote" : job.location, job.postedAt ? `Posted ${relativeDay(job.postedAt)}` : null].filter(Boolean).join(" · ")}</span>
-                {job.matchedSkills.length > 0 && <span className="hm-tag is-mint">Names your skills: {job.matchedSkills.slice(0, 4).join(", ")}</span>}
+                {job.matchedSkills.length > 0 && <HomeSkills skills={job.matchedSkills} />}
               </p>
               <button type="button" className={`btn btn-sm hm-act${primary && i === 0 ? " btn-primary" : ""}`} onClick={() => tailor(job)}>
                 Tailor my resume

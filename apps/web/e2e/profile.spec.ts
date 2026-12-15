@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, freshAccount, test, type Page } from "./fixtures";
 import { SAMPLE_RESUME, docx, docxParagraphs, expectNoA11yViolations } from "./helpers";
 
 // The app has one local user, so these tests share one profile: run them one after another and start each from empty.
@@ -991,5 +991,45 @@ test.describe("Profile", () => {
     } finally {
       await page.request.delete(`/api/v1/positions/${id}`, { headers });
     }
+  });
+
+  test("the back arrow goes Home from the profile view, and back to the view from edit mode", async ({ page }) => {
+    // A saved profile opens as the read-only view.
+    const current = await page.request.get("/api/v1/profile");
+    await page.request.put("/api/v1/profile", {
+      headers: { ...headers, "If-Match": current.headers()["etag"]! },
+      data: { targetRole: "Data Engineer", skills: [{ name: "Spark" }] },
+    });
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+    await editButton(page).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Edit profile" })).toBeVisible();
+    // Editing: the arrow is the way back to the view, not to Home.
+    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to your profile" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+    await expect(page).toHaveURL(/\/profile$/);
+    // With edits not saved it asks first, as Cancel does; keeping the edits stays in the form.
+    await editButton(page).click();
+    await go(page, "Skills");
+    await page.getByLabel("Name of Spark").fill("Apache Spark");
+    await page.getByRole("button", { name: "Back to your profile" }).click();
+    const dialog = page.getByRole("dialog", { name: "Discard changes?" });
+    await expect(dialog).toContainText("Your unsaved edits to the profile will be lost.");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByLabel("Name of Apache Spark")).toHaveValue("Apache Spark");
+    await page.getByRole("button", { name: "Back to your profile" }).click();
+    await dialog.getByRole("button", { name: "Discard changes" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+  });
+
+  test("a new empty profile opens in edit mode with nothing to go back to, so its arrow goes Home", async ({ page }) => {
+    const account = await freshAccount(page, "emptyprofile");
+    await page.goto("/profile");
+    await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to your profile" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+    await page.context().request.post("/api/v1/auth/delete-account", { headers: { "X-CareerStudio-Client": "web" }, data: { password: account.password } }).catch(() => undefined);
   });
 });

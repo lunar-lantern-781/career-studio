@@ -53,7 +53,7 @@ public sealed class MailManager(
         var fresh = await db.Set<JobLead>().CountAsync(l => l.UserId == s.UserId && l.Status == LeadStatus.New, ct);
         return new MailStatusDto(intake.ForwardAddressOf(s),
             s.ForwardConfirmAt is { } at ? new ForwardConfirmDto(s.ForwardConfirmCode, s.ForwardConfirmLink, Utc(at)) : null,
-            new GmailStatusDto(gmail.IsConfigured && intake.PublicUrl is not null, s.GmailToken is not null, s.GmailAddress, s.GmailCheckedAt is { } c ? Utc(c) : null, s.GmailProblem, s.GmailToken is not null && s.GmailCanDraft),
+            new GmailStatusDto(gmail.IsConfigured && intake.PublicUrl is not null, s.GmailToken is not null, s.GmailAddress, s.GmailCheckedAt is { } c ? Utc(c) : null, s.GmailProblem, s.GmailToken is not null && s.GmailCanDraft, s.GmailIncludePromotions),
             new DigestDto(s.DigestOn, s.DigestHour, s.TimeZone), CanEmail, fresh, model.IsConfigured) { Auto = new AutoPrepareDto(s.AutoPrepare, s.AutoPrepareMin) };
     }
 
@@ -86,6 +86,17 @@ public sealed class MailManager(
         if (errors.Count > 0) throw new ValidationFailedException(errors);
         var s = await intake.SettingsAsync(currentUser.UserId, ct);
         (s.AutoPrepare, s.AutoPrepareMin) = (request!.On!.Value, request.MinTopStrengths!.Value);
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(ct);
+    }
+
+    /// <summary>Whether a Gmail check also reads the Promotions tab (ADR 0053).</summary>
+    public async Task<MailStatusDto> SetPromotionsAsync(SetPromotionsRequest? request, CancellationToken ct)
+    {
+        RequireAccount();
+        if (request?.On is null) throw new ValidationFailedException(new Dictionary<string, string[]> { ["on"] = ["Say whether Promotions is checked too."] });
+        var s = await intake.SettingsAsync(currentUser.UserId, ct);
+        s.GmailIncludePromotions = request.On.Value;
         await db.SaveChangesAsync(ct);
         return await GetAsync(ct);
     }

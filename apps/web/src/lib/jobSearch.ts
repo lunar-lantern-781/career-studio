@@ -258,3 +258,26 @@ export function takeHandoff(storage: Pick<Storage, "getItem" | "removeItem"> = w
     return null;
   }
 }
+
+const LISTING_KEY = "careerstudio.job-listing";
+
+/** Keeps the listing that was just opened, so its own page shows it at once. Stays in this browser tab only. */
+export function keepListing(job: JobListing, storage: Pick<Storage, "setItem"> = window.sessionStorage) {
+  try {
+    storage.setItem(LISTING_KEY, JSON.stringify(job));
+  } catch {
+    // The page then reads it from the latest result instead.
+  }
+}
+
+/** The listing kept for this id, if it is one and has the expected shape. Not removed: a reload shows it again. */
+export function keptListing(id: string, storage: Pick<Storage, "getItem"> = window.sessionStorage): JobListing | null {
+  try {
+    const value = JSON.parse(storage.getItem(LISTING_KEY) ?? "null") as Partial<JobListing> | null;
+    if (!value || value.id !== id || typeof value.title !== "string" || typeof value.description !== "string") return null;
+    if (!Array.isArray(value.matchedSkills) || !Array.isArray(value.sources) || !Array.isArray(value.categories)) return null;
+    return value as JobListing;
+  } catch {
+    return null;
+  }
+}

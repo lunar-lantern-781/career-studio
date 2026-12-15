@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createResume, expectNoA11yViolations, getResume, unique } from "./helpers";
 
 test.describe("Resume editor", () => {
@@ -258,6 +258,8 @@ test.describe("Resume editor", () => {
     // Done does not leave while the changes are not on the server.
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Edit resume" })).toBeVisible();
+    // Measured from the top of the page: further down, the bar that stays at the foot of the editor covers some of the buttons.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expectNoA11yViolations(page);
 
     // Closing the page now: what was typed is offered back next time, and can be brought back.

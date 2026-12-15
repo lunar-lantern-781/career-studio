@@ -95,7 +95,7 @@
     padding: 0 max(var(--s-5), calc((100vw - 1200px) / 2));
   }
   /* Wide list screens (Find jobs, My jobs, job page, Network) use 1360px: the bar lines up with them. */
-  .shell:has(.find-form, .jobs-layout, .net-split, .job-quick, .job-tabs) .sidebar {
+  .shell:has(.find-form, .jobs-layout, .net-split, .job-quick) .sidebar {
     padding: 0 max(var(--s-5), calc((100vw - 1360px) / 2));
   }
   .shell-nav a {
@@ -1763,6 +1763,10 @@
   background: var(--surface);
   color: var(--ink);
 }
+button.back-link {
+  font: inherit;
+  cursor: pointer;
+}
 .back-link:hover {
   border-color: var(--primary);
   background: var(--peach);
@@ -1796,7 +1800,7 @@
   position: absolute;
   inset: 0;
   z-index: 0;
-  border-radius: inherit;
+  /* No border-radius: "inherit" would take the radius of the main control (a pill, for a button), not of the row. */
 }
 .is-row :is(a, button, select, input, textarea, summary, label, [tabindex]):not(.row-main) {
   position: relative;
@@ -1809,7 +1813,16 @@
   text-decoration: none;
 }
 .is-row:hover {
+  background-color: var(--peach);
   background-color: color-mix(in srgb, var(--peach) 45%, var(--surface));
+}
+/* Whole-row cards do not move under the pointer (a card that lifts away from a pointer on its edge loses its hover and drops
+   back: a flicker, and a moving click target). Their hover is a shadow only. */
+.is-row.resume-row:hover,
+.learn-courses li.learn-course.is-row:not(.is-coming):hover {
+  translate: none;
+  transform: none;
+  box-shadow: var(--shadow-2);
 }
 .is-row:hover .row-main {
   text-decoration: underline;
@@ -1855,4 +1868,15 @@
 .lead-toggle:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Text people copy (a company, a sender, a date) sits above the row's link, so it can be selected without opening the row. */
+.is-row .lead-what,
+.is-row .hm-d {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+  max-width: 100%;
+  justify-self: start;
+  cursor: text;
 }

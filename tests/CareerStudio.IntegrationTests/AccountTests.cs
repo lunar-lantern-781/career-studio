@@ -970,6 +970,7 @@ public class GuestTests(GuestFactory factory) : IClassFixture<GuestFactory>
         Assert.False(session["guestUsed"]!.GetValue<bool>());
         Assert.Null(session["email"]);
         Assert.False(session["confirmEmail"]!.GetValue<bool>());
+        await (await visitor.PutAsJsonAsync("/api/v1/mail/gmail/promotions", new { on = true })).AssertProblemAsync(HttpStatusCode.Forbidden, "account_required");
         // Asking again in the same browser carries on with the same try.
         Assert.Equal(HttpStatusCode.NoContent, (await visitor.PostAsync($"{Auth}/guest", null)).StatusCode);
         Assert.Equal(1, await factory.WithDbAsync(db => db.Users.CountAsync(u => u.AuthProviderId.StartsWith("guest:"))));

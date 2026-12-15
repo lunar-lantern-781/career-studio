@@ -16,6 +16,12 @@ export function nextTabId(tabs: readonly TabItem[], current: string, key: string
   return enabled[(at + step + enabled.length) % enabled.length]!.id;
 }
 
+/** The tab that takes the tab stop: the chosen one when it is an enabled tab, otherwise the first enabled one. */
+export function focusableTabId(tabs: readonly TabItem[], value: string): string | null {
+  const enabled = tabs.filter((t) => !t.disabled);
+  return enabled.some((t) => t.id === value) ? value : (enabled[0]?.id ?? null);
+}
+
 /** One keyboard handler for every tablist: Left/Right (wrapping), Home and End move the selection and the focus. */
 export function useTabKeys(tabs: readonly TabItem[], current: string, onChange: (id: string) => void, focus: (id: string) => void) {
   return (e: KeyboardEvent) => {
@@ -60,7 +66,16 @@ export function Tabs({ label, tabs, value, onChange, tabPrefix, panelPrefix, tab
   useEffect(() => {
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    // A label that grows (a count arriving) can push the strip past its width without any resize of the window.
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    if (list.current) {
+      watch?.observe(list.current);
+      for (const child of Array.from(list.current.children)) watch?.observe(child);
+    }
+    return () => {
+      window.removeEventListener("resize", measure);
+      watch?.disconnect();
+    };
   }, [measure, tabs.length]);
 
   // Keep the chosen tab inside the visible strip (sideways only: the page is never scrolled).
@@ -74,6 +89,7 @@ export function Tabs({ label, tabs, value, onChange, tabPrefix, panelPrefix, tab
     measure();
   }, [value, measure]);
 
+  const tabStop = focusableTabId(tabs, value);
   const onKeyDown = useTabKeys(tabs, value, onChange, (id) => buttons.current[id]?.focus());
 
   return (
@@ -91,7 +107,7 @@ export function Tabs({ label, tabs, value, onChange, tabPrefix, panelPrefix, tab
             id={`${tabPrefix}-${t.id}`}
             aria-selected={value === t.id}
             aria-controls={`${panelPrefix}-${t.id}`}
-            tabIndex={value === t.id ? 0 : -1}
+            tabIndex={tabStop === t.id ? 0 : -1}
             disabled={t.disabled}
             onClick={() => onChange(t.id)}
           >

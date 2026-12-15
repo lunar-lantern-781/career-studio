@@ -3,6 +3,7 @@ import path from "node:path";
 
 // E2E runs its own API (port 5281, database CareerStudio_E2E) and web build (port 4101),
 // so it never touches development data. Requires: docker compose -f infra/docker-compose.yml up -d sql
+process.env.E2E_RUN_ID ??= Date.now().toString(36);
 const repo = path.resolve(__dirname, "../..");
 const API_PORT = 5281;
 const WEB_PORT = 4101;

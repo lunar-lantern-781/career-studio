@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { employmentLabel, leaveHandoff, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
+import { employmentLabel, keepListing, keptListing, leaveHandoff, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
 
 const job: JobListing = {
   id: "1", title: "Senior Backend Engineer", company: "Contoso Mutual", location: "Chicago, IL, US", remote: true,
@@ -159,5 +159,26 @@ describe("savedJobFor", () => {
     expect(savedJobFor(listing("Backend Engineer", null), saved)?.id).toBe("2");
     expect(savedJobFor(listing("Backend Engineer", "Fabrikam"), saved)).toBeNull();
     expect(savedJobFor(listing("Frontend Engineer", "Contoso"), saved)).toBeNull();
+  });
+});
+
+describe("keepListing and keptListing", () => {
+  const listing = { id: "x1", title: "Engineer", company: null, location: null, remote: false, postedAt: null, source: null, applyUrl: null, description: "Text", employmentType: null, salary: null, matchedSkills: [], matchedTopStrengths: 0, sources: [], categories: [] } as never;
+  const store = () => {
+    const m = new Map<string, string>();
+    return { setItem: (k: string, v: string) => void m.set(k, v), getItem: (k: string) => m.get(k) ?? null };
+  };
+  it("gives the listing back for its own id, and every time", () => {
+    const s = store();
+    keepListing(listing, s);
+    expect(keptListing("x1", s)?.title).toBe("Engineer");
+    expect(keptListing("x1", s)?.title).toBe("Engineer");
+  });
+  it("gives nothing for another id or a damaged value", () => {
+    const s = store();
+    keepListing(listing, s);
+    expect(keptListing("other", s)).toBeNull();
+    s.setItem("careerstudio.job-listing", "{oops");
+    expect(keptListing("x1", s)).toBeNull();
   });
 });

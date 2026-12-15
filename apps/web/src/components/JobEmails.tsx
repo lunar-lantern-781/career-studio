@@ -91,6 +91,27 @@ export function JobEmails() {
     }
   }, []);
 
+  // The "Also check Promotions" switch: shown at once, put back with the reason if it was not saved.
+  const [promoSaving, setPromoSaving] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const togglePromotions = async (on: boolean) => {
+    if (promoSaving || load.kind !== "ready") return;
+    const before = load.status;
+    setPromoSaving(true);
+    setPromoError(null);
+    setLoad((l) => (l.kind === "ready" ? { ...l, status: { ...l.status, gmail: { ...l.status.gmail, includePromotions: on } } } : l));
+    try {
+      const saved = (await api.setGmailPromotions(on)).data;
+      setLoad((l) => (l.kind === "ready" ? { ...l, status: saved } : l));
+      setSaid({ kind: "success", text: on ? "Saved. Your next check also reads the Promotions tab." : "Saved. Your next check reads only your main inbox." });
+    } catch (e) {
+      setLoad((l) => (l.kind === "ready" ? { ...l, status: before } : l));
+      setPromoError(`The setting was not saved, so Promotions stays ${on ? "off" : "on"}. ${describeError(e)}`);
+    } finally {
+      setPromoSaving(false);
+    }
+  };
+
   const ready = load.kind === "ready" ? load : null;
   const setLead = (lead: JobLead) => setLoad((l) => (l.kind === "ready" ? { ...l, leads: l.leads.map((x) => (x.id === lead.id ? { ...lead, description: undefined } : x)) } : l));
   const setStatus = (status: MailStatus) => setLoad((l) => (l.kind === "ready" ? { ...l, status } : l));
@@ -144,6 +165,8 @@ export function JobEmails() {
     });
 
   const open = async (lead: JobLead) => {
+    // A second click while the email is still on its way does nothing: it would close it only for the first reply to reopen it.
+    if (opened[lead.id] === "loading") return;
     if (opened[lead.id] !== undefined) return setOpened((o) => ({ ...o, [lead.id]: undefined }));
     setOpened((o) => ({ ...o, [lead.id]: "loading" }));
     try {
@@ -279,6 +302,19 @@ export function JobEmails() {
             <button type="button" className="btn btn-primary" onClick={check} disabled={busy !== null} aria-busy={busy === "check"}>
               {busy === "check" ? "Checking…" : "Check my email now"}
             </button>
+            <div className="mail-promo">
+              <label className="check">
+                <input type="checkbox" role="switch" checked={ready.status.gmail.includePromotions === true} disabled={promoSaving} aria-describedby="promo-hint" onChange={(e) => void togglePromotions(e.target.checked)} /> Also check Promotions
+              </label>
+              <span id="promo-hint" className="hint">
+                Job alerts and some recruiters land there. Social is never read.
+              </span>
+              {promoError && (
+                <span className="field-error" role="alert">
+                  {promoError}
+                </span>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
 
 // Seven jobs across the stages: 1 saved and not tailored, 2 saved and tailored, 3 applied, 4 interviewing without
@@ -59,14 +59,14 @@ test.describe("Home and navigation", () => {
     // (On a wide screen Profile is in the person's own menu, not among the places.)
     await expect(nav.getByRole("link")).toHaveText(["Find jobs", "My jobs", "Interview prep", "Network", "Learn", "Portfolio"]); // Portfolio is in the bar on a wide screen only
 
-    // The main pages have no back row (owner's choice, Sprint 01): the logo leads Home from each of them.
+    // Every main page has a back arrow to Home; Home itself has none.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
     for (const path of ["/jobs", "/find-jobs", "/network", "/profile", "/settings", "/learn"]) {
       await page.goto(path);
-      await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
-      await page.getByRole("banner").getByRole("link", { name: /Career Studio.*go to the start page/i }).click();
+      await page.getByRole("link", { name: "Back to Home" }).click();
       await expect(page).toHaveURL(/\/home$/);
     }
+    // (The logo leads Home from anywhere too: kept as a check of its own, below.)
     // Resumes are kept under Profile: their page leads back there, and Profile is where the bar says you are.
     await page.goto("/resumes");
     await page.getByRole("link", { name: "Back to Profile" }).click();
@@ -93,6 +93,8 @@ test.describe("Home and navigation", () => {
     await expect(side.getByText("Signed in as")).toBeVisible();
     await expect(side.getByText(/^[^@\s]+@[^@\s]+$/)).toBeVisible();
     await expect(side.getByRole("link", { name: "My profile" })).toHaveAttribute("href", "/profile");
+    // Resumes are one click away from the same menu (owner's request, Sprint 01).
+    await expect(side.getByRole("link", { name: "My resumes" })).toHaveAttribute("href", "/resumes");
     await expect(side.getByRole("button", { name: "Sign out" })).toBeVisible();
     await expectNoA11yViolations(page);
     // Escape closes it and gives the keyboard back to the button. Settings, beside it, does not repeat the way out.
@@ -128,7 +130,8 @@ test.describe("Home and navigation", () => {
     await expect(needs.nth(2).getByRole("link", { name: "Follow up with Sam Okafor", exact: true })).toHaveAttribute("href", `/network#contact=${contactId}`);
     await expect(needs.nth(2)).toContainText("Due today");
     await expect(needs.nth(3).getByRole("link", { name: "Example role 1, Contoso Bank", exact: true })).toHaveAttribute("href", /\/jobs\/.+01$/);
-    await expect(needs.nth(3).getByRole("link", { name: /^Tailor my resume/ })).toHaveAttribute("href", /\/jobs\/.+01$/);
+    // Each row has one link (its title); the action drawn as a button is not a second link.
+    for (let i = 0; i < 4; i++) await expect(needs.nth(i).getByRole("link")).toHaveCount(1);
     // One filled button on the page, and it is the first thing that needs the person.
     const filled = page.getByRole("main").locator(".btn-primary");
     await expect(filled).toHaveCount(1);
@@ -305,5 +308,41 @@ test.describe("Home and navigation", () => {
     await expect(steps.getByRole("listitem").first()).toContainText("(done)");
     await expect(steps.getByRole("link", { name: "Edit say what you do" })).toHaveAttribute("href", "/profile");
     await expectNoA11yViolations(page);
+  });
+
+  test("when follow-ups cannot be checked the page does not say that nothing waits", async ({ page }) => {
+    await page.route("**/api/v1/profile", async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...body, fullName: "Avery Example", currentTitle: "Backend engineer", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
+    });
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: [job(3, 80)], aiEnabled: false } }));
+    await page.route("**/api/v1/network/reminders**", (route) => route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Server error", status: 500 }) }));
+    await page.route("**/api/v1/job-search/latest", (route) => route.fulfill({ json: { configured: false, canSearch: false, items: [], fetchedAt: null, searchesLeftToday: 0, total: 0 } }));
+    await page.goto("/home");
+    await expect(page.getByText("Follow-ups could not be checked", { exact: false }).first()).toBeVisible();
+    await expect(page.getByText("Nothing waits for you today")).toHaveCount(0);
+    await expect(page.getByRole("main").locator(".btn-primary")).toHaveCount(0);
+    await expectNoA11yViolations(page);
+    // With no new-jobs section there is nothing to switch to: no tabs are offered on a phone either.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole("tablist", { name: "Today" })).toHaveCount(0);
+  });
+
+  test("more than six things that need you are linked per place", async ({ page }) => {
+    await page.route("**/api/v1/profile", async (route) => {
+      const real = await route.fetch();
+      const body = (await real.json()) as Record<string, unknown>;
+      await route.fulfill({ response: real, json: { ...body, fullName: "Avery Example", currentTitle: "Backend engineer", baseResume: { id: "00000000-0000-7000-8000-00000000d001", name: "Avery base", updatedAt: new Date().toISOString() } } });
+    });
+    const interviewing = [1, 2, 3, 4].map((n) => ({ ...job(4, 80), id: `00000000-0000-7000-8000-0000000001${n}0`, title: `Interview ${n}` }));
+    await page.route("**/api/v1/positions", (route) => route.fulfill({ json: { items: interviewing, aiEnabled: false } }));
+    const due = [1, 2, 3, 4].map((n) => ({ id: `00000000-0000-7000-8000-0000000002${n}0`, contactId: `00000000-0000-7000-8000-0000000003${n}0`, contactName: `Contact ${n}`, dueAt: new Date().toISOString(), note: "", doneAt: null }));
+    await page.route("**/api/v1/network/reminders**", (route) => route.fulfill({ json: { items: due } }));
+    await page.goto("/home");
+    await expect(page.getByRole("list", { name: "Things that need you" }).getByRole("listitem")).toHaveCount(6);
+    // Six shown (4 interviews, 2 follow-ups); the two follow-ups left over are in Network, not My jobs.
+    await expect(page.getByRole("link", { name: "2 more in Network" })).toHaveAttribute("href", "/network#reminders");
+    await expect(page.getByRole("link", { name: /more in My jobs/ })).toHaveCount(0);
   });
 });

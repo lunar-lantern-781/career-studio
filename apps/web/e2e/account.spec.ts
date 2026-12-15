@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
 
 // These tests are about signing in, so they start signed out.

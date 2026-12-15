@@ -476,6 +476,11 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<DateTime?>("GmailConnectedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("GmailIncludePromotions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("GmailProblem")
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");

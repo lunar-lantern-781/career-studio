@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
-import { POSTED, SEARCH_LIMITS, employmentLabel, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, postingOf } from "@/lib/jobSearch";
+import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, postingOf } from "@/lib/jobSearch";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
+import { SkillChips } from "./SkillChips";
 
 type State =
   | { kind: "starting" }
@@ -56,11 +57,9 @@ export function FindJobs() {
       .catch(() => undefined);
     return () => controller.abort();
   }, []);
-  // Listings whose description is open, and the one a link (for example Home's "New for you") pointed at.
+  // Listings whose description is open (the toggle in the last row of each card).
   const [openJobs, setOpenJobs] = useState<string[]>([]);
-  const [target, setTarget] = useState<string | null>(null);
-  const [lit, setLit] = useState<string | null>(null);
-  const toggleJob = (id: string, on?: boolean) => setOpenJobs((o) => (on ?? !o.includes(id) ? (o.includes(id) ? o : [...o, id]) : o.filter((x) => x !== id)));
+  const toggleJob = (id: string) => setOpenJobs((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
   const keywordsRef = useRef<HTMLInputElement>(null);
   const skillsRef = useRef<HTMLInputElement>(null);
   const locationRef = useRef<HTMLInputElement>(null);
@@ -114,25 +113,10 @@ export function FindJobs() {
           if (first.keywords.trim().length >= 2 || first.skills.trim().length >= 2) void run(first, 1, false);
           else setState({ kind: "idle" });
         };
-        // /find-jobs?job=<id>: the listing Home showed comes from the kept latest result, which costs no search.
+        // /find-jobs?job=<id> is the old address of a listing's own page.
         const wanted = new URLSearchParams(window.location.search).get("job");
-        if (!wanted) return normal();
-        api
-          .getLatestJobs(controller.signal)
-          .then((l) => {
-            if (controller.signal.aborted) return;
-            if (!l.data.configured || !l.data.items.some((j) => j.id === wanted)) return normal();
-            setState({
-              kind: "results",
-              found: { configured: true, items: l.data.items, fromKept: true, fetchedAt: l.data.fetchedAt, searchesLeftToday: l.data.searchesLeftToday, page: 1, hasMore: false, skillsCompared: r.data.skills ?? 0 },
-            });
-            setSaid(`${l.data.items.length} jobs found.`);
-            setTarget(wanted);
-            setOpenJobs([wanted]);
-          })
-          .catch(() => {
-            if (!controller.signal.aborted) normal();
-          });
+        if (wanted) return router.replace(`/find-jobs/${encodeURIComponent(wanted)}`);
+        normal();
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setState({ kind: "error", message: describeError(e) });
@@ -143,19 +127,6 @@ export function FindJobs() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Scroll to the linked listing once it is on the page and mark it for a moment.
-  useEffect(() => {
-    if (!target || state.kind !== "results") return;
-    const el = document.getElementById(`find-job-${target}`);
-    if (!el) return;
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
-    setLit(target);
-    setTarget(null);
-    const t = window.setTimeout(() => setLit(null), 2800);
-    return () => window.clearTimeout(t);
-  }, [target, state]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -452,13 +423,13 @@ export function FindJobs() {
                     const facts = [job.company, job.remote ? (job.location ? `${job.location} · Remote` : "Remote") : job.location, employmentLabel(job.employmentType), job.salary].filter(Boolean);
                     const when = postedAgo(job.postedAt);
                     return (
-                      <li key={job.id} id={`find-job-${job.id}`} className={`card find-job is-row${lit === job.id ? " is-target" : ""}`}>
+                      <li key={job.id} className="card find-job is-row">
                         <Avatar name={job.company ?? job.title} tone="sky" />
                         <div className="find-title">
                           <h3>
-                            <button type="button" className="row-main" aria-expanded={openJobs.includes(job.id)} aria-controls={`find-desc-${job.id}`} onClick={() => toggleJob(job.id)}>
+                            <Link className="row-main" href={`/find-jobs/${encodeURIComponent(job.id)}`} onClick={() => keepListing(job)}>
                               {job.title}
-                            </button>
+                            </Link>
                           </h3>
                           {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
                         </div>
@@ -490,19 +461,16 @@ export function FindJobs() {
                                 Names {job.matchedSkills.length} of your skills
                                 {job.matchedTopStrengths > 0 && `, ${job.matchedTopStrengths} of them ${job.matchedTopStrengths === 1 ? "a top strength" : "top strengths"}`}
                               </span>
-                              <ul className="find-skills" aria-labelledby={`find-skills-${index}`}>
-                                {job.matchedSkills.slice(0, SKILLS_SHOWN).map((skill) => (
-                                  <li key={skill} className="find-skill">
-                                    {skill}
-                                  </li>
-                                ))}
-                                {job.matchedSkills.length > SKILLS_SHOWN && <li className="hint">and {job.matchedSkills.length - SKILLS_SHOWN} more</li>}
-                              </ul>
+                              <SkillChips skills={job.matchedSkills} shown={SKILLS_SHOWN} labelledBy={`find-skills-${index}`} />
                             </div>
                           ) : (
                             <p className="hint">Names none of the skills in your profile.</p>
                           ))}
                         <div className="reply-actions">
+                          <button type="button" className="btn btn-sm btn-quiet find-toggle" aria-expanded={openJobs.includes(job.id)} aria-controls={`find-desc-${job.id}`} onClick={() => toggleJob(job.id)}>
+                            Job description<span className="sr-only"> for {job.title}</span>
+                            <span aria-hidden="true">{openJobs.includes(job.id) ? "▴" : "▾"}</span>
+                          </button>
                           <button type="button" className="btn btn-sm btn-primary" onClick={() => tailor(job)}>
                             Tailor my resume<span className="sr-only"> for {job.title}</span>
                           </button>
@@ -516,12 +484,9 @@ export function FindJobs() {
                               <span className="sr-only"> for {job.title} (opens in a new tab)</span>
                             </a>
                           )}
-                          <details id={`find-desc-${job.id}`} className="find-description" open={openJobs.includes(job.id)} onToggle={(e) => toggleJob(job.id, e.currentTarget.open)}>
-                            <summary>
-                            Job description<span className="sr-only"> for {job.title}</span>
-                          </summary>
+                        </div>
+                        <div id={`find-desc-${job.id}`} className="find-description" hidden={!openJobs.includes(job.id)}>
                           <p className="description-text">{job.description}</p>
-                        </details>
                         </div>
                         {applied?.id === job.id && (
                           <div className="notice find-applied" role="status">
