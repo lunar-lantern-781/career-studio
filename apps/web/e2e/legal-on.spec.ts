@@ -3,11 +3,12 @@ import { expectNoA11yViolations } from "./helpers";
 
 // Run with LEGAL=on (see playwright.trust.config.ts): the switch is read when the web app is built.
 test.describe("legal pages while the switch is on", () => {
-  test("privacy renders, says what is sent to OpenAI per feature, shows placeholders, and is noindex", async ({ page }) => {
+  test("privacy renders, says what is sent to OpenAI per feature, states the owner's facts and Google's Limited Use, and can be indexed", async ({ page }) => {
     const response = await page.goto("/privacy");
     expect(response?.status()).toBe(200);
     await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+    // Published (owner decision, 2026-12-17): search engines and Google's reviewers may read it.
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
     const main = page.getByRole("main");
     await expect(main.getByText("Reading a resume you upload:")).toBeVisible();
     await expect(main.getByText(/Not your name, contact details or your own current company/)).toBeVisible();
@@ -18,17 +19,24 @@ test.describe("legal pages while the switch is on", () => {
     await expect(main.getByText(/OpenAI is asked not to store any of these requests/)).toBeVisible();
     await expect(main.getByText(/gmail\.readonly/)).toBeVisible();
     await expect(main.getByText(/gmail\.compose/)).toBeVisible();
-    await expect(main.getByText("[link expiry days]")).toBeVisible();
-    await expect(main.getByText("[deletion days]")).toBeVisible();
-    await expect(main.getByText("[date]")).toBeVisible();
+    await expect(main.getByText(/links expire after 30 days/)).toBeVisible();
+    await expect(main.getByText(/backups age out after 14 days/)).toBeVisible();
+    await expect(main.getByText(/Requests by email are done within 30 days/)).toBeVisible();
+    await expect(main.getByText(/December 17, 2026/)).toBeVisible();
+    await expect(main.getByRole("link", { name: "Google API Services User Data Policy" })).toHaveAttribute("href", "https://developers.google.com/terms/api-services-user-data-policy");
+    await expect(main.getByText(/including the Limited Use requirements/)).toBeVisible();
+    // No fact is left to be filled in.
+    await expect(main.locator("mark.legal-placeholder")).toHaveCount(0);
+    await expect(main).not.toContainText("[");
     await expectNoA11yViolations(page);
   });
 
-  test("terms and about render and are noindex", async ({ page }) => {
+  test("terms and about render, can be indexed, and have no fact left to fill in", async ({ page }) => {
     for (const [path, heading] of [["/terms", "Terms"], ["/about", "About Career Studio"]] as const) {
       expect((await page.goto(path))?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
-      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+      await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+      await expect(page.locator("mark.legal-placeholder")).toHaveCount(0);
       await expectNoA11yViolations(page);
     }
   });
@@ -41,7 +49,7 @@ test.describe("legal pages while the switch is on", () => {
     await expect(footer.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms");
     await expect(footer.getByRole("link", { name: "Contact" })).toHaveAttribute("href", "mailto:support@scoutzo.app");
     await expect(footer.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
-    await expect(footer.getByText("[legal entity name]")).toBeVisible();
+    await expect(footer).toContainText("© 2026 Scoutzo. Made in Dallas, TX.");
     await expectNoA11yViolations(page);
     await footer.getByRole("link", { name: "Terms" }).click();
     await expect(page).toHaveURL(/\/terms$/);
