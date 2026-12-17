@@ -5,7 +5,7 @@ import glob, json, os
 
 RAW = ".squadwright/tmp/ux3/raw"
 OUT = ".squadwright/sprints/sprint-03/ux-metrics.json"
-ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network", "profile-fill-from-resume", "profile-add-experience", "profile-add-project", "email-job", "listing-tailor"]
+ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network", "profile-fill-from-resume", "profile-add-experience", "profile-add-project", "email-job", "listing-tailor", "settings-email"]
 TITLE = {
     "new-visitor": "1. New visitor: jobs for a role, free try, tailored resume",
     "tailor-from-listing": "2. Account holder: Find jobs, tailor to a listing",
@@ -17,6 +17,7 @@ TITLE = {
     "profile-add-project": "8. Account holder: Profile, add a project",
     "email-job": "9. Account holder: email job, Prepare reply and open the job, reply with the resume to download",
     "listing-tailor": "10. Account holder: Find jobs, open the listing, Tailor, job page",
+    "settings-email": "11. Account holder: Settings, Email, Connect and Automatic",
 }
 
 runs = {}

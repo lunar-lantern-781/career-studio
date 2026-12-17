@@ -42,8 +42,8 @@
       "name": "2. Account holder: Find jobs, tailor to a listing",
       "metric": "max_fields_in_step",
       "max": 11,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "3. Account holder: prepare for an interview from a listing",
@@ -77,15 +77,15 @@
       "name": "6. Account holder: Profile, Fill from my resume",
       "metric": "clicks",
       "max": 4,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "7. Account holder: Profile, add an experience",
       "metric": "clicks",
       "max": 5,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "7. Account holder: Profile, add an experience",
@@ -98,8 +98,8 @@
       "name": "8. Account holder: Profile, add a project",
       "metric": "clicks",
       "max": 5,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "8. Account holder: Profile, add a project",
@@ -154,64 +154,64 @@
       "name": "Tailor form (pre-filled)",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailor form (pre-filled)",
       "metric": "words_above_fold",
       "max": 203,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailor form with the resume chosen",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailor form with the resume chosen",
       "metric": "words_above_fold",
       "max": 203,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailoring review",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailoring review",
       "metric": "words_above_fold",
       "max": 149,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailored resume made",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailored resume made",
       "metric": "words_above_fold",
       "max": 142,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Home (signed in)",
       "metric": "words_above_fold",
       "max": 121,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Find jobs results (listing card with its buttons)",
@@ -224,15 +224,15 @@
       "name": "Tailor form (pre-filled from a listing, account)",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailor form (pre-filled from a listing, account)",
       "metric": "words_above_fold",
       "max": 218,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Find jobs results",
@@ -252,99 +252,148 @@
       "name": "My jobs (history)",
       "metric": "words_above_fold",
       "max": 132,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "My jobs with the Tailor panel open (observed, not counted)",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "My jobs with the Tailor panel open (observed, not counted)",
       "metric": "words_above_fold",
       "max": 251,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Job page: Next steps row",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Recruiters tab",
       "metric": "words_above_fold",
       "max": 136,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Reply tab",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Reply tab",
       "metric": "words_above_fold",
       "max": 160,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Message written",
       "metric": "words_above_fold",
       "max": 131,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Profile (view)",
       "metric": "words_above_fold",
       "max": 169,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Fill review (what the resume holds)",
       "metric": "words_above_fold",
       "max": 167,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Fill done",
       "metric": "words_above_fold",
       "max": 165,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Fill review, a changed entry (field by field)",
       "metric": "words_above_fold",
       "max": 126,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Job page: Interview prep tab",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Job emails (one new lead)",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "9. Account holder: email job, Prepare reply and open the job, reply with the resume to download",
+      "metric": "max_fields_in_step",
+      "max": 7,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "10. Account holder: Find jobs, open the listing, Tailor, job page",
+      "metric": "max_fields_in_step",
+      "max": 6,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "Job page: Interview prep tab",
+      "metric": "words_above_fold",
+      "max": 147,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "Job page with the proposed changes",
+      "metric": "words_above_fold",
+      "max": 148,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "Job page, tailored resume made",
+      "metric": "words_above_fold",
+      "max": 124,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "Settings > Email: Connect",
+      "metric": "words_above_fold",
+      "max": 131,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
+    },
+    {
+      "name": "Settings > Email: Automatic & morning email",
+      "metric": "words_above_fold",
+      "max": 157,
+      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
+      "expires_sprint": "sprint-05"
     }
   ],
   "_exceptions_help": "Approved budget breaches only. Each: {name, metric, max, decision (decisions.md ref), expires_sprint}. The gate ignores entries without a decision and after expiry."

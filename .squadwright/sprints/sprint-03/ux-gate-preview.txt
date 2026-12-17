@@ -1,4 +1,4 @@
-UX gate [baseline (informational)]: 187 checks, 15 over budget, 0 missing, stale or untrusted
+UX gate [baseline (informational)]: 203 checks, 16 over budget, 0 missing, stale or untrusted
   EXCEPT   1. New visitor: jobs for a role, free try, tailored resume: clicks allowed up to 7 (decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows)
   EXCEPT   1. New visitor: jobs for a role, free try, tailored resume: max_fields_in_step allowed up to 7 (decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows)
   EXCEPT   1. New visitor: jobs for a role, free try, tailored resume: scrolls allowed up to 2 (decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows)
@@ -49,12 +49,13 @@ UX gate [baseline (informational)]: 187 checks, 15 over budget, 0 missing, stale
   OVER     Tailoring review: primary_action_above_fold = false (required)
   OVER     Find jobs results (listing card with its buttons): primary_action_above_fold = false (required)
   OVER     Find jobs results: primary_action_above_fold = false (required)
-  OVER     Job page: Interview prep tab: words_above_fold = 142 (budget 120)
+  OVER     Job page: Interview prep tab: words_above_fold = 147 (budget 120)
   OVER     Reply tab: primary_action_above_fold = false (required)
   OVER     Recruiter results: primary_action_above_fold = false (required)
   OVER     Contact open: primary_action_above_fold = false (required)
   OVER     Message written: primary_action_above_fold = false (required)
-  OVER     Listing page: words_above_fold = 123 (budget 120)
   OVER     Job page with the proposed changes: words_above_fold = 148 (budget 120)
   OVER     Job page with the proposed changes: primary_action_above_fold = false (required)
   OVER     Job page, tailored resume made: words_above_fold = 124 (budget 120)
+  OVER     Settings > Email: Connect: words_above_fold = 131 (budget 120)
+  OVER     Settings > Email: Automatic & morning email: words_above_fold = 157 (budget 120)

@@ -6,7 +6,7 @@ import json, subprocess
 M = json.load(open(".squadwright/sprints/sprint-03/ux-metrics.json"))
 P = json.load(open(".squadwright/sprints/sprint-02/ux-metrics.json"))
 RAW = ".squadwright/tmp/ux3/raw"
-KEY = {"1": "new-visitor", "2": "tailor-from-listing", "3": "interview-prep", "4": "my-jobs", "5": "network", "6": "profile-fill-from-resume", "7": "profile-add-experience", "8": "profile-add-project", "9": "email-job", "10": "listing-tailor"}
+KEY = {"1": "new-visitor", "2": "tailor-from-listing", "3": "interview-prep", "4": "my-jobs", "5": "network", "6": "profile-fill-from-resume", "7": "profile-add-experience", "8": "profile-add-project", "9": "email-job", "10": "listing-tailor", "11": "settings-email"}
 pj = {j["name"].split(".")[0]: j for j in P["journeys"]}
 ps = {s["name"]: s for s in P["screens"]}
 d = lambda a, b: "new" if b is None else ("=" if a == b else f"{a - b:+g}")
