@@ -5,8 +5,8 @@ import * as fs from "node:fs";
 import { headers, proposal } from "./ux";
 
 export { headers };
-const SHOTS = "../../.squadwright/sprints/sprint-02/shots/audit";
-const OUT = "../../.squadwright/tmp/ux2";
+const SHOTS = "../../.squadwright/sprints/sprint-03/shots/ux/audit";
+const OUT = "../../.squadwright/tmp/ux3";
 
 export type Mark = { flow: string; step: string; url: string; h1: string; backs: { label: string; href: string | null }[]; clicks: number; keys: number; pages: number; note?: string };
 
@@ -84,7 +84,7 @@ export class Audit {
 }
 
 /** Tailoring stand-in that makes a REAL tailored resume on apply (so the resume pages open), keeping each change's decision. */
-export async function standInRealTailoring(page: Page) {
+export async function standInRealTailoring(page: Page, opts: { alreadyProposed?: boolean } = {}) {
   const state = new Map<string, { proposed: boolean; applied: { resumeId: string; accepted: string[] } | null }>();
   const content = (extra: boolean) => ({
     schemaVersion: 1,
@@ -97,7 +97,7 @@ export async function standInRealTailoring(page: Page) {
   await page.route("**/api/v1/positions/*/tailoring**", async (r) => {
     const url = new URL(r.request().url());
     const id = url.pathname.split("/")[4]!;
-    const s = state.get(id) ?? { proposed: false, applied: null };
+    const s = state.get(id) ?? { proposed: opts.alreadyProposed === true, applied: null };
     state.set(id, s);
     const m = r.request().method();
     const withDecisions = () => {
@@ -141,4 +141,27 @@ export async function standInMail(page: Page, positionId: string) {
     if (method === "POST" && path === "/check") return route.fulfill({ json: { checked: 7, found: 1 } });
     return route.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ status: 404, code: "not_found", title: "Not found", detail: "Not found." }) });
   });
+}
+
+/** "Tailor my resume" in one step (POST /positions/from-listing): makes the REAL job from the listing and answers as the API does when a proposal was made. */
+export async function standInOneStep(page: Page) {
+  await page.route("**/api/v1/positions/from-listing", async (route) => {
+    const b = route.request().postDataJSON() as { title: string; clientName?: string | null; description: string; applyUrl?: string | null; source?: string | null };
+    const made = await page.request.post("/api/v1/positions", { headers, data: { title: b.title, clientName: b.clientName ?? null, description: b.description, applyUrl: b.applyUrl ?? null, source: b.source ?? null } });
+    const position = (await made.json()) as { id: string };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ positionId: position.id, created: true, position, tailoring: { id: "t" }, tailoringError: null }) });
+  });
+}
+
+/** The job as the API gives it when it came from an email: the position and its reply carry the email, and the reply is stored with its draft. */
+export async function standInEmailJobPage(page: Page, id: string) {
+  const email = { leadId: "00000000-0000-7000-8000-00000000e001", fromName: "Dana Lee", fromAddress: "dana@fabrikam.example", replyTo: null, subject: "Platform Engineer at Fabrikam", receivedAt: new Date().toISOString(), body: "Hi Avery, we have a Platform Engineer role. Are you available for a call this week? What is your expected rate?", hasDraft: true, preparedAt: new Date().toISOString() };
+  const reply = { subject: "Re: Platform Engineer at Fabrikam", body: "Hello Dana,\n\nThank you. I am available this week. My expected rate is [your expected rate].\n\nBest regards,\nAvery", to: "dana@fabrikam.example", toFill: ["your expected rate"], warnings: [], method: "basic", model: null, createdAt: new Date().toISOString(), resumeId: "00000000-0000-7000-8000-00000000f001", resumeName: "Avery Example, tailored for Fabrikam" };
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route(new RegExp(`/api/v1/positions/${id}$`), async (route) => {
+    const real = await route.fetch();
+    await route.fulfill({ response: real, json: { ...(await real.json()), sourceEmail: email } });
+  });
+  await page.route(`**/api/v1/positions/${id}/reply`, (route) => (route.request().method() === "GET" ? route.fulfill(json({ recruiterEmail: null, reply, sourceEmail: email })) : route.fallback()));
+  await page.route(`**/api/v1/positions/${id}/tailoring`, (route) => (route.request().method() === "GET" ? route.fulfill(json({ tailoring: { id: "00000000-0000-7000-8000-00000000f100", status: "applied", method: "basic", model: null, createdAt: new Date().toISOString(), changes: [], droppedCount: 0, tailoredResume: { id: "00000000-0000-7000-8000-00000000f001", name: "Avery Example, tailored for Fabrikam" }, warnings: [] }, aiEnabled: false })) : route.fallback()));
 }

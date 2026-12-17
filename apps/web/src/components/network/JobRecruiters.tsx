@@ -13,12 +13,14 @@ import { Composer, OutreachCard } from "./Outreach";
  * posting, or the recruiter who emailed about it) and others at the employer, with LinkedIn searches to open. The
  * ones saved for this job can be written to here, about this job.
  */
-export function JobRecruiters({ positionId, title, company }: { positionId: string; title: string; company: string | null }) {
+export function JobRecruiters({ positionId, title, company, compact = false }: { positionId: string; title: string; company: string | null; compact?: boolean }) {
   const [data, setData] = useState<Data | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [writing, setWriting] = useState<string | null>(null);
   const [written, setWritten] = useState<Outreach | null>(null);
+  // In the job page's People block the contacts come first and the search for more is opened on request.
+  const [finding, setFinding] = useState(false);
 
   const load = useCallback((signal?: AbortSignal) =>
     api.jobRecruiters(positionId, signal).then((r) => setData(r.data)).catch((e: unknown) => {
@@ -46,10 +48,22 @@ export function JobRecruiters({ positionId, title, company }: { positionId: stri
   };
   const named = data.confirmed.length + data.fromEmail.length;
   const contact = data.saved.find((c) => c.id === writing) ?? null;
+  const search = !compact || finding;
 
   return (
     <div className="stack">
-      <div className="net-split net-even">
+      {compact && <h2 className="job-block-title">People</h2>}
+      {compact && (
+        <div className="job-block-actions" role="group" aria-label="People for this job">
+          <button type="button" className="btn btn-sm" aria-expanded={finding} aria-controls="job-people-search" onClick={() => setFinding((f) => !f)} data-testid="people-find">
+            Find recruiters
+          </button>
+          <button type="button" className="btn btn-sm" aria-expanded={adding} onClick={() => setAdding((a) => !a)} data-testid="people-add">
+            Add someone
+          </button>
+        </div>
+      )}
+      <div className="net-split net-even" id="job-people-search" hidden={!search}>
         <section className="card" aria-labelledby="job-named-heading">
           <h2 id="job-named-heading">Named on this job</h2>
           {named === 0 ? (
@@ -71,11 +85,13 @@ export function JobRecruiters({ positionId, title, company }: { positionId: stri
             </ul>
           )}
           <SearchLinks links={data.search} />
-          <div>
-            <button type="button" className="btn btn-sm" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
-              Add someone you found
-            </button>
-          </div>
+          {!compact && (
+            <div>
+              <button type="button" className="btn btn-sm" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+                Add someone you found
+              </button>
+            </div>
+          )}
         </section>
       </div>
 

@@ -40,8 +40,12 @@ test.describe("Whole rows open their one thing", () => {
     await page.goto("/home");
     const fresh = page.getByRole("list", { name: "New jobs for you" }).getByRole("listitem");
     await expect(fresh.getByRole("link", { name: "Backend Engineer 1" })).toHaveAttribute("href", "/find-jobs/l1");
+    // (Changed on purpose, Sprint 03 story 4: the button is one step through the from-listing call, to the job's Tailor tab.)
+    await page.route("**/api/v1/positions/from-listing", (route) =>
+      route.fulfill({ json: { positionId: "00000000-0000-7000-8000-00000000d0d2", created: true, position: {}, tailoring: { id: "t" }, tailoringError: null } }),
+    );
     await fresh.getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" }).click();
-    await expect(page).toHaveURL(/\/jobs#tailor$/);
+    await expect(page).toHaveURL(/\/jobs\/00000000-0000-7000-8000-00000000d0d2#tailor$/);
     await page.goto("/home");
     await clickEmptyEdge(page, page.getByRole("list", { name: "New jobs for you" }).getByRole("listitem"));
     await expect(page).toHaveURL(/\/find-jobs\/l1$/);

@@ -92,3 +92,18 @@ public sealed record KeywordMatchDto(int Before, int After, IReadOnlyList<Keywor
 public sealed record KeywordTermDto(string Term, string Status, bool InProfile);
 
 public sealed record ApplyTailoringRequest(List<string>? Accepted);
+
+/// <summary>The full set of changes to be in use on a tailored resume that has been made. Unticking takes one out; ticking puts one back.</summary>
+/// <param name="Accepted">The full set to be in use.</param>
+/// <param name="Readd">Ids the person ticked again after being told they were marked not used because they took them out. Without it such a point is never put back, whatever <c>Accepted</c> says (a list from an older view, or an Undo).</param>
+public sealed record AdjustTailoringRequest(List<string>? Accepted, List<string>? Readd = null);
+
+/// <param name="Reason"><c>taken_out_by_you</c>: they took it out earlier and have not ticked it again since. <c>edited_by_you</c>: the text is no longer what was applied, so it was left alone. <c>not_found</c>: the point or its position is gone.</param>
+public sealed record KeptChangeDto(string Id, string Reason);
+
+/// <param name="Changed">Ids whose decision was flipped and whose text on the resume was changed or already matched.</param>
+/// <param name="Kept">Ids the person asked to flip that were left as they are, with why. Their decision is unchanged.</param>
+/// <param name="Reconciled">Ids marked rejected because their new point or wording was taken out of the resume since.</param>
+/// <param name="RevisionId">The new resume revision (one per adjust, so Undo is one version back); null when the text did not change.</param>
+public sealed record AdjustTailoringDto(
+    TailoringDto Tailoring, IReadOnlyList<string> Changed, IReadOnlyList<KeptChangeDto> Kept, IReadOnlyList<string> Reconciled, Guid? RevisionId);

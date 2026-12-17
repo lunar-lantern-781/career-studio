@@ -665,5 +665,45 @@ public class MailPrepareTests(MailFactory factory) : IClassFixture<MailFactory>
         Assert.Equal(2, on["checked"]!.GetValue<int>());
         Assert.Equal([25], factory.Gmail.PromotionCaps);
     }
-}
 
+    [Fact]
+    public async Task A_job_made_from_an_email_carries_that_email_to_its_reply_tab_and_other_jobs_and_people_get_nothing()
+    {
+        var client = await ConnectedAsync();
+        factory.Gmail.Inbox.Clear();
+        factory.Gmail.Inbox.Add(Message("pf1"));
+        await client.PostAsync($"{Url}/check", null);
+        var id = (await (await client.GetAsync($"{Url}/leads")).ReadJsonAsync())["items"]![0]!["id"]!.GetValue<string>();
+
+        // Just added as a job: the email is there to reply to, with nothing written or drafted yet.
+        var added = await (await client.PostAsync($"{Url}/leads/{id}/add", null)).ReadJsonAsync();
+        var positionId = added["positionId"]!.GetValue<string>();
+        var before = await (await client.GetAsync($"/api/v1/positions/{positionId}/reply")).ReadJsonAsync();
+        Assert.Null(before["reply"]);
+        var source = before["sourceEmail"]!;
+        Assert.Equal(("Dana Lee", "dana@fabrikam-staffing.example", "jobs@fabrikam-staffing.example", "Urgent requirement - Senior .NET Developer | Austin, TX", false),
+            (source["fromName"]!.GetValue<string>(), source["fromAddress"]!.GetValue<string>(), source["replyTo"]!.GetValue<string>(), source["subject"]!.GetValue<string>(), source["hasDraft"]!.GetValue<bool>()));
+        Assert.Contains("Senior .NET Developer", source["body"]!.GetValue<string>());
+        Assert.NotNull(source["receivedAt"]);
+        Assert.Equal(id, source["leadId"]!.GetValue<string>());
+        var detail = await (await client.GetAsync($"/api/v1/positions/{positionId}")).ReadJsonAsync();
+        Assert.Equal(source["subject"]!.GetValue<string>(), detail["sourceEmail"]!["subject"]!.GetValue<string>());
+
+        // Prepared in one call: it comes back with the job's id once the reply is written, and the Reply tab then holds both.
+        await client.SetBaseResumeAsync();
+        var prepared = await (await client.PostAsync($"{Url}/leads/{id}/prepare", null)).ReadJsonAsync();
+        Assert.Equal(positionId, prepared["positionId"]!.GetValue<string>());
+        var after = await (await client.GetAsync($"/api/v1/positions/{positionId}/reply")).ReadJsonAsync();
+        Assert.NotNull(after["reply"]!["body"]);
+        Assert.True(after["sourceEmail"]!["hasDraft"]!.GetValue<bool>());
+        Assert.NotNull(after["sourceEmail"]!["preparedAt"]);
+
+        // A job that did not come from email has none of it; someone else is told the job does not exist.
+        var own = (await client.CreatePositionAsync())["id"]!.GetValue<string>();
+        Assert.Null((await (await client.GetAsync($"/api/v1/positions/{own}/reply")).ReadJsonAsync())["sourceEmail"]);
+        Assert.Null((await (await client.GetAsync($"/api/v1/positions/{own}")).ReadJsonAsync())["sourceEmail"]);
+        var (other, _, _) = await factory.NewAccountAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/positions/{positionId}/reply")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/v1/positions/{positionId}")).StatusCode);
+    }
+}

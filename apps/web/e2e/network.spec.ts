@@ -140,9 +140,9 @@ test.describe("Network", () => {
         fromEmail: [], atCompany: [], saved: [], search: [{ label: "Recruiters for this role on LinkedIn", url: "https://www.linkedin.com/search/results/people/?keywords=recruiter" }], company: "Fabrikam Robotics",
       } }));
       await page.goto(`/jobs/${job.id}`);
-      await page.getByRole("group", { name: "Next steps" }).getByRole("button", { name: "Find recruiters" }).click();
-      await expect(page.getByRole("tab", { name: "Recruiters" })).toHaveAttribute("aria-selected", "true");
-      const panel = page.getByRole("tabpanel", { name: "Recruiters" });
+      // Changed on purpose (Sprint 03, story 3): the people are a block of the job's page; Find recruiters opens the search inside it.
+      const panel = page.locator(".block-people");
+      await panel.getByRole("button", { name: "Find recruiters" }).click();
       await expect(panel.getByRole("list", { name: "Named on this job" })).toContainText("Dana Lee");
       await expect(panel.getByRole("region", { name: "Others at Fabrikam Robotics" })).toContainText("No one else at Fabrikam Robotics has been named");
       await expect(panel.getByRole("region", { name: "Your contacts for this job" })).toContainText("Save someone above");
@@ -172,7 +172,6 @@ test.describe("Network", () => {
         saved: [{ id: cid, name: "Dana Lee", title: "Recruiter", company: "Fabrikam Robotics", kind: "job_contact", stage: "saved", messages: 0 }],
       } }));
       await page.goto(`/jobs/${job.id}`);
-      await page.getByRole("group", { name: "Next steps" }).getByRole("button", { name: "Find recruiters" }).click();
       const row = page.getByRole("list", { name: "Your contacts for this job" }).getByRole("listitem");
       await row.getByRole("button", { name: /^Write to Dana Lee/ }).click();
       await expect(page).toHaveURL(new RegExp(`/jobs/${job.id}`));

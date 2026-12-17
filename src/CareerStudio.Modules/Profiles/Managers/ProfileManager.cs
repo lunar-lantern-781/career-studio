@@ -56,7 +56,11 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
             errors.Add("roleCode", "Unknown role.");
         (ProfileLinksDto Clean, ValidationErrors Errors)? links = request.Links is null ? null : ProfileRecordRules.Links(request.Links);
         if (links is { } l) errors.Merge(l.Errors);
+        var jobType = request.JobType?.Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(jobType) && !JobTypes.Choices.Contains(jobType))
+            errors.Add("jobType", "Choose all, full time, contract, part time or internship.");
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
+        if (!string.IsNullOrEmpty(jobType)) profile.JobType = jobType;
 
         if (links is { } given)
             (profile.LinkedinUrl, profile.GithubUrl, profile.PortfolioUrl, profile.WebsiteUrl) = (given.Clean.Linkedin, given.Clean.Github, given.Clean.Portfolio, given.Clean.Website);
@@ -198,7 +202,8 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
                 projects.Select(x => new ProjectDto(x.Id, x.Kind, x.Title, x.Role, x.Description, x.Start, x.End, x.IsCurrent, x.RepositoryUrl, x.LiveUrl, x.ExperienceId,
                     Refs(skillsOfProj[x.Id]), x.Source, x.Client)).ToList(),
                 education.Select(x => new EducationDto(x.Id, x.Institution, x.Degree, x.Field, x.Start, x.Graduation, x.Honors, x.Source)).ToList(),
-                certifications.Select(x => new CertificationDto(x.Id, x.Name, x.Issuer, x.Earned, x.Expires, x.CredentialUrl, x.Source)).ToList()),
+                certifications.Select(x => new CertificationDto(x.Id, x.Name, x.Issuer, x.Earned, x.Expires, x.CredentialUrl, x.Source)).ToList(),
+                p.JobType ?? JobTypes.All),
             ETag.From(p.RowVersion));
     }
 }

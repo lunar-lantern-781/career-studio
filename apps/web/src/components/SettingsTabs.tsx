@@ -7,10 +7,12 @@ import { AcquisitionCenter } from "./AcquisitionCenter";
 import { AiAllowance } from "./AiAllowance";
 import { AiUsage } from "./AiUsage";
 import { JobSources } from "./JobSources";
+import { MailSettings } from "./MailSettings";
 import { useSession } from "./Session";
 
 const TABS = [
   { id: "account", label: "Account" },
+  { id: "email", label: "Email" },
   { id: "sources", label: "Job sources" },
   { id: "acquisition", label: "Acquisition" },
   { id: "usage", label: "AI usage" },
@@ -20,7 +22,7 @@ type Tab = (typeof TABS)[number]["id"];
 /**
  * Settings without a long page to scroll: the account and its AI allowance side by side, and the owner's
  * parts (job sources, acquisition, AI usage) each under a tab of its own. Someone who is not the owner has only the
- * first part, so no tabs are shown to them. The address says which tab (#sources), so a link, a reload or
+ * first part and Email (the Gmail connection and the replies prepared from it belong to any account), so only those two tabs are shown to them. The address says which tab (#sources), so a link, a reload or
  * Back returns to it.
  */
 export function SettingsTabs() {
@@ -38,7 +40,8 @@ export function SettingsTabs() {
     window.history.replaceState(null, "", next === "account" ? window.location.pathname : `#${next}`);
     if (focus) refs.current[next]?.focus();
   };
-  const shown: Tab = owner ? tab : "account";
+  const tabs = owner ? TABS : TABS.filter((t) => t.id === "account" || t.id === "email");
+  const shown: Tab = tabs.some((t) => t.id === tab) ? tab : "account";
 
   const account = (
     <div className="settings-pair">
@@ -46,13 +49,11 @@ export function SettingsTabs() {
       <AiAllowance />
     </div>
   );
-  if (!owner) return account;
-
   return (
     <>
       <Tabs
         label="Settings"
-        tabs={TABS}
+        tabs={tabs}
         value={shown}
         onChange={(id) => choose(id as Tab)}
         tabRef={(id, el) => {
@@ -64,6 +65,11 @@ export function SettingsTabs() {
       <div className="tab-panel" role="tabpanel" id="settings-panel-account" aria-labelledby="settings-tab-account" hidden={shown !== "account"}>
         {account}
       </div>
+      <div className="tab-panel" role="tabpanel" id="settings-panel-email" aria-labelledby="settings-tab-email" hidden={shown !== "email"}>
+        {shown === "email" && <MailSettings />}
+      </div>
+      {owner && (
+        <>
       <div className="tab-panel" role="tabpanel" id="settings-panel-sources" aria-labelledby="settings-tab-sources" hidden={shown !== "sources"}>
         <JobSources />
       </div>
@@ -74,6 +80,8 @@ export function SettingsTabs() {
       <div className="tab-panel" role="tabpanel" id="settings-panel-usage" aria-labelledby="settings-tab-usage" hidden={shown !== "usage"}>
         <AiUsage />
       </div>
+        </>
+      )}
     </>
   );
 }

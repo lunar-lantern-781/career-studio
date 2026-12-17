@@ -23,7 +23,7 @@ export function CourseView() {
   if (!course || lessons.length === 0)
     return (
       <AppShell>
-        <BackLink href="/learn" to="Learn" />
+        <BackLink href="/learn" to="Learn" origin="none" />
         <div className="page-head">
           <h1>{course ? `${course.title} is not ready yet` : "Course not found"}</h1>
         </div>
@@ -42,7 +42,7 @@ export function CourseView() {
 
   return (
     <AppShell>
-      <BackLink href="/learn" to="Learn" />
+      <BackLink href="/learn" to="Learn" origin="none" />
       {/* The top of the course: what it is, how much there is, how far this person has got, and the way in. */}
       <div className="learn-hero is-course" style={courseStyle(key)}>
         <div className="learn-hero-text">

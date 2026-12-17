@@ -231,6 +231,108 @@ public sealed class TailoringManager(
         return await ToDtoAsync(row, notes, ct);
     }
 
+    /// <summary>
+    /// Changes which of the applied changes are in use on the tailored resume, afterwards. Each change that flips is taken back
+    /// or put back on the CURRENT resume from its stored before and after (no AI, no rebuild from the base), so edits made by hand
+    /// elsewhere survive; a point whose text is no longer what was applied is left and reported. One new resume revision is
+    /// written for the whole call. The tailoring row is locked while it runs, so two quick calls give what they would in order.
+    /// </summary>
+    public async Task<AdjustTailoringDto> AdjustAsync(Guid positionId, Guid tailoringId, AdjustTailoringRequest? request, CancellationToken ct)
+    {
+        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        if (request?.Accepted is null) throw ValidationFailedException.For("accepted", "Send the ids of the changes to use.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var row = await db.PositionTailorings
+            .FromSqlInterpolated($"SELECT * FROM PositionTailorings WITH (UPDLOCK, ROWLOCK) WHERE Id = {tailoringId} AND PositionId = {position.Id}")
+            .FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Tailoring proposal");
+        if (row.Status != TailoringStatus.Applied || row.ResultResumeId is not { } resultId)
+            throw new StateConflictException("invalid_state", "Changes can only be adjusted once a tailored resume has been made from them.");
+
+        var changes = JsonSerializer.Deserialize<List<TailoringChange>>(row.ChangesJson, Json) ?? [];
+        var wanted = request.Accepted.ToHashSet(StringComparer.Ordinal);
+        if (!wanted.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("accepted", "Unknown change.");
+        var readd = (request.Readd ?? []).ToHashSet(StringComparer.Ordinal);
+        if (!readd.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("readd", "Unknown change.");
+
+        // The base resume is not needed: every change is taken back or put back from its own before and after.
+        WithETag<ResumeDto> current;
+        try { current = await resumes.GetAsync(resultId, ct); }
+        catch (NotFoundException) { throw new StateConflictException("invalid_state", "The tailored resume has been deleted, so its changes cannot be adjusted."); }
+        var (resume, etag) = (current.Value, current.ETag);
+        var content = resume.Content;
+
+        // A new point or wording that was taken out of the resume by hand since (the preview's Remove) is recorded as not used.
+        var reconciled = new List<string>();
+        for (var i = 0; i < changes.Count; i++)
+        {
+            var c = changes[i];
+            if (c.Decision != ChangeDecisions.Accepted || !TailoringRules.WasTakenOut(content, c)) continue;
+            changes[i] = c with { Decision = ChangeDecisions.Rejected, TakenOut = true };
+            reconciled.Add(c.Id);
+        }
+
+        var flipped = new List<string>();
+        var kept = new List<KeptChangeDto>();
+        var edited = false;
+        var now = UtcNow;
+        for (var i = 0; i < changes.Count; i++)
+        {
+            var c = changes[i];
+            // What was found taken out in this very call is never put back in it, whatever list the page sent.
+            if (reconciled.Contains(c.Id)) continue;
+            var use = wanted.Contains(c.Id);
+            if ((c.Decision == ChangeDecisions.Accepted) == use) continue;
+            if (use && c.TakenOut && !readd.Contains(c.Id)) { kept.Add(new KeptChangeDto(c.Id, TailoringRules.TakenOutByYou)); continue; }
+            var (result, reason) = use ? TailoringRules.Forward(content, c) : TailoringRules.Reverse(content, c);
+            if (result == AdjustResult.Kept) { kept.Add(new KeptChangeDto(c.Id, reason!)); continue; }
+            edited |= result == AdjustResult.Changed;
+            changes[i] = c with { Decision = use ? ChangeDecisions.Accepted : ChangeDecisions.Rejected, TakenOut = false };
+            flipped.Add(c.Id);
+        }
+
+        Guid? revision = null;
+        if (edited)
+        {
+            var saved = await resumes.SaveAsync(resultId, new SaveResumeRequest(null, content, resume.Design), etag, ct);
+            revision = saved.Value.RevisionId;
+            await RefreshAfterEditAsync(position, row, resultId, ct);
+        }
+        if (flipped.Count > 0 || reconciled.Count > 0)
+        {
+            row.ChangesJson = JsonSerializer.Serialize(changes, Json);
+            row.DecidedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return new AdjustTailoringDto(await ToDtoAsync(row, [], ct), flipped, kept, reconciled, revision);
+    }
+
+    /// <summary>
+    /// After the text of a tailored resume changed: its keyword coverage is measured again, and the copy of the person's own Word file
+    /// is made again from the new text. When the base resume has changed since, neither can be worked out; a file that was kept is then
+    /// no longer known to match, so it is marked as not kept.
+    /// </summary>
+    private async Task RefreshAfterEditAsync(Position position, PositionTailoring row, Guid resultId, CancellationToken ct)
+    {
+        ResumeDto? stored = null;
+        try { stored = await LoadBaseResumeAsync(row.BaseResumeId, ct); }
+        catch (StateConflictException) { }
+        if (stored is null || stored.RevisionId != row.BaseRevisionId)
+        {
+            if (row.OriginalFormat == true) row.OriginalFormat = false;
+            return;
+        }
+        var tailored = (await resumes.GetAsync(resultId, ct)).Value;
+        row.OriginalFormat = await sourceFiles.CarryOverAsync(stored, tailored, ct, row.PageTarget);
+        if (row.KeywordMatchJson is not null && JsonSerializer.Deserialize<KeywordMatchDto>(row.KeywordMatchJson, Json) is { } measured)
+        {
+            var baseWithExtras = JobExperiences.AddTo(stored.Content, JobExperiences.Read(position.ExtraExperienceJson));
+            var profile = await db.Profiles.AsNoTracking().Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct);
+            row.KeywordMatchJson = JsonSerializer.Serialize(KeywordMatch.Measure(measured.Terms.Select(t => t.Term).ToList(), baseWithExtras, tailored.Content,
+                (profile?.Skills ?? []).Select(s => s.Name).ToList(), reader, related), Json);
+        }
+    }
+
     /// <summary>What the page target allows, worked out from the resume being tailored.</summary>
     /// <param name="Pages">The number of pages the tailored resume should be.</param>
     /// <param name="AllowedLines">How many lines of text fit in that many pages.</param>

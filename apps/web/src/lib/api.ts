@@ -16,9 +16,9 @@ import type { Portfolio, PortfolioContent } from "./portfolio";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
-import type { JobLatest, JobSearch, JobSearchDefaults } from "./jobSearch";
+import type { JobLatest, JobSearch, JobSearchDefaults, JobType } from "./jobSearch";
 import type { JobLead, MailStatus } from "./mail";
-import type { ClientBrief, JobAnalysis, JobExperience, Position, PositionSummary, Tailoring, toCreateBody } from "./jobs";
+import type { ClientBrief, JobAnalysis, JobExperience, ListingTailor, Position, PositionSummary, Tailoring, TailoringAdjust, toCreateBody } from "./jobs";
 import type { ApplyImport, ImportOptions, ProfileDto, RecordSection, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
@@ -601,7 +601,7 @@ export const api = {
   getProfile(signal?: AbortSignal) {
     return request<ProfileDto>("GET", "/profile", { signal });
   },
-  saveProfile(body: ReturnType<typeof toSaveBody>, etag: string) {
+  saveProfile(body: ReturnType<typeof toSaveBody> & { jobType?: JobType }, etag: string) {
     return request<ProfileDto>("PUT", "/profile", { body, ifMatch: etag });
   },
   // ---- Full profile records (ADR 0054). Each write needs the profile's current ETag and returns the whole profile with its new one. ----
@@ -801,6 +801,15 @@ export const api = {
   /** Creates a new resume from the base resume with the accepted changes. The base resume is not changed. */
   applyTailoring(positionId: string, tailoringId: string, accepted: string[]) {
     return request<Tailoring>("POST", `/positions/${positionId}/tailoring/${tailoringId}/apply`, { body: { accepted } });
+  },
+  /** Changes which of the applied changes are in use on the tailored resume. No AI. Edits made by hand are kept and listed in `kept`. */
+  adjustTailoring(positionId: string, tailoringId: string, accepted: string[], readd: string[] = []) {
+    // `readd`: points the person ticked again after seeing them marked not used (taken out by hand). Only those are ever put back.
+    return request<TailoringAdjust>("PUT", `/positions/${positionId}/tailoring/${tailoringId}/decisions`, { body: readd.length > 0 ? { accepted, readd } : { accepted } });
+  },
+  /** One step from a listing: the job (or the one already made for that posting) and a tailoring proposal. */
+  tailorFromListing(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null; applyUrl?: string | null; source?: string | null }) {
+    return request<ListingTailor>("POST", "/positions/from-listing", { body });
   },
   /** Saves the ticked gaps to the profile as skills and returns the analysis scored again. */
   confirmExperience(id: string, have: string[]) {

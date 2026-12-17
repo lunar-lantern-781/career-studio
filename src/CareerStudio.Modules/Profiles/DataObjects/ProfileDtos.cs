@@ -22,7 +22,8 @@ public sealed record ProfileDto(
     IReadOnlyList<ExperienceDto>? Experience = null,
     IReadOnlyList<ProjectDto>? Projects = null,
     IReadOnlyList<EducationDto>? Education = null,
-    IReadOnlyList<CertificationDto>? Certifications = null);
+    IReadOnlyList<CertificationDto>? Certifications = null,
+    string? JobType = null);
 
 /// <param name="UsedMonths">Months of dated jobs and projects that used the skill, overlaps counted once; null when none is dated.</param>
 /// <param name="UndatedUses">Jobs and projects that used it but have no start month.</param>
@@ -38,6 +39,8 @@ public sealed record SaveProfileRequest(string? TargetRole, string? RoleCode, st
     public string? CurrentClient { get; init; }
     /// <summary>Null leaves the links as they are, so a client that never sends them cannot erase them.</summary>
     public ProfileLinksDto? Links { get; init; }
+    /// <summary>The kind of job looked for: all, fulltime, contract, parttime or internship. Null leaves it as it is.</summary>
+    public string? JobType { get; init; }
 }
 
 public sealed record SaveProfileSkill(

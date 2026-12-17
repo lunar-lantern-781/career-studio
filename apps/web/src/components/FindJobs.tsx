@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { freshSaved, tailorFromListing } from "@/lib/tailorListing";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
-import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, leaveHandoff, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, postingOf } from "@/lib/jobSearch";
+import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, type JobType, JOB_TYPES, postingOf } from "@/lib/jobSearch";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
@@ -23,6 +24,16 @@ type State =
 const SKILLS_SHOWN = 8;
 
 // The page is for the latest jobs, so it opens on the past 24 hours; a longer period is one choice away.
+const KIND_KEY = "careerstudio:find-jobs-kind";
+const rememberedKind = (): JobType | null => {
+  try {
+    const v = window.sessionStorage.getItem(KIND_KEY);
+    return JOB_TYPES.some((t) => t.value === v) ? (v as JobType) : null;
+  } catch {
+    return null;
+  }
+};
+
 const EMPTY: JobSearchForm = { keywords: "", skills: "", location: "", remote: false, posted: "today" };
 
 /**
@@ -41,11 +52,14 @@ export function FindJobs() {
   const [fromProfile, setFromProfile] = useState("");
   const [order, setOrder] = useState<ListingOrder>("recent");
   const [tab, setTab] = useState<JobTab>("all");
+  // The kind of job: the profile's "Looking for" to begin with, then whatever was chosen here (kept for this browser session).
+  const [kind, setKind] = useState<JobType>("all");
+  const preferred = useRef<JobType>("all");
   const [said, setSaid] = useState("");
   // The jobs already kept, so a listing that is one of them leads to its own preparation and is not kept twice.
   const [saved, setSaved] = useState<PositionSummary[]>([]);
   const [preparing, setPreparing] = useState<string | null>(null);
-  const [prepProblem, setPrepProblem] = useState<{ id: string; text: string } | null>(null);
+  const [prepProblem, setPrepProblem] = useState<{ id: string; text: string; href?: string | null; needsProfile?: boolean } | null>(null);
   // Applying happens on the employer's page, in another tab. Coming back, the person is asked whether they did,
   // so that the job can be kept as applied for: asked: the listing; done: the job it became under My jobs.
   const [applied, setApplied] = useState<{ id: string; state: "asked" | "saving" | "done" | "failed"; job?: string; text?: string } | null>(null);
@@ -107,7 +121,11 @@ export function FindJobs() {
         setLeft(r.data.searchesLeftToday);
         setNoSkills(r.data.skills === 0);
         setFromProfile(r.data.skillWords ?? "");
-        const first = { ...EMPTY, keywords: r.data.keywords ?? "", skills: r.data.skillWords ?? "", location: r.data.location ?? "" };
+        preferred.current = r.data.jobType ?? "all";
+        const chosen = rememberedKind() ?? preferred.current;
+        setKind(chosen);
+        // The server uses the profile's choice when none is sent, so only a different one is asked for.
+        const first: JobSearchForm = { ...EMPTY, keywords: r.data.keywords ?? "", skills: r.data.skillWords ?? "", location: r.data.location ?? "", ...(chosen !== preferred.current ? { type: chosen } : {}) };
         setForm(first);
         const normal = () => {
           if (first.keywords.trim().length >= 2 || first.skills.trim().length >= 2) void run(first, 1, false);
@@ -128,6 +146,19 @@ export function FindJobs() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const chooseKind = (next: JobType) => {
+    if (next === kind || state.kind === "searching") return;
+    setKind(next);
+    try {
+      window.sessionStorage.setItem(KIND_KEY, next);
+    } catch {
+      // Not kept: the choice still works for this visit.
+    }
+    const wanted: JobSearchForm = { ...form, type: next === preferred.current ? undefined : next };
+    setForm(wanted);
+    void run(wanted, 1, false);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const found = searchProblems(form);
@@ -138,13 +169,19 @@ export function FindJobs() {
     void run(form, 1, true);
   };
 
-  const tailor = (job: JobListing) => {
-    try {
-      leaveHandoff(job);
-    } catch {
-      // The browser will not keep it: the Jobs page opens empty and the description can be pasted there.
-    }
-    router.push("/jobs#tailor");
+  /** One step: the job and its proposed changes are made together, and the person lands on the job's Tailor tab (Sprint 03). */
+  const tailoringRef = useRef(false);
+  const tailor = async (job: JobListing) => {
+    // A ref, not state: a second click in the same moment must not start a second call.
+    if (preparing || tailoringRef.current) return;
+    tailoringRef.current = true;
+    setPrepProblem(null);
+    setPreparing(job.id);
+    const outcome = await tailorFromListing(job, saved);
+    if (outcome.kind === "go") return router.push(outcome.href);
+    tailoringRef.current = false;
+    setPrepProblem({ id: job.id, text: outcome.text, href: outcome.keptHref, needsProfile: outcome.needsProfile });
+    setPreparing(null);
   };
 
   /**
@@ -154,7 +191,9 @@ export function FindJobs() {
   const prepareFor = async (job: JobListing) => {
     if (preparing) return;
     setPrepProblem(null);
-    const kept = savedJobFor(job, saved);
+    setPreparing(job.id);
+    const kept = savedJobFor(job, await freshSaved(saved));
+    setPreparing(null);
     if (kept) return router.push(`/jobs/${kept.id}${kept.hasPrep ? "" : "?prepare=1"}#prepare`);
     const listing = toHandoff(job);
     if (listing.description.trim().length < POSITION_LIMITS.minDescription)
@@ -389,6 +428,25 @@ export function FindJobs() {
                   </div>
                 );
               })()}
+              <div className="find-kinds">
+                <p className="small-h" aria-hidden="true">
+                  Kind of job
+                </p>
+                <Segmented
+                  label="Kind of job"
+                  options={JOB_TYPES.map((t) => ({
+                    id: t.value,
+                    label: (
+                      <>
+                        {t.label}
+                        {results.typeCounts && <span className="find-tab-count"> {results.typeCounts[t.value] ?? 0}</span>}
+                      </>
+                    ),
+                  }))}
+                  value={kind}
+                  onChange={(id) => chooseKind(id as JobType)}
+                />
+              </div>
               {results.items.length > 0 && counts && (
                 <div className="find-tabs">
                   <p className="small-h" aria-hidden="true">
@@ -471,8 +529,8 @@ export function FindJobs() {
                             Job description<span className="sr-only"> for {job.title}</span>
                             <span aria-hidden="true">{openJobs.includes(job.id) ? "▴" : "▾"}</span>
                           </button>
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => tailor(job)}>
-                            Tailor my resume<span className="sr-only"> for {job.title}</span>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => void tailor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
+                            {preparing === job.id ? "Making the changes…" : "Tailor my resume"}<span className="sr-only"> for {job.title}</span>
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => void prepareFor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
                             {preparing === job.id ? "Keeping the job…" : savedJobFor(job, saved)?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
@@ -523,6 +581,13 @@ export function FindJobs() {
                           <div className="notice warning" role="alert">
                             <div>
                               <p>{prepProblem.text}</p>
+                              {(prepProblem.href || prepProblem.needsProfile) && (
+                                <p>
+                                  {prepProblem.href && <Link href={prepProblem.href}>Open the job</Link>}
+                                  {prepProblem.href && prepProblem.needsProfile && " · "}
+                                  {prepProblem.needsProfile && <Link href="/profile">Go to your profile</Link>}
+                                </p>
+                              )}
                             </div>
                           </div>
                         )}

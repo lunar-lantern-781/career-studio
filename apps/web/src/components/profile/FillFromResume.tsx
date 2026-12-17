@@ -7,6 +7,9 @@ import { REVIEW_SECTIONS, applyCount, buildApply, defaultChecked, fieldKey, revi
 import { Tabs } from "../Tabs";
 import type { RecordsContext } from "./RecordSection";
 
+/** A changed item whose differences are all fields the resume leaves empty: there is nothing to tick. */
+const isNoop = (r: ReviewRow) => r.status === "changed" && r.diffs.length === 0 && r.section !== "links";
+
 const STATUS_WORD: Record<ReviewRow["status"], string> = { new: "New", changed: "Changed", same: "Already in your profile" };
 
 interface ReviewProps {
@@ -70,7 +73,7 @@ export function RecordsReview({ records, profile, checked, onChecked, notes }: R
         label="What was found"
         tabs={REVIEW_SECTIONS.map((s) => {
           const own = bySection(s.id);
-          const open = own.filter((r) => r.status !== "same").length;
+          const open = own.filter((r) => r.status !== "same" && !isNoop(r)).length;
           return { id: s.id, label: s.label, note: own.length === 0 ? 0 : open };
         })}
         value={section}
@@ -90,7 +93,7 @@ export function RecordsReview({ records, profile, checked, onChecked, notes }: R
               <>
                 <div className="prof-review-bar">
                   <span className="hint" role="status">
-                    {ticked} of {visible.length} ticked
+                    {ticked} of {visible.filter((r) => !isNoop(r)).length} ticked
                   </span>
                   {visible.length > 0 && (
                     <span className="prof-review-all">
@@ -108,6 +111,17 @@ export function RecordsReview({ records, profile, checked, onChecked, notes }: R
                 ) : (
                   <ul className="prof-review-list" aria-label={`${s.label} found`}>
                     {visible.map((r) => {
+                      if (isNoop(r))
+                        return (
+                          <li key={r.id} data-status={r.status}>
+                            <p className="prof-review-item prof-noop">
+                              <span>
+                                <strong>{r.title}</strong> <span className={`prof-status is-${r.status}`}>{STATUS_WORD[r.status]}</span>
+                                <span className="prof-row-detail">Nothing changes</span>
+                              </span>
+                            </p>
+                          </li>
+                        );
                       const fields = r.status === "changed" && r.diffs.length > 0;
                       const on = fields ? r.diffs.every((d) => checked.has(fieldKey(r.id, d.field))) : checked.has(r.id);
                       const some = fields && !on && rowTicked(r, checked);
@@ -148,7 +162,6 @@ export function RecordsReview({ records, profile, checked, onChecked, notes }: R
                               ))}
                             </ul>
                           )}
-                          {r.status === "changed" && r.diffs.length === 0 && <p className="hint prof-diff-none">No single field differs that can be shown; ticking this fills only what is blank.</p>}
                         </li>
                       );
                     })}
@@ -173,13 +186,13 @@ type State =
   | { kind: "reading" }
   | { kind: "error"; message: string }
   | { kind: "review"; result: ResumeImport; records: ImportedRecords; stale: boolean }
-  | { kind: "done"; count: number };
+  | { kind: "done"; count: number; sections: { tab: "experience" | "projects" | "education"; label: string; n: number }[] };
 
 /**
  * "Fill from my resume": reads the saved base resume with no AI (nothing is stored), shows what it would add, and adds the ticked
  * items when confirmed. It never deletes. Start it from anywhere by raising `startToken`.
  */
-export function FillFromResume({ ctx, startToken }: { ctx: RecordsContext; startToken: number }) {
+export function FillFromResume({ ctx, startToken, bare = false }: { ctx: RecordsContext; startToken: number; bare?: boolean }) {
   const idp = useId();
   const [state, setState] = useState<State>({ kind: "idle" });
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -247,7 +260,12 @@ export function FillFromResume({ ctx, startToken }: { ctx: RecordsContext; start
     try {
       const r = await api.applyProfileImport(body, ctx.etag);
       ctx.changed(r.data, r.etag);
-      setState({ kind: "done", count: applyCount(body) });
+      const named = [
+        { tab: "experience" as const, label: "Experience", n: body.experience?.length ?? 0 },
+        { tab: "projects" as const, label: "Projects", n: body.projects?.length ?? 0 },
+        { tab: "education" as const, label: "Education & certifications", n: (body.education?.length ?? 0) + (body.certifications?.length ?? 0) },
+      ].filter((x) => x.n > 0);
+      setState({ kind: "done", count: applyCount(body), sections: named });
       ctx.announce(`Added ${applyCount(body)} ${applyCount(body) === 1 ? "item" : "items"} to your profile. Nothing was deleted.`);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 412 || e.status === 428)) {
@@ -277,12 +295,12 @@ export function FillFromResume({ ctx, startToken }: { ctx: RecordsContext; start
   if (!base) return null;
   const count = state.kind === "review" ? applyCount(buildApply(state.records, checked, "base-resume", ctx.profile)) : 0;
 
+  const Wrap = bare ? "div" : "section";
   return (
-    <section className="card" aria-labelledby={`${idp}-h`} data-testid="fill-from-resume">
-      <h2 id={`${idp}-h`}>Fill from my resume</h2>
+    <Wrap className={bare ? "prof-fill" : "card"} {...(bare ? {} : { "aria-labelledby": `${idp}-h` })} data-testid="fill-from-resume">
+      {!bare && <h2 id={`${idp}-h`}>Fill from my resume</h2>}
       <p className="hint">
-        Reads your saved base resume, <strong>{base.name}</strong>, and shows the jobs, projects, education and links it holds. You choose what to add. Your saved entries are kept; a changed one is replaced only for the
-        fields you tick, and nothing is ever deleted. No AI is used.
+        Reads your saved resume, <strong>{base.name}</strong>, and lets you choose what to add. No AI.
       </p>
 
       {state.kind !== "review" && (
@@ -307,7 +325,18 @@ export function FillFromResume({ ctx, startToken }: { ctx: RecordsContext; start
             <strong>
               Added {state.count} {state.count === 1 ? "item" : "items"} to your profile.
             </strong>
-            <p>Nothing was deleted. Check them on the Experience, Projects and Education tabs.</p>
+            <p>
+              Nothing was deleted.{state.sections.length > 0 && " See them in "}
+              {state.sections.map((x, i) => (
+                <span key={x.tab}>
+                  {i > 0 && (i === state.sections.length - 1 ? " and " : ", ")}
+                  <button type="button" className="link-btn" onClick={() => ctx.openTab(x.tab)}>
+                    {x.label} ({x.n})
+                  </button>
+                </span>
+              ))}
+              {state.sections.length > 0 && "."}
+            </p>
           </div>
         </div>
       )}
@@ -340,6 +369,6 @@ export function FillFromResume({ ctx, startToken }: { ctx: RecordsContext; start
           </div>
         </div>
       )}
-    </section>
+    </Wrap>
   );
 }

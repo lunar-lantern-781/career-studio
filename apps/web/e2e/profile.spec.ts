@@ -30,6 +30,12 @@ const saveButton = (page: Page) => page.getByRole("button", { name: "Save profil
 const editButton = (page: Page) => page.getByRole("button", { name: "Edit profile" });
 const editForm = (page: Page) => page.getByRole("tablist", { name: "Parts of your profile" });
 /** Opens one part of the form. Suggestions is a switch inside the Skills tab (Sprint 02: seven tabs, Suggestions beside Your skills). */
+/** The file box of the one "Fill from a resume" card. With a saved base resume it sits behind "or upload another resume" (Sprint 03, cut 5). */
+async function resumeFile(page: Page) {
+  const another = page.getByTestId("upload-another");
+  if (await another.isVisible()) await another.click();
+  return page.getByLabel("Resume file");
+}
 const go = async (page: Page, part: "Resume" | "About you" | "Target role" | "Suggestions" | "Skills") => {
   const tabName = part === "Suggestions" ? "Skills" : part;
   await page.getByRole("tablist", { name: "Parts of your profile" }).getByRole("tab", { name: tabName === "Skills" ? /^Skills/ : tabName, exact: tabName !== "Skills" }).click();
@@ -89,7 +95,9 @@ test.describe("Profile", () => {
     // A new profile is in parts, and starts on the resume, which can fill in the rest.
     await expect(editForm(page).getByRole("tab")).toHaveText(["About you", "Target role", "Experience", "Projects", "Education & certifications", /^Skills\s*0$/, "Resume"]);
     await expect(page.getByRole("tab", { name: "Resume" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("heading", { name: "Start from your resume" })).toBeVisible();
+    // One card, "Fill from a resume": the saved resume first, the upload behind a link (Sprint 03, cut 5).
+    await expect(page.getByRole("heading", { name: "Fill from a resume" })).toBeVisible();
+    await expect(page.getByTestId("upload-another")).toBeVisible();
     await page.getByRole("tab", { name: "Resume" }).focus();
     await page.keyboard.press("Home");
     await expect(page.getByRole("tab", { name: "About you" })).toBeFocused();
@@ -560,8 +568,9 @@ test.describe("Profile", () => {
         if (r.method() === "PUT" && r.url().endsWith("/api/v1/profile")) saves++;
       });
 
+      const input = await resumeFile(page); // the upload sits behind "or upload another resume" while a base resume exists
       await expect(page.getByText(/not sent anywhere or stored/)).toBeVisible(); // no AI key in tests
-      await page.getByLabel("Resume file").setInputFiles(file(undefined, undefined, HOSTILE_HTML));
+      await input.setInputFiles(file(undefined, undefined, HOSTILE_HTML));
       await page.getByRole("button", { name: "Read resume" }).click();
 
       await expect(review(page).getByRole("heading", { name: "Found in avery-resume.docx" })).toBeFocused();
@@ -662,7 +671,7 @@ test.describe("Profile", () => {
         }),
       );
       await open(page, "Resume");
-      await page.getByLabel("Resume file").setInputFiles(file());
+      await (await resumeFile(page)).setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
 
       await expect(review(page).getByText("Read with AI.", { exact: false })).toBeVisible();
@@ -699,7 +708,7 @@ test.describe("Profile", () => {
 
     test("without the AI reader there is no base resume to save, and the page says why", async ({ page }) => {
       await open(page, "Resume");
-      await page.getByLabel("Resume file").setInputFiles(file());
+      await (await resumeFile(page)).setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
       await expect(review(page).getByText("Basic reading cannot read your work history, so there is no base resume to save.", { exact: false })).toBeVisible();
       await expect(review(page).getByRole("checkbox", { name: /base resume/ })).toHaveCount(0);
@@ -715,7 +724,7 @@ test.describe("Profile", () => {
         data: { fullName: "Avery Example", currentTitle: "Developer", skills: [{ name: "React" }] },
       });
       await open(page, "Resume");
-      await page.getByLabel("Resume file").setInputFiles(file());
+      await (await resumeFile(page)).setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
 
       await expect(review(page).getByText("Name: Avery Example (already in your profile)")).toBeVisible();
@@ -740,7 +749,7 @@ test.describe("Profile", () => {
       page.on("request", (r) => {
         if (r.url().endsWith("/api/v1/profile/import/resume")) uploads++;
       });
-      const input = page.getByLabel("Resume file");
+      const input = await resumeFile(page);
       const read = page.getByRole("button", { name: "Read resume" });
 
       await read.click();
@@ -772,13 +781,13 @@ test.describe("Profile", () => {
     test("the review panel passes accessibility checks in dark mode and on a narrow screen", async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "sunset" })));
       await open(page, "Resume");
-      await page.getByLabel("Resume file").setInputFiles(file("r.docx", ["Some unrelated text about gardening that names no skills whatsoever."]));
+      await (await resumeFile(page)).setInputFiles(file("r.docx", ["Some unrelated text about gardening that names no skills whatsoever."]));
       await page.getByRole("button", { name: "Read resume" }).click();
       await expect(review(page).getByText("No skills were recognized. You can add them by hand.")).toBeVisible();
       await expect(review(page).getByText("Name: not found")).toBeVisible();
       await expectNoA11yViolations(page);
 
-      await page.getByLabel("Resume file").setInputFiles(file());
+      await (await resumeFile(page)).setInputFiles(file());
       await page.getByRole("button", { name: "Read resume" }).click();
       await expect(review(page).getByRole("checkbox", { name: "Name: Avery Example" })).toBeVisible();
       await page.setViewportSize({ width: 390, height: 800 });
@@ -916,7 +925,10 @@ test.describe("Profile", () => {
       await expect(page.getByRole("article", { name: "Resume content" }).getByText("Docker, C#, SQL Server, Kubernetes")).toBeVisible();
 
       // Back on the position, the outcome is remembered.
+      // (Changed on purpose, Sprint 03 story 3: a job with its resume made opens on Overview, whose Resume block has the download;
+      // the record of what was used is on the Tailor tab.)
       await page.goto(`/jobs/${id}`);
+      await page.getByRole("tab", { name: "Tailor" }).click();
       await expect(page.getByRole("region", { name: "Tailored resume" }).getByText("Tailored resume created", { exact: false })).toBeVisible();
       await expect(page.getByRole("region", { name: "Tailored resume" }).getByText("Used", { exact: true })).toBeVisible();
     } finally {

@@ -24,6 +24,8 @@ public sealed class Profile
     public string? WorkAuthorization { get; set; }
     public string? Availability { get; set; }
     public string? LocationPreference { get; set; }
+    /// <summary>The kind of job being looked for: one of <c>JobTypes.Choices</c>; null means no preference (all).</summary>
+    public string? JobType { get; set; }
     public string? LinkedinUrl { get; set; }
     public string? GithubUrl { get; set; }
     public string? PortfolioUrl { get; set; }
@@ -62,6 +64,7 @@ internal sealed class ProfileConfiguration : IEntityTypeConfiguration<Profile>
         e.Property(x => x.WorkAuthorization).HasMaxLength(200);
         e.Property(x => x.Availability).HasMaxLength(200);
         e.Property(x => x.LocationPreference).HasMaxLength(200);
+        e.Property(x => x.JobType).HasMaxLength(12);
         e.Property(x => x.LinkedinUrl).HasMaxLength(400);
         e.Property(x => x.GithubUrl).HasMaxLength(400);
         e.Property(x => x.PortfolioUrl).HasMaxLength(400);

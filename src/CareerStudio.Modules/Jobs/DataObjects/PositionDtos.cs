@@ -37,6 +37,8 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
 {
     public IReadOnlyList<string> Keywords { get; init; } = [];
     public string? Notes { get; init; }
+    /// <summary>The email the job came from, when it came from Job emails; null otherwise.</summary>
+    public PositionSourceEmailDto? SourceEmail { get; init; }
     /// <summary>The posting to apply at, when the job came from a listing.</summary>
     public string? ApplyUrl { get; init; }
     /// <summary>Where that posting was found, in words, when known.</summary>
@@ -52,7 +54,19 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
 }
 
 /// <summary>What is kept for a position's reply: the recruiter's email as pasted, and the latest reply written, if any.</summary>
-public sealed record PositionReplyDto(string? RecruiterEmail, ReplyDto? Reply);
+public sealed record PositionReplyDto(string? RecruiterEmail, ReplyDto? Reply)
+{
+    /// <summary>The email this job came from (Job emails), so the Reply tab needs no pasting; null for a job that did not come from email.</summary>
+    public PositionSourceEmailDto? SourceEmail { get; init; }
+}
+
+/// <summary>The email a job was created from. Only the owner of the job ever sees it. Nothing here is invented: it is what the email said.</summary>
+/// <param name="ReplyTo">Where the sender asked replies to go, when that is not where it came from.</param>
+/// <param name="Body">The email's text, cleaned (what became the job description).</param>
+/// <param name="HasDraft">A draft of the reply is waiting in the person's own Gmail. Nothing is ever sent.</param>
+/// <param name="PreparedAt">When a reply was last prepared from it; null if none has been.</param>
+public sealed record PositionSourceEmailDto(Guid LeadId, string FromName, string FromAddress, string? ReplyTo, string Subject, DateTime ReceivedAt,
+    string Body, bool HasDraft, DateTime? PreparedAt);
 
 /// <param name="To">The recruiter's address found in their email, if one was.</param>
 /// <param name="ToFill">Gaps left in square brackets for the person to fill in before sending.</param>

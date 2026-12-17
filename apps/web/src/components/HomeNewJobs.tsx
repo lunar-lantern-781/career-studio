@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { keepListing, leaveHandoff, searchQuery, type JobLatest, type JobListing } from "@/lib/jobSearch";
+import { JOB_TYPES, keepListing, searchQuery, type JobLatest, type JobListing, type JobType } from "@/lib/jobSearch";
 import { Avatar, type AvatarTone } from "./Avatar";
 import { MoreSkills } from "./SkillChips";
+import { tailorFromListing } from "@/lib/tailorListing";
 
 const TONES: AvatarTone[] = ["peach", "sky", "butter", "mint"];
 const toneOf = (s: string) => TONES[Array.from(s).reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length]!;
@@ -52,15 +53,19 @@ export function useLatestJobs() {
  * `column` is the Today layout (a list in a card); `row` is the Setting up layout (cards across). `primary` makes the
  * first "Tailor my resume" the page's one filled button, which happens only when nothing else waits for the person.
  */
-export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, panel }: { latest: JobLatest | null; onLatest: (l: JobLatest) => void; variant: "column" | "row"; primary?: boolean; role?: string | null; panel?: { labelledBy: string } }) {
+export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, jobType = "all", panel }: { latest: JobLatest | null; onLatest: (l: JobLatest) => void; variant: "column" | "row"; primary?: boolean; role?: string | null; jobType?: JobType; panel?: { labelledBy: string } }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [problemLinks, setProblemLinks] = useState<{ href: string | null; profile: boolean }>({ href: null, profile: false });
+  const [tailoring, setTailoring] = useState<string | null>(null);
+  const tailoringRef = useRef(false);
 
   const check = async () => {
     if (busy) return;
     setBusy(true);
     setProblem(null);
+    setProblemLinks({ href: null, profile: false });
     try {
       // The same search Find jobs opens with, so opening that page afterwards is answered from what this found.
       const d = (await api.getJobSearchDefaults()).data;
@@ -73,20 +78,28 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, 
     }
   };
 
-  const tailor = (job: JobListing) => {
-    try {
-      leaveHandoff(job);
-    } catch {
-      // The browser will not keep it: My jobs opens empty and the description can be pasted there.
-    }
-    router.push("/jobs#tailor");
+  /** One step, as on Find jobs (Sprint 03): the job and its proposed changes are made together and the job's Tailor tab opens. */
+  const tailor = async (job: JobListing) => {
+    if (tailoring || tailoringRef.current) return;
+    tailoringRef.current = true; // a ref: a second click in the same moment must not start a second call
+    setProblem(null);
+    setTailoring(job.id);
+    const outcome = await tailorFromListing(job, []);
+    if (outcome.kind === "go") return router.push(outcome.href);
+    tailoringRef.current = false;
+    setProblem(outcome.text);
+    setProblemLinks({ href: outcome.keptHref, profile: outcome.needsProfile });
+    setTailoring(null);
   };
 
   // Nothing to show where there is no listings service, or no role or skills to search by.
   if (!latest || !latest.configured || !latest.canSearch) return null;
   const checked = latest.fetchedAt !== null;
   const row = variant === "row";
-  const subtitle = !checked ? "" : row ? `${role ? `${role}, ` : ""}posted in the past day, checked ${relativeDay(latest.fetchedAt!)}` : (role ?? "Posted in the past day");
+  // The kind of job the person looks for leads the subtitle ("Full time · Backend engineer"); "All" is no preference and is not said.
+  const kindLabel = jobType !== "all" ? JOB_TYPES.find((t) => t.value === jobType)?.label : undefined;
+  const lead = [kindLabel, role].filter(Boolean).join(" · ");
+  const subtitle = !checked ? "" : row ? `${lead ? `${lead}, ` : ""}posted in the past day, checked ${relativeDay(latest.fetchedAt!)}` : lead || "Posted in the past day";
 
   return (
     <section className={row ? "hm-preview" : "hm-col hm-col-new"} id="home-col-new" {...(panel ? { role: "tabpanel", "aria-labelledby": panel.labelledBy } : { "aria-labelledby": "home-new-heading" })}>
@@ -96,7 +109,16 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, 
       </div>
       {problem && (
         <div className="notice warning" role="alert">
-          <div>{problem}</div>
+          <div>
+            {problem}
+            {(problemLinks.href || problemLinks.profile) && (
+              <p>
+                {problemLinks.href && <Link href={problemLinks.href}>Open the job</Link>}
+                {problemLinks.href && problemLinks.profile && " · "}
+                {problemLinks.profile && <Link href="/profile">Go to your profile</Link>}
+              </p>
+            )}
+          </div>
         </div>
       )}
       <div role="status">
@@ -118,8 +140,8 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, 
                 <span>{[job.company, job.remote ? "Remote" : job.location, job.postedAt ? `Posted ${relativeDay(job.postedAt)}` : null].filter(Boolean).join(" · ")}</span>
                 {job.matchedSkills.length > 0 && <HomeSkills skills={job.matchedSkills} />}
               </p>
-              <button type="button" className={`btn btn-sm hm-act${primary && i === 0 ? " btn-primary" : ""}`} onClick={() => tailor(job)}>
-                Tailor my resume
+              <button type="button" className={`btn btn-sm hm-act${primary && i === 0 ? " btn-primary" : ""}`} onClick={() => void tailor(job)} disabled={tailoring !== null} aria-busy={tailoring === job.id}>
+                {tailoring === job.id ? "Making the changes…" : "Tailor my resume"}
                 <span className="sr-only">
                   {" "}
                   for {job.title}

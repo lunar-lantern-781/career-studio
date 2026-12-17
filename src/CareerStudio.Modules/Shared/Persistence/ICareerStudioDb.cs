@@ -31,6 +31,8 @@ public interface ICareerStudioDb
     DbSet<Position> Positions { get; }
     DbSet<PositionAnalysis> PositionAnalyses { get; }
     DbSet<PositionTailoring> PositionTailorings { get; }
+    /// <summary>Any entity of the model, for what another module owns and this interface does not name.</summary>
+    DbSet<TEntity> Set<TEntity>() where TEntity : class;
     DatabaseFacade Database { get; }
     ChangeTracker ChangeTracker { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

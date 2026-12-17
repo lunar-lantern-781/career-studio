@@ -1,3 +1,4 @@
+import type { SourceEmail } from "./jobs";
 /** The person's standing answers for recruiters, kept in their profile. An empty one is left out of replies. */
 export interface ReplyDetails {
   workAuthorization: string | null;
@@ -24,6 +25,8 @@ export interface Reply {
 export interface PositionReply {
   recruiterEmail: string | null;
   reply: Reply | null;
+  /** The email the job came from, so the Reply tab needs no pasting; absent for a job that did not come from email. */
+  sourceEmail?: SourceEmail | null;
 }
 
 export const REPLY_LIMITS = { detail: 200, recruiterEmail: 8000, subject: 200, body: 4000 } as const;

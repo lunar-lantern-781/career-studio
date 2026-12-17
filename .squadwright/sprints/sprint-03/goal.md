@@ -13,3 +13,4 @@ Also from the Sprint 02 attention check (`.squadwright/sprints/sprint-02/attenti
 - The Profile header is cut to one line.
 - The two resume imports merge into one card.
 - To consider: an empty profile fills from the first resume at once, with Undo.
+- **Flaky server test** seen once on GitHub (push run of PR #14, passed on the PR run and on main's deploy): `JobAcquisitionTests.Discovery_checks_the_directory_against_each_system_…` (expected 0, got 1). ADR 0050 area, not Sprint 02; investigate in Sprint 03.

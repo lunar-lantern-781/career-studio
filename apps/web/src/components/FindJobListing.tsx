@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
-import { employmentLabel, keptListing, leaveHandoff, postedAgo, postingOf, savedJobFor, toHandoff, type JobListing } from "@/lib/jobSearch";
+import { employmentLabel, keptListing, postedAgo, postingOf, savedJobFor, toHandoff, type JobListing } from "@/lib/jobSearch";
 import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
-import { BackLink } from "./BackLink";
+import { BackLink, TrailTitle } from "./BackLink";
+import { freshSaved, tailorFromListing } from "@/lib/tailorListing";
 
 type Load = { kind: "loading" } | { kind: "found"; job: JobListing } | { kind: "missing" };
 
@@ -24,7 +25,9 @@ export function FindJobListing() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [saved, setSaved] = useState<PositionSummary[]>([]);
   const [preparing, setPreparing] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | { text: string; keptHref: string | null; needsProfile: boolean } | null>(null);
+  const [tailoringNow, setTailoringNow] = useState(false);
+  const tailoringRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,18 +77,26 @@ export function FindJobListing() {
   const place = job.remote ? (job.location ? `${job.location} · Remote` : "Remote") : job.location;
   const where = job.sources.length > 0 ? job.sources.join(", ") : job.source;
 
-  const tailor = () => {
-    try {
-      leaveHandoff(job);
-    } catch {
-      // My jobs opens empty and the description can be pasted there.
-    }
-    router.push("/jobs#tailor");
+  /** One step: the job and its proposed changes are made together, and the person lands on the job's Tailor tab (Sprint 03). */
+  const tailor = async () => {
+    if (preparing || tailoringNow || tailoringRef.current) return;
+    tailoringRef.current = true; // a ref: a second click in the same moment must not start a second call
+    setProblem(null);
+    setTailoringNow(true);
+    const outcome = await tailorFromListing(job, saved);
+    if (outcome.kind === "go") return router.push(outcome.href);
+    tailoringRef.current = false;
+    setProblem(outcome);
+    setTailoringNow(false);
   };
 
   const prepare = async () => {
     if (preparing) return;
     setProblem(null);
+    setPreparing(true);
+    const now = savedJobFor(job, await freshSaved(saved));
+    setPreparing(false);
+    if (now) return router.push(`/jobs/${now.id}${now.hasPrep ? "" : "?prepare=1"}#prepare`);
     if (kept) return router.push(`/jobs/${kept.id}${kept.hasPrep ? "" : "?prepare=1"}#prepare`);
     const listing = toHandoff(job);
     if (listing.description.trim().length < POSITION_LIMITS.minDescription) return setProblem("This listing says too little to prepare from. Paste its full description on My jobs.");
@@ -102,6 +113,7 @@ export function FindJobListing() {
   return (
     <AppShell>
       <BackLink href="/find-jobs" to="Find jobs" />
+      <TrailTitle title={job.title} />
       <div className="listing-page">
         <section className="card listing-main" aria-labelledby="listing-title">
           <div className="listing-head">
@@ -166,8 +178,8 @@ export function FindJobListing() {
             )}
           </div>
           <div className="listing-actions">
-            <button type="button" className="btn btn-primary" onClick={tailor}>
-              Tailor my resume
+            <button type="button" className="btn btn-primary" onClick={() => void tailor()} disabled={tailoringNow || preparing} aria-busy={tailoringNow}>
+              {tailoringNow ? "Making the changes…" : "Tailor my resume"}
             </button>
             <button type="button" className="btn" onClick={() => void prepare()} disabled={preparing} aria-busy={preparing}>
               {preparing ? "Keeping the job…" : kept?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
@@ -187,7 +199,14 @@ export function FindJobListing() {
           {problem && (
             <div className="notice warning" role="alert">
               <div>
-                <p>{problem}</p>
+                <p>{typeof problem === "string" ? problem : problem.text}</p>
+                {typeof problem !== "string" && (problem.keptHref || problem.needsProfile) && (
+                  <p>
+                    {problem.keptHref && <Link href={problem.keptHref}>Open the job</Link>}
+                    {problem.keptHref && problem.needsProfile && " · "}
+                    {problem.needsProfile && <Link href="/profile">Go to your profile</Link>}
+                  </p>
+                )}
               </div>
             </div>
           )}

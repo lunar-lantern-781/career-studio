@@ -9,6 +9,8 @@ interface Props {
   answered?: readonly string[];
   /** Ticks or unticks some changes. Absent once the resume has been created: the list is then a record of what was used. */
   onToggle?: (ids: string[], on: boolean) => void;
+  /** After the resume is made: the same list, to put a point back or take it out (Adjust). Nothing is waiting for an answer, and the words say so. */
+  adjusting?: boolean;
 }
 
 /**
@@ -17,11 +19,11 @@ interface Props {
  * 2. wording changes, grouped by where they apply, each one line that opens to the before and after;
  * 3. skills from their profile; 4. points taken out to keep to the pages.
  */
-export function TailoringReview({ tailoring, selected, answered = [], onToggle }: Props) {
+export function TailoringReview({ tailoring, selected, answered = [], onToggle, adjusting = false }: Props) {
   const groups = arrangeChanges(tailoring);
   const editable = onToggle !== undefined;
   const isOn = (c: TailoringChange) => (editable ? selected.includes(c.id) : c.decision === "accepted");
-  const count = (changes: TailoringChange[]) => `${changes.filter(isOn).length} of ${changes.length} ${editable ? "selected" : "used"}`;
+  const count = (changes: TailoringChange[]) => `${changes.filter(isOn).length} of ${changes.length} ${adjusting ? "used" : editable ? "selected" : "used"}`;
   const flat = (list: ChangeGroup[]) => list.flatMap((g) => g.changes);
 
   const Mark = ({ change, label }: { change: TailoringChange; label: string }) =>
@@ -80,7 +82,7 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle }
     );
   };
   const newPoints = flat(groups.newPoints);
-  const waiting = editable ? newPoints.filter((c) => !answered.includes(c.id)).length : 0;
+  const waiting = editable && !adjusting ? newPoints.filter((c) => !answered.includes(c.id)).length : 0;
 
   const confirmCount = groups.suggestedSkills.length + flat(groups.newPoints).length;
   const wording = flat(groups.wording);
@@ -95,7 +97,7 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle }
               Needs your confirmation
             </h3>
             <span className="rv-count">{count([...groups.suggestedSkills, ...flat(groups.newPoints)])}</span>
-            {editable && newPoints.length > 0 && (
+            {editable && !adjusting && newPoints.length > 0 && (
               <span className={`rv-waiting${waiting === 0 ? " is-clear" : ""}`} role="status">
                 {waiting === 0 ? "All answered" : `${waiting} still to answer`}
               </span>
@@ -103,7 +105,9 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle }
           </div>
           <p className="rv-note">
             These points are not in your resume. Only say yes if you can discuss this in an interview.{" "}
-            {editable
+            {adjusting
+              ? "Untick a point to take it out of the resume, tick one to put it back. A point you changed yourself stays as you wrote it."
+              : editable
               ? "Each new point needs your answer, yes or no: only you know whether it is true of your work. The resume cannot be made until all are answered. Skills outside your profile are left out unless you tick them."
               : ""}
           </p>

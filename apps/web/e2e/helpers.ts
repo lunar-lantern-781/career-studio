@@ -152,3 +152,18 @@ export function docxParagraphs(file: Buffer): string[] {
   }
   throw new Error("word/document.xml not found");
 }
+
+/** Gives the signed-in account a saved base resume (the one-step tailor from a listing needs one to propose changes from). */
+export async function seedBaseResume(request: APIRequestContext) {
+  const entry = (id: string, fields: Record<string, string>, bullets: string[]) => ({ id, fields, bullets: bullets.map((text, i) => ({ id: `${id}_b${i}`, text })) });
+  const content = {
+    schemaVersion: 1,
+    contact: { fullName: "Avery Example", email: "avery@example.com", phone: "", location: "", linkedin: "", portfolio: "" },
+    sections: [
+      { id: "sec_sk", type: "skills", title: "Skills", visible: true, entries: [entry("ent_sk", { name: "Technologies" }, ["C#", "SQL Server", "Docker"])] },
+      { id: "sec_exp", type: "experience", title: "Experience", visible: true, entries: [entry("ent_1", { employer: "Northwind", title: "Lead Engineer" }, ["Rebuilt the payments ledger."])] },
+    ],
+  };
+  const r = await request.post("/api/v1/profile/base-resume", { headers: { "X-CareerStudio-Client": "web" }, data: { content } });
+  expect(r.ok(), `base resume: ${r.status()}`).toBeTruthy();
+}

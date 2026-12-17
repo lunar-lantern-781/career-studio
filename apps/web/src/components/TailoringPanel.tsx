@@ -18,6 +18,7 @@ import {
   unanswered,
 } from "@/lib/jobs";
 import { TailoredPreview } from "./TailoredPreview";
+import { ConfirmDialog } from "./Dialog";
 import { TailoringReview } from "./TailoringReview";
 import { Says } from "./Says";
 
@@ -78,6 +79,22 @@ function KeywordMatchBlock({ match, applied }: { match: KeywordMatch; applied: b
   );
 }
 
+/** The set in use with the person's ticks applied: only what they ticked or unticked changes. */
+const applyTicks = (accepted: readonly string[], ticks: Record<string, boolean>) => [...new Set([...accepted, ...Object.keys(ticks).filter((id) => ticks[id])])].filter((id) => ticks[id] !== false);
+
+/** The set with the points a save flipped flipped back. */
+const flipBack = (accepted: readonly string[], flipped: readonly string[]) => [...accepted.filter((id) => !flipped.includes(id)), ...flipped.filter((id) => !accepted.includes(id))];
+
+const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** A point in words, for "Kept as you edited it: ...": the new text, or what was taken out, with where it is. */
+function describePoint(t: Tailoring, id: string): string {
+  const c = t.changes.find((x) => x.id === id);
+  if (!c) return "a point";
+  const text = c.type === "remove_bullet" ? c.before : c.after;
+  return `“${text.length > 80 ? `${text.slice(0, 77)}…` : text}”${c.where ? ` (${c.where})` : ""}`;
+}
+
 /** Tailoring for one position: propose changes to the base resume, choose which to use, create the tailored copy. */
 export function TailoringPanel({
   positionId,
@@ -85,6 +102,8 @@ export function TailoringPanel({
   autoPropose = false,
   onAutoProposeStarted,
   onLoaded,
+  onTailoring,
+  adjustSignal = 0,
   confirmRecent = false,
 }: {
   /** The person said on the job form that the job's skills were used in their most recent position: those points start ticked. */
@@ -96,6 +115,10 @@ export function TailoringPanel({
   onAutoProposeStarted?: () => void;
   /** Told once what was found when the section first loaded: whether changes have been proposed for this position. */
   onLoaded?: (hasTailoring: boolean) => void;
+  /** Told the tailoring whenever it is loaded, proposed or applied (the job page's Resume block shows "N of M changes used" from it). */
+  onTailoring?: (tailoring: Tailoring | null) => void;
+  /** Raised by one each time the page asks to adjust (the Resume block's "Adjust"): opens the list of used points for changing. */
+  adjustSignal?: number;
 }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
@@ -106,11 +129,23 @@ export function TailoringPanel({
   const [answered, setAnswered] = useState<string[]>([]);
   const [busy, setBusy] = useState<"propose" | "apply" | null>(null);
   const autoStarted = useRef(false);
+  // Adjust (Sprint 03, story 4): after the resume is made, points can be taken out or put back, with no AI.
+  const [adjusting, setAdjusting] = useState(false);
+  /** The ticks the person made in the list (id to on or off). Everything else is as the server last said. */
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [adjustBusy, setAdjustBusy] = useState(false);
+  const [adjustResult, setAdjustResult] = useState<{ used: number; total: number; kept: { id: string; reason: string }[]; reconciled: string[]; changed: number } | null>(null);
+  /** The points the last save flipped (from the server's `changed`): Undo flips back exactly these and nothing else. */
+  const [undoFlip, setUndoFlip] = useState<string[] | null>(null);
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
   const [problem, setProblem] = useState<Problem | null>(null);
   // Room-making removals the person has ticked or unticked themselves: these no longer follow the new points.
   const byHand = useRef(new Set<string>());
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
+  const onTailoringRef = useRef(onTailoring);
+  onTailoringRef.current = onTailoring;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(false);
 
@@ -126,6 +161,7 @@ export function TailoringPanel({
         setAnswered(r.data.tailoring ? initialAnswered(r.data.tailoring, confirmRecent) : []);
         setLoad({ kind: "ready" });
         onLoadedRef.current?.(r.data.tailoring !== null);
+        onTailoringRef.current?.(r.data.tailoring);
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setLoad({ kind: "error", message: describeError(e) });
@@ -157,6 +193,7 @@ export function TailoringPanel({
       const r = await api.proposeTailoring(positionId, fresh);
       focusHeading.current = true;
       setTailoring(r.data);
+      onTailoringRef.current?.(r.data);
       byHand.current = new Set();
       setSelected(initialSelection(r.data, confirmRecent));
       setAnswered(initialAnswered(r.data, confirmRecent));
@@ -177,6 +214,7 @@ export function TailoringPanel({
       const r = await api.applyTailoring(positionId, tailoring.id, selected);
       focusHeading.current = true;
       setTailoring(r.data);
+      onTailoringRef.current?.(r.data);
       // Nothing is downloaded yet: the resume is shown first, to be checked and changed (ADR 0046).
       announce(r.data.tailoredResume ? "Tailored resume created. Check the preview, change anything you want, then download it." : "Tailored resume created.");
     } catch (e) {
@@ -194,6 +232,76 @@ export function TailoringPanel({
     if (!tailoring) void propose();
     // Deliberately not re-run when propose or tailoring change: this fires once, when loading finishes.
   }, [autoPropose, load.kind]);
+
+  const acceptedIds = (t: Tailoring) => t.changes.filter((c) => c.decision === "accepted").map((c) => c.id);
+
+  /** The points in use if the person's ticks are applied to what the server last said. */
+  const adjustSel = tailoring ? applyTicks(acceptedIds(tailoring), touched) : [];
+
+  /** What the server holds now (the list is never built from an older copy). */
+  const latest = async (): Promise<Tailoring | null> => {
+    try {
+      const t = (await api.getTailoring(positionId)).data.tailoring;
+      if (t) {
+        setTailoring(t);
+        onTailoringRef.current?.(t);
+      }
+      return t;
+    } catch {
+      return tailoring;
+    }
+  };
+
+  const startAdjust = async () => {
+    if (!tailoring || tailoring.status !== "applied" || !tailoring.tailoredResume) return;
+    setProblem(null);
+    setAdjustResult(null);
+    const fresh = await latest();
+    if (!fresh || fresh.status !== "applied" || !fresh.tailoredResume) return;
+    setTouched({});
+    setAdjusting(true);
+    focusHeading.current = true;
+    headingRef.current?.focus();
+  };
+  const adjustSeen = useRef(0);
+  useEffect(() => {
+    if (adjustSignal === adjustSeen.current || load.kind !== "ready" || !tailoring) return;
+    adjustSeen.current = adjustSignal;
+    void startAdjust();
+    // Fires when the page asks, once the tailoring is loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adjustSignal, load.kind, tailoring]);
+
+  /** Saves which points are in use (the server's own list with the person's ticks applied). `undo` flips back what the last save flipped. */
+  const saveAdjust = async (undo = false) => {
+    if (adjustBusy || !tailoring) return;
+    setAdjustBusy(true);
+    setProblem(null);
+    announce(undo ? "Putting the resume back…" : "Saving the changes used…");
+    try {
+      const now = (await latest()) ?? tailoring;
+      const ids = undo ? flipBack(acceptedIds(now), undoFlip ?? []) : applyTicks(acceptedIds(now), touched);
+      // Only a point the person ticked again, that the server shows as not used, may be put back; Undo never puts one back.
+      const readd = undo ? [] : Object.keys(touched).filter((id) => touched[id] && !acceptedIds(now).includes(id));
+      const r = await api.adjustTailoring(positionId, now.id, ids, readd);
+      const t = r.data.tailoring;
+      setTailoring(t);
+      onTailoringRef.current?.(t);
+      setPreviewKey((n) => n + 1);
+      setAdjusting(false);
+      setConfirmUndo(false);
+      setTouched({});
+      setUndoFlip(undo ? null : r.data.changed.length > 0 ? r.data.changed : undoFlip);
+      const used = acceptedIds(t).length;
+      setAdjustResult({ used, total: t.changes.length, kept: r.data.kept, reconciled: r.data.reconciled, changed: r.data.changed.length });
+      announce(`${undo ? "The resume is back as it was. " : ""}${used} of ${t.changes.length} changes used.`);
+    } catch (e) {
+      setConfirmUndo(false);
+      fail(e, "The changes could not be saved.");
+    } finally {
+      setAdjustBusy(false);
+    }
+  };
 
   const toggle = (ids: string[], on: boolean) => {
     if (!tailoring) return;
@@ -295,7 +403,7 @@ export function TailoringPanel({
             </div>
           )}
 
-          {applied?.tailoredResume && <TailoredPreview key={applied.tailoredResume.id} resumeId={applied.tailoredResume.id} announce={announce} />}
+          {applied?.tailoredResume && <TailoredPreview key={`${applied.tailoredResume.id}:${previewKey}`} resumeId={applied.tailoredResume.id} announce={announce} />}
 
           {tailoring && (
             <p className="hint">
@@ -312,7 +420,49 @@ export function TailoringPanel({
             <p className="muted">No changes were proposed: nothing in your base resume needed changing for this position.</p>
           )}
 
-          {tailoring && tailoring.changes.length > 0 && <TailoringReview tailoring={tailoring} selected={selected} answered={answered} onToggle={proposed ? toggle : undefined} />}
+          {adjustResult && !adjusting && applied && (
+            <div className="notice success" role="status" data-testid="adjust-result">
+              <div>
+                <strong>
+                  {adjustResult.changed === 0 && adjustResult.kept.length === 0 ? "Nothing needed changing." : "Saved."} {adjustResult.used} of {adjustResult.total} {adjustResult.total === 1 ? "change" : "changes"} used.
+                </strong>
+                {adjustResult.kept.some((k) => k.reason !== "taken_out_by_you") && (
+                  <p data-testid="adjust-kept">
+                    Kept as you edited it: {adjustResult.kept.filter((k) => k.reason !== "taken_out_by_you").map((k) => describePoint(applied, k.id) + (k.reason === "not_found" ? " (no longer in the resume)" : "")).join("; ")}. Change it in the editor if you want it different.
+                  </p>
+                )}
+                {adjustResult.kept.some((k) => k.reason === "taken_out_by_you") && (
+                  <p data-testid="adjust-taken-out">
+                    Left out, because you took {adjustResult.kept.filter((k) => k.reason === "taken_out_by_you").length === 1 ? "it" : "them"} out of the resume yourself:{" "}
+                    {adjustResult.kept.filter((k) => k.reason === "taken_out_by_you").map((k) => describePoint(applied, k.id)).join("; ")}. Tick {adjustResult.kept.filter((k) => k.reason === "taken_out_by_you").length === 1 ? "it" : "them"} again to put {adjustResult.kept.filter((k) => k.reason === "taken_out_by_you").length === 1 ? "it" : "them"} back.
+                  </p>
+                )}
+                {adjustResult.reconciled.length > 0 && (
+                  <p data-testid="adjust-reconciled">
+                    Marked not used, because you took {adjustResult.reconciled.length === 1 ? "it" : "them"} out of the resume yourself: {adjustResult.reconciled.map((id) => describePoint(applied, id)).join("; ")}.
+                  </p>
+                )}
+                {undoFlip && (
+                  <p>
+                    <button type="button" className="btn btn-sm" onClick={() => setConfirmUndo(true)} disabled={adjustBusy} data-testid="adjust-undo">
+                      Undo this change
+                    </button>
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tailoring && tailoring.changes.length > 0 && adjusting && (
+            <TailoringReview
+              tailoring={tailoring}
+              selected={adjustSel}
+              answered={tailoring.changes.filter((c) => c.type === "add_bullet").map((c) => c.id)}
+              adjusting
+              onToggle={(ids, on) => setTouched((cur) => ({ ...cur, ...Object.fromEntries(ids.map((id) => [id, on])) }))}
+            />
+          )}
+          {tailoring && tailoring.changes.length > 0 && !adjusting && <TailoringReview tailoring={tailoring} selected={selected} answered={answered} onToggle={proposed ? toggle : undefined} />}
 
           {problem && (
             <div className="notice error" role="alert">
@@ -346,17 +496,56 @@ export function TailoringPanel({
                 )}
               </>
             )}
+            {adjusting && tailoring && (
+              <span className="save-status" role="status">
+                {adjustSel.length} of {tailoring.changes.length} used
+              </span>
+            )}
             <span className="apply-buttons">
-              <button type="button" className="btn" onClick={() => propose(tailoring !== null)} disabled={busy !== null} aria-busy={busy === "propose"}>
-                {busy === "propose" ? "Working…" : tailoring ? "Propose again" : "Propose changes"}
-              </button>
+              {adjusting ? (
+                <>
+                  <button type="button" className="btn" onClick={() => setAdjusting(false)} disabled={adjustBusy} data-testid="adjust-cancel">
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void saveAdjust()}
+                    disabled={adjustBusy || !tailoring || sameSet(adjustSel, acceptedIds(tailoring))}
+                    aria-busy={adjustBusy}
+                    data-testid="adjust-save"
+                  >
+                    {adjustBusy ? "Saving…" : "Save"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {applied?.tailoredResume && applied.changes.length > 0 && (
+                    <button type="button" className="btn" onClick={() => void startAdjust()} data-testid="adjust-open">
+                      Adjust changes
+                    </button>
+                  )}
+                  <button type="button" className="btn" onClick={() => propose(tailoring !== null)} disabled={busy !== null} aria-busy={busy === "propose"}>
+                    {busy === "propose" ? "Working…" : tailoring ? "Propose again" : "Propose changes"}
+                  </button>
               {proposed && proposed.changes.length > 0 && (
                 <button type="button" className="btn btn-primary" onClick={apply} disabled={busy !== null || selected.length === 0 || waiting.length > 0} aria-busy={busy === "apply"} aria-describedby={waiting.length > 0 ? "apply-waiting-why" : undefined}>
                   {busy === "apply" ? "Creating…" : "Create and preview"}
                 </button>
               )}
+                </>
+              )}
             </span>
           </div>
+          <ConfirmDialog
+            open={confirmUndo}
+            title="Put the resume back?"
+            message="The points you just changed go back to how they were, and the resume is saved as it was before. Anything you wrote yourself stays."
+            confirmLabel="Undo the change"
+            busy={adjustBusy}
+            onConfirm={() => undoFlip && void saveAdjust(true)}
+            onClose={() => setConfirmUndo(false)}
+          />
         </>
       )}
     </section>

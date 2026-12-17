@@ -13,6 +13,7 @@ import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
 import { HomeJobEmails } from "./HomeJobEmails";
 import { HomeNewJobs, useLatestJobs } from "./HomeNewJobs";
+import type { JobType } from "@/lib/jobSearch";
 import { Icon } from "./icons";
 import { Tabs } from "./Tabs";
 import { useProgress } from "./learn/useProgress";
@@ -21,7 +22,7 @@ import type { BaseResume } from "@/lib/profile";
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; base: BaseResume | null; name: string | null; role: string | null; jobs: PositionSummary[]; audience: Audience | null; described: boolean };
+  | { kind: "ready"; base: BaseResume | null; name: string | null; role: string | null; jobType: JobType; jobs: PositionSummary[]; audience: Audience | null; described: boolean };
 
 /** One thing waiting for the person. Only things the app really knows: an interview-stage job, a reminder that is due, a saved job with no tailored resume. */
 type Need = { key: string; title: string; href: string; badge: string; detail: string; tag?: { text: string; tone: "mint" | "butter" }; action: string; tone: "peach" | "butter" | "mint" | "sky" };
@@ -120,6 +121,7 @@ export function HomePage() {
           base: profile.data.baseResume,
           name: profile.data.fullName,
           role: profile.data.targetRole?.trim() || profile.data.currentTitle?.trim() || null,
+          jobType: profile.data.jobType ?? "all",
           jobs: positions.data.items,
           audience: audienceOf(profile.data),
           // "Said what they do": a role, or enough skills to go on.
@@ -297,7 +299,7 @@ export function HomePage() {
                 {learnLine}
               </div>
             </section>
-            <HomeNewJobs latest={latest} onLatest={setLatest} variant="row" role={ready.role} />
+            <HomeNewJobs latest={latest} onLatest={setLatest} variant="row" role={ready.role} jobType={ready.jobType} />
           </>
         )}
 
@@ -313,10 +315,7 @@ export function HomePage() {
                 </p>
               </div>
               <div className="hm-stages-wrap">
-                <p className="hm-stages-label" id="home-stages-heading">
-                  Your applications <Link href="/jobs">All in My jobs</Link>
-                </p>
-                <nav className="hm-stages" aria-labelledby="home-stages-heading">
+                <nav className="hm-stages" aria-label="Your applications">
                   <Link href="/jobs">
                     <b>{counts.saved}</b>
                     <span>Saved</span>
@@ -426,7 +425,7 @@ export function HomePage() {
                   </div>
                 )}
               </section>
-              <HomeNewJobs latest={latest} onLatest={setLatest} variant="column" primary={needs.length === 0 && nothingKnown} role={ready.role} panel={phone ? { labelledBy: "home-tab-new" } : undefined} />
+              <HomeNewJobs latest={latest} onLatest={setLatest} variant="column" primary={needs.length === 0 && nothingKnown} role={ready.role} jobType={ready.jobType} panel={phone ? { labelledBy: "home-tab-new" } : undefined} />
             </div>
             {learnLine}
           </>

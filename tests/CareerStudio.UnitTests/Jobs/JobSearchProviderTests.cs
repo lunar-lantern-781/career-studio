@@ -109,4 +109,31 @@ public class JobSearchProviderTests
 
         Assert.Equal(JSearchProvider.MaxDescription, job.Description.Length);
     }
+
+    [Theory]
+    [InlineData("fulltime", "&employment_types=FULLTIME")]
+    [InlineData("contract", "&employment_types=CONTRACTOR")]
+    [InlineData("parttime", "&employment_types=PARTTIME")]
+    [InlineData("internship", "&employment_types=INTERN")]
+    [InlineData("all", "")]
+    [InlineData(null, "")]
+    public void The_kind_of_job_is_sent_as_the_services_employment_type_and_left_out_for_all(string? type, string expected) =>
+        Assert.Equal(JSearchProvider.QueryString(new JobQuery("backend engineer", null, false, "all"), "us") + expected,
+            JSearchProvider.QueryString(new JobQuery("backend engineer", null, false, "all") { Type = type }, "us"));
+
+    [Theory]
+    [InlineData("FULLTIME", "fulltime")]
+    [InlineData("Full time", "fulltime")]
+    [InlineData("Full-time", "fulltime")]
+    [InlineData("Permanent", "fulltime")]
+    [InlineData("CONTRACTOR", "contract")]
+    [InlineData("Contract to hire", "contract")]
+    [InlineData("Part-time", "parttime")]
+    [InlineData("INTERN", "internship")]
+    [InlineData("Internship", "internship")]
+    [InlineData("Temporary", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_listings_own_words_about_its_type_fall_under_one_choice_or_none(string? stated, string? expected) =>
+        Assert.Equal(expected, CareerStudio.Modules.Profiles.BusinessObjects.JobTypes.Of(stated));
 }

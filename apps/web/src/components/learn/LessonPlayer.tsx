@@ -274,7 +274,7 @@ export function LessonPlayer() {
   if (info && course && lessonState === "failed")
     return (
       <AppShell>
-        <BackLink href={`/learn/${course.key}`} to={course.title} />
+        <BackLink href={`/learn/${course.key}`} to={course.title} origin="none" />
         <div className="page-head">
           <h1>{info.title}</h1>
         </div>
@@ -306,7 +306,7 @@ export function LessonPlayer() {
   if (!lesson || !course)
     return (
       <AppShell>
-        <BackLink href={course ? `/learn/${course.key}` : "/learn"} to={course ? course.title : "Learn"} />
+        <BackLink href={course ? `/learn/${course.key}` : "/learn"} to={course ? course.title : "Learn"} origin="none" />
         <div className="page-head">
           <h1>Lesson not found</h1>
         </div>
@@ -328,7 +328,7 @@ export function LessonPlayer() {
 
   return (
     <AppShell>
-      <BackLink href={`/learn/${course.key}`} to={course.title} />
+      <BackLink href={`/learn/${course.key}`} to={course.title} origin="none" />
       {drafts.has(lesson.slug) && (
         <div className="notice warning">
           <div>

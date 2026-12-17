@@ -64,7 +64,13 @@ public sealed record JobListingDto(
 /// <param name="HasMore">True when the service has results after these: the next page can be asked for.</param>
 /// <param name="SkillsCompared">How many profile skills the listings were compared with. They come ordered by how many each names; the page re-orders them by date by default.</param>
 /// <param name="EmployerJobsOpen">How many open jobs from employers' own boards fit this search whenever they were posted (ADR 0048): more than are shown when the search is for a short period.</param>
-public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared, int EmployerJobsOpen = 0);
+public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared, int EmployerJobsOpen = 0)
+{
+    /// <summary>The kind of job searched for: all, fulltime, contract, parttime or internship.</summary>
+    public string? Type { get; init; }
+    /// <summary>How many listings on this page fall under each kind (all counts every one). A listing with no stated kind is under all only.</summary>
+    public IReadOnlyDictionary<string, int>? TypeCounts { get; init; }
+}
 
 /// <summary>
 /// A listing as a visitor is shown it in the list: enough to see that the jobs are real, without the description
@@ -93,4 +99,8 @@ public sealed record JobLatestDto(bool Configured, bool CanSearch, IReadOnlyList
 /// <param name="Keywords">The job title to search for: the role in the profile.</param>
 /// <param name="SkillWords">The profile's leading skills, the top strengths first, with commas between them.</param>
 /// <param name="Skills">How many skills the profile has: listings are ordered by them.</param>
-public sealed record JobSearchDefaultsDto(bool Configured, string? Keywords, string? SkillWords, string? Location, int SearchesLeftToday, int Skills, int Limit = 0);
+public sealed record JobSearchDefaultsDto(bool Configured, string? Keywords, string? SkillWords, string? Location, int SearchesLeftToday, int Skills, int Limit = 0)
+{
+    /// <summary>The kind of job the person looks for (their profile): all, fulltime, contract, parttime or internship.</summary>
+    public string? JobType { get; init; }
+}

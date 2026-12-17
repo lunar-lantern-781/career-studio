@@ -1552,6 +1552,10 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");
 
+                    b.Property<string>("JobType")
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
                     b.Property<string>("LinkedinUrl")
                         .HasMaxLength(400)
                         .HasColumnType("nvarchar(400)");

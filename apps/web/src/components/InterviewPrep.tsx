@@ -161,10 +161,13 @@ export function InterviewPrep({ positionId, title, announce, autoStart = false }
   return (
     <section className="card prep" aria-labelledby="prep-heading">
       <h2 id="prep-heading">Prepare for the interview</h2>
-      <p className="muted">
-        What this role is really asking for, what to study before the interview set against your own profile, the questions you are likely to be asked, and which of your
-        own work to have ready to talk about.
-      </p>
+      {/* Said until a preparation exists; after that the preparation speaks for itself. */}
+      {!prep && (
+        <p className="muted">
+          What this role is really asking for, what to study before the interview set against your own profile, the questions you are likely to be asked, and which of your
+          own work to have ready to talk about.
+        </p>
+      )}
 
       {load.kind === "loading" && <p className="hint">Loading…</p>}
       {load.kind === "error" && (

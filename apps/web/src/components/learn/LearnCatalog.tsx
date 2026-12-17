@@ -42,7 +42,7 @@ export function LearnCatalog() {
       <div className="learn-hero">
         <div className="learn-hero-text">
           <div className="learn-hero-title">
-            <BackLink href="/home" to="Home" />
+            <BackLink href="/home" to="Home" origin="none" />
             <h1>Learn</h1>
           </div>
           <p>Choose a course. Each one is made of small lessons, about ten minutes each, told step by step with a picture that changes as you go.</p>

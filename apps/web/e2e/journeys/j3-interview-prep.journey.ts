@@ -17,6 +17,8 @@ test("interview-prep", async ({ page, request }) => {
     await expect(page.getByRole("region", { name: "Prepare for the interview" }).getByRole("heading", { name: "Your preparation" })).toBeVisible({ timeout: 30_000 });
     r.firstValue();
     await r.screen("Your preparation", page.getByRole("region", { name: "Prepare for the interview" }).getByRole("heading", { name: "Your preparation" }));
+    // The same state under the name the Sprint 02 exception list uses for it.
+    await r.screen("Job page: Interview prep tab", page.getByRole("heading", { name: "Your preparation" }));
   });
   const id = page.url().match(/jobs\/([0-9a-f-]{36})/)?.[1];
   if (id) await request.delete(`/api/v1/positions/${id}`, { headers: { "X-CareerStudio-Client": "web" } });

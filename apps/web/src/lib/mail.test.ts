@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GMAIL_DRAFTS_URL, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, preparingLabel } from "./mail";
+import { checkedAgo, GMAIL_DRAFTS_URL, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, leadPlace, leadSender, preparingLabel } from "./mail";
 
 describe("job emails", () => {
   it("names an hour of the day", () => {
@@ -34,5 +34,11 @@ describe("job emails", () => {
   it("says which reply is being prepared, and where drafts are", () => {
     expect([preparingLabel(0, 1), preparingLabel(0, 3), preparingLabel(2, 3), preparingLabel(5, 3)]).toEqual(["Preparing a reply…", "Preparing a reply 1 of 3…", "Preparing a reply 3 of 3…", "Preparing a reply 3 of 3…"]);
     expect(GMAIL_DRAFTS_URL).toBe("https://mail.google.com/mail/#drafts");
+  });
+
+  it("says how long ago the last check was", () => {
+    const now = new Date("2026-12-15T12:00:00");
+    const ago = (minutes: number) => checkedAgo(new Date(now.getTime() - minutes * 60_000).toISOString(), now);
+    expect([ago(0), ago(12), ago(125), ago(60 * 30)]).toEqual(["just now", "12 min ago", "2 h ago", "yesterday"]);
   });
 });

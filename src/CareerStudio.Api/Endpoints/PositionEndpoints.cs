@@ -25,8 +25,8 @@ public static class PositionEndpoints
         // One of those listings in full. A free try opens a small number of different ones; it never costs a search.
         api.MapGet("/job-search/preview/listing", async (string? keywords, string? location, string? id, JobSearchManager svc, CancellationToken ct) =>
             Results.Ok(await svc.OpenPreviewAsync(keywords, location, id, ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
-        api.MapGet("/job-search", async (string? keywords, string? skills, string? location, bool? remote, string? posted, int? page, JobSearchManager svc, CancellationToken ct) =>
-            Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct)))
+        api.MapGet("/job-search", async (string? keywords, string? skills, string? location, bool? remote, string? posted, int? page, string? type, JobSearchManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SearchAsync(keywords, skills, location, remote == true, posted, page, ct, type)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
         // Jobs read from employers' own boards (ADR 0048): the registry and the reading are for the owner only,
@@ -141,6 +141,10 @@ public static class PositionEndpoints
             return Results.Created($"/api/v1/positions/{created.Id}", created);
         });
 
+        // One step from a listing: the job (or the one already made for that posting) and a tailoring proposal. The job is kept if the proposal fails.
+        g.MapPost("/from-listing", async (CreatePositionRequest? body, PositionListingManager svc, CancellationToken ct) => Results.Ok(await svc.TailorAsync(body, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+
         g.MapGet("/{id:guid}", async (Guid id, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(id, ct)));
 
         // ?resumes=true also deletes the resumes made for this position (tailored for it, or uploaded for it).
@@ -173,6 +177,11 @@ public static class PositionEndpoints
         g.MapPost("/{id:guid}/tailoring/{tailoringId:guid}/apply",
             async (Guid id, Guid tailoringId, ApplyTailoringRequest body, TailoringManager svc, CancellationToken ct) =>
                 Results.Ok(await svc.ApplyAsync(id, tailoringId, body, ct)));
+
+        // After the resume is made: change which of the applied changes are in use. No AI; edits made by hand are kept.
+        g.MapPut("/{id:guid}/tailoring/{tailoringId:guid}/decisions",
+            async (Guid id, Guid tailoringId, AdjustTailoringRequest? body, TailoringManager svc, CancellationToken ct) =>
+                Results.Ok(await svc.AdjustAsync(id, tailoringId, body, ct)));
 
         // A resume uploaded for this position only, to tailor from instead of the profile's base resume.
         // Reading it uses the AI reader, so it shares the tighter budget; the body limit is raised for this route.

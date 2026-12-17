@@ -6,6 +6,7 @@ import type { ProfileDto, ProfileSkillDto, RecordSection as Section } from "@/li
 import { firstProblem, mapServerErrors, removedSkills, skillsOnlyNamedBy, type FieldErrors } from "@/lib/profileRecords";
 import { Avatar, type AvatarTone } from "../Avatar";
 import { ConfirmDialog } from "../Dialog";
+import { MoreDetails } from "./fields";
 
 /** What every record tab needs from the profile page. */
 export interface RecordsContext {
@@ -25,6 +26,8 @@ export interface RecordsContext {
   /** Opens "Fill from my resume" (shown only when a base resume exists). */
   fill: (() => void) | null;
   formOpen: (key: string, open: boolean) => void;
+  /** Opens another tab of the profile (the fill result links to the tabs it names). */
+  openTab: (tab: "experience" | "projects" | "education") => void;
 }
 
 export interface RowView {
@@ -269,13 +272,6 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
       <>
         <form ref={formRef} className="card prof-form" aria-labelledby={hid} onSubmit={save} noValidate data-testid={`${p.name}-form`}>
           <div className="prof-form-head">
-            <button type="button" className="back-link" disabled={saving} title={`Back to ${p.listLabel.toLowerCase()}`} onClick={leave} data-testid={`${p.name}-back`}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M19 12H5" />
-                <path d="M11 6l-6 6 6 6" />
-              </svg>
-              <span className="sr-only">Back to {p.listLabel.toLowerCase()}</span>
-            </button>
             <Heading id={hid} ref={headingRef as never} tabIndex={-1}>
               {isNew ? `Add ${p.noun}` : `Edit ${p.noun}`}
             </Heading>
@@ -320,13 +316,18 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
             </div>
           )}
 
+          {/* Delete is away from Save: behind "More" at the end of the form, and it asks first. */}
+          {!isNew && (
+            <MoreDetails summary="More">
+              <div>
+                <button type="button" className="btn btn-danger prof-delete" disabled={saving} onClick={() => { setDeleteError(null); setConfirmDelete(true); }} data-testid={`${p.name}-delete`}>
+                  Delete this {p.noun}
+                </button>
+              </div>
+            </MoreDetails>
+          )}
+
           <div className="prof-form-actions">
-            {!isNew && (
-              <button type="button" className="btn btn-danger prof-delete" disabled={saving} onClick={() => { setDeleteError(null); setConfirmDelete(true); }} data-testid={`${p.name}-delete`}>
-                Delete
-              </button>
-            )}
-            <span className="prof-spacer" />
             <button type="button" className="btn" disabled={saving} onClick={leave} data-testid={`${p.name}-cancel`}>
               Cancel
             </button>

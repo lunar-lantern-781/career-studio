@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "./fixtures";
+import { expect, freshAccount, test, type Locator, type Page } from "./fixtures";
 import { SAMPLE_RESUME, docx, expectNoA11yViolations } from "./helpers";
 
 // Sprint 02: the full profile (ADR 0054). Jobs, projects, education and certifications each save on their own; skills show where they
@@ -108,7 +108,12 @@ const monthYear = async (
   await scope.getByLabel(`${legend} month`).selectOption(month);
   await scope.getByLabel(`${legend} year`).fill(year);
 };
-const openDetails = (scope: Locator) => scope.locator("summary").click();
+const openDetails = (scope: Locator) => scope.locator("summary").first().click();
+/** Delete sits behind "More" at the end of a form, away from Save (Sprint 03, cut 3). */
+async function openMore(scope: Locator) {
+  const more = scope.locator("details").filter({ hasText: /^More/ });
+  if (!(await more.evaluate((el) => (el as HTMLDetailsElement).open))) await more.locator("summary").click();
+}
 const skillBox = (scope: Locator) =>
   scope.getByLabel(/^Add a skill to skills used$/);
 const persimmon = (page: Page) =>
@@ -293,7 +298,9 @@ test.describe("Full profile", () => {
     const dialog = page.getByRole("dialog", { name: "Discard changes?" });
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(f.getByLabel("Employer")).toHaveValue("Typed but not saved");
-    await page.getByTestId("experience-back").click();
+    // One exit: Cancel. The form has no arrow of its own.
+    await expect(f.getByRole("button", { name: /^Back to / })).toHaveCount(0);
+    await page.getByTestId("experience-cancel").click();
     await dialog.getByRole("button", { name: "Discard changes" }).click();
     await expect(f).toBeHidden();
     await expect(page.getByTestId("experience-empty")).toBeVisible();
@@ -331,6 +338,7 @@ test.describe("Full profile", () => {
     await open(page, "Experience");
 
     await page.getByRole("button", { name: "Data Engineer, Fabrikam" }).click();
+    await openMore(form(page, "experience"));
     await page.getByTestId("experience-delete").click();
     const dialog = page.getByRole("dialog", { name: "Delete this job?" });
     // Apache Kafka only this job named; Apache Spark is also used at Tailspin; Python was entered by hand.
@@ -342,6 +350,7 @@ test.describe("Full profile", () => {
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect((await current(page)).body.experience).toHaveLength(2);
 
+    await openMore(form(page, "experience"));
     await page.getByTestId("experience-delete").click();
     await dialog.getByRole("button", { name: "Delete job" }).click();
     await expect(page.getByTestId("experience-removed")).toContainText(
@@ -372,9 +381,10 @@ test.describe("Full profile", () => {
     await page.getByTestId("add-projects").click();
     const f = form(page, "projects");
     await f.getByLabel("Project name").fill("Invoice tool");
+    // Type starts as Personal, so Save works with no change to it (Sprint 03, cut 1).
+    await expect(f.getByLabel("Type")).toHaveValue("personal");
     await f.getByLabel("Type").selectOption("freelance");
     await expect(f.getByLabel("Type").locator("option")).toHaveText([
-      "Choose a type",
       "Freelance",
       "Personal",
       "Academic",
@@ -419,6 +429,7 @@ test.describe("Full profile", () => {
 
     // Delete: its own skill goes with it, with a warning.
     await page.getByRole("button", { name: "Invoice tool" }).click();
+    await openMore(form(page, "projects"));
     await page.getByTestId("projects-delete").click();
     await expect(page.getByTestId("projects-delete-skills")).toHaveText(
       "TypeScript",
@@ -483,6 +494,7 @@ test.describe("Full profile", () => {
 
     // Delete an entry: gone at once.
     await page.getByRole("button", { name: "AWS Cloud Practitioner" }).click();
+    await openMore(form(page, "certifications"));
     await page.getByTestId("certifications-delete").click();
     await page
       .getByRole("dialog")
@@ -922,6 +934,8 @@ test.describe("Full profile", () => {
         "aria-selected",
         "true",
       );
+      // With a saved base resume the upload sits behind a link in the one card.
+      await page.getByTestId("upload-another").click();
       await page
         .getByLabel("Resume file")
         .setInputFiles({
@@ -995,6 +1009,113 @@ test.describe("Full profile", () => {
     };
     expect(after.links.linkedin).toBe("https://linkedin.com/in/avery");
     expect(after.currentTitle).toBe("Typed but not saved");
+  });
+
+  test.describe("Sprint 03, story 6: the five profile cuts", () => {
+    test("cut 1: a project saves with Type left as Personal", async ({ page }) => {
+      await open(page, "Projects");
+      await page.getByTestId("add-projects").click();
+      const f = form(page, "projects");
+      await f.getByLabel("Project name").fill("Quick tool");
+      await saveEntry(page, "projects").click();
+      await expect(f).toBeHidden();
+      await expect(page.getByTestId("projects-row")).toContainText("Quick tool");
+      await expect(page.getByTestId("projects-row")).toContainText("Personal");
+    });
+
+    test("cut 2: fields where the resume says nothing are hidden; blanks it can fill are ticked; an entry with nothing left says so", async ({ page }) => {
+      // The profile's copy of the job has no points yet but has a start and is current; the resume has points and no start.
+      await write(page, "POST", "/profile/experience", job({ employer: "Northwind", title: "Lead Engineer", start: "2020-01", end: null, current: true, bullets: [] }));
+      await open(page, "Resume");
+      await page.getByTestId("fill-read").click();
+      const review = page.getByTestId("records-review");
+      const diffs = review.getByRole("list", { name: /What would change in/ });
+      await expect(diffs.getByRole("listitem")).toHaveCount(1);
+      await expect(diffs).toContainText("What you did");
+      await expect(diffs).not.toContainText("Start");
+      // Filling a blank is ticked, so Add is ready.
+      await expect(diffs.getByRole("checkbox", { name: /What you did/ })).toBeChecked();
+      await expect(page.getByTestId("fill-apply")).toBeEnabled();
+      await page.getByRole("button", { name: "Cancel" }).click();
+
+      // Same points already: only fields the resume leaves empty differ, so there is nothing to tick.
+      await resetProfile(page);
+      await write(page, "POST", "/profile/experience", job({ employer: "Northwind", title: "Lead Engineer", start: "2020-01", end: null, current: true, bullets: ["Rebuilt the payments ledger."] }));
+      await page.reload();
+      await tab(page, "Resume").click();
+      await page.getByTestId("fill-read").click();
+      await expect(review.getByText("Nothing changes")).toBeVisible();
+      await expect(page.getByTestId("fill-apply")).toBeDisabled();
+    });
+
+    test("cut 3: one exit per form, Delete away from Save, and Save in reach on a phone", async ({ page }) => {
+      await write(page, "POST", "/profile/experience", job());
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, "Experience");
+      await page.getByRole("button", { name: "Platform Engineer, Contoso" }).click();
+      const f = form(page, "experience");
+      await expect(f.getByRole("button", { name: /^Back to / })).toHaveCount(0);
+      // Open every part of the form: the Save button still sits inside the screen.
+      await openDetails(f);
+      await openMore(f);
+      const save = await saveEntry(page, "experience").boundingBox();
+      const del = await page.getByTestId("experience-delete").boundingBox();
+      expect(save!.y + save!.height).toBeLessThanOrEqual(844);
+      // Delete is not beside Save, and asks before it deletes.
+      expect(del!.y + del!.height).toBeLessThan(save!.y);
+      await page.getByTestId("experience-delete").click();
+      await expect(page.getByRole("dialog", { name: "Delete this job?" })).toBeVisible();
+      await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+      expect((await current(page)).body.experience).toHaveLength(1);
+      await expectNoA11yViolations(page);
+    });
+
+    test("cut 4: the header is one line, the links moved into the Resume tab, and the content starts high on a phone", async ({ page }) => {
+      await write(page, "PUT", "/profile", { fullName: "Avery Example", skills: [{ name: "Go" }] });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/profile");
+      await expect(page.getByText("Resumes start from what is here.")).toBeVisible();
+      await expect(page.getByRole("banner").or(page.locator(".page-head")).getByRole("link", { name: "Your resumes" })).toHaveCount(0);
+      const panel = await page.getByRole("tabpanel", { name: "About you" }).boundingBox();
+      expect(panel!.y).toBeLessThan(300);
+      await tab(page, "Resume").click();
+      await expect(page.getByRole("link", { name: "Your resumes" })).toHaveAttribute("href", "/resumes");
+      await expect(page.getByRole("link", { name: "Your portfolio" })).toHaveAttribute("href", "/portfolio");
+    });
+
+    test("cut 5: one card, the saved resume first, the upload behind a link, and the result links to the tabs it names", async ({ page }) => {
+      await write(page, "PUT", "/profile", { skills: [{ name: "Go" }] });
+      await page.goto("/profile");
+      await editButton(page).click();
+      await tab(page, "Resume").click();
+      const panel = page.getByRole("tabpanel", { name: "Resume" });
+      await expect(panel.getByRole("heading", { level: 2 })).toHaveText(["Fill from a resume"]);
+      await expect(panel.getByLabel("Resume file")).toHaveCount(0);
+      const words = (await panel.innerText()).split(/\s+/).filter(Boolean).length;
+      expect(words, "the Resume tab (edit) is under 120 words").toBeLessThan(120);
+      // What is kept? is a disclosure.
+      await panel.getByText("What is kept?").click();
+      await expect(panel.getByText(/Your saved entries are kept and nothing is deleted/)).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      await panel.getByTestId("upload-another").click();
+      await expect(panel.getByLabel("Resume file")).toBeVisible();
+
+      // Fill, then follow the link the result names.
+      await panel.getByTestId("fill-read").click();
+      await page.getByTestId("fill-apply").click();
+      await panel.getByRole("button", { name: /^Experience \(1\)$/ }).click();
+      await expect(tab(page, "Experience")).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId("experience-row")).toHaveCount(1);
+    });
+
+    test("cut 5: with no saved resume the upload is shown straight away", async ({ page }) => {
+      await freshAccount(page, "nobase");
+      await page.goto("/profile");
+      await expect(page.getByRole("heading", { name: "Fill from a resume" })).toBeVisible();
+      await expect(page.getByLabel("Resume file")).toBeVisible();
+      await expect(page.getByTestId("upload-another")).toHaveCount(0);
+    });
   });
 
   for (const mode of ["light", "dark"] as const) {
