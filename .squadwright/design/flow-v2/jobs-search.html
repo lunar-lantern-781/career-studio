@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobs, search open · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  .under { pointer-events: none; }
+  .sheet .tabs { margin-bottom: var(--s4); }
+  .paste-box { min-height: 160px; align-items: flex-start; padding-top: 14px; color: var(--text-2); }
+  .from-profile { font-size: var(--t-xs); color: var(--text-2); font-weight: 500; }
+</style>
+</head>
+<body data-place="jobs">
+<main class="page under" id="main" aria-hidden="true">
+  <header class="ph"><div class="grow"><h1>Jobs</h1></div></header>
+  <a class="searchbox"><svg class="ic"><use href="#i-search"/></svg><span class="q">Backend Engineer <span>· Chicago</span></span></a>
+  <div class="rows" style="margin-top: var(--s4)">
+    <div class="row is-new"><span class="co t-sky">FA</span><p class="t">Backend Engineer</p><p class="m">Fabrikam · Chicago, hybrid · Contract</p></div>
+    <div class="row is-new"><span class="co t-peach">WB</span><p class="t">Senior Backend Engineer</p><p class="m">Woodgrove Bank · Chicago · Full time</p></div>
+    <div class="row"><span class="co t-mint">LI</span><p class="t">Platform Engineer</p><p class="m">Litware · Remote, US · Full time</p></div>
+  </div>
+</main>
+<div class="scrim" aria-hidden="true"></div>
+<section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-h">
+  <div class="grab" aria-hidden="true"></div>
+  <div class="sheet-h"><h2 id="sheet-h">Find a job</h2><a class="icon-btn" href="jobs.html" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></a></div>
+  <div class="tabs" role="tablist" aria-label="Find a job by">
+    <button role="tab" id="t-search" aria-selected="true" aria-controls="p-search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+    <button role="tab" id="t-paste" aria-selected="false" aria-controls="p-paste"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>Paste a job</button>
+  </div>
+
+  <div id="p-search" role="tabpanel" aria-labelledby="t-search">
+    <div class="field"><label for="q">Job title or skill</label><div class="input is-focus" id="q"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Backend Engineer</div></div>
+    <div class="field"><span class="lbl">Where</span>
+      <div class="two"><div class="input">Chicago, IL</div><div class="chips" style="align-items:center"><span class="chip" aria-pressed="false">Remote only</span></div></div>
+    </div>
+    <div class="field"><span class="lbl">Kind of job <span class="from-profile">· from your profile, change any time</span></span>
+      <div class="chips">
+        <span class="chip" aria-pressed="true">Full time <span class="n">31</span></span>
+        <span class="chip" aria-pressed="true">Contract <span class="n">11</span></span>
+        <span class="chip" aria-pressed="false">Part time <span class="n">2</span></span>
+        <span class="chip" aria-pressed="false">Internship <span class="n">0</span></span>
+      </div>
+    </div>
+    <div class="field"><span class="lbl">Posted in the last</span>
+      <div class="chips"><span class="chip" aria-pressed="false">24 hours</span><span class="chip" aria-pressed="true">3 days</span><span class="chip" aria-pressed="false">Week</span><span class="chip" aria-pressed="false">Any time</span></div>
+    </div>
+    <p class="small" style="margin: -4px 0 var(--s4)"><button class="link" type="button">Skills, keywords and sort</button></p>
+    <div class="sheet-foot">
+      <a class="btn btn-primary btn-lg" style="flex:1" href="jobs.html" data-primary>Show 42 jobs</a>
+    </div>
+    <p class="xs muted" style="margin-top: var(--s2); text-align:center">14 searches left today. New results also arrive in Jobs every morning.</p>
+  </div>
+
+  <div id="p-paste" role="tabpanel" aria-labelledby="t-paste" hidden>
+    <div class="field"><label for="paste">A link to the posting, or its text</label><div class="input paste-box" id="paste">Paste here. A recruiter's email works too.</div></div>
+    <a class="btn btn-primary btn-lg btn-block" href="job-new-email.html">Open the job</a>
+    <p class="xs muted" style="margin-top: var(--s2); text-align:center">It opens as a job page, like any other. Nothing is saved until you act on it.</p>
+  </div>
+</section>
+<script src="nav.js"></script>
+<script>
+  if (location.hash === "#paste") document.getElementById("t-paste").click();
+</script>
+</body>
+</html>

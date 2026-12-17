@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today's app beside flow v2 · Career Studio</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  body { padding-bottom: var(--s7); }
+  .task { display: grid; grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s5); padding: var(--s6) 0; border-top: 1px solid var(--line); align-items: start; }
+  .task:first-of-type { border-top: 0; }
+  .task h2 { font-size: var(--t-lg); margin-bottom: var(--s3); }
+  .counts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin: var(--s3) 0; }
+  .counts div { border-radius: var(--r); padding: var(--s3); }
+  .counts b { display: block; font-size: 28px; font-weight: 800; line-height: 1.1; }
+  .counts span { font-size: var(--t-xs); font-weight: 650; }
+  .steps { font-size: var(--t-sm); color: var(--text-2); display: grid; gap: 6px; margin-top: var(--s3); }
+  .steps strong { color: var(--text); }
+  .side h3 { font-size: var(--t-sm); color: var(--text-2); margin-bottom: var(--s2); }
+  .shots { display: flex; gap: var(--s3); flex-wrap: wrap; }
+  figure { margin: 0; width: 200px; }
+  figure img { display: block; width: 200px; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; border-radius: 18px; border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); background: var(--surface); }
+  figure.wide, figure.wide img { width: 100%; max-width: 420px; aspect-ratio: 1440 / 900; }
+  figcaption { font-size: var(--t-xs); color: var(--text-2); margin-top: 6px; }
+  @media (max-width: 1100px) { .task { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="page" id="main" style="max-width: 1360px">
+  <header class="ph"><div class="grow"><h1>Today's app beside flow v2</h1><p class="sub">The same tasks, measured from opening the app. Left: Sprint 03 screens (shots from the UX run). Right: the proposal. Clicks count taps the person makes; typing and the AI's wait are not counted.</p></div></header>
+
+  <section class="task">
+    <div><h2>Getting around on a phone</h2>
+      <div class="counts"><div class="t-rose"><b>7</b><span>items on the bar today</span></div><div class="t-mint"><b>4</b><span>proposed</span></div></div>
+      <p class="steps">Labels no longer wrap; every place has a 87 px wide target. Network, Learn, Portfolio and Settings move inside Jobs, Prepare and Me (feature map in notes.md).</p>
+    </div>
+    <div class="side"><h3>Today</h3><div class="shots"><figure><img src="../../sprints/sprint-03/shots/ux/email-job-mobile-1-home-signed-in-.png" alt="Today's Home on a phone with the seven-item bar"><figcaption>Home: 7 items, two-line labels</figcaption></figure></div></div>
+    <div class="side"><h3>Proposed</h3><div class="shots"><figure><img src="shots/today-phone-light.png" alt="Proposed Today screen with the four-item bar"><figcaption>Today: 4 items, next step first</figcaption></figure></div></div>
+  </section>
+
+  <section class="task">
+    <div><h2>A new job from email, to a tailored resume and a reply</h2>
+      <div class="counts"><div class="t-rose"><b>3</b><span>clicks, 2 pages (Sprint 02: 8)</span></div><div class="t-mint"><b>1–2</b><span>clicks, 1 page</span></div></div>
+      <p class="steps"><span><strong>Today:</strong> My jobs › From your email › Prepare reply &amp; open the job.</span><span><strong>Proposed:</strong> Today's top item › Tailor &amp; draft reply (1). If it is not the top item: tap it › Tailor &amp; draft reply (2). Lands on the job's Reply tab with the resume attached; nothing is sent.</span></p>
+    </div>
+    <div class="side"><h3>Today</h3><div class="shots">
+      <figure><img src="../../sprints/sprint-03/shots/ux/email-job-mobile-2-job-emails-one-new-lead-.png" alt="My jobs, From your email tab"><figcaption>My jobs › From your email</figcaption></figure>
+      <figure><img src="../../sprints/sprint-03/shots/ux/email-job-mobile-3-job-page-reply-view-reply-draft-resume-to-download-.png" alt="Job page, reply view"><figcaption>Job page, reply view</figcaption></figure>
+    </div></div>
+    <div class="side"><h3>Proposed</h3><div class="shots">
+      <figure><img src="shots/today-phone-light.png" alt="Today with Tailor and draft reply on the top item"><figcaption>Today: one filled button</figcaption></figure>
+      <figure><img src="shots/job-new-email-phone-light.png" alt="Job page for the new email job"><figcaption>Or the job page: same button</figcaption></figure>
+    </div></div>
+  </section>
+
+  <section class="task">
+    <div><h2>A job from search, to a tailored resume</h2>
+      <div class="counts"><div class="t-rose"><b>3</b><span>clicks, 2 pages, 6 fields</span></div><div class="t-mint"><b>3</b><span>clicks, 2 pages, 0 fields</span></div></div>
+      <p class="steps"><span><strong>Today:</strong> Find jobs › Tailor my resume on the card › Create and preview.</span><span><strong>Proposed:</strong> Jobs › the listing › Tailor my resume. Same count, but the job is always seen first, the Create step is gone, and the path is the same for search, email and pasted jobs.</span></p>
+    </div>
+    <div class="side"><h3>Today</h3><div class="shots">
+      <figure><img src="../../sprints/sprint-03/shots/ux/listing-tailor-mobile-1-find-jobs-results.png" alt="Find jobs with the search form open"><figcaption>Find jobs: the form fills the first screen</figcaption></figure>
+      <figure><img src="../../sprints/sprint-03/shots/ux/listing-tailor-mobile-3-job-page-with-the-proposed-changes.png" alt="Job page with proposed changes"><figcaption>Proposed changes, then Create</figcaption></figure>
+    </div></div>
+    <div class="side"><h3>Proposed</h3><div class="shots">
+      <figure><img src="shots/jobs-phone-light.png" alt="Jobs list with source tags"><figcaption>Jobs: one list, search in one line</figcaption></figure>
+      <figure><img src="shots/job-tailored-phone-light.png" alt="Job page, tailored"><figcaption>Tailored: Apply is the next step</figcaption></figure>
+    </div></div>
+  </section>
+
+  <section class="task">
+    <div><h2>Marking a job applied</h2>
+      <div class="counts"><div class="t-rose"><b>4</b><span>clicks + a status select</span></div><div class="t-mint"><b>3</b><span>clicks (2 if applied elsewhere)</span></div></div>
+      <p class="steps"><span><strong>Today:</strong> My jobs › open the job › Apply on LinkedIn › Yes, I applied, then Status.</span><span><strong>Proposed:</strong> Today's "Apply" row › Apply on their site › on return, Yes, I applied. Or: the job › I applied another way. The stage track is the one place a status changes by hand.</span></p>
+    </div>
+    <div class="side"><h3>Today</h3><div class="shots"><figure><img src="../../sprints/sprint-03/shots/ux/my-jobs-mobile-4-job-page-next-steps-row.png" alt="Job page next steps row with status select"><figcaption>Job page: status select plus next steps</figcaption></figure></div></div>
+    <div class="side"><h3>Proposed</h3><div class="shots">
+      <figure><img src="shots/job-tailored-phone-light.png" alt="Tailored job with Apply"><figcaption>Tailored › Apply</figcaption></figure>
+      <figure><img src="shots/job-applied-phone-light.png" alt="Applied job with follow-up"><figcaption>Applied › the follow-up when due</figcaption></figure>
+    </div></div>
+  </section>
+
+  <section class="task">
+    <div><h2>People: recruiters, messages, reminders</h2>
+      <div class="counts"><div class="t-rose"><b>1</b><span>place of its own (Network)</span></div><div class="t-mint"><b>3</b><span>entry points, no bar item</span></div></div>
+      <p class="steps">Follow-ups due show on Today; each job's People tab finds and keeps recruiters; the full contact list is Me › People.</p>
+    </div>
+    <div class="side"><h3>Today</h3><div class="shots"><figure><img src="../../sprints/sprint-03/shots/ux/network-mobile-2-network-contacts-.png" alt="Network contacts page"><figcaption>Network page</figcaption></figure></div></div>
+    <div class="side"><h3>Proposed</h3><div class="shots">
+      <figure><img src="shots/me-phone-light.png" alt="Me hub with People"><figcaption>Me › People</figcaption></figure>
+      <figure><img src="shots/prepare-phone-light.png" alt="Prepare with Interviews and Learn tabs"><figcaption>Prepare: Interviews | Learn</figcaption></figure>
+    </div></div>
+  </section>
+
+  <section class="task">
+    <div><h2>The job page on a desktop</h2>
+      <p class="steps">One next step at the top right, the stage track under the title, tabs for the work and a side column for where it stands and who is involved.</p>
+    </div>
+    <div class="side"><h3>Today</h3><div class="shots"><figure class="wide"><img src="../../sprints/sprint-03/shots/ux/my-jobs-desktop-4-job-page-next-steps-row.png" alt="Today's job page on desktop"><figcaption>Job page, Sprint 03</figcaption></figure></div></div>
+    <div class="side"><h3>Proposed</h3><div class="shots"><figure class="wide"><img src="shots/job-tailored-desktop-light.png" alt="Proposed job page on desktop"><figcaption>Job page, tailored stage</figcaption></figure></div></div>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senior Backend Engineer, Contoso: interviewing · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+</head>
+<body data-place="jobs">
+<main class="page job-wrap" id="main">
+  <div class="job-bar">
+    <a class="back" href="prepare.html"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Prepare</a>
+    <button class="icon-btn" type="button" aria-label="More: not going ahead, delete"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
+  </div>
+
+  <header class="job-top">
+    <span class="co co-lg t-mint" aria-hidden="true">CO</span>
+    <div>
+      <h1>Senior Backend Engineer</h1>
+      <p class="meta">Contoso · Chicago, hybrid · Full time · $160k–$180k</p>
+      <p class="tags"><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Friday 18 Dec, 10:00 · video</span><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span></p>
+    </div>
+    <section class="next" aria-label="Next step">
+      <p class="lbl">Next step · interview in 2 days</p>
+      <p class="why">4 of 12 questions practised. The next one is about the system design they mention in the posting; about 20 minutes left in all.</p>
+      <a class="btn btn-primary btn-block btn-lg" href="#" data-primary>Practise the next question</a>
+      <div class="after"><button class="link" type="button">Add to my calendar</button><button class="link" type="button">Change the date</button></div>
+    </section>
+  </header>
+
+  <ol class="track" aria-label="Where this job stands">
+    <li class="done"><button type="button">Saved</button></li>
+    <li class="done"><button type="button">Tailored</button></li>
+    <li class="done"><button type="button">Applied</button></li>
+    <li class="now"><button type="button" aria-current="step">Interview</button></li>
+    <li><button type="button">Offer</button></li>
+  </ol>
+  <p class="track-note">Got an offer? Tap Offer. Not going ahead? It is under More.</p>
+
+  <div class="job-cols">
+    <div>
+      <div class="tabs" role="tablist" aria-label="This job">
+        <button role="tab" aria-selected="false" aria-controls="p-job">Job</button>
+        <button role="tab" aria-selected="false" aria-controls="p-resume"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg>Resume</button>
+        <button role="tab" aria-selected="false" aria-controls="p-reply"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg>Note</button>
+        <button role="tab" aria-selected="false" aria-controls="p-people">People</button>
+        <button role="tab" aria-selected="true" aria-controls="p-prep">Prep</button>
+      </div>
+      <section class="card panel" id="p-prep" role="tabpanel">
+        <div class="panel-h"><h2>Questions for Contoso</h2><span class="end small muted">4 of 12</span></div>
+        <div class="prog" aria-hidden="true"><span style="width: 33%"></span></div>
+        <ul class="qlist" style="margin-top: var(--s4)">
+          <li><span class="st t-mint"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><span>Tell me about a service you made faster, and how you measured it.</span></li>
+          <li><span class="st t-mint"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></span><span>How do you keep a .NET service healthy under a traffic spike?</span></li>
+          <li><span class="st todo" aria-label="Next"></span><span><strong>Design a rate limiter for a public API.</strong> <span class="muted">System design · they list it in the posting</span></span></li>
+          <li><span class="st todo" aria-label="Not yet"></span><span>Walk me through a production incident you owned.</span></li>
+        </ul>
+        <div class="ask"><span class="q">One gap to cover: event streaming. A 10-minute Learn lesson is ready.</span><a class="btn btn-sm" href="prepare.html">Open it</a></div>
+      </section>
+      <section class="card panel" id="p-job" role="tabpanel" hidden></section>
+      <section class="card panel" id="p-resume" role="tabpanel" hidden></section>
+      <section class="card panel" id="p-reply" role="tabpanel" hidden></section>
+      <section class="card panel" id="p-people" role="tabpanel" hidden></section>
+    </div>
+    <aside class="job-side" aria-label="About this job">
+      <section class="card">
+        <h2 style="margin-bottom: var(--s3)">Who you'll meet</h2>
+        <div class="person"><span class="av t-mint" aria-hidden="true">JL</span><div><p class="n">Jordan Lee</p><p class="r">Engineering Manager, Payments</p></div></div>
+      </section>
+      <section class="card">
+        <h2 style="margin-bottom: var(--s3)">Where it stands</h2>
+        <ol class="timeline">
+          <li><div>Applied on contoso.example<p class="d">Monday 30 Nov</p></div></li>
+          <li><div>Recruiter call<p class="d">Monday 7 Dec</p></div></li>
+          <li class="now"><div>Interview with Jordan Lee<p class="d">Friday 18 Dec, 10:00</p></div></li>
+        </ol>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The phone bar and the desktop bar · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  body { padding-bottom: var(--s7); }
+  .spec { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); } .frame { min-width: 0; }
+  .pair { display: grid; gap: var(--s4); }
+  @media (min-width: 761px) { .pair { grid-template-columns: 1fr 1fr; } }
+  .frame { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s4); }
+  .frame h3 { margin-bottom: 4px; }
+  .frame .note { font-size: var(--t-sm); color: var(--text-2); margin-bottom: var(--s4); }
+  .scroll { overflow-x: auto; }
+  /* static copies of the bars, so both show at any width */
+  .pbar { display: grid; gap: 4px; padding: 6px; border-radius: 26px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); max-width: 366px; }
+  .pbar a { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 56px; border-radius: 20px; font-size: 12.5px; font-weight: 700; color: var(--text-2); text-decoration: none; text-align: center; line-height: 1.15; }
+  .pbar .ic { width: 24px; height: 24px; }
+  .pbar a[aria-current=page] { background: var(--peach); color: var(--peach-ink); }
+  .pbar .dot { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--butter); color: var(--butter-ink); font-size: 11px; font-weight: 750; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+  .pbar.old { grid-template-columns: repeat(7, 1fr); gap: 0; padding: 4px; }
+  .pbar.old a { font-size: 11px; font-weight: 600; min-height: 60px; padding: 0 1px; }
+  .pbar.old .ic { width: 18px; height: 18px; }
+  .pbar.new { grid-template-columns: repeat(4, 1fr); }
+  .dbar { display: flex; align-items: center; gap: 4px; height: 64px; padding: 0 var(--s4); border-radius: 20px; background: var(--bg); border: 1px solid var(--line); min-width: 860px; }
+  .dbar .brand { margin-right: var(--s4); font-size: 15px; }
+  .dbar a.n { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: var(--r-pill); text-decoration: none; font-weight: 650; font-size: var(--t-sm); color: var(--text-2); }
+  .dbar a.n[aria-current=page] { background: var(--peach); color: var(--peach-ink); }
+  .dbar .dot { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--butter); color: var(--butter-ink); font-size: 11.5px; font-weight: 750; display: inline-grid; place-items: center; }
+  .dbar .end { margin-left: auto; display: flex; gap: var(--s2); align-items: center; }
+  .rules { display: grid; gap: var(--s2); font-size: var(--t-sm); }
+  .rules li { padding-left: var(--s4); position: relative; }
+  .rules li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+</style>
+</head>
+<body>
+<main class="page" id="main">
+  <header class="ph"><div class="grow"><h1>Four places, on every screen size</h1><p class="sub">Today, Jobs, Prepare, Me. The phone bar and the desktop bar list the same four, in the same order.</p></div></header>
+
+  <div class="spec">
+    <div class="pair">
+      <section class="frame">
+        <h3>Phone bar today</h3>
+        <p class="note">7 items in 366 px: 52 px each, labels wrap to two lines ("Find jobs", "Interview prep"), the Network label touches its neighbour.</p>
+        <nav class="pbar old" aria-label="Today's phone bar">
+          <a href="#" aria-current="page" data-ic="search">Find jobs</a><a href="#" data-ic="jobs">My jobs</a><a href="#" data-ic="prepare">Interview prep</a><a href="#" data-ic="people">Network</a><a href="#" data-ic="learn">Learn</a><a href="#" data-ic="me">Profile</a><a href="#" data-ic="gear">Settings</a>
+        </nav>
+      </section>
+      <section class="frame">
+        <h3>Phone bar, proposed</h3>
+        <p class="note">4 items, 87 px each, one-line labels at 12.5 px, 56 px tall targets. Today carries the count of what needs you.</p>
+        <nav class="pbar new" aria-label="Proposed phone bar">
+          <a href="#" aria-current="page" data-ic="today">Today<span class="dot">4</span></a><a href="#" data-ic="jobs">Jobs</a><a href="#" data-ic="prepare">Prepare</a><a href="#" data-ic="me">Me</a>
+        </nav>
+      </section>
+    </div>
+
+    <section class="frame">
+      <h3>Desktop bar today</h3>
+      <p class="note">6 places, plus Profile and the person's menu at the right; the theme switch sits in the bar.</p>
+      <div class="scroll"><nav class="dbar" aria-label="Today's desktop bar">
+        <span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 6.5h10l5 5V24c0 1-.8 1.8-1.8 1.8H9.8C8.8 25.8 8 25 8 24V8.3c0-1 .6-1.8 1-1.8z"/><path d="M12.2 17.4l2.8 2.8 5-5.4"/></svg></span>Career Studio</span>
+        <a class="n" href="#" aria-current="page" data-ic="search">Find jobs</a><a class="n" href="#" data-ic="jobs">My jobs</a><a class="n" href="#" data-ic="prepare">Interview prep</a><a class="n" href="#" data-ic="people">Network</a><a class="n" href="#" data-ic="learn">Learn</a><a class="n" href="#" data-ic="portfolio">Portfolio</a>
+        <span class="end"><span class="icon-btn" data-ic="moon"></span><span class="icon-btn" data-ic="me"></span><span class="icon-btn" data-ic="gear"></span></span>
+      </nav></div>
+    </section>
+    <section class="frame">
+      <h3>Desktop bar, proposed</h3>
+      <p class="note">The same four. Me sits at the right as the person's own pill; the theme switch moves into Me, Appearance.</p>
+      <div class="scroll"><nav class="dbar" aria-label="Proposed desktop bar">
+        <span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 6.5h10l5 5V24c0 1-.8 1.8-1.8 1.8H9.8C8.8 25.8 8 25 8 24V8.3c0-1 .6-1.8 1-1.8z"/><path d="M12.2 17.4l2.8 2.8 5-5.4"/></svg></span>Career Studio</span>
+        <a class="n" href="#" aria-current="page" data-ic="today">Today <span class="dot">4</span></a><a class="n" href="#" data-ic="jobs">Jobs</a><a class="n" href="#" data-ic="prepare">Prepare</a>
+        <span class="end"><a class="me-pill" href="#"><span class="av t-mint">AE</span>Me</a></span>
+      </nav></div>
+    </section>
+
+    <section class="frame">
+      <h3>Rules for the bar</h3>
+      <ul class="rules">
+        <li>Four places, never more. A new feature gets a tab inside one of them, not a fifth item.</li>
+        <li>The current place is peach; the only number on the bar is Today's "needs you" count, in butter.</li>
+        <li>On a phone, pages have no top strip: the page title is the first thing. Back arrows sit in the page, left of the title.</li>
+        <li>The bar hides while a sheet is open (search, paste) and while the keyboard is up.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

@@ -497,3 +497,6 @@ apps/web/test-results*/
 
 # Extra Next.js build folders made by parallel test copies (.next-e2e, .next-ux, ...)
 apps/web/.next-*/
+
+# The owner's original documents (personal details); edited copies are in .squadwright/product/owner-docs/
+.squadwright/owner-private/

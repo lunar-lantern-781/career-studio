@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prepare · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  @media (min-width: 761px) { .two-cols > [hidden] { display: block !important; } }
+  .col-h { display: flex; align-items: baseline; gap: var(--s2); margin: 0 4px var(--s3); }
+  .col-h .end { margin-left: auto; font-size: var(--t-sm); }
+  @media (max-width: 760px) { .col-h { display: none; } }
+  .stack > * + * { margin-top: var(--s3); }
+  .course { display: grid; grid-template-columns: 48px 1fr; gap: var(--s3); align-items: start; }
+  .course .i { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; }
+</style>
+</head>
+<body data-place="prepare">
+<main class="page" id="main">
+  <header class="ph"><div class="grow"><h1>Prepare</h1><p class="sub">Your interviews, and what to learn for them.</p></div></header>
+
+  <div class="tabs phone-tabs" role="tablist" aria-label="Prepare" style="margin-bottom: var(--s4)">
+    <button role="tab" aria-selected="true" aria-controls="p-int">Interviews <span class="tag t-sky">2</span></button>
+    <button role="tab" aria-selected="false" aria-controls="p-learn">Learn</button>
+  </div>
+
+  <div class="two-cols">
+    <section id="p-int" role="tabpanel" aria-labelledby="int-h">
+      <div class="col-h"><h2 id="int-h">Interviews</h2><span class="tag t-sky">2</span></div>
+      <div class="stack">
+        <article class="next">
+          <div class="who">
+            <span class="co t-mint" aria-hidden="true">CO</span>
+            <div><p class="t"><a href="job-interviewing.html">Contoso, Senior Backend Engineer</a></p><p class="m">Friday 18 Dec, 10:00 · Jordan Lee</p></div>
+          </div>
+          <div class="prog" aria-hidden="true" style="background: color-mix(in srgb, var(--surface) 70%, var(--peach))"><span style="width: 33%"></span></div>
+          <p class="why">4 of 12 questions practised. Next: design a rate limiter.</p>
+          <a class="btn btn-primary btn-block btn-lg" href="job-interviewing.html" data-primary>Practise for Contoso</a>
+        </article>
+        <div class="rows">
+          <div class="row">
+            <span class="co t-peach" aria-hidden="true">LI</span>
+            <p class="t"><a href="job-interviewing.html">Litware, Platform Engineer</a></p>
+            <p class="m">Recruiter call, Tuesday 22 Dec · 12 questions ready</p>
+            <span class="end"><svg class="ic" aria-hidden="true" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+          </div>
+          <div class="row">
+            <span class="co t-butter" aria-hidden="true">TT</span>
+            <p class="t"><a href="job-applied.html">Tailspin Toys, API Engineer</a></p>
+            <p class="m">Applied, no date yet · prep not started</p>
+            <span class="end"><span class="item-act">Start</span></span>
+          </div>
+          <div class="row">
+            <span class="co" style="background:var(--surface-2); color:var(--text-2)" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg></span>
+            <p class="t"><a href="#">Practise for any role</a></p>
+            <p class="m">Paste a job description or name a role. No job needed.</p>
+            <span class="end"><svg class="ic" aria-hidden="true" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="p-learn" role="tabpanel" aria-labelledby="learn-h" hidden>
+      <div class="col-h"><h2 id="learn-h">Learn</h2><a class="end" href="#">All courses</a></div>
+      <div class="stack">
+        <div class="card">
+          <div class="course">
+            <span class="i t-sky" aria-hidden="true"><svg class="ic"><use href="#i-learn"/></svg></span>
+            <div>
+              <p class="xs muted">Continue · lesson 2 of 6</p>
+              <h3>Event streaming for .NET developers</h3>
+              <div class="prog" aria-hidden="true"><span style="width: 20%"></span></div>
+              <p class="small muted" style="margin-top: 8px">Covers the Kafka gap in Contoso's and Northwind's postings.</p>
+            </div>
+          </div>
+          <div class="btn-row"><a class="btn btn-sm" href="#">Next lesson, 10 min</a></div>
+        </div>
+        <div class="rows">
+          <div class="row">
+            <span class="co t-butter" aria-hidden="true"><svg class="ic"><use href="#i-learn"/></svg></span>
+            <p class="t"><a href="#">Terraform in one afternoon</a></p>
+            <p class="m">Asked for in 2 of your saved jobs · 5 lessons</p>
+          </div>
+          <div class="row">
+            <span class="co t-mint" aria-hidden="true"><svg class="ic"><use href="#i-learn"/></svg></span>
+            <p class="t"><a href="#">System design interviews</a></p>
+            <p class="m">For senior backend roles · 8 lessons</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>
