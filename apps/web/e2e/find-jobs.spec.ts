@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoA11yViolations, seedBaseResume } from "./helpers";
+import { expectNoA11yViolations, seedBaseResume, unique } from "./helpers";
 
 // The test API has no job listings service, so its answers are stood in for here. Caching and limits are
 // tested against the API itself.
@@ -225,11 +225,13 @@ test.describe("Find jobs", () => {
   });
 
   test("a card opens the listing's own page from anywhere on it; its buttons keep their own action", async ({ page }) => {
-    await standIn(page, [job("1"), job("2", { title: "Platform Engineer" })]);
+    // A title of its own: a job with the same title and company kept by an earlier test in this account would make Prepare open it.
+    const title = unique("Card role");
+    await standIn(page, [job("1", { title }), job("2", { title: "Platform Engineer" })]);
     await page.goto("/find-jobs");
     await expect(page.getByRole("heading", { level: 2, name: "2 jobs" })).toBeVisible();
-    const card = page.getByRole("listitem").filter({ hasText: "Senior Backend Engineer" }).first();
-    await expect(card.getByRole("link", { name: "Senior Backend Engineer", exact: true })).toHaveAttribute("href", "/find-jobs/1");
+    const card = page.getByRole("listitem").filter({ hasText: title }).first();
+    await expect(card.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", "/find-jobs/1");
     // A button inside does only its own action: Prepare does not open the page.
     await page.route("**/api/v1/positions", (route) => route.abort());
     await card.getByRole("button", { name: /^Prepare for the interview/ }).click();
@@ -237,7 +239,7 @@ test.describe("Find jobs", () => {
     // The empty top-left corner of the card (not the title) opens it.
     await card.click({ position: { x: 4, y: 4 } });
     await expect(page).toHaveURL(/\/find-jobs\/1$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Senior Backend Engineer" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   });
 
   test("+N more shows the skills a card had no room for, in place, and toggles back", async ({ page }) => {
