@@ -61,7 +61,10 @@ public sealed class JobSearchManager(
         }
         // The location answer is free text for recruiters ("Chicago, IL; open to remote"): its first part is the place.
         var place = profile?.LocationPreference?.Split([';', '(', '|'], 2)[0].Trim();
-        return new JobSearchDefaultsDto(provider.IsConfigured || inventory.Shown, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count, _options.DailySearchesPerAccount);
+        return new JobSearchDefaultsDto(provider.IsConfigured || inventory.Shown, Clean(role, MaxKeywords), Clean(string.Join(", ", leading), MaxSkills), Clean(place, MaxLocation), await LeftTodayAsync(ct), skills.Count, _options.DailySearchesPerAccount)
+        {
+            JobType = await TypeAsync(null, ct) ?? JobTypes.All,
+        };
     }
 
     /// <summary>How many of the newest listings the start page is given.</summary>
@@ -69,8 +72,23 @@ public sealed class JobSearchManager(
     /// <summary>How old kept listings may be and still be shown on the start page as today's.</summary>
     public const int LatestHours = 24;
 
-    private string Key(string what, string? where, bool remote, string when, int page) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-        $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{remote}|{when}|{page}|{_options.Country}|{_options.Pages}")));
+    /// <summary>
+    /// What a kept search is found by. A kind of job is part of it, so a full-time search never reuses a mixed result; with no kind
+    /// the key is what it always was.
+    /// </summary>
+    internal string Key(string what, string? where, bool remote, string when, int page, string? type = null) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+        $"{what.ToLowerInvariant()}|{where?.ToLowerInvariant()}|{remote}|{when}|{page}|{_options.Country}|{_options.Pages}" + (type is null ? "" : $"|{type}"))));
+
+    /// <summary>The kind of job to search for: the one asked for, else the profile's; null (all) means no filter.</summary>
+    private async Task<string?> TypeAsync(string? asked, CancellationToken ct)
+    {
+        var wanted = asked?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(wanted))
+            wanted = await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId).Select(p => p.JobType).FirstOrDefaultAsync(ct);
+        else if (!JobTypes.Choices.Contains(wanted))
+            throw ValidationFailedException.For("type", "Choose all, full time, contract, part time or internship.");
+        return wanted is null or JobTypes.All ? null : wanted;
+    }
 
     /// <summary>
     /// The newest listings for the search Find jobs opens with (the profile's role, leading skills and place, the
@@ -86,7 +104,7 @@ public sealed class JobSearchManager(
         var extra = string.Join(' ', (defaults.SkillWords ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries));
         var what = ((defaults.Keywords ?? "") + " " + extra).Trim();
         if (what.Length < 2) return new JobLatestDto(true, false, [], null, defaults.SearchesLeftToday, 0);
-        var key = Key(what, defaults.Location, false, "today", 1);
+        var key = Key(what, defaults.Location, false, "today", 1, await TypeAsync(null, ct));
         var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
         if (kept is null || kept.FetchedAt <= Now.AddHours(-LatestHours)) return new JobLatestDto(true, true, [], null, defaults.SearchesLeftToday, 0);
         var listings = ReadKept(kept.ResultsJson).Listings;
@@ -94,9 +112,19 @@ public sealed class JobSearchManager(
         return new JobLatestDto(true, true, newest, Utc(kept.FetchedAt), defaults.SearchesLeftToday, listings.Count);
     }
 
-    public async Task<JobSearchDto> SearchAsync(string? keywords, string? skillWords, string? location, bool remote, string? posted, int? page, CancellationToken ct)
+    /// <param name="type">The kind of job: all, fulltime, contract, parttime or internship. Left out, the profile's preference is used (none: any kind).</param>
+    public async Task<JobSearchDto> SearchAsync(string? keywords, string? skillWords, string? location, bool remote, string? posted, int? page, CancellationToken ct, string? type = null)
     {
         RequireAccount();
+        var kind = await TypeAsync(type, ct);
+        var found = await SearchCoreAsync(keywords, skillWords, location, remote, posted, page, kind, ct);
+        // How many of the listings on this page fall under each kind; one without a stated kind is under All only.
+        var counts = JobTypes.Choices.ToDictionary(c => c, c => c == JobTypes.All ? found.Items.Count : found.Items.Count(j => JobTypes.Of(j.EmploymentType) == c));
+        return found with { Type = kind ?? JobTypes.All, TypeCounts = counts };
+    }
+
+    private async Task<JobSearchDto> SearchCoreAsync(string? keywords, string? skillWords, string? location, bool remote, string? posted, int? page, string? kind, CancellationToken ct)
+    {
         var title = Clean(keywords, int.MaxValue) ?? "";
         // Skills are typed with commas between them; the service takes plain words.
         var extra = string.Join(' ', (Clean(skillWords, int.MaxValue) ?? "").Split([',', ' '], StringSplitOptions.RemoveEmptyEntries));
@@ -117,7 +145,7 @@ public sealed class JobSearchManager(
         // Jobs read from employers' own boards come first and cost nothing to show (ADR 0048). They are on the
         // first page only, and are still shown when the listings service is not set up, has no searches left
         // or does not answer: only when there are none does the person hear about that.
-        var (direct, open) = number == 1 ? await inventory.FindAsync(title, where, remote, when, ct) : ([], 0);
+        var (direct, open) = number == 1 ? await inventory.FindAsync(title, where, remote, when, ct, kind) : ([], 0);
         if (direct.Count == 0)
         {
             // With employers' boards being read there is a search, whether or not a listings service is set up; and
@@ -125,7 +153,7 @@ public sealed class JobSearchManager(
             JobSearchDto only;
             try
             {
-                only = await FromServiceAsync(what, where, remote, when, number, skills, ct);
+                only = await FromServiceAsync(what, where, remote, when, number, skills, ct, kind);
             }
             catch (AppException e) when (open > 0 && (e is AiUnavailableException || e.Code is "search_limit_reached" or "email_unconfirmed"))
             {
@@ -136,7 +164,7 @@ public sealed class JobSearchManager(
         JobSearchDto found;
         try
         {
-            found = await FromServiceAsync(what, where, remote, when, number, skills, ct);
+            found = await FromServiceAsync(what, where, remote, when, number, skills, ct, kind);
         }
         catch (AppException e) when (e is AiUnavailableException || e.Code is "search_limit_reached" or "email_unconfirmed")
         {
@@ -149,11 +177,11 @@ public sealed class JobSearchManager(
         return found with { Configured = true, EmployerJobsOpen = open, Items = [.. Rank(direct, skills), .. found.Items.Where(j => !theirs.Contains(Same(j.Title, j.Company)))] };
     }
 
-    private async Task<JobSearchDto> FromServiceAsync(string what, string? where, bool remote, string when, int number, IReadOnlyList<Skill> skills, CancellationToken ct)
+    private async Task<JobSearchDto> FromServiceAsync(string what, string? where, bool remote, string when, int number, IReadOnlyList<Skill> skills, CancellationToken ct, string? kind = null)
     {
         if (!provider.IsConfigured) return new JobSearchDto(false, [], false, null, 0, number, false, 0);
 
-        string KeyFor(int n) => Key(what, where, remote, when, n);
+        string KeyFor(int n) => Key(what, where, remote, when, n, kind);
         var key = KeyFor(number);
 
         var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
@@ -169,7 +197,7 @@ public sealed class JobSearchManager(
             cursor = earlier is null ? null : ReadKept(earlier.ResultsJson).Next;
             if (cursor is null) throw new ValidationFailedException(new Dictionary<string, string[]> { ["page"] = ["Search again to see these results from the start."] });
         }
-        var query = new JobQuery(what, where, remote, when, cursor);
+        var query = new JobQuery(what, where, remote, when, cursor) { Type = kind };
 
         // An address nobody has confirmed costs nothing to make, so it does not get to spend the plan's searches.
         // What was kept from someone's earlier search is still shown (above): that costs nothing.

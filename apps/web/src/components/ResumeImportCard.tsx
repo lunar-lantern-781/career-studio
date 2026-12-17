@@ -44,10 +44,14 @@ interface Props {
   announce: (message: string) => void;
   /** Called once the uploaded resume has been saved as the base resume, with the profile's new ETag. */
   onBaseResume: (baseResume: BaseResume, etag: string | null) => void;
+  /** Inside the "Fill from a resume" card: no card or heading of its own. */
+  bare?: boolean;
+  /** Shows the file form. When false only a waiting resume, a review or a result is shown (the card offers "or upload another resume"). */
+  showUpload?: boolean;
 }
 
 /** Upload a resume, see what was read from it, and choose what goes into the profile form. */
-export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, announce, onBaseResume }: Props) {
+export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, announce, onBaseResume, bare = false, showUpload = true }: Props) {
   const id = useId();
   const [options, setOptions] = useState<ImportOptions | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -246,13 +250,15 @@ export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, anno
   const nothingChosen = choice.fields.length === 0 && choice.skills.length === 0 && recordsChosen === 0 && !(saveBase && baseStats);
   const overRoom = review ? choice.skills.length > review.plan.room : false;
 
+  const Wrap = bare ? "div" : "section";
   return (
-    <section className="card" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`}>Start from your resume</h2>
-      <p className="hint">
-        Upload your current resume and Career Studio will read your name, current position, company, skills and work history
-        from it. You choose what to keep before anything is added.
-      </p>
+    <Wrap className={bare ? "prof-upload" : "card"} {...(bare ? {} : { "aria-labelledby": `${id}-heading` })}>
+      {!bare && (
+        <>
+          <h2 id={`${id}-heading`}>Start from your resume</h2>
+          <p className="hint">Upload a resume and choose what goes into your profile.</p>
+        </>
+      )}
 
       {waiting && !waitingGone && (
         <div className="notice" role="region" aria-label="The resume you uploaded when signing up">
@@ -276,6 +282,7 @@ export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, anno
         </div>
       )}
 
+      {(showUpload || state.kind === "reading") && (
       <form className="upload" onSubmit={read} noValidate>
         <div className="field grow">
           <label htmlFor={`${id}-file`}>Resume file</label>
@@ -297,8 +304,8 @@ export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, anno
           <span id={`${id}-file-hint`} className="hint">
             Word (.docx) or PDF, up to {Math.floor(limits.maxBytes / (1024 * 1024))} MB.{" "}
             {limits.aiEnabled
-              ? "The text of your resume is sent to OpenAI to be read. The file itself is kept only if you save it as your base resume."
-              : "Your resume is read by Career Studio itself and is not sent anywhere or stored."}
+              ? "The text of your resume is sent to OpenAI to be read. The file is kept only if you save it as your base resume."
+              : "Read here; not sent anywhere or stored."}
           </span>
           {fileError && (
             <span id={`${id}-file-error`} className="field-msg error">
@@ -310,6 +317,7 @@ export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, anno
           {state.kind === "reading" ? "Reading…" : "Read resume"}
         </button>
       </form>
+      )}
 
       {state.kind === "reading" && limits.aiEnabled && (
         <p className="hint">
@@ -498,6 +506,6 @@ export function ResumeImportCard({ draft, onApply, profile, onApplyRecords, anno
           </div>
         </div>
       )}
-    </section>
+    </Wrap>
   );
 }

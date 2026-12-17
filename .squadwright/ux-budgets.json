@@ -21,22 +21,22 @@
       "name": "1. New visitor: jobs for a role, free try, tailored resume",
       "metric": "clicks",
       "max": 7,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "1. New visitor: jobs for a role, free try, tailored resume",
       "metric": "scrolls",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "1. New visitor: jobs for a role, free try, tailored resume",
       "metric": "max_fields_in_step",
       "max": 7,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "2. Account holder: Find jobs, tailor to a listing",
@@ -49,29 +49,29 @@
       "name": "3. Account holder: prepare for an interview from a listing",
       "metric": "max_fields_in_step",
       "max": 6,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "5. Account holder: Network, find, save a recruiter, write",
       "metric": "clicks",
       "max": 8,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "5. Account holder: Network, find, save a recruiter, write",
       "metric": "scrolls",
       "max": 4,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "5. Account holder: Network, find, save a recruiter, write",
       "metric": "max_fields_in_step",
       "max": 8,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "6. Account holder: Profile, Fill from my resume",
@@ -91,8 +91,8 @@
       "name": "7. Account holder: Profile, add an experience",
       "metric": "max_fields_in_step",
       "max": 10,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "8. Account holder: Profile, add a project",
@@ -105,50 +105,50 @@
       "name": "8. Account holder: Profile, add a project",
       "metric": "max_fields_in_step",
       "max": 13,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Start page",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Find jobs (preview)",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Jobs found (preview)",
       "metric": "primary_actions",
       "max": 3,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Jobs found (preview)",
       "metric": "words_above_fold",
       "max": 126,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Listing opened (preview)",
       "metric": "primary_actions",
       "max": 4,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Listing opened (preview)",
       "metric": "words_above_fold",
       "max": 174,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailor form (pre-filled)",
@@ -217,8 +217,8 @@
       "name": "Find jobs results (listing card with its buttons)",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Tailor form (pre-filled from a listing, account)",
@@ -238,15 +238,15 @@
       "name": "Find jobs results",
       "metric": "primary_actions",
       "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "Your preparation",
       "metric": "words_above_fold",
       "max": 149,
-      "decision": "decisions.md 2026-12-15 Sprint 02 UX gate breach",
-      "expires_sprint": "sprint-03"
+      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
+      "expires_sprint": "sprint-05"
     },
     {
       "name": "My jobs (history)",

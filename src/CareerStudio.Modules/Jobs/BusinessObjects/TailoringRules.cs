@@ -61,6 +61,29 @@ public sealed record TailoringChange(
     /// them there, which only they know, so it starts unticked and names what it would claim.
     /// </summary>
     public IReadOnlyList<string>? Unstated { get; init; }
+
+    /// <summary>For a reorder: the bullet ids in their order before the change, so it can be taken back. Null on older proposals.</summary>
+    public IReadOnlyList<string>? BeforeOrder { get; init; }
+
+    /// <summary>For a removal: where the point stood in its position, so taking the removal back puts it there. Null on older proposals.</summary>
+    public int? BeforeIndex { get; init; }
+
+    /// <summary>
+    /// Set when the person took this new point or wording out of the resume themselves (found when the choices were next changed).
+    /// It is then only put back by a tick the person makes after being told it was marked not used, never by a list sent from an older view.
+    /// </summary>
+    public bool TakenOut { get; init; }
+}
+
+/// <summary>How a change was taken back or put back on the current resume.</summary>
+public enum AdjustResult
+{
+    /// <summary>The resume now matches the person's choice (it was changed).</summary>
+    Changed,
+    /// <summary>It already did, so nothing was touched.</summary>
+    NoChange,
+    /// <summary>The text is no longer what was applied (the person edited it, or the point is gone): left alone.</summary>
+    Kept,
 }
 
 /// <summary>
@@ -141,7 +164,7 @@ public static partial class TailoringRules
             // The last listed go first: a position leads with what mattered most in it.
             foreach (var bullet in own.Where(b => KeywordMatch.Relevance(b.Text, terms, reader, related) == 0).Reverse().Take(room))
                 swaps.Add(new TailoringChange($"chg_{firstNumber + swaps.Count}", ChangeTypes.RemoveBullet, entry.Id, bullet.Id, Label(section, entry), bullet.Text, "",
-                    "Taken out in favor of the new points on this position. It mentions none of the keywords found for this job.", null) { ForNewPoints = true });
+                    "Taken out in favor of the new points on this position. It mentions none of the keywords found for this job.", null) { ForNewPoints = true, BeforeIndex = entry.Bullets.IndexOf(bullet) });
         }
         return swaps;
     }
@@ -219,7 +242,7 @@ public static partial class TailoringRules
             var reason = c.Relevance == 0
                 ? $"Taken out to keep the resume to {pages} {word}. It mentions none of the keywords found for this job."
                 : $"Taken out to keep the resume to {pages} {word}. It is among the points that have least to do with this job.";
-            removals.Add(new TailoringChange($"chg_{firstNumber + removals.Count}", ChangeTypes.RemoveBullet, c.Entry.Id, c.Bullet.Id, Label(c.Section, c.Entry), c.Bullet.Text, "", reason, null));
+            removals.Add(new TailoringChange($"chg_{firstNumber + removals.Count}", ChangeTypes.RemoveBullet, c.Entry.Id, c.Bullet.Id, Label(c.Section, c.Entry), c.Bullet.Text, "", reason, null) { BeforeIndex = c.Entry.Bullets.IndexOf(c.Bullet) });
             Locate(current, c.Entry.Id)?.Entry.Bullets.RemoveAll(b => b.Id == c.Bullet.Id);
             if (excess(current) <= 0) return (removals, true);
         }
@@ -322,7 +345,7 @@ public static partial class TailoringRules
                     var byId = entry.Bullets.ToDictionary(b => b.Id, b => b.Text);
                     var name = entry.Field(SectionTypes.Fields.Name);
                     changes.Add(new TailoringChange(id, ChangeTypes.ReorderSkills, entry.Id, null, name.Length > 0 ? $"Skills · {name}" : "Skills",
-                        string.Join(", ", entry.Bullets.Select(b => b.Text)), string.Join(", ", order.Select(o => byId[o])), reason, order));
+                        string.Join(", ", entry.Bullets.Select(b => b.Text)), string.Join(", ", order.Select(o => byId[o])), reason, order) { BeforeOrder = entry.Bullets.Select(b => b.Id).ToList() });
                     break;
                 }
                 default:
@@ -435,6 +458,158 @@ public static partial class TailoringRules
             }
         }
         return (copy, applied);
+    }
+
+    /// <summary>
+    /// True when an applied new point, skill or rewrite has clearly been taken out of the resume since: its text is nowhere in
+    /// its position (a new point or skill), or the bullet it reworded is gone (a rewrite). A reworded bullet that was edited is not "taken out"; an added point that was edited cannot be told from one removed, and is recorded as not used (its text is never touched).
+    /// </summary>
+    public static bool WasTakenOut(ResumeContent resume, TailoringChange change)
+    {
+        if (Locate(resume, change.EntryId) is not var (_, entry)) return false;
+        return change.Type switch
+        {
+            ChangeTypes.RewriteBullet => entry.Bullets.All(b => b.Id != change.BulletId),
+            ChangeTypes.AddBullet or ChangeTypes.AddSkill or ChangeTypes.SuggestSkill =>
+                entry.Bullets.All(b => !Same(b.Text, change.After)),
+            _ => false,
+        };
+    }
+
+    public const string TakenOutByYou = "taken_out_by_you";
+    public const string EditedByYou = "edited_by_you";
+    public const string NotFound = "not_found";
+
+    /// <summary>
+    /// Takes one applied change back on the CURRENT resume, from the stored before and after, never from the base resume.
+    /// A text that is no longer exactly what was applied (a hand edit) is left alone and reported, never overwritten.
+    /// </summary>
+    public static (AdjustResult Result, string? Reason) Reverse(ResumeContent resume, TailoringChange change)
+    {
+        if (Locate(resume, change.EntryId) is not var (section, entry)) return (AdjustResult.Kept, NotFound);
+        switch (change.Type)
+        {
+            case ChangeTypes.RewriteBullet:
+            {
+                var bullet = entry.Bullets.FirstOrDefault(b => b.Id == change.BulletId);
+                if (bullet is null) return (AdjustResult.Kept, NotFound);
+                if (bullet.Text == change.Before) return (AdjustResult.NoChange, null);
+                if (bullet.Text != change.After) return (AdjustResult.Kept, EditedByYou);
+                bullet.Text = change.Before;
+                return (AdjustResult.Changed, null);
+            }
+            case ChangeTypes.RewriteSummary:
+            {
+                var text = entry.Field(SectionTypes.Fields.Text);
+                if (text == change.Before) return (AdjustResult.NoChange, null);
+                if (text != change.After) return (AdjustResult.Kept, EditedByYou);
+                entry.Fields[SectionTypes.Fields.Text] = change.Before;
+                return (AdjustResult.Changed, null);
+            }
+            case ChangeTypes.ReorderSkills:
+                return Rearrange(entry, change, forward: false);
+            case ChangeTypes.AddBullet or ChangeTypes.AddSkill or ChangeTypes.SuggestSkill:
+            {
+                var added = entry.Bullets.FirstOrDefault(b => b.Text == change.After);
+                if (added is null) return entry.Bullets.Any(b => Same(b.Text, change.After)) ? (AdjustResult.Kept, EditedByYou) : (AdjustResult.NoChange, null);
+                entry.Bullets.Remove(added);
+                return (AdjustResult.Changed, null);
+            }
+            case ChangeTypes.RemoveBullet:
+            {
+                // Put the point back where it stood (or, on an older proposal, at the end), never after a closing "Environment:" line.
+                if (entry.Bullets.Any(b => Same(b.Text, change.Before))) return (AdjustResult.NoChange, null);
+                if (entry.Bullets.Count >= ContentLimits.MaxBulletsPerEntry) return (AdjustResult.Kept, EditedByYou);
+                var at = entry.Bullets.Count;
+                while (at > 0 && IsTechLine(entry.Bullets[at - 1].Text)) at--;
+                if (change.BeforeIndex is { } index) at = Math.Clamp(index, 0, at);
+                entry.Bullets.Insert(at, new ResumeBullet { Id = change.BulletId ?? ContentFactory.NewId("bul"), Text = change.Before });
+                return (AdjustResult.Changed, null);
+            }
+        }
+        return (AdjustResult.Kept, EditedByYou);
+    }
+
+    /// <summary>Puts one change that was not used on the CURRENT resume, with the same care: only where the text is still what it was.</summary>
+    public static (AdjustResult Result, string? Reason) Forward(ResumeContent resume, TailoringChange change)
+    {
+        if (Locate(resume, change.EntryId) is not var (_, entry)) return (AdjustResult.Kept, NotFound);
+        switch (change.Type)
+        {
+            case ChangeTypes.RewriteBullet:
+            {
+                var bullet = entry.Bullets.FirstOrDefault(b => b.Id == change.BulletId);
+                if (bullet is null) return (AdjustResult.Kept, NotFound);
+                if (bullet.Text == change.After) return (AdjustResult.NoChange, null);
+                if (bullet.Text != change.Before) return (AdjustResult.Kept, EditedByYou);
+                bullet.Text = change.After;
+                return (AdjustResult.Changed, null);
+            }
+            case ChangeTypes.RewriteSummary:
+            {
+                var text = entry.Field(SectionTypes.Fields.Text);
+                if (text == change.After) return (AdjustResult.NoChange, null);
+                if (text != change.Before) return (AdjustResult.Kept, EditedByYou);
+                entry.Fields[SectionTypes.Fields.Text] = change.After;
+                return (AdjustResult.Changed, null);
+            }
+            case ChangeTypes.ReorderSkills:
+                return Rearrange(entry, change, forward: true);
+            case ChangeTypes.RemoveBullet:
+            {
+                var bullet = entry.Bullets.FirstOrDefault(b => b.Id == change.BulletId);
+                if (bullet is null) return (AdjustResult.NoChange, null); // already gone
+                if (bullet.Text != change.Before) return (AdjustResult.Kept, EditedByYou);
+                entry.Bullets.Remove(bullet);
+                return (AdjustResult.Changed, null);
+            }
+            default:
+            {
+                if (entry.Bullets.Any(b => Same(b.Text, change.After))) return (AdjustResult.NoChange, null);
+                var (content, applied) = Apply(resume, [change]);
+                if (applied == 0) return (AdjustResult.Kept, EditedByYou);
+                // Apply works on a copy: take the entry's bullets from it.
+                entry.Bullets = Locate(content, change.EntryId)!.Value.Entry.Bullets;
+                return (AdjustResult.Changed, null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves a skills group between its two orders. Only the items the change moved are rearranged, in the places they hold now,
+    /// so skills added since stay where they are. Kept when those items are not in the order the change left them in.
+    /// </summary>
+    private static (AdjustResult, string?) Rearrange(ResumeEntry entry, TailoringChange change, bool forward)
+    {
+        var moved = change.Order;
+        if (moved is null) return (AdjustResult.Kept, EditedByYou);
+        var before = change.BeforeOrder?.ToList() ?? FromText(entry, change.Before);
+        if (before is null || before.Count != moved.Count) return (AdjustResult.Kept, EditedByYou);
+        var (from, to) = forward ? (before, moved.ToList()) : (moved.ToList(), before);
+        var set = new HashSet<string>(moved);
+        var slots = entry.Bullets.Select((b, i) => (b, i)).Where(x => set.Contains(x.b.Id)).ToList();
+        if (slots.Count != moved.Count) return (AdjustResult.Kept, EditedByYou);
+        var now = slots.Select(x => x.b.Id).ToList();
+        if (now.SequenceEqual(to)) return (AdjustResult.NoChange, null);
+        if (!now.SequenceEqual(from)) return (AdjustResult.Kept, EditedByYou);
+        var byId = slots.ToDictionary(x => x.b.Id, x => x.b);
+        for (var n = 0; n < slots.Count; n++) entry.Bullets[slots[n].i] = byId[to[n]];
+        return (AdjustResult.Changed, null);
+    }
+
+    /// <summary>The ids of a skills group's items in the order of a "a, b, c" text, when every item is there exactly once.</summary>
+    private static List<string>? FromText(ResumeEntry entry, string joined)
+    {
+        var remaining = entry.Bullets.ToList();
+        var ids = new List<string>();
+        foreach (var item in joined.Split(", "))
+        {
+            var match = remaining.FirstOrDefault(b => b.Text == item);
+            if (match is null) return null;
+            remaining.Remove(match);
+            ids.Add(match.Id);
+        }
+        return ids;
     }
 
     /// <summary>Every word in the resume except contact details, for checking what new wording may refer to.</summary>

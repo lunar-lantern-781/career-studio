@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { Audit, headers, standInMail, standInRealTailoring } from "./audit";
+import { Audit, headers, standInMail, standInOneStep, standInRealTailoring } from "./audit";
 import { listing, standInJobSearch, standInPostings, standInPrep, DESCRIPTION } from "./ux";
 
 // Sprint 02 flow audit: each flow is walked as a signed-in person would, at 1440x900 and 390x844.
@@ -19,16 +19,14 @@ const nav = (page: import("@playwright/test").Page, name: string) => page.getByR
 test("F1 Find jobs: card, listing, tailor, prepare, apply", async ({ page }) => {
   const a = new Audit(page, "f1-find-jobs");
   await standInJobSearch(page, [listing("f1"), listing("f2", { title: "Platform Engineer", company: "Fabrikam" })]);
-  await standInRealTailoring(page); await standInPrep(page); await standInPostings(page);
+  await standInOneStep(page); await standInRealTailoring(page, { alreadyProposed: true }); await standInPrep(page); await standInPostings(page);
   await a.step("results", async () => { await page.goto("/home"); await a.click(nav(page, "Find jobs"), "nav"); a.navigated(); await expect(page.getByRole("list", { name: "Jobs found" })).toBeVisible(); await page.waitForTimeout(1500); await a.mark("Find jobs results"); });
   await a.step("listing", async () => { await card(a, page, 0); a.navigated(); await expect(page.getByRole("button", { name: "Tailor my resume", exact: true })).toBeVisible(); await a.mark("Listing page"); });
   await a.step("back from listing", async () => { const to = await a.backArrow("listing"); await a.mark("After back from listing: are the results still there?", `lands ${to}`); });
   await a.step("tailor", async () => {
     await card(a, page, 0); a.navigated();
     await a.click(page.getByRole("button", { name: "Tailor my resume", exact: true }), "Tailor my resume (listing)"); a.navigated();
-    await expect(page.getByLabel("Job title")).not.toHaveValue("");
-    await a.mark("Tailor form (My jobs, panel open)");
-    await a.click(page.getByRole("button", { name: "Tailor my resume" }), "Tailor my resume (form)");
+    // Sprint 03: one step, no second form. The click lands on the job's Tailor tab with the proposed changes.
     await expect(page.getByRole("group", { name: "Proposed changes" })).toBeVisible({ timeout: 30_000 });
     await a.mark("Job page, proposed changes");
   });
@@ -69,52 +67,22 @@ test("F2 Job emails: new email job, add, prepare, open the job, reply", async ({
   const all = await ids(page);
   await standInMail(page, all["Platform Engineer"]!);
   await standInRealTailoring(page); await standInPostings(page);
-  await a.step("find the page", async () => {
+  // Sprint 03 (stories 3 and 5): Job emails is the "From your email" tab of My jobs; a new lead has one button, "Prepare reply & open
+  // the job", which waits for the reply and lands on the job's Reply block.
+  await a.step("find the tab", async () => {
     await page.goto("/home"); await a.mark("Home: is Job emails visible?");
     await a.click(nav(page, "My jobs"), "nav My jobs"); a.navigated();
-    await a.mark("My jobs: link to Job emails");
-    await a.click(page.getByRole("link", { name: "From your email" }), "From your email"); a.navigated();
-    await expect(page.getByRole("heading", { level: 1, name: "Job emails" })).toBeVisible();
-    await a.mark("Job emails page (Check button, Promotions switch)");
-    const sizes = await page.evaluate(() => {
-      const box = (e: Element | null | undefined) => { if (!e) return null; const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), area: Math.round(r.width * r.height) }; };
-      const btn = [...document.querySelectorAll("main button")].find((b) => /Check my email now/.test(b.textContent ?? ""));
-      const promo = document.querySelector(".mail-promo");
-      const head = document.querySelector("main .head-actions");
-      const font = btn ? getComputedStyle(btn).fontSize : "";
-      const vh = window.innerHeight;
-      const heading = document.querySelector("main .page-head")?.getBoundingClientRect();
-      const firstLead = document.querySelector(".lead")?.getBoundingClientRect();
-      return { btn: box(btn), promo: box(promo), head: box(head), font, pageHead: heading ? { h: Math.round(heading.height) } : null, firstLeadTop: firstLead ? Math.round(firstLead.top) : null, vh };
-    });
-    await a.mark("Sizes", JSON.stringify(sizes));
+    await a.click(page.getByRole("tab", { name: /From your email/ }), "From your email (tab)");
+    await a.mark("My jobs, From your email tab (one new lead)");
   });
-  await a.step("add", async () => {
-    await a.mark("Job emails with one new lead (row actions)");
-    await a.click(page.getByRole("button", { name: /Add to My jobs/ }), "Add to My jobs");
-    await a.mark("After Add to My jobs: the row leaves the New list");
-    await a.click(page.getByRole("button", { name: /already dealt with/ }), "Show the 1 already dealt with");
-    await expect(page.getByRole("link", { name: /Open the job/ })).toBeVisible();
-    await a.mark("Folded list opened: Open the job is here (stays on Job emails)");
+  await a.step("prepare and open", async () => {
+    await a.click(page.getByRole("button", { name: /Prepare reply & open the job/ }), "Prepare reply & open the job"); a.navigated();
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}#reply$/, { timeout: 30_000 });
+    await a.mark("Job page, Reply block (landed from the email row)");
   });
-  await a.step("prepare", async () => {
-    await a.click(page.getByRole("button", { name: /Prepare a reply/ }), "Prepare a reply");
-    await expect(page.getByRole("group", { name: /The reply prepared for/ })).toBeVisible();
-    await a.mark("After Prepare a reply (stays on Job emails; 'See the reply' link)");
-  });
-  await a.step("see the reply", async () => {
-    await a.click(page.getByRole("link", { name: /See the reply/ }), "See the reply"); a.navigated();
-    await a.mark("Job page, Reply tab (from See the reply)");
-    const to = await a.backArrow("job opened from Job emails");
-    await a.mark("After back from the job (came from Job emails)", `lands ${to}`);
-  });
-  await a.step("open the job", async () => {
-    await page.goto("/job-emails");
-    await page.getByRole("button", { name: /already dealt with/ }).click();
-    await a.click(page.getByRole("link", { name: /Open the job/ }), "Open the job"); a.navigated();
-    await a.mark("Job page from Open the job (#tailor)");
-    await a.click(page.getByRole("button", { name: "Reply to the recruiter" }), "Reply to the recruiter");
-    await a.mark("Reply tab after 'Reply to the recruiter' (same page, tab switch)");
+  await a.step("back", async () => {
+    const to = await a.backArrow("job opened from the email tab");
+    await a.mark("After back from the job (came from the email tab)", `lands ${to}`);
   });
   a.save();
 });
@@ -144,7 +112,7 @@ test("F3 Pasted job: Tailor panel, result, job page, resume, edit, back", async 
   });
   await a.step("edit", async () => {
     const job = page.url();
-    await a.click(page.locator("a[href$='/edit']").first(), "tailored resume name link (opens editor)"); a.navigated();
+    await a.click(page.getByRole("link", { name: /full editor/i }).or(page.locator("a[href$='/edit']")).first(), "Edit in full editor / resume link"); a.navigated();
     await a.mark("Resume editor opened from the job's notice");
     const to = await a.backArrow("editor opened from job");
     await a.mark("After back from the editor", `lands ${to}; job was ${job.replace(/^https?:\/\/[^/]+/, "")}`);
@@ -202,11 +170,13 @@ test("F5 Network: a recruiter from a job, a message, back", async ({ page }) => 
   const all = await ids(page);
   await a.step("recruiters tab", async () => {
     await page.goto(`/jobs/${all["Data Engineer"]}`);
-    await a.click(page.getByRole("button", { name: "Find recruiters" }), "Find recruiters");
-    await a.mark("Job page, Recruiters tab");
+    // On a phone each block is a tab: People costs one tap there.
+    if ((page.viewportSize()?.width ?? 1440) < 800) await a.click(page.getByRole("tab", { name: "People" }), "tab People");
+    await a.click(page.getByRole("button", { name: "Find recruiters" }), "Find recruiters (People block)");
+    await a.mark("Job page, People block");
   });
   await a.step("add someone", async () => {
-    await a.click(page.getByRole("button", { name: "Add someone you found" }), "Add someone you found");
+    await a.click(page.getByRole("button", { name: /^Add someone/ }).first(), "Add someone");
     await a.mark("Add someone form (on the job page)");
     const f = page.getByRole("region", { name: "Add someone" });
     await a.type(f.getByRole("textbox", { name: "Name", exact: true }), "Sam Ortiz");
@@ -216,7 +186,7 @@ test("F5 Network: a recruiter from a job, a message, back", async ({ page }) => 
     await a.mark("After saving the recruiter on the job page");
   });
   await a.step("open in network", async () => {
-    const link = page.getByRole("tabpanel", { name: "Recruiters" }).getByRole("link").filter({ hasText: /Open in Network/ }).first();
+    const link = page.locator(".block-people").getByRole("link").filter({ hasText: /Open in Network/ }).first();
     await a.click(link, "link to the contact in Network"); a.navigated();
     await a.mark("Network after leaving the job");
     const to = await a.backArrow("network opened from a job");
@@ -239,10 +209,9 @@ test("F6 Profile and Resumes: view, edit, an entry, back", async ({ page }) => {
     await a.click(page.getByRole("tablist", { name: "Parts of your profile" }).getByRole("tab", { name: "Experience" }), "tab Experience");
     await a.click(page.getByTestId("add-experience"), "Add experience");
     await a.mark("Add job form (RecordSection back arrow)");
-    const formBack = page.getByTestId("experience-back");
-    await a.mark("Two arrows on one screen", `arrows visible: ${await page.locator("main .back-link").count()}; form arrow label: ${await formBack.getAttribute("title")}`);
-    await formBack.click(); await page.waitForTimeout(800);
-    await a.mark("After the Add job form's own arrow: back to the jobs list, still in edit mode");
+    await a.mark("One exit on the Add job form", `page-level arrows visible: ${await page.locator("main .back-link").count()}; form arrows: ${await page.getByTestId("experience-back").count()}`);
+    await page.getByRole("button", { name: "Cancel" }).first().click(); await page.waitForTimeout(800);
+    await a.mark("After Cancel on the Add job form: back to the jobs list, still in edit mode");
     const to2 = await a.backArrow("edit mode");
     await a.mark("After back from edit mode", `lands ${to2}`);
   });

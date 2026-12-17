@@ -6,14 +6,19 @@ import { useEffect, useRef, useState } from "react";
 import { Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, type ClientBrief, type JobAnalysis, type Position, type Requirement } from "@/lib/jobs";
+import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, stageOf, type ClientBrief, type JobAnalysis, type Position, type Requirement, type Stage, type Tailoring } from "@/lib/jobs";
+import { cameFromEmail, isBlock, nextAction, partFromHash, type BlockId, type PartId } from "@/lib/jobPage";
+import type { InterviewPrep as Prep } from "@/lib/prep";
 import { AppShell } from "./AppShell";
 import { JobNextSteps } from "./JobNextSteps";
 import { JobRecruiters } from "./network/JobRecruiters";
 import { useSession } from "./Session";
-import { BackLink } from "./BackLink";
+import { BackLink, TrailTitle } from "./BackLink";
+import { forgetPath } from "@/lib/navTrail";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
+import { JobPrepBlock, JobResumeBlock } from "./JobBlocks";
+import { useWide } from "./useWide";
 import { InterviewPrep } from "./InterviewPrep";
 import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
@@ -82,16 +87,30 @@ function RequirementList({
   );
 }
 
-/** The parts of a job's page, one shown at a time so the page is not one long scroll. */
-const TABS = [
+/**
+ * The parts of a job's page. Resume, Reply and People are blocks; on a wide screen they stand side by side under one "Overview" tab
+ * (with the Interview prep summary), on a phone each is a tab of its own. Match, Tailor, Interview prep, Job description and
+ * Email are the deep views, tabs everywhere.
+ */
+const PHONE_TABS: { id: PartId; label: string }[] = [
+  { id: "resume", label: "Resume" },
+  { id: "reply", label: "Reply" },
+  { id: "people", label: "People" },
+  { id: "prepare", label: "Interview prep" },
   { id: "match", label: "Match" },
   { id: "tailor", label: "Tailor" },
-  { id: "reply", label: "Reply" },
-  { id: "recruiters", label: "Recruiters" },
+  { id: "description", label: "Job description" },
+  { id: "email", label: "Email" },
+];
+const WIDE_TABS: { id: string; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "match", label: "Match" },
+  { id: "tailor", label: "Tailor" },
   { id: "prepare", label: "Interview prep" },
   { id: "description", label: "Job description" },
-] as const;
-type TabId = (typeof TABS)[number]["id"];
+  { id: "email", label: "Email" },
+];
+type TabId = PartId;
 
 /** One position: its description, and how it compares with the profile. */
 export function PositionDetail() {
@@ -100,7 +119,7 @@ export function PositionDetail() {
   const params = useSearchParams();
   // Recruiters are kept in an account's own list: a free try has the job's other parts.
   const guest = useSession()?.guest === true;
-  const tabs = guest ? TABS.filter((t) => t.id !== "recruiters") : TABS;
+  const wide = useWide();
   const autoGenerate = params.get("generate") === "1";
   const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
   // How "Tailor and download" on the new-job form ended, when it brought the person here.
@@ -110,21 +129,27 @@ export function PositionDetail() {
   const autoPrepare = useRef(params.get("prepare") === "1").current;
   // Arriving to tailor (from the new-job form) opens Tailor; otherwise Match, until it is known that changes
   // were already proposed, when Tailor is shown unless the person has chosen a tab themselves.
-  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : autoPrepare ? "prepare" : "match");
+  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : autoPrepare ? "prepare" : "resume");
+  // The preparation starts on arrival when asked for in the address, and when "Prepare" is pressed in the Interview prep block.
+  const [startPrep, setStartPrep] = useState(autoPrepare);
   const tabChosen = useRef(false);
+  const firstTailoring = useRef(true);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const choose = (next: TabId, focus = false) => {
     tabChosen.current = true;
     setTab(next);
     // Kept in the address, so a reload or the Back button returns to the same part.
     window.history.replaceState(null, "", `#${next}`);
-    if (focus) tabRefs.current[next]?.focus();
+    if (!focus) return;
+    // A block on a wide screen has no tab of its own: the block takes the focus. Otherwise the tab does.
+    if (wide && isBlock(next)) requestAnimationFrame(() => document.getElementById(`block-${next}`)?.focus());
+    else tabRefs.current[next]?.focus();
   };
   useEffect(() => {
-    const named = tabs.find((t) => `#${t.id}` === window.location.hash);
+    const named = partFromHash(window.location.hash);
     if (named) {
       tabChosen.current = true;
-      setTab(named.id);
+      setTab(named);
     }
   }, []);
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
@@ -140,6 +165,12 @@ export function PositionDetail() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // What the blocks and the next step are worked out from. undefined: still loading.
+  const [tailoring, setTailoring] = useState<Tailoring | null | undefined>(undefined);
+  const [hasReply, setHasReply] = useState<boolean | undefined>(undefined);
+  const [prep, setPrep] = useState<Prep | null | undefined>(undefined);
+  const [stage, setStage] = useState<Stage>("saved");
+  const [adjustSignal, setAdjustSignal] = useState(0);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
 
@@ -150,6 +181,9 @@ export function PositionDetail() {
       .getPosition(id, controller.signal)
       .then((r) => {
         setLoad({ kind: "ready", position: r.data });
+        setStage(stageOf(r.data));
+        // A job that came from an email opens on its reply, unless the address or a choice already named a part.
+        if (r.data.sourceEmail && !tabChosen.current) setTab("reply");
         setAnalysis(r.data.analysis);
         setBrief(r.data.clientBrief);
       })
@@ -159,6 +193,19 @@ export function PositionDetail() {
       });
     return () => controller.abort();
   }, [id, reloadToken]);
+
+  // The preparation's size for the Interview prep block: asked for again whenever the person leaves the preparation itself.
+  useEffect(() => {
+    if (tab === "prepare") return;
+    const controller = new AbortController();
+    api
+      .getInterviewPrep(id, controller.signal)
+      .then((r) => setPrep(r.data.prep))
+      .catch(() => {
+        if (!controller.signal.aborted) setPrep((p) => (p === undefined ? null : p));
+      });
+    return () => controller.abort();
+  }, [id, tab === "prepare"]);
 
   useEffect(() => {
     if (focusResult.current && analysis) {
@@ -225,6 +272,7 @@ export function PositionDetail() {
     setDeleteError(null);
     try {
       await api.deletePosition(id);
+      forgetPath(`/jobs/${id}`);
       router.push("/jobs");
     } catch (e) {
       setDeleteError(describeError(e));
@@ -268,34 +316,56 @@ export function PositionDetail() {
 
   const { position } = load;
   const split = analysis ? splitRequirements(analysis.requirements) : null;
+  const email = position.sourceEmail ?? null;
+  const link = position.applyUrl && isWebLink(position.applyUrl);
+  const next = nextAction({ stage, tailoring, hasApplyLink: !!link, fromEmail: email !== null, hasReply, hasPrep: prep === undefined ? undefined : prep !== null });
+  // The one next step is shown with the blocks; the deep tabs have buttons of their own.
+  const blocksShown = isBlock(tab);
+  const tabValue = wide && blocksShown ? "overview" : tab;
+  const tabItems = (wide ? WIDE_TABS : PHONE_TABS.filter((t) => !(guest && t.id === "people"))).filter((t) => t.id !== "email" || email !== null);
+  const openPrep = (start: boolean) => {
+    if (start) setStartPrep(true);
+    choose("prepare", true);
+  };
+  const blockPanel = (id: BlockId) =>
+    wide ? {} : { role: "tabpanel" as const, id: `panel-${id}`, "aria-labelledby": `tab-${id}`, hidden: tab !== id };
 
   return (
     <AppShell>
       <BackLink href="/jobs" to="My jobs" />
+      <TrailTitle title={position.title} />
       <div className="page-head">
         <div>
           <h1>{position.title}</h1>
           <p className="muted">
-            {position.clientName ? `${position.clientName} · ` : ""}Added {relativeDay(position.createdAt)}
+            {position.clientName ? `${position.clientName} · ` : ""}
+            {email ? cameFromEmail(email, relativeDay(email.receivedAt)) : `Added ${relativeDay(position.createdAt)}`}
           </p>
         </div>
         <div className="head-actions">
-          <button type="button" className={tab === "match" ? "btn btn-sm btn-primary" : "btn btn-sm btn-quiet"} onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
+          <button type="button" className="btn btn-sm btn-quiet" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
             {run.kind === "running" ? "Analyzing…" : analysis ? "Analyze again" : "Analyze against my profile"}
           </button>
-          <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmDelete(true)}>
+          <button type="button" className="btn btn-sm btn-quiet btn-danger" onClick={() => setConfirmDelete(true)}>
             Delete
           </button>
         </div>
       </div>
 
-      <JobNextSteps position={position} announce={setAnnouncement} onReply={() => choose("reply", true)} onRecruiters={guest ? undefined : () => choose("recruiters", true)} />
+      <JobNextSteps
+        position={position}
+        stage={stage}
+        onStage={setStage}
+        next={blocksShown ? next : "none"}
+        onNext={(action) => (action === "prep" ? openPrep(true) : choose("tailor", true))}
+        announce={setAnnouncement}
+      />
 
       <Tabs
         label="Parts of this job"
-        tabs={tabs.map((t) => ({ id: t.id, label: t.label, note: t.id === "match" && analysis ? `${analysis.matchScore}%` : undefined }))}
-        value={tab}
-        onChange={(id) => choose(id as TabId)}
+        tabs={tabItems.map((t) => ({ id: t.id, label: t.label, note: t.id === "match" && analysis ? `${analysis.matchScore}%` : undefined }))}
+        value={tabValue}
+        onChange={(id) => choose(id === "overview" ? "resume" : (id as TabId))}
         tabRef={(id, el) => {
           tabRefs.current[id as TabId] = el;
         }}
@@ -304,6 +374,32 @@ export function PositionDetail() {
       />
 
       {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
+      <div
+        className={`job-blocks${email ? " is-email" : ""}`}
+        {...(wide ? { role: "tabpanel", id: "panel-overview", "aria-labelledby": "tab-overview", hidden: !blocksShown } : {})}
+      >
+        <div className="job-block block-resume" id="block-resume" tabIndex={-1} {...blockPanel("resume")}>
+          <JobResumeBlock position={position} tailoring={tailoring} onOpenTailor={() => choose("tailor", true)} onAdjust={() => {
+              setAdjustSignal((n) => n + 1);
+              choose("tailor", true);
+            }} />
+        </div>
+        <div className="job-block block-reply" id="block-reply" tabIndex={-1} {...blockPanel("reply")}>
+          <JobReply positionId={position.id} announce={setAnnouncement} primary={next === "reply"} onLoaded={setHasReply} />
+        </div>
+        {!guest && (
+          <div className="job-block block-people" id="block-people" tabIndex={-1} {...blockPanel("people")}>
+            {/* Looked for only when the part is on show (always, on a wide screen). */}
+            {(wide || tab === "people") && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} compact />}
+          </div>
+        )}
+        {wide && (
+          <div className="job-block block-prep">
+            <JobPrepBlock prep={prep} onOpen={openPrep} />
+          </div>
+        )}
+      </div>
+
       <div className="profile tab-panel" role="tabpanel" id="panel-match" aria-labelledby="tab-match" hidden={tab !== "match"}>
         {run.kind === "error" && (
           <div className="notice error" role="alert">
@@ -480,26 +576,22 @@ export function PositionDetail() {
           announce={setAnnouncement}
           autoPropose={autoGenerate}
           confirmRecent={confirmRecent}
-          onAutoProposeStarted={() => router.replace(`/jobs/${position.id}`)}
-          onLoaded={(has) => {
-            if (has && !tabChosen.current) setTab("tailor");
+          onAutoProposeStarted={() => {
+            setTab("tailor");
+            router.replace(`/jobs/${position.id}`);
           }}
-        />
+          adjustSignal={adjustSignal}
+          onTailoring={(t) => {
+            setTailoring(t);
+            // Changes are waiting for a yes: a job opened on its own (not from an email, not by an address naming a part) opens on them.
+            if (!firstTailoring.current) return;
+            firstTailoring.current = false;
+            if (t?.status === "proposed" && !tabChosen.current && !position.sourceEmail) setTab("tailor");
+          }}        />
       </div>
-
-      <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
-        <JobReply positionId={position.id} announce={setAnnouncement} />
-      </div>
-
-      {!guest && (
-        <div className="profile tab-panel" role="tabpanel" id="panel-recruiters" aria-labelledby="tab-recruiters" hidden={tab !== "recruiters"}>
-          {/* Looked for only when the tab is opened. */}
-          {tab === "recruiters" && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} />}
-        </div>
-      )}
 
       <div className="profile tab-panel" role="tabpanel" id="panel-prepare" aria-labelledby="tab-prepare" hidden={tab !== "prepare"}>
-        <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={autoPrepare} />
+        <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={startPrep} />
       </div>
 
       <div className="profile tab-panel" role="tabpanel" id="panel-description" aria-labelledby="tab-description" hidden={tab !== "description"}>
@@ -576,6 +668,35 @@ export function PositionDetail() {
           <p className="description-text">{position.description}</p>
         </section>
       </div>
+
+      {email && (
+        <div className="profile tab-panel" role="tabpanel" id="panel-email" aria-labelledby="tab-email" hidden={tab !== "email"}>
+          <section className="card" aria-labelledby="email-heading">
+            <h2 id="email-heading">The email this job came from</h2>
+            <dl className="job-email-meta">
+              <div>
+                <dt>From</dt>
+                <dd>{email.fromName ? `${email.fromName} <${email.fromAddress}>` : email.fromAddress}</dd>
+              </div>
+              {email.replyTo && email.replyTo !== email.fromAddress && (
+                <div>
+                  <dt>Replies go to</dt>
+                  <dd>{email.replyTo}</dd>
+                </div>
+              )}
+              <div>
+                <dt>Subject</dt>
+                <dd>{email.subject || "No subject"}</dd>
+              </div>
+              <div>
+                <dt>Received</dt>
+                <dd>{relativeDay(email.receivedAt)}</dd>
+              </div>
+            </dl>
+            {email.body.trim() ? <p className="description-text">{email.body.trim()}</p> : <p className="muted">The text of this email can no longer be read.</p>}
+          </section>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirmDelete}

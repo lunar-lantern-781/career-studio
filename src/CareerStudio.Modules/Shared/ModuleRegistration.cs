@@ -44,6 +44,7 @@ public static class ModuleRegistration
         services.AddSingleton(_ => RoleCatalog.Default);
         services.AddSingleton(_ => RelatedSkills.Default);
         services.AddScoped<ProfileManager>();
+        services.AddScoped<CareerStudio.Modules.Jobs.Managers.PositionListingManager>();
         services.AddScoped<ProfileRecordsManager>();
         services.AddScoped<ProfileImportRecordsManager>();
         services.AddSingleton(sp => new RuleBasedResumeExtractor(sp.GetRequiredService<RoleCatalog>(), sp.GetRequiredService<RelatedSkills>()));

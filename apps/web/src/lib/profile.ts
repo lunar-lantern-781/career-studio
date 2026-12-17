@@ -46,6 +46,8 @@ export interface ProfileDto {
   projects?: ProjectDto[];
   education?: EducationDto[];
   certifications?: CertificationDto[];
+  /** The kind of job looked for. Sent on save only when it is changed; left out, it stays as it is. */
+  jobType?: "all" | "fulltime" | "contract" | "parttime" | "internship";
 }
 
 // ---- The full profile (ADR 0054): records saved one at a time with the profile's ETag ----
@@ -261,6 +263,9 @@ export interface ProfileDraft {
   roleCode: string | null;
   roleTitle: string | null;
   seniority: string;
+  /** The kind of job looked for ("all" is no preference). Sent on save only once the person has chosen. */
+  jobType?: "all" | "fulltime" | "contract" | "parttime" | "internship";
+  jobTypeEdited?: boolean;
   skills: SkillDraft[];
 }
 
@@ -306,6 +311,7 @@ export function fromDto(dto: ProfileDto): ProfileDraft {
     roleCode: dto.roleCode,
     roleTitle: dto.roleTitle,
     seniority: dto.seniority ?? "",
+    jobType: dto.jobType ?? "all",
     // Top strengths lead the list whenever a saved profile is opened. Rows do not jump while a box is
     // being ticked; the new order appears after saving. (sort is stable, so the rest keep their order.)
     skills: [...dto.skills]
@@ -341,6 +347,7 @@ export function toSaveBody(draft: ProfileDraft) {
     targetRole: draft.targetRole.trim() || null,
     roleCode: draft.roleCode,
     seniority: draft.seniority || null,
+    ...(draft.jobTypeEdited ? { jobType: draft.jobType } : {}),
     // Always sent: an empty link is simply not set.
     links: {
       linkedin: draft.links.linkedin.trim() || null,

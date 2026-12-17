@@ -62,7 +62,7 @@ describe("validation", () => {
     expect(validateExperience({ ...f, current: true, end: { month: "01", year: "2001" } }, TODAY).end).toBeUndefined();
   });
   it("needs a project type and checks both links", () => {
-    const f = { ...blankProject(), title: "Site", repositoryUrl: "ftp://x.com/a", liveUrl: "javascript:alert(1)" };
+    const f = { ...blankProject(), kind: "" as const, title: "Site", repositoryUrl: "ftp://x.com/a", liveUrl: "javascript:alert(1)" };
     const e = validateProject(f, TODAY);
     expect(e.kind).toBeDefined();
     expect(e.repositoryUrl).toBeDefined();
@@ -134,8 +134,9 @@ describe("fill from my resume", () => {
     expect([...checked].sort()).toEqual(["experience:e1", "links:linkedin", "projects:p1"]); // changed items wait for a tick
   });
   it("applies only ticked items and never deletes: a changed item replaces its own record", () => {
-    const body = buildApply(records, new Set(["experience:e1", "experience:e3", "experience:e2"]), "base-resume");
-    expect(body.experience!.map((x) => [x.key, x.replaceId])).toEqual([["e1", null], ["e3", "y"]]);
+    const theirs = { id: "y", employer: "Old name", client: null, title: "Dev", location: null, start: null, end: null, current: false, bullets: [], skills: [], source: "manual" as const };
+    const body = buildApply(records, new Set(["experience:e1", fieldKey("experience:e3", "employer"), "experience:e2"]), "base-resume", { experience: [theirs] });
+    expect(body.experience!.map((x) => [x.key, x.replaceId, x.fields])).toEqual([["e1", null, undefined], ["e3", "y", expect.arrayContaining(["employer"])]]);
     expect(body.projects).toEqual([]);
     expect(body.links).toBeNull();
     expect(body.source).toBe("base-resume");
@@ -164,6 +165,25 @@ describe("changed items: the diff and the fields sent", () => {
     const body = buildApply(records, new Set([fieldKey(id, "bullets")]), "base-resume", base);
     expect(body.experience).toEqual([{ replaceId: "x1", key: "e1", item: records.experience[0]!.item, experienceKey: null, fields: ["bullets"] }]);
     expect(tickedFields(reviewRows(records, base)[0]!, new Set([fieldKey(id, "client"), fieldKey(id, "bullets")]))).toEqual(["client", "bullets"]);
+  });
+  it("defaults a new project to Personal, so Save works with no change to Type", () => {
+    expect(blankProject().kind).toBe("personal");
+    expect(validateProject({ ...blankProject(), title: "Tool" }, TODAY)).toEqual({});
+  });
+  it("leaves out fields where the resume says nothing, ticks the ones that fill a blank, and says nothing changes when none are left", () => {
+    const profileJob = { ...existing, client: null, location: "Chicago", bullets: ["Edited by me."] };
+    const resume: ImportedRecords = {
+      ...records,
+      experience: [{ status: "changed", existingId: "x1", key: "e1", item: { employer: "Acme", title: "Dev", current: true, start: "2020-01", client: "Contoso", location: null, bullets: ["From the resume."], skills: ["Go"] } }],
+    };
+    const row = reviewRows(resume, { experience: [profileJob] })[0]!;
+    expect(row.diffs.map((d) => d.field)).toEqual(["client", "bullets"]); // location is Not set in the resume: left out
+    const ticked = defaultChecked([row]);
+    expect([...ticked]).toEqual([fieldKey(row.id, "client")]); // the blank is filled; replacing the edited bullets waits for a tick
+    const same: ImportedRecords = { ...records, experience: [{ status: "changed", existingId: "x1", key: "e1", item: { employer: "Acme", title: "Dev", current: true, start: "2020-01", location: null } }] };
+    const none = reviewRows(same, { experience: [profileJob] })[0]!;
+    expect(none.diffs).toEqual([]);
+    expect(buildApply(same, new Set([none.id]), "base-resume", { experience: [profileJob] }).experience).toEqual([]);
   });
   it("shows 23 months as 1.9 yrs, not 1", () => {
     expect(formatMonths(23)).toBe("1.9 yrs");

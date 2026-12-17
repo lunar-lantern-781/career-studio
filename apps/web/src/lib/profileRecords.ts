@@ -245,7 +245,7 @@ export interface ProjectForm {
   experienceId: string;
   skills: string[];
 }
-export const blankProject = (): ProjectForm => ({ kind: "", title: "", role: "", client: "", description: "", start: { ...EMPTY_MONTH }, end: { ...EMPTY_MONTH }, current: false, repositoryUrl: "", liveUrl: "", experienceId: "", skills: [] });
+export const blankProject = (): ProjectForm => ({ kind: "personal", title: "", role: "", client: "", description: "", start: { ...EMPTY_MONTH }, end: { ...EMPTY_MONTH }, current: false, repositoryUrl: "", liveUrl: "", experienceId: "", skills: [] });
 export const projectForm = (p: ProjectDto): ProjectForm => ({
   kind: p.kind, title: p.title, role: p.role ?? "", client: p.client ?? "", description: p.description ?? "", start: splitMonth(p.start), end: splitMonth(p.end),
   current: p.current, repositoryUrl: p.repositoryUrl ?? "", liveUrl: p.liveUrl ?? "", experienceId: p.experienceId ?? "", skills: p.skills.map((s) => s.name),
@@ -521,7 +521,9 @@ export function diffRecord(section: "experience" | "projects" | "education" | "c
       if (d.field === "skills" ? norm(from) === norm(to) : from === to) continue;
     } else if (from.toLowerCase() === to.toLowerCase()) continue;
     if (d.field === "bullets") { from = from.split("; ").join("\n"); to = to.split("; ").join("\n"); }
-    out.push({ field: d.field, label: d.label, from: from || "Not set", to: to || "Not set" });
+    // Where the resume says nothing, ticking could only blank the profile's value: the row is left out.
+    if (!to) continue;
+    out.push({ field: d.field, label: d.label, from: from || "Not set", to });
   }
   return out;
 }
@@ -561,13 +563,25 @@ export function reviewRows(records: ImportedRecords, current: ReviewBase | undef
 
 const skillNote = (skills: readonly string[] | undefined) => (skills && skills.length > 0 ? `Skills: ${skills.slice(0, 4).join(", ")}${skills.length > 4 ? ` +${skills.length - 4} more` : ""}` : "");
 
-/** Only new items are ticked to begin with. A changed item replaces something the person may have edited, so it waits for a tick (a whole item or single fields). */
-export const defaultChecked = (rows: readonly ReviewRow[]): Set<string> => new Set(rows.filter((r) => r.status === "new").map((r) => r.id));
+/**
+ * New items are ticked to begin with. For a changed item, a field is ticked only where the profile's value is empty (filling a blank
+ * cannot lose anything); a field that would replace something is left for the person to tick.
+ */
+export function defaultChecked(rows: readonly ReviewRow[]): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (r.status === "new") out.add(r.id);
+    else if (r.status === "changed") for (const d of r.diffs) if (d.from === "Not set") out.add(fieldKey(r.id, d.field));
+  }
+  return out;
+}
 
 /** The field names of a changed row that are ticked. A changed row with no field list (links, or nothing visible to compare) is ticked as a whole. */
 export const tickedFields = (row: ReviewRow, checked: ReadonlySet<string>) => row.diffs.filter((d) => checked.has(fieldKey(row.id, d.field))).map((d) => d.field);
 
 export function rowTicked(row: ReviewRow, checked: ReadonlySet<string>): boolean {
+  // Nothing the resume says would change an entry: there is nothing to apply.
+  if (row.status === "changed" && row.section !== "links" && row.diffs.length === 0) return false;
   if (row.status === "changed" && row.diffs.length > 0) return tickedFields(row, checked).length > 0;
   return checked.has(row.id);
 }

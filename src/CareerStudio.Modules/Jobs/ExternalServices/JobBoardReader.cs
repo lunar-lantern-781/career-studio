@@ -412,5 +412,5 @@ public sealed partial class JobBoardReader(IEnumerable<IJobSource> sources) : IJ
     }
 
     private static string? WebAddress(string? value) =>
-        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.AbsoluteUri.Length <= 2000 ? uri.AbsoluteUri : null;
+        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.AbsoluteUri.Length <= 2000 ? uri.AbsoluteUri : null;
 }

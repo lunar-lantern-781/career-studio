@@ -93,8 +93,7 @@ test("profile-add-project", async ({ browser, baseURL }, info) => {
       await expect(f).toBeVisible();
       await r.screen("Add project form", f.getByLabel("Project name"), page.getByTestId("projects-save"));
       await r.type(f.getByLabel("Project name"), "Invoice tool", "project name");
-      // Type is required but not marked so: the first run saved without it and met "Choose the type of project" (one wasted Save).
-      await r.select(f.getByLabel("Type"), "personal", "type");
+      // Sprint 03: Type defaults to Personal, so it is left alone.
       await r.screen("Add project form, filled", page.getByTestId("projects-save"));
       await r.click(page.getByTestId("projects-save"), "Save");
       await expect(page.getByTestId("projects-row")).toContainText("Invoice tool");

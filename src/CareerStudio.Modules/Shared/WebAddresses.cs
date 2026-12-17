@@ -14,11 +14,12 @@ public static class WebAddresses
     /// https. <c>javascript:</c>, <c>data:</c>, <c>file:</c>, <c>mailto:</c>, addresses with a user name or password,
     /// hosts without a dot and over-long text are refused. <paramref name="onlyHost"/> (e.g. "github.com") limits the site.
     /// </summary>
-    public static (string? Value, string? Error) Normalize(string? value, string label, string? onlyHost = null, int max = MaxLength)
+    public static (string? Value, string? Error) Normalize(string? value, string label, string? onlyHost = null, int max = MaxLength, bool requireScheme = false)
     {
         var text = (value ?? "").Trim();
         if (text.Length == 0) return (null, null);
         var bad = $"{label} must be a web address starting with http:// or https://" + (onlyHost is null ? "." : $" on {onlyHost}.");
+        if (requireScheme && !text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return (null, bad);
         if (text.Length > max) return (null, $"{label} must be {max} characters or fewer.");
         if (!text.Contains("://", StringComparison.Ordinal) && text.Contains('.') && !text.Contains(' ') && !text.Contains(':'))
             text = "https://" + text;

@@ -49,8 +49,9 @@ import { ConfirmDialog } from "./Dialog";
 import { OriginalFormat } from "./OriginalFormat";
 import { ResumeImportCard } from "./ResumeImportCard";
 import { EducationTab, ExperienceTab, ProjectsTab } from "./profile/RecordTabs";
-import { FillFromResume } from "./profile/FillFromResume";
+import { FillCard } from "./profile/FillCard";
 import { SkillWhere } from "./profile/SkillWhere";
+import { JOB_TYPES } from "@/lib/jobSearch";
 import type { RecordsContext } from "./profile/RecordSection";
 import {
   LINK_FIELDS,
@@ -575,6 +576,7 @@ export function ProfileEditor() {
     addSkillBack,
     fill: profile.baseResume ? startFill : null,
     formOpen,
+    openTab: (tab) => choosePart(tab === "education" ? "education" : tab),
   };
   const staleBase = !hasNoRecords(profile) && baseResumeIsNewer(profile);
   const staleNotice = staleBase && (
@@ -634,14 +636,8 @@ export function ProfileEditor() {
         <div className="page-head">
           <div>
             <h1>Profile</h1>
-            <p className="muted">What Career Studio knows about you: your jobs, projects, education and skills. Resumes will start from this.</p>
+            <p className="muted">Resumes start from what is here.</p>
           </div>
-          <Link className="btn" href="/resumes">
-            Your resumes
-          </Link>
-          <Link className="btn" href="/portfolio">
-            Your portfolio
-          </Link>
           <button
             ref={editButtonRef}
             type="button"
@@ -658,7 +654,7 @@ export function ProfileEditor() {
         <div className="page-head">
           <div>
             {/* Editing a saved profile: the round arrow goes back to the profile view, asking first about unsaved edits just as Cancel does. */}
-            {canCancel && (
+            {canCancel && !formIsOpen && (
               <button type="button" className="back-link" disabled={saving} title="Back to your profile" onClick={() => (dirty ? setConfirmDiscard(true) : discardEdits())}>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M19 12H5" />
@@ -670,7 +666,7 @@ export function ProfileEditor() {
             <h1 ref={headingRef} tabIndex={-1}>
               {canCancel ? "Edit profile" : "Profile"}
             </h1>
-            <p className="muted">Tell Career Studio about your work and what you are good at. Everything is kept here, separately from any one resume.</p>
+            <p className="muted">Resumes start from what is here.</p>
           </div>
         </div>
       )}
@@ -795,6 +791,10 @@ export function ProfileEditor() {
                   <dt>Seniority</dt>
                   <dd>{seniorityLabel(draft.seniority) || <span className="muted">Not set</span>}</dd>
                 </div>
+                <div>
+                  <dt>Looking for</dt>
+                  <dd>{JOB_TYPES.find((t) => t.value === (draft.jobType ?? "all"))?.label ?? "All"}</dd>
+                </div>
                 {draft.roleTitle && (
                   <div>
                     <dt>Role used for suggestions</dt>
@@ -887,6 +887,28 @@ export function ProfileEditor() {
                   <span className="tag">Error:</span> {errors.targetRole}
                 </span>
               )}
+            </div>
+            <div className="field">
+              <label htmlFor="looking-for">Looking for</label>
+              <select
+                id="looking-for"
+                className="select"
+                value={draft.jobType ?? "all"}
+                aria-describedby="looking-for-hint"
+                onChange={(e) => {
+                  const value = e.target.value as NonNullable<typeof draft.jobType>;
+                  edit((d) => ({ ...d, jobType: value, jobTypeEdited: true }));
+                }}
+              >
+                {JOB_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+              <span id="looking-for-hint" className="hint">
+                Find jobs starts with this kind of job, and so does New for you on Home. All means no preference.
+              </span>
             </div>
             <div className="field">
               <label htmlFor="seniority">
@@ -1264,23 +1286,34 @@ export function ProfileEditor() {
               {baseResume && <OriginalFormat resumeId={baseResume.id} announce={setAnnouncement} />}
             </section>
           )}
-          <FillFromResume ctx={recordsCtx} startToken={fillToken} />
-          {!viewing && (
-            <ResumeImportCard
-              draft={draft}
-              announce={setAnnouncement}
-              profile={profile}
-              onBaseResume={(saved, newEtag) => {
-                // Saving the base resume changed the profile row, so later saves must carry its new ETag.
-                setBaseResume(saved);
-                if (newEtag) setEtag(newEtag);
-              }}
-              onApplyRecords={applyRecords}
-              onApply={(merge) => {
-                edit(merge);
-                setErrors(NO_ERRORS);
-              }}
-            />
+          <FillCard
+            ctx={recordsCtx}
+            startToken={fillToken}
+            editing={!viewing}
+            upload={(showUpload) => (
+              <ResumeImportCard
+                bare
+                showUpload={showUpload}
+                draft={draft}
+                announce={setAnnouncement}
+                profile={profile}
+                onBaseResume={(saved, newEtag) => {
+                  // Saving the base resume changed the profile row, so later saves must carry its new ETag.
+                  setBaseResume(saved);
+                  if (newEtag) setEtag(newEtag);
+                }}
+                onApplyRecords={applyRecords}
+                onApply={(merge) => {
+                  edit(merge);
+                  setErrors(NO_ERRORS);
+                }}
+              />
+            )}
+          />
+          {viewing && (
+            <p className="prof-quick-links">
+              <Link href="/resumes">Your resumes</Link> <span aria-hidden="true">·</span> <Link href="/portfolio">Your portfolio</Link>
+            </p>
           )}
         </div>
 

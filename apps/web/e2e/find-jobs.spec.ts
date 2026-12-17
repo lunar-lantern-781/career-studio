@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoA11yViolations } from "./helpers";
+import { expectNoA11yViolations, seedBaseResume } from "./helpers";
 
 // The test API has no job listings service, so its answers are stood in for here. Caching and limits are
 // tested against the API itself.
@@ -34,6 +34,7 @@ async function standIn(page: Page, items: object[], asked: string[] = []) {
 
 test.describe("Find jobs", () => {
   test("opens with the latest jobs for the profile's role, and a listing goes straight into tailoring", async ({ page }) => {
+    await seedBaseResume(page.request); // the one-step tailor proposes changes from a saved base resume
     const asked: string[] = [];
     await standIn(
       page,
@@ -87,16 +88,26 @@ test.describe("Find jobs", () => {
     await expect(first.getByText("Deploy them to Azure in Docker containers")).toBeVisible();
     await expectNoA11yViolations(page);
 
+    // Changed on purpose (Sprint 03, story 3): one step. The job and its proposal are made together and the person lands on the
+    // job's Tailor tab, not on a second form on My jobs.
+    const sent: { title?: string; clientName?: string; description?: string; applyUrl?: string }[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/v1/positions/from-listing")) sent.push(r.postDataJSON());
+    });
     await first.getByRole("button", { name: /Tailor my resume/ }).click();
-    await expect(page).toHaveURL(/\/jobs#tailor$/);
-    await expect(page.getByText("The job is filled in from the listing")).toBeVisible();
-    await expect(page.getByLabel("Job title")).toHaveValue("Senior Backend Engineer");
-    await expect(page.getByLabel(/Company/).first()).toHaveValue("Contoso Mutual");
-    await expect(page.getByLabel("Job description")).toHaveValue(/Design and build microservices in C# and ASP\.NET Core\./);
-
-    // It was a one-time hand-off: opening Jobs again starts with an empty form.
-    await page.goto("/jobs");
-    await expect(page.getByLabel("Job title")).toHaveValue("");
+    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}#tailor$/);
+    // What the listing said reached the job: its title, company, description and posting.
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", applyUrl: "https://jobs.example/apply/1" });
+    expect(sent[0]!.description).toContain("Design and build microservices in C# and ASP.NET Core.");
+    const made = new URL(page.url()).pathname.split("/").pop()!;
+    try {
+      await expect(page.getByRole("heading", { level: 1, name: "Senior Backend Engineer" })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Tailor" })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByRole("heading", { name: "Tailored resume" })).toBeVisible();
+    } finally {
+      await page.request.delete(`/api/v1/positions/${made}`, { headers: { "X-CareerStudio-Client": "web" } });
+    }
   });
 
   test("a listing leads to interview preparation: made once on arrival, and only shown when it already exists", async ({ page, request }) => {
@@ -188,11 +199,9 @@ test.describe("Find jobs", () => {
       await page.reload();
       await expect(page.getByRole("group", { name: "Next steps" }).getByLabel("Status")).toHaveValue("interviewing");
 
-      // The quick reply is the job's Reply tab.
-      await page.getByRole("group", { name: "Next steps" }).getByRole("button", { name: "Reply to the recruiter" }).click();
-      await expect(page.getByRole("tab", { name: "Reply" })).toHaveAttribute("aria-selected", "true");
-      await expect(page.getByRole("tab", { name: "Reply" })).toBeFocused();
-      await expect(page).toHaveURL(/#reply$/);
+      // Changed on purpose (Sprint 03, story 3): the reply is a block of the job's page, always beside the rest on a wide screen.
+      await page.getByRole("tab", { name: "Overview" }).click();
+      await expect(page.getByRole("region", { name: "Reply to the recruiter" })).toBeVisible();
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
     }
@@ -207,7 +216,7 @@ test.describe("Find jobs", () => {
       await expect(page.getByRole("link", { name: /^Apply on the employer’s site/ })).toHaveAttribute("href", "https://careers.example/apply/n2");
       await page.goto(`/jobs/${typed}`);
       const steps = page.getByRole("group", { name: "Next steps" });
-      await expect(steps.getByRole("button", { name: "Reply to the recruiter" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Reply to the recruiter" })).toBeVisible();
       await expect(steps.getByRole("link")).toHaveCount(0);
     } finally {
       await request.delete(`/api/v1/positions/${direct}`, { headers });
@@ -276,6 +285,7 @@ test.describe("Find jobs", () => {
   });
 
   test("a listing's own page: opened from a card, resolved from the latest result on reload, its actions, and a not-found state", async ({ page }) => {
+    await seedBaseResume(page.request);
     await standIn(page, [job("1"), job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })]);
     await page.route("**/api/v1/job-search/latest", (route) =>
       route.fulfill({ json: { configured: true, canSearch: true, items: [job("1"), job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 2 } }),
@@ -309,10 +319,11 @@ test.describe("Find jobs", () => {
     await fresh.goto("/find-jobs/2");
     await expect(fresh.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
     expect(searched).toEqual([]);
-    // Tailor my resume hands the listing over exactly as a card does.
+    // Tailor my resume is one step here too (Sprint 03, story 3): the job is made and its page opens on Tailor.
     await fresh.getByRole("button", { name: "Tailor my resume" }).click();
-    await expect(fresh).toHaveURL(/\/jobs#tailor$/);
-    await expect(fresh.getByLabel("Job title")).toHaveValue("Platform Engineer");
+    await expect(fresh).toHaveURL(/\/jobs\/[0-9a-f-]{36}#tailor$/);
+    await expect(fresh.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
+    await fresh.request.delete(`/api/v1/positions/${new URL(fresh.url()).pathname.split("/").pop()}`, { headers: { "X-CareerStudio-Client": "web" } });
     await fresh.close();
     // An id that is not there: the not-found state with the way back.
     await page.goto("/find-jobs/nope");

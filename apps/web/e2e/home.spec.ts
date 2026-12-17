@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { expectNoA11yViolations } from "./helpers";
+import { expectNoA11yViolations, pageReady } from "./helpers";
 
 // Seven jobs across the stages: 1 saved and not tailored, 2 saved and tailored, 3 applied, 4 interviewing without
 // notes, 5 interviewing with notes, 6 offer, 7 closed.
@@ -82,6 +82,9 @@ test.describe("Home and navigation", () => {
     // It looks like a logo: a mark and the name, with no underline, no border and no surface of its own, and a pointer over it.
     await expect(home).toContainText("CAREER STUDIO");
     await expect(home.locator(".logo-mark")).toBeVisible();
+    // Read the styles once Home has settled: read mid-navigation, the logo can be the one being replaced (empty styles).
+    await pageReady(page);
+    await expect(home).toHaveAttribute("aria-current", "page");
     expect(await home.evaluate((el) => { const c = getComputedStyle(el); return [c.textDecorationLine, c.borderTopStyle, c.backgroundColor, c.cursor]; })).toEqual(["none", "none", "rgba(0, 0, 0, 0)", "pointer"]);
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(1);
     // The person's own menu, under the icon at the right of the bar: who is signed in, their profile, and the way out.
@@ -117,7 +120,8 @@ test.describe("Home and navigation", () => {
     await expect(stages.nth(1)).toContainText(/1\s*Applied/);
     await expect(stages.nth(2)).toContainText(/2\s*Interviewing\s*1 with prep ready/);
     await expect(stages.nth(3)).toContainText(/1\s*Offer/);
-    await expect(page.getByRole("link", { name: "All in My jobs" })).toHaveAttribute("href", "/jobs");
+    // The counters themselves lead to My jobs (the "All in My jobs" link above them was cut to keep Home under 120 words).
+    for (let i = 0; i < 4; i++) await expect(stages.nth(i)).toHaveAttribute("href", "/jobs");
 
     // What needs the person, soonest first: interviews, then follow-ups that are due, then saved jobs without a resume.
     const needs = page.getByRole("list", { name: "Things that need you" }).getByRole("listitem");
@@ -200,9 +204,15 @@ test.describe("Home and navigation", () => {
 
     // A new job goes straight into the form for tailoring to it.
     await page.unroute("**/api/v1/positions");
+    // Changed on purpose (Sprint 03, story 4): "Tailor my resume" is one step through the same call as Find jobs, landing on the job page.
+    const wanted: { title?: string }[] = [];
+    await page.route("**/api/v1/positions/from-listing", (route) => {
+      wanted.push(route.request().postDataJSON());
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ positionId: "00000000-0000-7000-8000-00000000d0d0", created: true, position: {}, tailoring: { id: "t" }, tailoringError: null }) });
+    });
     await page.getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" }).click();
-    await expect(page).toHaveURL(/\/jobs#tailor$/);
-    await expect(page.getByLabel("Job title")).toHaveValue("Backend Engineer 1");
+    await expect(page).toHaveURL(/\/jobs\/00000000-0000-7000-8000-00000000d0d0#tailor$/);
+    expect(wanted[0]?.title).toBe("Backend Engineer 1");
   });
 
   test("when nothing waits for the person, the one filled button moves to the first new job", async ({ page }) => {
@@ -225,9 +235,11 @@ test.describe("Home and navigation", () => {
     await expect(filled).toHaveText(/Tailor my resume/);
     await expect(page.getByRole("region", { name: "New for you" }).getByRole("button", { name: "Tailor my resume for Backend Engineer 1 at Fabrikam" })).toHaveClass(/btn-primary/);
     await expectNoA11yViolations(page);
-    await filled.click();
-    await expect(page).toHaveURL(/\/jobs#tailor$/);
-    await expect(page.getByLabel("Job title")).toBeFocused();
+    await page.route("**/api/v1/positions/from-listing", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ positionId: "00000000-0000-7000-8000-00000000d0d1", created: true, position: {}, tailoring: { id: "t" }, tailoringError: null }) }),
+    );
+    await filled.click(); // (Changed on purpose, Sprint 03 story 4: one step, to the job page.)
+    await expect(page).toHaveURL(/\/jobs\/00000000-0000-7000-8000-00000000d0d1#tailor$/);
   });
 
   test("a phone shows Needs you and New for you as two tabs, one at a time", async ({ page }) => {

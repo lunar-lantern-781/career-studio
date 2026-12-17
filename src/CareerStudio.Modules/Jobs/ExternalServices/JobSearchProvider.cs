@@ -18,7 +18,11 @@ public sealed record JobListing(
 
 /// <param name="Posted">all, today, 3days, week or month.</param>
 /// <param name="Cursor">Where the service said the next results start; nothing for the first ones.</param>
-public sealed record JobQuery(string Keywords, string? Location, bool Remote, string Posted, string? Cursor = null);
+public sealed record JobQuery(string Keywords, string? Location, bool Remote, string Posted, string? Cursor = null)
+{
+    /// <summary>One of the choices in <c>JobTypes</c> other than all, or null for any kind of job.</summary>
+    public string? Type { get; init; }
+}
 
 /// <param name="Next">What to send to get the results after these; nothing when there are no more.</param>
 public sealed record JobSearchPage(IReadOnlyList<JobListing> Listings, string? Next);
@@ -95,6 +99,7 @@ public sealed class JSearchProvider(HttpClient http, IOptions<JobSearchOptions> 
             $"country={Uri.EscapeDataString(country)}", $"date_posted={Uri.EscapeDataString(query.Posted)}",
         };
         if (query.Remote) parts.Add("work_from_home=true");
+        if (Profiles.BusinessObjects.JobTypes.ProviderValue(query.Type) is { } employment) parts.Add($"employment_types={employment}");
         if (!string.IsNullOrEmpty(query.Cursor)) parts.Add($"cursor={Uri.EscapeDataString(query.Cursor)}");
         return string.Join('&', parts);
     }
@@ -213,7 +218,7 @@ public sealed class JSearchProvider(HttpClient http, IOptions<JobSearchOptions> 
 
     /// <summary>Only an ordinary web address may become a link; anything else (javascript:, data:, a bare path) is dropped.</summary>
     private static string? WebAddress(string? value) =>
-        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.AbsoluteUri.Length <= 2000 ? uri.AbsoluteUri : null;
+        Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" && uri.UserInfo.Length == 0 && uri.AbsoluteUri.Length <= 2000 ? uri.AbsoluteUri : null;
 
     private static DateTime? Posted(JsonElement item)
     {

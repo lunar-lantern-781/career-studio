@@ -14,6 +14,12 @@ journey come before new features. Items are proposals until the developer confir
 | Resume upload fills all of it, with review | Fast start; the demo of the sprint | L |
 | Carried over: CSS @layer (m9), UX test and attention check of Sprint 01 screens, Safari/Firefox smoke | Owner shipped Sprint 01 early without them | M |
 
+## Sprint 03 (flows, see sprints/sprint-03/backlog.md)
+One job one page, back arrows, adjust tailored points, Job emails as a My jobs tab, the 5 profile cuts, the flaky discovery test.
+
+## Sprint 04 (proposal): learning synopsis preview
+Free preview of the learning synopsis. Inputs (root, untracked): "Synopsis free preview spec.md", "Career Studio learning synopsis prototype.md", "Role skill graphs seed.json", "Career Studio P0 copy pack.md", "Career Studio app and subscription plan.md". Plans and pricing stay a proposal until the owner confirms; nothing paid is added without approval. Also renew or clear the 18 UX exceptions not cleared in Sprint 03.
+
 ## Next
 | Item | Why |
 |---|---|

@@ -523,4 +523,54 @@
 .prof-diff-none {
   margin-left: var(--s-5);
 }
+
+/* Sprint 03 story 6: one exit per form, Delete behind "More", quiet links, the merged "Fill from a resume" card. */
+.prof-form-actions {
+  justify-content: flex-end;
+}
+.prof-delete {
+  align-self: flex-start;
+}
+.prof-quick-links {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-1);
+}
+.prof-quick-links a {
+  color: var(--accent);
+  font-weight: 650;
+}
+.prof-fill,
+.prof-upload {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.prof-noop {
+  display: flex;
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+@media (max-width: 760px) {
+  /* Save stays in reach on a phone, above the floating bar along the bottom. */
+  .prof-form-actions {
+    position: sticky;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    z-index: 5;
+    margin: 0 calc(var(--s-3) * -1) calc(var(--s-3) * -1);
+    padding: var(--s-3);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--r-lg) var(--r-lg);
+    background: var(--surface);
+  }
+  .prof-form-actions .btn {
+    flex: 1 1 0;
+  }
+  .prof-more > summary {
+    min-height: 44px;
+  }
+}
 }

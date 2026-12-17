@@ -39,9 +39,9 @@ public sealed class JobInventoryManager(
     public async Task<JobInventoryDto> GetAsync(CancellationToken ct)
     {
         await RequireOwnerAsync(ct);
+        var (running, done, total) = queue.Progress; // before what the run saves is counted, as in DiscoveryStateAsync
         var employers = await db.Set<Employer>().AsNoTracking().OrderBy(e => e.Name).ToListAsync(ct);
         var since = Now.AddHours(-24);
-        var (running, done, total) = queue.Progress;
         return new JobInventoryDto(Shown, running, done, total,
             await db.Set<InventoryJob>().CountAsync(j => j.Active, ct), await db.Set<InventoryJob>().CountAsync(j => j.Active && j.FirstSeenAt >= since, ct),
             employers.Count, employers.Count(e => e.Enabled),
@@ -57,10 +57,12 @@ public sealed class JobInventoryManager(
 
     private async Task<DiscoveryDto> DiscoveryStateAsync(CancellationToken ct)
     {
+        // The run's own state is read BEFORE the counts. Read after them, the last candidate could be saved and the run end
+        // in between, and the answer would say "finished" with one still counted as waiting.
+        var (running, done, total) = discovery.Progress;
         var counts = await db.Set<EmployerCandidate>().AsNoTracking().GroupBy(c => c.Status).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         int Of(string status) => counts.FirstOrDefault(c => c.Key == status)?.Count ?? 0;
         var mismatches = await db.Set<EmployerCandidate>().CountAsync(c => c.Note != null && c.Note.Contains("names another employer"), ct);
-        var (running, done, total) = discovery.Progress;
         return new DiscoveryDto(running, done, total, counts.Sum(c => c.Count), Of(CandidateStatuses.Pending), Of(CandidateStatuses.Validated), Of(CandidateStatuses.NotFound), Of(CandidateStatuses.Error), mismatches);
     }
 
@@ -442,7 +444,7 @@ public sealed class JobInventoryManager(
     /// With them comes how many there are whenever they were posted: an employer's job stays open for weeks, so a
     /// search for the past day shows few of them, and the page can say how many more a longer period would.
     /// </summary>
-    public async Task<(IReadOnlyList<JobListing> Listings, int Open)> FindAsync(string title, string? place, bool remote, string when, CancellationToken ct)
+    public async Task<(IReadOnlyList<JobListing> Listings, int Open)> FindAsync(string title, string? place, bool remote, string when, CancellationToken ct, string? kind = null)
     {
         if (!Shown) return ([], 0);
         var words = TitleWords(title);
@@ -451,6 +453,16 @@ public sealed class JobInventoryManager(
         var country = _options.Country.Trim().ToUpperInvariant();
         if (country.Length == 2) query = query.Where(j => j.Country == null || j.Country == country);
         if (remote) query = query.Where(j => j.Remote);
+        // The kind of job, by what the employer states: one that states none is under All only.
+        query = kind switch
+        {
+            Profiles.BusinessObjects.JobTypes.Internship => query.Where(j => j.EmploymentType != null && j.EmploymentType.Contains("intern")),
+            Profiles.BusinessObjects.JobTypes.Contract => query.Where(j => j.EmploymentType != null && (j.EmploymentType.Contains("contract") || j.EmploymentType.Contains("freelance"))),
+            Profiles.BusinessObjects.JobTypes.PartTime => query.Where(j => j.EmploymentType != null && j.EmploymentType.Contains("part")),
+            Profiles.BusinessObjects.JobTypes.FullTime => query.Where(j => j.EmploymentType != null && !j.EmploymentType.Contains("intern") && !j.EmploymentType.Contains("part") && !j.EmploymentType.Contains("contract")
+                && (j.EmploymentType.Contains("full") || j.EmploymentType.Contains("permanent") || j.EmploymentType.Contains("regular"))),
+            _ => query,
+        };
         var days = when switch { "today" => 1, "3days" => 3, "week" => 7, "month" => 30, _ => 0 };
         var since = days > 0 ? Now.AddDays(-days) : DateTime.MinValue;
         // The town or state asked for, or anywhere for a job done from home.

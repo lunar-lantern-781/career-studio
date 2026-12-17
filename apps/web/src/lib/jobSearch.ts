@@ -54,6 +54,10 @@ export interface JobSearch {
   skillsCompared: number;
   /** How many open jobs from employers' own sites fit this search whenever they were posted: more than are shown for a short period. */
   employerJobsOpen?: number;
+  /** The kind of job searched for (the one asked for, else the profile's). */
+  type?: JobType;
+  /** How many of this page's listings fall under each kind; a listing with no stated kind is under "all" only. */
+  typeCounts?: Record<JobType, number>;
 }
 
 export interface JobSearchDefaults {
@@ -67,7 +71,19 @@ export interface JobSearchDefaults {
   skills: number;
   /** New searches an account may make in a day. */
   limit?: number;
+  /** The kind of job the person looks for (their profile): the search's starting choice. */
+  jobType?: JobType;
 }
+
+/** The kind of job: "all" is no preference. */
+export type JobType = "all" | "fulltime" | "contract" | "parttime" | "internship";
+export const JOB_TYPES: { value: JobType; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "fulltime", label: "Full time" },
+  { value: "contract", label: "Contract" },
+  { value: "parttime", label: "Part time" },
+  { value: "internship", label: "Internship" },
+];
 
 export interface JobSearchForm {
   /** The job title. */
@@ -77,6 +93,8 @@ export interface JobSearchForm {
   location: string;
   remote: boolean;
   posted: Posted;
+  /** Left out, the server uses the profile's choice; "all" asks for every kind. */
+  type?: JobType;
 }
 
 export type Posted = "all" | "today" | "3days" | "week" | "month";
@@ -111,6 +129,7 @@ export function searchQuery(form: JobSearchForm, page = 1): string {
   if (form.location.trim()) q.set("location", form.location.trim());
   if (form.remote) q.set("remote", "true");
   if (form.posted !== "all") q.set("posted", form.posted);
+  if (form.type) q.set("type", form.type);
   if (page > 1) q.set("page", String(page));
   return q.toString();
 }

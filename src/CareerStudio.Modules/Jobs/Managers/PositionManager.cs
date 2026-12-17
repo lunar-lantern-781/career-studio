@@ -76,7 +76,7 @@ public sealed class PositionManager(
             try { baseResume = baseResume with { Pages = await sourceFiles.PagesAsync((await resumes.GetAsync(baseResume.Id, ct)).Value, ct) }; }
             catch (NotFoundException) { }
         }
-        return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with { BaseResume = baseResume };
+        return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with { BaseResume = baseResume, SourceEmail = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, id, ct) };
     }
 
     /// <summary>Records where the person's application stands. It is their own note: nothing is sent to anyone.</summary>
@@ -115,9 +115,9 @@ public sealed class PositionManager(
         if (notes.Length > PositionLimits.MaxNotes) errors.Add("notes", $"Notes must be {PositionLimits.MaxNotes:N0} characters or fewer.");
         if (request.PageTarget is < 1 or > Exports.BusinessObjects.PageFit.MaxPages) errors.Add("pageTarget", "Choose 1, 2 or 3 pages.");
         // The posting's address is shown as a link to open: only an ordinary web address is kept.
-        var applyUrl = string.IsNullOrWhiteSpace(request.ApplyUrl) ? null : request.ApplyUrl.Trim();
-        if (applyUrl is not null && (applyUrl.Length > PositionLimits.MaxApplyUrl || !IsWebAddress(applyUrl)))
-            errors.Add("applyUrl", "The posting's address must be a web address starting with http:// or https://.");
+        // The one rule for a link a person gives: http or https only, no user name or password in it, no bare IP address.
+        var (applyUrl, applyUrlError) = WebAddresses.Normalize(request.ApplyUrl, "The posting's address", max: PositionLimits.MaxApplyUrl, requireScheme: true);
+        if (applyUrlError is not null) errors.Add("applyUrl", applyUrlError);
         var source = ProfileRules.CleanLine(request.Source);
         if (source is { Length: > PositionLimits.MaxSource }) errors.Add("source", $"Where the job was found must be {PositionLimits.MaxSource} characters or fewer.");
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
@@ -420,9 +420,6 @@ public sealed class PositionManager(
                 return new PositionBaseResumeDto(resume.Id, resume.Name, id == position.BaseResumeId);
         return null;
     }
-
-    private static bool IsWebAddress(string value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) && !string.IsNullOrEmpty(uri.Host);
 
     private static PositionDto ToDto(Position p, JobAnalysisDto? analysis) =>
         new(p.Id, p.Title, p.ClientName, p.Description, p.CreatedAt, analysis, ToBriefDto(p)) { Keywords = Keywords(p), Notes = p.Notes, ApplyUrl = p.ApplyUrl, Source = p.Source, Stage = p.Stage, PageTarget = p.PageTarget, Experiences = JobExperiences.Read(p.ExtraExperienceJson) };

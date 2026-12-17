@@ -145,7 +145,7 @@ export function ProjectsTab({ ctx }: { ctx: RecordsContext }) {
         <>
           <div className="prof-fields">
             <TextField id={`${idp}-title`} label="Project name" value={form.title} maxLength={RECORD_LIMITS.line} error={errors.title} onChange={(title) => set({ title })} />
-            <SelectField id={`${idp}-kind`} label="Type" value={form.kind} placeholder="Choose a type" options={PROJECT_KINDS} error={errors.kind} onChange={(kind) => set({ kind: kind as ProjectForm["kind"] })} />
+            <SelectField id={`${idp}-kind`} label="Type" value={form.kind} options={PROJECT_KINDS} error={errors.kind} onChange={(kind) => set({ kind: kind as ProjectForm["kind"] })} />
           </div>
           <TextField
             id={`${idp}-repositoryUrl`}

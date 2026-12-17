@@ -123,6 +123,47 @@ export interface Position {
   pageTarget?: number | null;
   /** Positions the person added for this job only. */
   experiences?: JobExperience[];
+  /** The email the job was made from (Job emails); absent for any other job. */
+  sourceEmail?: SourceEmail | null;
+}
+
+/** The email a job came from, as it said it. A draft is only ever left in the person's own Gmail; nothing is sent. */
+export interface SourceEmail {
+  leadId: string;
+  fromName: string;
+  fromAddress: string;
+  /** Where the sender asked replies to go, when that is not where it came from. */
+  replyTo: string | null;
+  subject: string;
+  receivedAt: string;
+  /** The email's text, cleaned. */
+  body: string;
+  hasDraft: boolean;
+  preparedAt: string | null;
+}
+
+/** The answer to "Tailor for this listing": the job (new or already there) and a proposal. The job stays if the proposal fails. */
+export interface ListingTailor {
+  positionId: string;
+  /** False when the job already existed for this posting. */
+  created: boolean;
+  position: Position;
+  tailoring: Tailoring | null;
+  /** Why there is no proposal (for example `base_resume_missing`). */
+  tailoringError: { code: string; message: string } | null;
+}
+
+/** The result of changing which applied changes are in use. */
+export interface TailoringAdjust {
+  tailoring: Tailoring;
+  /** Ids whose decision flipped. */
+  changed: string[];
+  /** Ids asked to flip that were left alone: `edited_by_you` (the text is no longer what was applied) or `not_found`. Their decision is unchanged. */
+  kept: { id: string; reason: "edited_by_you" | "not_found" | "taken_out_by_you" }[];
+  /** Ids recorded as not used because their new point or wording was taken out of the resume since. */
+  reconciled: string[];
+  /** The new resume revision (one per call, so Undo is one version back); null when the text did not change. */
+  revisionId: string | null;
 }
 
 /** A position the person adds for one job: their own facts. It appears only in the resume tailored for that job. */

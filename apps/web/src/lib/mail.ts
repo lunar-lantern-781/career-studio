@@ -1,4 +1,5 @@
 // Job requirements found in email (ADR 0039). Pure helpers; mirrors docs/contracts/api-v1.md.
+import { relativeDay } from "./format";
 
 export interface MailStatus {
   /** The private address to forward job emails to; null when this copy cannot receive mail. */
@@ -107,3 +108,13 @@ export const leadPlace = (lead: Pick<JobLead, "company" | "location">): string =
 
 /** Who sent it: their name when there is one, otherwise their address. */
 export const leadSender = (lead: Pick<JobLead, "fromName" | "fromAddress">): string => lead.fromName.trim() || lead.fromAddress;
+
+/** "just now", "12 min ago", "2 h ago", then the day ("yesterday", "3 days ago"): how long since the last check. */
+export function checkedAgo(iso: string, now: Date = new Date()): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (Number.isNaN(minutes)) return "";
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return relativeDay(iso, now);
+}

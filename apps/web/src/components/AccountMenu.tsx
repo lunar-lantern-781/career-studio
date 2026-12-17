@@ -70,7 +70,17 @@ export function AccountMenu() {
             </Link>
           )}
           {account && (
-            <Link href="/job-emails" onClick={() => setOpen(false)}>
+            <Link
+              href="/jobs#email"
+              onClick={(e) => {
+                setOpen(false);
+                // Already on My jobs: only the address changes, and Next does not announce that. Setting the hash does, so the tab follows.
+                if (window.location.pathname === "/jobs") {
+                  e.preventDefault();
+                  window.location.hash = "#email";
+                }
+              }}
+            >
               Job emails
             </Link>
           )}

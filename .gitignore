@@ -493,3 +493,4 @@ infra/home/backups/
 
 # Squadwright screenshots stay on this Mac: they are large and regenerated each sprint.
 .squadwright/**/shots/
+apps/web/test-results*/

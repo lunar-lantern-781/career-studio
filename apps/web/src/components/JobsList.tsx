@@ -32,8 +32,11 @@ import { Avatar, type AvatarTone } from "./Avatar";
 import { checkResumeFile } from "@/lib/profile";
 import { keptFor } from "@/lib/account";
 import { takeHandoff } from "@/lib/jobSearch";
+import { setTrailHash } from "@/lib/navTrail";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
+import { JobEmails } from "./JobEmails";
+import { Tabs } from "./Tabs";
 import { JobExperiences } from "./JobExperiences";
 import { useSession } from "./Session";
 import { Says } from "./Says";
@@ -141,7 +144,27 @@ export function JobsList() {
   const [panel, setPanel] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
+  // History and "From your email" (the job requirements found in the person's email, ADR 0039) are two tabs of this page; the address says which (#email).
+  const [tab, setTab] = useState<"history" | "email">("history");
+  const [newMail, setNewMail] = useState(0);
+  const chooseTab = (next: "history" | "email") => {
+    setTab(next);
+    window.history.replaceState(null, "", next === "email" ? "#email" : panel ? "#tailor" : window.location.pathname);
+    setTrailHash("/jobs", next === "email" ? "#email" : "");
+  };
+  useEffect(() => {
+    const fromAddress = () => {
+      if (window.location.hash !== "#email") return;
+      setTab("email");
+      setTrailHash("/jobs", "#email");
+    };
+    fromAddress();
+    window.addEventListener("hashchange", fromAddress);
+    return () => window.removeEventListener("hashchange", fromAddress);
+  }, []);
   const openPanel = (focus = true) => {
+    setTab("history");
+    setTrailHash("/jobs", "");
     setPanel(true);
     window.history.replaceState(null, "", "#tailor");
     if (focus) queueMicrotask(() => panelHeading.current?.focus());
@@ -318,11 +341,11 @@ export function JobsList() {
           <h1>My jobs</h1>
           <p className="muted">{guest
               ? "Paste a job you want to apply for and get a copy of your resume tailored to it."
-              : "The jobs you are applying for. Paste one to get a tailored resume, your match, a reply to the recruiter and interview preparation. To look for new openings, use Find jobs."}</p>
+              : "The jobs you are applying for. To look for new openings, use Find jobs."}</p>
         </div>
         <div className="head-actions">
           {!guestUsed && (
-            <button ref={opener} type="button" className="btn btn-primary" aria-expanded={panel} aria-controls="jobs-panel" onClick={() => (panel ? closePanel() : openPanel())}>
+            <button ref={opener} type="button" className={tab === "email" ? "btn" : "btn btn-primary"} aria-expanded={panel} aria-controls="jobs-panel" onClick={() => (panel ? closePanel() : openPanel())}>
               Tailor a resume
             </button>
           )}
@@ -331,14 +354,30 @@ export function JobsList() {
             <Link href="/interview-prep" className="btn">
               Prepare for an interview
             </Link>
-            <Link href="/job-emails" className="btn">
-              From your email
-            </Link>
             </>
           )}
         </div>
       </div>
 
+      {!guest && (
+        <Tabs
+          label="My jobs"
+          tabs={[
+            { id: "history", label: "History" },
+            { id: "email", label: "From your email", note: newMail > 0 ? `${newMail} new` : undefined },
+          ]}
+          value={tab}
+          onChange={(id) => chooseTab(id as "history" | "email")}
+          tabPrefix="jobs-tab"
+          panelPrefix="jobs-tabpanel"
+        />
+      )}
+      {!guest && (
+        <div className="tab-panel" role="tabpanel" id="jobs-tabpanel-email" aria-labelledby="jobs-tab-email" hidden={tab !== "email"}>
+          <JobEmails onNewCount={setNewMail} />
+        </div>
+      )}
+      <div className="jobs-tabpanel" role={guest ? undefined : "tabpanel"} id="jobs-tabpanel-history" aria-labelledby={guest ? undefined : "jobs-tab-history"} hidden={!guest && tab !== "history"}>
       <div className="jobs-layout" data-open={panel ? "true" : undefined}>
         <div className="profile jobs-history">
           {guestUsed && (
@@ -715,9 +754,6 @@ export function JobsList() {
             </p>
             {!guest && <AiRunsLeft />}
             <div className="form-end tailor-actions">
-              <button type="button" className="btn btn-quiet" onClick={closePanel} disabled={saving}>
-                Back to history
-              </button>
               <button type="submit" name="intent" value="save" className="btn btn-quiet" disabled={saving}>
                 Save only
               </button>
@@ -732,6 +768,7 @@ export function JobsList() {
           </form>
         </section>
       </aside>
+      </div>
       </div>
 
       <ConfirmDialog

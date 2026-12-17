@@ -1,0 +1,176 @@
+@layer screens {
+/* ==================================================================================================
+   One job, one page (Sprint 03, story 3). The job's page is four blocks (Resume, Reply, People, Interview prep) and deep tabs.
+   A wide screen shows the blocks side by side; a phone shows one block at a time, as tabs. Tokens only; targets 44px on a phone.
+   ================================================================================================== */
+
+.job-blocks {
+  display: block;
+}
+.job-blocks[hidden],
+.job-block[hidden] {
+  display: none;
+}
+.job-block {
+  min-width: 0;
+}
+.job-block:focus {
+  outline: none;
+}
+.job-block:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: var(--r-md);
+}
+.job-block + .job-block {
+  margin-top: var(--s-4);
+}
+.job-block > .card,
+.job-block > .stack > .card {
+  margin-bottom: 0;
+}
+
+/* Wide: the work on the job in two columns. Resume, People and Interview prep stack on the left; the reply, the tallest, stands on the
+   right. A job that came from an email puts the reply first, on the left. */
+@media (min-width: 960px) {
+  .job-blocks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: min-content;
+    gap: var(--s-4);
+    align-items: start;
+  }
+  .job-blocks[hidden] {
+    display: none;
+  }
+  .job-block + .job-block {
+    margin-top: 0;
+  }
+  .block-resume {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .block-people {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .block-prep {
+    grid-column: 1;
+    grid-row: 3;
+  }
+  .block-reply {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+  .job-blocks.is-email .block-reply {
+    grid-column: 1;
+  }
+  .job-blocks.is-email .block-resume,
+  .job-blocks.is-email .block-people,
+  .job-blocks.is-email .block-prep {
+    grid-column: 2;
+  }
+  .job-blocks .net-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* What is inside a block */
+.job-block-title {
+  margin: 0 0 var(--s-3);
+  font-size: var(--t-lg);
+  letter-spacing: var(--track-heading);
+}
+.job-block-line {
+  margin: 0 0 var(--s-3);
+}
+.job-block-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+}
+.net-split[hidden] {
+  display: none;
+}
+
+/* The reply */
+.reply-block .field {
+  margin-bottom: var(--s-3);
+}
+.reply-source {
+  margin: 0 0 var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+.reply-source summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.reply-source .description-text {
+  max-height: 14em;
+  margin: var(--s-3) 0 0;
+  overflow: auto;
+}
+.reply-draft,
+.reply-attached {
+  margin: 0 0 var(--s-2);
+}
+.reply-details-box {
+  margin: 0 0 var(--s-3);
+}
+.reply-details-box summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.reply-details-box .reply-details {
+  margin-top: var(--s-3);
+}
+
+/* The Email tab */
+.job-email-meta {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-4);
+}
+.job-email-meta > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.job-email-meta dt {
+  min-width: 7em;
+  color: var(--text-muted);
+}
+.job-email-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 959px) {
+  .job-quick .job-quick-status .input.stage-select,
+  .job-quick .btn,
+  .job-block-actions .btn,
+  .reply-actions .btn {
+    min-height: 44px;
+  }
+}
+
+/* Find jobs: the kind of job (Sprint 03, story 7), a row above the listings, apart from the sources rail beside them */
+.find-kinds {
+  margin: 0 0 var(--s-4);
+}
+.find-kinds .small-h {
+  margin: 0 0 var(--s-1);
+  padding-left: var(--s-3);
+}
+.find-kinds .tabs button {
+  min-height: 42px;
+}
+.find-kinds .find-tab-count {
+  margin-left: var(--s-1);
+}
+}

@@ -5,7 +5,8 @@ import { hasAccount, needsAccount } from "@/lib/account";
 import { AccountMenu } from "./AccountMenu";
 import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { visitPath } from "@/lib/navTrail";
 import { Icon, LogoMark, type IconName } from "./icons";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
@@ -23,10 +24,8 @@ const PLACES: { href: string; label: string; icon: IconName }[] = [
   { href: "/profile", label: "Profile", icon: "profile" },
 ];
 
-/** Pages one step below Profile, now that resumes are kept there. */
 /** The pages one step below Home: a small round arrow beside the title leads back to it. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/network", "/portfolio", "/profile", "/settings", "/job-emails"];
-const PROFILE_PAGES = ["/resumes", "/resumes/new"];
+const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/network", "/portfolio", "/profile", "/settings"];
 
 /**
  * Frame for every library-level screen: the places down the left side with settings at the foot.
@@ -54,6 +53,8 @@ function Logo({ current }: { current: boolean }) {
 export function AppShell({ children, back = true }: { children: ReactNode; back?: boolean }) {
   const pathname = usePathname();
   const session = useSession();
+  // Every page in the shell is a step in the trail the back arrows read (in memory only; see lib/navTrail).
+  useEffect(() => visitPath(pathname), [pathname]);
   // A free try has no profile, library or settings of its own: those pages say what an account adds.
   const gated = session?.guest === true && needsAccount(pathname);
   // Profile is the signed-in person's own page: it is not offered to someone who is not signed in.
@@ -102,8 +103,10 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
           {/* The main pages lead back to Home; pages below them carry their own arrow to the page above. */}
-          {back && TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" />}
-          {PROFILE_PAGES.includes(pathname) && <BackLink href="/profile" to="Profile" />}
+          {/* Main pages lead to Home, except Network, opened from a job, goes back to that job (Job emails is now a tab of My jobs). */}
+          {back && TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" origin={pathname === "/network" ? "detail" : "none"} />}
+          {pathname === "/resumes" && <BackLink href="/profile" to="Profile" origin="none" />}
+          {pathname === "/resumes/new" && <BackLink href="/resumes" to="Resumes" origin="none" />}
           {gated ? <AccountNeeded /> : children}
         </main>
       </div>

@@ -1,0 +1,460 @@
+{
+  "sprint": "sprint-03",
+  "measured_by": "ux-test-engineer",
+  "journeys": [
+    {
+      "name": "1. New visitor: jobs for a role, free try, tailored resume",
+      "core": true,
+      "clicks": 7,
+      "keystrokes": 16,
+      "scrolls": 2,
+      "max_fields_in_step": 7,
+      "time_to_value_s": 29.8,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 2.0s + 2s x 8 screens + 0.3s x 16 keystrokes + 1s x 7 clicks = 29.8s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 7
+    },
+    {
+      "name": "2. Account holder: Find jobs, tailor to a listing",
+      "core": true,
+      "clicks": 2,
+      "keystrokes": 0,
+      "scrolls": 1,
+      "max_fields_in_step": 6,
+      "time_to_value_s": 10.3,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 2.3s + 2s x 3 screens + 0.3s x 0 keystrokes + 1s x 2 clicks = 10.3s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 3
+    },
+    {
+      "name": "3. Account holder: prepare for an interview from a listing",
+      "core": true,
+      "clicks": 2,
+      "keystrokes": 0,
+      "scrolls": 1,
+      "max_fields_in_step": 6,
+      "time_to_value_s": 9.0,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 1.0s + 2s x 3 screens + 0.3s x 0 keystrokes + 1s x 2 clicks = 9.0s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 2
+    },
+    {
+      "name": "4. Account holder: My jobs, open a job, next-steps row",
+      "core": true,
+      "clicks": 2,
+      "keystrokes": 0,
+      "scrolls": 0,
+      "max_fields_in_step": 5,
+      "time_to_value_s": 9.2,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 1.2s + 2s x 3 screens + 0.3s x 0 keystrokes + 1s x 2 clicks = 9.2s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 8
+    },
+    {
+      "name": "5. Account holder: Network, find, save a recruiter, write",
+      "core": true,
+      "clicks": 8,
+      "keystrokes": 25,
+      "scrolls": 4,
+      "max_fields_in_step": 8,
+      "time_to_value_s": 31.8,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 2.3s + 2s x 7 screens + 0.3s x 25 keystrokes + 1s x 8 clicks = 31.8s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 8
+    },
+    {
+      "name": "6. Account holder: Profile, Fill from my resume",
+      "core": true,
+      "clicks": 4,
+      "keystrokes": 0,
+      "scrolls": 0,
+      "max_fields_in_step": 1,
+      "time_to_value_s": 15.8,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 1.8s + 2s x 5 screens + 0.3s x 0 keystrokes + 1s x 4 clicks = 15.8s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 4
+    },
+    {
+      "name": "7. Account holder: Profile, add an experience",
+      "core": true,
+      "clicks": 5,
+      "keystrokes": 33,
+      "scrolls": 0,
+      "max_fields_in_step": 10,
+      "time_to_value_s": 23.9,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 1.0s + 2s x 4 screens + 0.3s x 33 keystrokes + 1s x 5 clicks = 23.9s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 5
+    },
+    {
+      "name": "8. Account holder: Profile, add a project",
+      "core": true,
+      "clicks": 4,
+      "keystrokes": 12,
+      "scrolls": 0,
+      "max_fields_in_step": 13,
+      "time_to_value_s": 17.1,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 1.5s + 2s x 4 screens + 0.3s x 12 keystrokes + 1s x 4 clicks = 17.1s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 4
+    },
+    {
+      "name": "9. Account holder: email job, Prepare reply and open the job, reply with the resume to download",
+      "core": true,
+      "clicks": 3,
+      "keystrokes": 0,
+      "scrolls": 0,
+      "max_fields_in_step": 7,
+      "time_to_value_s": 10.2,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 1.2s + 2s x 3 screens + 0.3s x 0 keystrokes + 1s x 3 clicks = 10.2s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 3
+    },
+    {
+      "name": "10. Account holder: Find jobs, open the listing, Tailor, job page",
+      "core": true,
+      "clicks": 3,
+      "keystrokes": 0,
+      "scrolls": 1,
+      "max_fields_in_step": 6,
+      "time_to_value_s": 11.3,
+      "a11y_critical": 0,
+      "dead_ends": 0,
+      "working": "machine 2.3s + 2s x 3 screens + 0.3s x 0 keystrokes + 1s x 3 clicks = 11.3s",
+      "scrolls_desktop": 0,
+      "clicks_whole_journey": 4
+    }
+  ],
+  "screens": [
+    {
+      "name": "Start page",
+      "primary_actions": 2,
+      "primary_action_above_fold": true,
+      "words_above_fold": 95,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Find jobs (preview)",
+      "primary_actions": 2,
+      "primary_action_above_fold": true,
+      "words_above_fold": 114,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Jobs found (preview)",
+      "primary_actions": 3,
+      "primary_action_above_fold": true,
+      "words_above_fold": 126,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Listing opened (preview)",
+      "primary_actions": 4,
+      "primary_action_above_fold": false,
+      "words_above_fold": 174,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Tailor form (pre-filled)",
+      "primary_actions": 2,
+      "primary_action_above_fold": true,
+      "words_above_fold": 201,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Tailor form with the resume chosen",
+      "primary_actions": 2,
+      "primary_action_above_fold": true,
+      "words_above_fold": 201,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Tailoring review",
+      "primary_actions": 1,
+      "primary_action_above_fold": false,
+      "words_above_fold": 147,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Tailored resume made",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 142,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Home (signed in)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 121,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Find jobs results (listing card with its buttons)",
+      "primary_actions": 2,
+      "primary_action_above_fold": false,
+      "words_above_fold": 86,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Find jobs results",
+      "primary_actions": 2,
+      "primary_action_above_fold": false,
+      "words_above_fold": 86,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Your preparation",
+      "primary_actions": 0,
+      "primary_action_above_fold": true,
+      "words_above_fold": 142,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Job page: Interview prep tab",
+      "primary_actions": 0,
+      "primary_action_above_fold": true,
+      "words_above_fold": 142,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "My jobs (history)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 121,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "My jobs with the Tailor panel open (observed, not counted)",
+      "primary_actions": 2,
+      "primary_action_above_fold": true,
+      "words_above_fold": 238,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Job page: Next steps row",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 71,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Recruiters tab",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 114,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Reply tab",
+      "primary_actions": 1,
+      "primary_action_above_fold": false,
+      "words_above_fold": 147,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Network (Contacts)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 108,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Find recruiters",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 71,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Recruiter results",
+      "primary_actions": 1,
+      "primary_action_above_fold": false,
+      "words_above_fold": 108,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Contacts after saving (contact not selected; Add someone form open)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 97,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Contact open",
+      "primary_actions": 1,
+      "primary_action_above_fold": false,
+      "words_above_fold": 77,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Message written",
+      "primary_actions": 1,
+      "primary_action_above_fold": false,
+      "words_above_fold": 131,
+      "primary_above_fold_desktop": false,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Profile (view)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 69,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Experience tab, empty",
+      "primary_actions": 0,
+      "primary_action_above_fold": true,
+      "words_above_fold": 67,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Fill review (what the resume holds)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 105,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Fill done",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 98,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Add job form",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 59,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Add job form, filled",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 59,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Experience list with the new job",
+      "primary_actions": 0,
+      "primary_action_above_fold": true,
+      "words_above_fold": 50,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Add project form",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 54,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Add project form, filled",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 54,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Projects list with the new project",
+      "primary_actions": 0,
+      "primary_action_above_fold": true,
+      "words_above_fold": 44,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Job emails (one new lead)",
+      "primary_actions": 2,
+      "primary_action_above_fold": true,
+      "words_above_fold": 119,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Job page, Reply view (reply, draft, resume to download)",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 104,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Listing page",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 123,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    },
+    {
+      "name": "Job page with the proposed changes",
+      "primary_actions": 1,
+      "primary_action_above_fold": false,
+      "words_above_fold": 148,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": false
+    },
+    {
+      "name": "Job page, tailored resume made",
+      "primary_actions": 1,
+      "primary_action_above_fold": true,
+      "words_above_fold": 124,
+      "primary_above_fold_desktop": true,
+      "primary_above_fold_mobile": true
+    }
+  ]
+}

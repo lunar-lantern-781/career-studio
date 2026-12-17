@@ -61,7 +61,7 @@ test.describe("Job sources", () => {
     // Settings is in tabs, so that nothing is at the bottom of a long page: this part has its own, by address too.
     await page.goto("/settings");
     const tabs = page.getByRole("tablist", { name: "Settings" });
-    await expect(tabs.getByRole("tab")).toHaveText(["Account", "Job sources", "Acquisition", "AI usage"]);
+    await expect(tabs.getByRole("tab")).toHaveText(["Account", "Email", "Job sources", "Acquisition", "AI usage"]);
     await expect(page.getByRole("region", { name: "Job sources: employers’ own boards" })).toBeHidden();
     await tabs.getByRole("tab", { name: "Job sources" }).click();
     await expect(page).toHaveURL(/\/settings#sources$/);

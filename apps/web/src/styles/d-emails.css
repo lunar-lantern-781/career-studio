@@ -1,0 +1,127 @@
+@layer legacy, base, shell, screens;
+@layer screens {
+/* ==================================================================================================
+   Job emails in My jobs, and their settings (Sprint 03, story 5). "From your email" is a tab of My jobs: a slim bar with the
+   compact Check button, then the rows. The Gmail connection, Promotions, the rules and what is kept are in Settings > Email.
+   Tokens only. Phone targets are 44px.
+   ================================================================================================== */
+
+.mail-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  min-height: 32px;
+  margin: var(--s-3) 0;
+}
+.mail-bar-note {
+  margin: 0;
+  margin-right: auto;
+}
+.mail-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  background: transparent;
+  white-space: nowrap;
+}
+.mail-check svg {
+  flex: none;
+}
+.mail-check[aria-busy="true"] svg {
+  animation: mail-spin 1s linear infinite;
+}
+@keyframes mail-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A quiet action in a row: text, not a button; the one filled button is the row's main action. */
+.mail-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s-2);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mail-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.mail-progress {
+  margin: var(--s-2) 0 0;
+  color: var(--text-2);
+}
+.mail-sub {
+  margin: var(--s-4) 0 var(--s-2);
+  font-size: 1rem;
+}
+.mail-settings {
+  display: grid;
+  gap: var(--s-4);
+}
+.mail-settings-intro {
+  margin: 0;
+}
+.mail-col {
+  display: grid;
+  gap: var(--s-4);
+  align-content: start;
+}
+.mail-connect {
+  display: grid;
+  gap: var(--s-4);
+}
+.mail-connect .mail-col {
+  display: contents;
+}
+.mail-auto-form {
+  display: grid;
+  gap: var(--s-4);
+}
+.mail-save-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.mail-save-row p {
+  margin: 0;
+}
+.mail-settings .mail-sources {
+  margin-bottom: 0;
+}
+.mail-settings .mail-promo {
+  margin: var(--s-2) 0;
+}
+
+@media (max-width: 760px) {
+  .mail-bar {
+    min-height: 44px;
+    margin: var(--s-2) 0;
+  }
+  .mail-check {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 var(--s-4);
+  }
+  .mail-link {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mail-check[aria-busy="true"] svg {
+    animation: none;
+  }
+}
+}

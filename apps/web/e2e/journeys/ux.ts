@@ -5,8 +5,8 @@ import { type Locator, type Page, test } from "@playwright/test";
 import * as fs from "node:fs";
 
 export const headers = { "X-CareerStudio-Client": "web" };
-export const SHOTS = "../../.squadwright/sprints/sprint-02/shots";
-const RAW = "../../.squadwright/tmp/ux2/raw";
+export const SHOTS = "../../.squadwright/sprints/sprint-03/shots/ux";
+const RAW = "../../.squadwright/tmp/ux3/raw";
 
 export type ScreenRec = {
   name: string;
