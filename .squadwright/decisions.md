@@ -69,3 +69,7 @@ Every decision gate the developer resolved. Newest at the bottom.
 | 2026-12-16 | Flow v2 | Four places | Approve / keep Network on bar / change | Approve: Today, Jobs, Prepare, Me; Network under Me > People; each job keeps its People tab | design/flow-v2 |
 | 2026-12-16 | Flow v2 | One-tap tailoring | Keep review / one tap | Keep the review step | The "every change is shown before the file is made" promise stays |
 | 2026-12-16 | Roadmap | Flow v2 timing | Sprint 04 / after synopsis | Sprint 04, ahead of the synopsis | Learning synopsis to Sprint 06; AI search stays Sprint 05 |
+| 2026-12-16 | Sprint 04 gate | Ship 04 alone | Alone / with 04b | Ship 04 on its own | Interim Jobs/Prepare/Me host pages until 04b |
+| 2026-12-16 | Sprint 04 gate | Mockup data without a source | Approve drops / add data | Approve | "N of M skills" only after Analyze; "asks your day rate" only from a stored reply note; no practise progress; "You said you sent it" |
+| 2026-12-16 | Sprint 04 gate | Today badge | Needs you / + new / none | Things that need you | New jobs shown inside Today, not counted |
+| 2026-12-16 | Sprint 04 gate | Old URL redirects | Permanent / temporary | Permanent | Same-site only, no open redirects |
