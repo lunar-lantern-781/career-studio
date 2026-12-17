@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 import { CLAIM, SUPPORT_EMAIL } from "@/lib/copy";
 
-export const metadata: Metadata = { title: "About", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "About" };
 
 export default function Page() {
   return (

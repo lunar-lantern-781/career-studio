@@ -4,7 +4,7 @@ import { Placeholder } from "@/components/Placeholder";
 import { SUPPORT_EMAIL } from "@/lib/copy";
 import { DELETION_DAYS, BACKUP_DAYS, LAST_UPDATED, LINK_EXPIRY_DAYS } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Privacy", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Privacy" };
 
 export default function Page() {
   return (
@@ -99,6 +99,15 @@ export default function Page() {
             reply in your Gmail as a draft. It has no way to send, change or delete mail: you send from Gmail yourself.
           </li>
         </ul>
+        <p>
+          Career Studio&apos;s use and transfer of information received from Google APIs adheres to the{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements. Gmail data is used only to find job emails and leave reply drafts for you. It is not used for
+          advertising, not sold, not used to train AI models, and not read by people unless you ask us for help with it, it is needed for security, or the
+          law requires it.
+        </p>
         <p>
           To disconnect, open Job emails and choose Disconnect: the permission is given up with Google. Choosing &ldquo;Delete everything kept about my
           email&rdquo; also deletes every requirement found, switches off the morning email and replaces your forwarding address, so the old one stops
