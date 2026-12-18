@@ -125,6 +125,11 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(ProfileEndpoints.ImportRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
         "imports:" + (context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = importsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // Opening or dismissing a listing reads the kept search results: a roomy but real per-person limit.
+    var listingsPerMinute = builder.Configuration.GetValue("RateLimit:ListingsPerMinute", 60);
+    o.AddPolicy(ProfileEndpoints.ListingRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        "listings:" + (context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = listingsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     // Sign-in and registration: few tries a minute from one address, so passwords cannot be guessed in bulk.
     var authPerMinute = builder.Configuration.GetValue("RateLimit:AuthPerMinute", 10);
     o.AddPolicy(AuthEndpoints.RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(

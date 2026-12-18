@@ -39,7 +39,7 @@ export function ContactsPanel({ contacts, jobs, selected, onSelect, onChanged, o
   const chosen = contacts.find((c) => c.id === selected) ?? null;
 
   return (
-    <div className="net-split">
+    <div className="net-split" data-chosen={chosen && !adding ? "true" : undefined}>
       <section className="card net-list" aria-labelledby="net-list-heading">
         <div className="net-list-head">
           <h2 id="net-list-heading">Your contacts</h2>

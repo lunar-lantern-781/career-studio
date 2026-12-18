@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoA11yViolations, seedBaseResume, unique } from "./helpers";
+import { PATH, AT, at, jobTab } from "./routes";
 
 // The test API has no job listings service, so its answers are stood in for here. Caching and limits are
 // tested against the API itself.
@@ -41,7 +42,7 @@ test.describe("Find jobs", () => {
       [job("1"), job("2", { title: "<img src=x onerror=alert(1)> Platform Engineer", company: null, remote: false, salary: null, applyUrl: null, postedAt: null, source: null, matchedSkills: [], sources: [], categories: ["vendor"] })],
       asked,
     );
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
 
     // The search starts from the profile without being asked.
     await expect(page.getByRole("heading", { level: 2, name: "2 jobs" })).toBeVisible();
@@ -95,7 +96,7 @@ test.describe("Find jobs", () => {
       if (r.method() === "POST" && r.url().endsWith("/api/v1/positions/from-listing")) sent.push(r.postDataJSON());
     });
     await first.getByRole("button", { name: /Tailor my resume/ }).click();
-    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}#tailor$/);
+    await expect(page).toHaveURL(AT.anyJob("#tailor$"));
     // What the listing said reached the job: its title, company, description and posting.
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ title: "Senior Backend Engineer", clientName: "Contoso Mutual", applyUrl: "https://jobs.example/apply/1" });
@@ -103,7 +104,7 @@ test.describe("Find jobs", () => {
     const made = new URL(page.url()).pathname.split("/").pop()!;
     try {
       await expect(page.getByRole("heading", { level: 1, name: "Senior Backend Engineer" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: "Tailor" })).toHaveAttribute("aria-selected", "true");
+      await expect(jobTab(page, "resume")).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("heading", { name: "Tailored resume" })).toBeVisible();
     } finally {
       await page.request.delete(`/api/v1/positions/${made}`, { headers: { "X-CareerStudio-Client": "web" } });
@@ -118,7 +119,7 @@ test.describe("Find jobs", () => {
     page.on("request", (r) => {
       if (r.method() === "POST" && /\/api\/v1\/positions\/[0-9a-f-]{36}\/prep$/.test(new URL(r.url()).pathname)) made.push(r.url());
     });
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     const listing = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: title });
     await expect(listing.getByRole("button", { name: /^Prepare for the interview/ })).toBeVisible();
     await expectNoA11yViolations(page);
@@ -127,14 +128,14 @@ test.describe("Find jobs", () => {
     const thin = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: "Says too little" });
     await thin.getByRole("button", { name: /^Prepare for the interview/ }).click();
     await expect(thin.getByRole("alert")).toContainText("says too little to prepare from");
-    await expect(page).toHaveURL(/\/find-jobs$/);
+    await expect(page).toHaveURL(AT.findJobs);
 
     // The job is kept, its page opens on Interview prep, and the preparation is made without another press: once.
     await listing.getByRole("button", { name: /^Prepare for the interview/ }).click();
-    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    await expect(page).toHaveURL(AT.anyJob("\\?prepare=1#prepare$"));
     const id = new URL(page.url()).pathname.split("/").pop()!;
     try {
-      await expect(page.getByRole("tab", { name: "Interview prep" })).toHaveAttribute("aria-selected", "true");
+      await expect(jobTab(page, "prep")).toHaveAttribute("aria-selected", "true");
       const panel = page.getByRole("region", { name: "Prepare for the interview" });
       await expect(panel.getByRole("heading", { name: "Your preparation" }).or(panel.getByRole("alert"))).toBeVisible();
       expect(made).toHaveLength(1);
@@ -142,13 +143,13 @@ test.describe("Find jobs", () => {
 
       // Back on Find jobs the same listing is that kept job. With a preparation it says so and only shows it:
       // nothing is made again, on arrival or on a reload.
-      await page.goto("/find-jobs");
+      await page.goto(PATH.findJobs);
       const again = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: title });
       if (done) {
         await again.getByRole("button", { name: /^See my interview preparation/ }).click();
         await expect(page).toHaveURL(new RegExp(`/jobs/${id}#prepare$`));
         await expect(page.getByRole("region", { name: "Prepare for the interview" }).getByRole("heading", { name: "Your preparation" })).toBeVisible();
-        await page.goto(`/jobs/${id}?prepare=1#prepare`);
+        await page.goto(PATH.job(id, "prepare", "prepare=1"));
         await expect(page.getByRole("region", { name: "Prepare for the interview" }).getByRole("heading", { name: "Your preparation" })).toBeVisible();
         expect(made).toHaveLength(1);
       } else {
@@ -170,54 +171,65 @@ test.describe("Find jobs", () => {
     // The postings are other sites: they are not opened in tests.
     await context.route("https://jobs.example/**", (route) => route.fulfill({ body: "posting" }));
     await context.route("https://careers.example/**", (route) => route.fulfill({ body: "posting" }));
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     const listing = page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: title }).first();
     await listing.getByRole("button", { name: /^Prepare for the interview/ }).click();
-    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    await expect(page).toHaveURL(AT.anyJob("\\?prepare=1#prepare$"));
     const id = new URL(page.url()).pathname.split("/").pop()!;
     try {
-      const next = page.getByRole("group", { name: "Next steps" });
-      const apply = next.getByRole("link", { name: /^Apply on LinkedIn/ });
+      // (Changed on purpose, Sprint 04: the next step is a card with one button, the stage is the track, and the reply is the Note tab. Apply on the
+      // posting is the next step once the resume is tailored, so the resume is stood in as made.)
+      await page.route(`**/api/v1/positions/${id}/tailoring`, (route) =>
+        route.request().method() === "GET"
+          ? route.fulfill({ json: { aiEnabled: false, tailoring: { id: "00000000-0000-7000-8000-00000000f100", status: "applied", method: "basic", model: null, createdAt: new Date().toISOString(), changes: [], droppedCount: 0, tailoredResume: { id: "00000000-0000-7000-8000-00000000f001", name: "Tailored for the role" }, warnings: [] } } })
+          : route.continue(),
+      );
+      await page.reload();
+      const apply = page.getByTestId("next-step");
+      await expect(apply).toHaveText(/^Apply on LinkedIn/);
       await expect(apply).toHaveAttribute("href", "https://jobs.example/apply/n1");
       await expect(apply).toHaveAttribute("target", "_blank");
       await expect(apply).toHaveAttribute("rel", /noopener/);
-      const status = next.getByLabel("Status");
-      await expect(status).toHaveValue("saved");
+      await expect(page.getByTestId("stage-tailored")).toHaveAttribute("aria-current", "step");
       await expectNoA11yViolations(page);
 
-      // Applying happens on the posting's own site; back here the app asks, and records it only on a yes.
+      // Applying happens on the posting's own site; the app records it only when the person says so.
       const popup = page.waitForEvent("popup");
       await apply.click();
       await (await popup).close();
-      await next.getByRole("button", { name: "Yes, I applied" }).click();
-      await expect(status).toHaveValue("applied");
-      await expect(next.getByRole("button", { name: "Yes, I applied" })).toBeHidden();
-      // Where it stands can be moved on from here too, and is kept.
-      await status.selectOption("interviewing");
-      await expect(status).toHaveValue("interviewing");
+      await expect(page.getByTestId("stage-tailored")).toHaveAttribute("aria-current", "step");
+      await page.getByTestId("next-applied-elsewhere").click();
+      await expect(page.getByTestId("stage-applied")).toHaveAttribute("aria-current", "step");
+      // Where it stands can be moved on from the track too, and is kept.
+      await page.getByTestId("stage-interviewing").click();
+      await page.getByTestId("stage-interview-set").click();
+      await expect(page.getByTestId("stage-interviewing")).toHaveAttribute("aria-current", "step");
       await expect.poll(async () => ((await (await request.get(`/api/v1/positions/${id}`, { headers })).json()) as { stage: string }).stage).toBe("interviewing");
       await page.reload();
-      await expect(page.getByRole("group", { name: "Next steps" }).getByLabel("Status")).toHaveValue("interviewing");
+      await expect(page.getByTestId("stage-interviewing")).toHaveAttribute("aria-current", "step");
 
-      // Changed on purpose (Sprint 03, story 3): the reply is a block of the job's page, always beside the rest on a wide screen.
-      await page.getByRole("tab", { name: "Overview" }).click();
+      // The reply is a tab of the job's page (a Note, for a job that did not come from an email).
+      await jobTab(page, "reply").click();
       await expect(page.getByRole("region", { name: "Reply to the recruiter" })).toBeVisible();
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
     }
 
     // A listing from an employer's own board says so; a job typed in by hand has no posting to offer.
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").filter({ hasText: `${title} direct` }).getByRole("button", { name: /^Prepare for the interview/ }).click();
-    await expect(page).toHaveURL(/\/jobs\/[0-9a-f-]{36}\?prepare=1#prepare$/);
+    await expect(page).toHaveURL(AT.anyJob("\\?prepare=1#prepare$"));
     const direct = new URL(page.url()).pathname.split("/").pop()!;
     const typed = ((await (await request.post("/api/v1/positions", { headers, data: { title: `${title} typed`, description: "Design and build microservices in C# and ASP.NET Core for a policy platform." } })).json()) as { id: string }).id;
     try {
-      await expect(page.getByRole("link", { name: /^Apply on the employer’s site/ })).toHaveAttribute("href", "https://careers.example/apply/n2");
-      await page.goto(`/jobs/${typed}`);
-      const steps = page.getByRole("group", { name: "Next steps" });
+      // The posting's address and where it was found are kept with the job (the Apply step shows them once the resume is tailored).
+      const kept = (await (await request.get(`/api/v1/positions/${direct}`, { headers })).json()) as { applyUrl: string | null };
+      expect(kept.applyUrl).toBe("https://careers.example/apply/n2");
+      await page.goto(PATH.job(typed));
+      await jobTab(page, "reply").click();
       await expect(page.getByRole("region", { name: "Reply to the recruiter" })).toBeVisible();
-      await expect(steps.getByRole("link")).toHaveCount(0);
+      const noPosting = (await (await request.get(`/api/v1/positions/${typed}`, { headers })).json()) as { applyUrl: string | null };
+      expect(noPosting.applyUrl).toBeNull(); // a job typed in by hand has no posting to offer
     } finally {
       await request.delete(`/api/v1/positions/${direct}`, { headers });
       await request.delete(`/api/v1/positions/${typed}`, { headers });
@@ -228,24 +240,24 @@ test.describe("Find jobs", () => {
     // A title of its own: a job with the same title and company kept by an earlier test in this account would make Prepare open it.
     const title = unique("Card role");
     await standIn(page, [job("1", { title }), job("2", { title: "Platform Engineer" })]);
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(page.getByRole("heading", { level: 2, name: "2 jobs" })).toBeVisible();
     const card = page.getByRole("listitem").filter({ hasText: title }).first();
-    await expect(card.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", "/find-jobs/1");
+    await expect(card.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", PATH.listing("1"));
     // A button inside does only its own action: Prepare does not open the page.
     await page.route("**/api/v1/positions", (route) => route.abort());
     await card.getByRole("button", { name: /^Prepare for the interview/ }).click();
-    await expect(page).toHaveURL(/\/find-jobs$/);
+    await expect(page).toHaveURL(AT.findJobs);
     // The empty top-left corner of the card (not the title) opens it.
     await card.click({ position: { x: 4, y: 4 } });
-    await expect(page).toHaveURL(/\/find-jobs\/1$/);
+    await expect(page).toHaveURL(at(PATH.listing("1")));
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   });
 
   test("+N more shows the skills a card had no room for, in place, and toggles back", async ({ page }) => {
     const many = Array.from({ length: 11 }, (_, i) => `Skill${i + 1}`);
     await standIn(page, [job("1", { matchedSkills: many })]);
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(page.getByRole("heading", { level: 2, name: "1 job" })).toBeVisible();
     const card = page.getByRole("listitem").filter({ hasText: "Contoso Mutual" }).first();
     const more = card.getByRole("button", { name: /^\+3 more/ });
@@ -254,7 +266,7 @@ test.describe("Find jobs", () => {
     await expect(card.getByText("Skill9", { exact: true })).toHaveCount(0);
     await more.click();
     // Nothing navigated: the card is still on Find jobs and shows the rest as chips.
-    await expect(page).toHaveURL(/\/find-jobs$/);
+    await expect(page).toHaveURL(AT.findJobs);
     await expect(card.getByText("Skill11", { exact: true })).toBeVisible();
     const fewer = card.getByRole("button", { name: "Show fewer" });
     await expect(fewer).toHaveAttribute("aria-expanded", "true");
@@ -271,7 +283,7 @@ test.describe("Find jobs", () => {
     // Without motion a button does not lift under the pointer, so the box is exactly the same before and after.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await standIn(page, [job("1")]);
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     const card = page.getByRole("listitem").filter({ hasText: "Contoso Mutual" }).first();
     const toggle = card.getByRole("button", { name: /^Job description/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -292,14 +304,14 @@ test.describe("Find jobs", () => {
     await page.route("**/api/v1/job-search/latest", (route) =>
       route.fulfill({ json: { configured: true, canSearch: true, items: [job("1"), job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 2 } }),
     );
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await page.getByRole("list", { name: "Jobs found" }).getByRole("link", { name: "Platform Engineer", exact: true }).click();
-    await expect(page).toHaveURL(/\/find-jobs\/2$/);
+    await expect(page).toHaveURL(at(PATH.listing("2")));
     const showAll = async () => {
       await expect(page.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
       await expect(page.getByText("Lakeshore Credit").first()).toBeVisible();
       await expect(page.getByText("Direct from the employer")).toBeVisible();
-      await expect(page.getByText("$120,000 to 150,000 a year")).toBeVisible();
+      await expect(page.getByText("$120,000 to 150,000 a year").first()).toBeVisible(); // (Sprint 04: also a tag under the title)
       await expect(page.getByRole("list", { name: "Your skills it names" })).toContainText("ASP.NET Core");
       await expect(page.getByRole("region", { name: "Job description" })).toContainText("Deploy them to Azure in Docker containers");
       const apply = page.getByRole("link", { name: /^Apply on the employer/ });
@@ -318,20 +330,20 @@ test.describe("Find jobs", () => {
     await fresh.route("**/api/v1/job-search/latest", (route) =>
       route.fulfill({ json: { configured: true, canSearch: true, items: [job("2", { title: "Platform Engineer", company: "Lakeshore Credit", applyUrl: "https://jobs.example/apply/2", fromEmployer: true })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 1 } }),
     );
-    await fresh.goto("/find-jobs/2");
+    await fresh.goto(PATH.listing("2"));
     await expect(fresh.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
     expect(searched).toEqual([]);
     // Tailor my resume is one step here too (Sprint 03, story 3): the job is made and its page opens on Tailor.
     await fresh.getByRole("button", { name: "Tailor my resume" }).click();
-    await expect(fresh).toHaveURL(/\/jobs\/[0-9a-f-]{36}#tailor$/);
+    await expect(fresh).toHaveURL(AT.anyJob("#tailor$"));
     await expect(fresh.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
     await fresh.request.delete(`/api/v1/positions/${new URL(fresh.url()).pathname.split("/").pop()}`, { headers: { "X-CareerStudio-Client": "web" } });
     await fresh.close();
     // An id that is not there: the not-found state with the way back.
-    await page.goto("/find-jobs/nope");
+    await page.goto(PATH.listing("nope"));
     await expect(page.getByRole("heading", { name: "This listing is not here any more" })).toBeVisible();
     await page.getByRole("link", { name: "Back to Find jobs" }).first().click();
-    await expect(page).toHaveURL(/\/find-jobs$/);
+    await expect(page).toHaveURL(AT.findJobs);
   });
 
   test("an old ?job= link goes to that listing's page", async ({ page }) => {
@@ -342,14 +354,14 @@ test.describe("Find jobs", () => {
       route.fulfill({ json: { configured: true, canSearch: true, items: [job("a1"), job("b2", { title: "Platform Engineer", company: "Lakeshore Credit" })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 2 } }),
     );
     await page.goto("/find-jobs?job=b2");
-    await expect(page).toHaveURL(/\/find-jobs\/b2$/);
+    await expect(page).toHaveURL(at(PATH.listing("b2")));
     await expect(page.getByRole("heading", { level: 1, name: "Platform Engineer" })).toBeVisible();
   });
 
   test("a search of one's own is checked, sent, and says when nothing or a limit comes back", async ({ page }) => {
     const asked: string[] = [];
     await standIn(page, [], asked);
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(page.getByRole("heading", { level: 2, name: "No jobs found" })).toBeVisible();
 
     await page.getByLabel("Job title", { exact: true }).fill(" ");
@@ -382,7 +394,7 @@ test.describe("Find jobs", () => {
   });
 
   test("says so on a copy with no listings service", async ({ page }) => {
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(page.getByText("Job search is not set up on this copy")).toBeVisible();
     await expect(page.getByRole("search")).toHaveCount(0);
     await expectNoA11yViolations(page);
@@ -394,7 +406,7 @@ test.describe("Find jobs without an account", () => {
 
   test("a free try is shown a preview there; the full search stays with accounts", async ({ page }) => {
     expect((await page.request.post("/api/v1/auth/guest", { headers: { "X-CareerStudio-Client": "web" } })).status()).toBe(204);
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     // Not turned away: the same preview as on the start page, and what an account adds.
     await expect(page.getByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Look at real jobs, no account needed" }).getByRole("button", { name: "Show me jobs" })).toBeVisible();

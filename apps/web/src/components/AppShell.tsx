@@ -7,30 +7,28 @@ import { BackLink } from "./BackLink";
 import { usePathname } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { visitPath } from "@/lib/navTrail";
+import { useNeedsCount } from "@/lib/needs";
 import { Icon, LogoMark, type IconName } from "./icons";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
 import { useSession } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
-/** The places in the app, in the order the work goes: start, describe a job, find the resume, keep the profile. */
-const PLACES: { href: string; label: string; icon: IconName }[] = [
-  { href: "/find-jobs", label: "Find jobs", icon: "find" },
-  { href: "/jobs", label: "My jobs", icon: "myjobs" },
-  { href: "/interview-prep", label: "Interview prep", icon: "prep" },
-  { href: "/network", label: "Network", icon: "network" },
-  { href: "/learn", label: "Learn", icon: "learn" },
-  { href: "/portfolio", label: "Portfolio", icon: "portfolio" },
-  { href: "/profile", label: "Profile", icon: "profile" },
+/**
+ * The four places (flow v2): where things are, the same on a phone and on a wide screen. Today is what needs the person now, Jobs is every job
+ * and the search for more, Prepare is interviews and learning, Me is the person and their things. Network lives under Me (People).
+ */
+type Place = { id: "today" | "jobs" | "prepare" | "me"; href: string; label: string; icon: IconName; /** Starts with: the place is current for any address below it. */ under: string };
+const PLACES: Place[] = [
+  { id: "today", href: "/today", label: "Today", icon: "today", under: "/today" },
+  { id: "jobs", href: "/jobs", label: "Jobs", icon: "myjobs", under: "/jobs" },
+  { id: "prepare", href: "/prepare", label: "Prepare", icon: "prep", under: "/prepare" },
+  { id: "me", href: "/me", label: "Me", icon: "profile", under: "/me" },
 ];
 
-/** The pages one step below Home: a small round arrow beside the title leads back to it. */
-const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/network", "/portfolio", "/profile", "/settings"];
+/** The pages that are a step below Me: a small round arrow beside the title leads back to it. (The four places themselves have none.) */
+const ME_PAGES = ["/me/profile", "/me/people", "/me/portfolio", "/me/email", "/me/appearance", "/me/account", "/me/resumes"];
 
-/**
- * Frame for every library-level screen: the places down the left side with settings at the foot.
- * On a phone the same list sits along the bottom of the window, within reach of a thumb.
- */
 /**
  * The application's logo: a small mark and the name. As on most sites, clicking it leads to the start page
  * from anywhere, which is why there is no separate "Home" among the places. It looks like a logo, not like a
@@ -38,7 +36,7 @@ const TOP_PAGES = ["/jobs", "/find-jobs", "/interview-prep", "/network", "/portf
  */
 function Logo({ current }: { current: boolean }) {
   return (
-    <Link href="/home" className="logo" aria-current={current ? "page" : undefined}>
+    <Link href="/today" className="logo" aria-current={current ? "page" : undefined}>
       <span className="logo-mark" aria-hidden="true">
         <LogoMark />
       </span>
@@ -57,17 +55,18 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
   useEffect(() => visitPath(pathname), [pathname]);
   // A free try has no profile, library or settings of its own: those pages say what an account adds.
   const gated = session?.guest === true && needsAccount(pathname);
-  // Profile is the signed-in person's own page: it is not offered to someone who is not signed in.
-  // Someone not signed in at all has no jobs or resumes of their own to go to: those places are left out, so that
-  // nothing in the bar answers a click with a demand to sign in. A free try keeps My jobs, where its one job is.
-  // Interview prep is kept jobs' preparation: without an account the preview on Find jobs is the place for it.
-  const places =
-    session?.mode === "accounts" && !hasAccount(session)
-      ? PLACES.filter((p) => p.href !== "/profile" && p.href !== "/portfolio" && p.href !== "/interview-prep" && p.href !== "/network" && (session.signedIn || p.href !== "/jobs"))
-      : PLACES;
-  // Resumes are kept under Profile: on their pages Profile is where the person is.
-  const current = (prefix: string) =>
-    pathname.startsWith(prefix) || (prefix === "/profile" && pathname.startsWith("/resumes")) ? ("page" as const) : undefined;
+  const account = session !== null && (session.mode !== "accounts" || hasAccount(session));
+  const known = session !== null;
+  const signedIn = !known || session.mode !== "accounts" || session.signedIn;
+  // The count on Today: what needs the person (never the new jobs). Only for someone with jobs of their own.
+  const needs = useNeedsCount(account);
+  // Someone not signed in has no jobs or things of their own: Today is the start page, Jobs is the search preview, Prepare is the lessons, and Me is left out so that
+  // nothing in the bar answers a click with a demand to sign in. A free try keeps Jobs, where its one job is, and no Me.
+  const places = PLACES.filter((p) => p.id !== "me" || account || !known).map((p) => ({
+    ...p,
+    href: p.id === "jobs" && !signedIn ? "/jobs/search" : p.id === "prepare" && known && !account ? "/prepare/learn" : p.href,
+  }));
+  const current = (p: Place) => (pathname === p.under || pathname.startsWith(`${p.under}/`) ? ("page" as const) : undefined);
 
   return (
       <div className="shell">
@@ -76,14 +75,19 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
         </a>
         <header className="sidebar">
           {/* The name leads to the start page from anywhere, as a site's name usually does. */}
-          <Logo current={pathname === "/home"} />
+          <Logo current={pathname === "/today"} />
           <nav className="shell-nav" aria-label="Primary">
             <ul>
-              {/* Only a wide screen's bar has room for Portfolio: on anything narrower it is reached from Profile. */}
-              {/* On a wide screen Profile is not among the places: it is in the person's own menu at the right. */}
+              {/* On a wide screen Me is not among the places: it is the person's own menu at the right. On a phone it is the fourth. */}
               {places.map((p) => (
-                <li key={p.href} className={p.href === "/profile" ? "is-aside" : p.href === "/portfolio" ? "is-wide-only" : undefined}>
-                  <Link href={p.href} aria-current={current(p.href)} >
+                <li key={p.id} className={p.id === "me" ? "is-aside" : undefined}>
+                  {/* The count is drawn by the style from data-count, so it is not part of the link's text; the name says it in words. */}
+                  <Link
+                    href={p.href}
+                    aria-current={current(p)}
+                    data-count={p.id === "today" && needs !== null && needs > 0 ? (needs > 9 ? "9+" : String(needs)) : undefined}
+                    aria-label={p.id === "today" && needs !== null && needs > 0 ? `Today, ${needs} ${needs === 1 ? "needs" : "need"} you` : undefined}
+                  >
                     <Icon name={p.icon} />
                     <span>{p.label}</span>
                   </Link>
@@ -91,22 +95,16 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
               ))}
             </ul>
           </nav>
-          {/* On a wide screen: the person's own menu (who they are, their profile, the way out). On a phone
-              Profile is one of the places along the bottom, and signing out is in Settings. */}
+          {/* On a wide screen: the person's own menu (who they are, their things, the way out). On a phone the same is Me, the fourth place. */}
           <AccountMenu />
-          <SettingsMenu />
+          {/* Someone without an account has no Me to hold the theme: the light-or-dark switch stays in the bar for them. */}
+          {known && !account && <SettingsMenu />}
         </header>
-        {/* On a phone the bar is along the bottom and has no room for the name: it is shown in a strip at the top instead. */}
-        <div className="phone-brand">
-          <Logo current={pathname === "/home"} />
-        </div>
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
-          {/* The main pages lead back to Home; pages below them carry their own arrow to the page above. */}
-          {/* Main pages lead to Home, except Network, opened from a job, goes back to that job (Job emails is now a tab of My jobs). */}
-          {back && TOP_PAGES.includes(pathname) && <BackLink href="/home" to="Home" origin={pathname === "/network" ? "detail" : "none"} />}
-          {pathname === "/resumes" && <BackLink href="/profile" to="Profile" origin="none" />}
-          {pathname === "/resumes/new" && <BackLink href="/resumes" to="Resumes" origin="none" />}
+          {/* The four places have no arrow; the pages below Me lead back to it, and Network, opened from a job, goes back to that job. */}
+          {back && ME_PAGES.includes(pathname) && <BackLink href="/me" to="Me" origin={pathname === "/me/people" ? "detail" : "none"} />}
+          {pathname === "/me/resumes/new" && <BackLink href="/me/resumes" to="Resumes" origin="none" />}
           {gated ? <AccountNeeded /> : children}
         </main>
       </div>

@@ -10,7 +10,10 @@ import "@/styles/d-screens.css";
 import "@/styles/d-legal.css";
 import "@/styles/d-profile.css";
 import "@/styles/d-jobpage.css";
+import "@/styles/d-flow.css";
+import "@/styles/d-job2.css";
 import "@/styles/d-emails.css";
+import "@/styles/d-today.css";
 
 // Plus Jakarta Sans (SIL OFL 1.1, licence next to the file), kept in the repository and served by this app: the build makes no
 // request to any other host, and the file cannot change under us. Latin subset, one variable file for every weight (200 to 800).

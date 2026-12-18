@@ -5,8 +5,8 @@ import * as fs from "node:fs";
 import { headers, proposal } from "./ux";
 
 export { headers };
-const SHOTS = "../../.squadwright/sprints/sprint-03/shots/ux/audit";
-const OUT = "../../.squadwright/tmp/ux3";
+const SHOTS = "../../.squadwright/sprints/sprint-04/shots/audit";
+const OUT = "../../.squadwright/tmp/ux4";
 
 export type Mark = { flow: string; step: string; url: string; h1: string; backs: { label: string; href: string | null }[]; clicks: number; keys: number; pages: number; note?: string };
 

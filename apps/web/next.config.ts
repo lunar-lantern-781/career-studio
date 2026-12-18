@@ -59,6 +59,29 @@ const config: NextConfig = {
       { source: "/hooks/mail/inbound", destination: `${apiUrl}/hooks/mail/inbound` },
     ];
   },
+  // Flow v2 (Sprint 04): the app has four places (Today, Jobs, Prepare, Me). Every older address keeps working for good, because links to them
+  // are out in morning emails, Gmail drafts and bookmarks. These are permanent redirects (308) to fixed paths on this site: nothing here
+  // takes a destination from the request, so none of them can send anyone to another site. The query string travels with the request, and the
+  // browser carries a "#..." on to where it is sent unless the destination names its own.
+  async redirects() {
+    return [
+      { source: "/home", destination: "/today", permanent: true },
+      { source: "/find-jobs", destination: "/jobs/search", permanent: true },
+      { source: "/find-jobs/:id", destination: "/jobs/search/:id", permanent: true },
+      // Google's return after connecting Gmail is the Email settings; every other use of the address is the tab of My jobs.
+      { source: "/job-emails", has: [{ type: "query", key: "gmail" }], destination: "/me/email", permanent: true },
+      { source: "/job-emails", destination: "/jobs#email", permanent: true },
+      { source: "/interview-prep", destination: "/prepare", permanent: true },
+      { source: "/learn", destination: "/prepare/learn", permanent: true },
+      { source: "/learn/:path*", destination: "/prepare/learn/:path*", permanent: true },
+      { source: "/network", destination: "/me/people", permanent: true },
+      { source: "/portfolio", destination: "/me/portfolio", permanent: true },
+      { source: "/profile", destination: "/me/profile", permanent: true },
+      { source: "/resumes", destination: "/me/resumes", permanent: true },
+      { source: "/resumes/:path*", destination: "/me/resumes/:path*", permanent: true },
+      { source: "/settings", destination: "/me/account", permanent: true },
+    ];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

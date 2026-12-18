@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { expectNoA11yViolations, unique } from "./helpers";
+import { PATH, jobTab } from "./routes";
 
 // Sprint 03, story 4: points of a tailored resume can be taken out or put back after it is made. The server's adjust call is stood in for
 // here (its rules are tested against the real API in the backend tests); what is tested is what the person sees and what the page sends.
@@ -44,8 +45,8 @@ async function standIn(page: Page, id: string, setup: Setup) {
   return calls;
 }
 const open = async (page: Page, id: string) => {
-  await page.goto(`/jobs/${id}`);
-  await page.getByTestId("resume-adjust").click();
+  await page.goto(PATH.job(id, "resume"));
+  await page.getByTestId("adjust-open").click();
   await expect(page.getByTestId("adjust-save")).toBeVisible();
 };
 const box = (page: Page, n: number) => page.getByRole("checkbox", { name: `Use this change: Reworded bullet point · ${WHERE[n - 1]}` });
@@ -56,10 +57,11 @@ test.describe("Adjust the changes used", () => {
   test("untick a point and save, then tick it back: the count follows and the server is sent the whole set", async ({ page, request }) => {
     const id = await makeJob(request);
     const calls = await standIn(page, id, { accepted: [true, true, false], put: () => ({}) });
-    await page.goto(`/jobs/${id}`);
+    // (Changed on purpose, Sprint 04: the Adjust entry is in the Resume tab; the Resume block it used to be in is gone.)
+    await page.goto(PATH.job(id, "resume"));
+    await expect(jobTab(page, "resume")).toHaveAttribute("aria-selected", "true");
     await expect(page.getByTestId("resume-changes")).toContainText("2 of 3 changes used");
-    await page.getByTestId("resume-adjust").click();
-    await expect(page.getByRole("tab", { name: "Tailor" })).toHaveAttribute("aria-selected", "true");
+    await page.getByTestId("adjust-open").click();
     // The list is editable, shows what is used, and Save (the one filled button) waits for a change.
     await expect(box(page, 1)).toBeChecked();
     await expect(box(page, 3)).not.toBeChecked();
@@ -72,10 +74,9 @@ test.describe("Adjust the changes used", () => {
     await save.click();
     await expect(page.getByTestId("adjust-result")).toContainText("Saved. 1 of 3 changes used.");
     expect(calls).toEqual([["chg_1"]]);
-    await page.getByRole("tab", { name: "Overview" }).click();
     await expect(page.getByTestId("resume-changes")).toContainText("1 of 3 changes used");
     // Tick one back (and a point that was not used).
-    await page.getByTestId("resume-adjust").click();
+    await page.getByTestId("adjust-open").click();
     await box(page, 2).check();
     await box(page, 3).check();
     await page.getByTestId("adjust-save").click();
@@ -86,7 +87,7 @@ test.describe("Adjust the changes used", () => {
   test("the Tailor tab's own 'Adjust changes' opens it too, and Cancel leaves nothing changed", async ({ page, request }) => {
     const id = await makeJob(request);
     const calls = await standIn(page, id, { accepted: [true, false, false], put: () => ({}) });
-    await page.goto(`/jobs/${id}#tailor`);
+    await page.goto(PATH.job(id, "tailor"));
     await page.getByTestId("adjust-open").click();
     await box(page, 1).uncheck();
     await page.getByTestId("adjust-cancel").click();
@@ -125,7 +126,6 @@ test.describe("Adjust the changes used", () => {
     await dialog.getByRole("button", { name: "Undo the change" }).click();
     await expect(page.getByTestId("adjust-undo")).toHaveCount(0);
     expect(calls[1]!.sort()).toEqual(["chg_1", "chg_2"]);
-    await page.getByRole("tab", { name: "Overview" }).click();
     await expect(page.getByTestId("resume-changes")).toContainText("2 of 3 changes used");
   });
 
@@ -163,7 +163,7 @@ test.describe("Adjust the changes used", () => {
       return body.content.sections.find((x) => x.type === "skills")!.entries[0]!.bullets.map((b) => b.text);
     };
 
-    await page.goto(`/jobs/${id}#tailor`);
+    await page.goto(PATH.job(id, "tailor"));
     const panel = page.getByRole("region", { name: "Tailored resume" });
     await panel.getByRole("button", { name: "Propose changes" }).click();
     await panel.getByRole("button", { name: "Create and preview" }).click();
@@ -189,7 +189,7 @@ test.describe("Adjust the changes used", () => {
     body.content.sections.find((x) => x.type === "skills")!.entries[0]!.bullets[0]!.text = "C#, SQL Server, Kubernetes, Docker, Terraform";
     expect((await request.put(`/api/v1/resumes/${resumeId}`, { headers: { ...headers, "If-Match": got.headers()["etag"]! }, data: { name: body.name, content: body.content, design: body.design } })).ok()).toBeTruthy();
     await page.reload();
-    await page.getByRole("tab", { name: "Tailor" }).click();
+    await jobTab(page, "resume").click();
     await page.getByTestId("adjust-open").click();
     await page.getByRole("checkbox", { name: /Use this change: Reordered skills/ }).uncheck();
     await page.getByTestId("adjust-save").click();
@@ -206,7 +206,7 @@ test.describe("Adjust the changes used", () => {
         await page.addInitScript((m) => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: m })), mode);
         const id = await makeJob(request);
         await standIn(page, id, { accepted: [true, true, false], put: () => ({ kept: [{ id: "chg_1", reason: "edited_by_you" }] }) });
-        await page.goto(`/jobs/${id}#tailor`);
+        await page.goto(PATH.job(id, "tailor"));
         await page.getByTestId("adjust-open").click();
         await expect(page.getByTestId("adjust-save")).toBeVisible();
         await page.evaluate(() => window.scrollTo(0, 0));

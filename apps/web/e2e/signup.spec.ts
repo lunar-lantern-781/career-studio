@@ -1,5 +1,6 @@
 import { expect, freshAccount, test, type Page } from "./fixtures";
 import { SAMPLE_RESUME, docx, expectNoA11yViolations } from "./helpers";
+import { PATH } from "./routes";
 
 // Creating an account where email can be sent: details first, then a password from the emailed link.
 // The test API sends no email, so its answers are stood in for here; the real flow is tested against the API.
@@ -125,7 +126,7 @@ test.describe("Creating an account by email", () => {
 
     await page.getByLabel("Confirm password").fill("Correct-horse-9");
     await page.getByRole("button", { name: "Create account" }).click();
-    await page.waitForURL(/\/(home|signin)$/); // the stand-in session is not a real one, so the app asks to sign in
+    await page.waitForURL(/\/(today|signin)$/); // the stand-in session is not a real one, so the app asks to sign in
     expect(sent).toEqual([{ token: TOKEN, password: "Correct-horse-9" }]);
   });
 
@@ -167,7 +168,7 @@ test.describe("The resume uploaded when signing up", () => {
     await page.route("**/api/v1/auth/sign-up/resume", (route) =>
       route.request().method() === "GET" ? route.fulfill({ status: 200, contentType: "application/octet-stream", body: docx(SAMPLE_RESUME) }) : route.fulfill({ status: 204 }),
     );
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
 
     const notice = page.getByRole("region", { name: "The resume you uploaded when signing up" });
     await expect(notice).toContainText("Your resume is waiting: avery-resume.docx");
@@ -184,7 +185,7 @@ test.describe("The resume uploaded when signing up", () => {
       if (route.request().method() === "DELETE") deleted++;
       await route.fulfill({ status: 204 });
     });
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
 
     const notice = page.getByRole("region", { name: "The resume you uploaded when signing up" });
     await notice.getByRole("button", { name: "Delete it" }).click();

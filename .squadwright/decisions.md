@@ -73,3 +73,22 @@ Every decision gate the developer resolved. Newest at the bottom.
 | 2026-12-16 | Sprint 04 gate | Mockup data without a source | Approve drops / add data | Approve | "N of M skills" only after Analyze; "asks your day rate" only from a stored reply note; no practise progress; "You said you sent it" |
 | 2026-12-16 | Sprint 04 gate | Today badge | Needs you / + new / none | Things that need you | New jobs shown inside Today, not counted |
 | 2026-12-16 | Sprint 04 gate | Old URL redirects | Permanent / temporary | Permanent | Same-site only, no open redirects |
+
+## 2026-12-17 — Sprint 04: edit a suggested point in place
+Context: the owner asked to change the wording of a suggested point without opening the full resume editor.
+Chosen: add to Sprint 04 now. Each suggested point with text (reworded point, new point, summary) gets "Edit": a text box in the list, filled with the suggestion; Save marks it "Edited", and the person's wording is used when the resume is made. "Open the full editor" stays for everything else. Server: apply accepts the edited wording per change and keeps it on the record.
+
+## 2026-12-17 — Send a job-email reply on the person's click (changes the drafts-only rule)
+Context: the owner wants to preview a reply to a job email, change anything, and send it with the tailored resume attached, from the app.
+Chosen: yes, send on the person's click. One reply at a time, only after the preview and an explicit Send; never automatic, never in bulk. The tailored resume is attached. "Leave it as a draft" stays as an option. The privacy page (which says the app cannot send) is updated in the same release, before it ships. Sprint 04b, first thing. The rule "the app never sends email from a user's mailbox" is replaced by "the app sends only the one reply the person previewed and pressed Send on". Applying for jobs on a person's behalf is still not done.
+
+## 2026-12-17 — Quick actions on Today
+Chosen: Tailor a resume, Search jobs and Check my email on the Today page, not in the navigation bar. They need not sit together, but must be clearly visible as the app's main actions. A layout is shown to the owner before it is built. Sprint 04b, first thing.
+
+## 2026-12-17 — Privacy, terms and about published
+Facts: Scoutzo; Dallas, TX; deletion by email within 30 days; Texas law. Published before the lawyer review (owner's choice). Google API Limited Use statement added. PR #16.
+
+## 2026-12-17 — Sprint 04 gate: accept 22 rows until 04b, and ship
+Gate: 219 checks, 22 over budget, 0 stale (ux-gate.txt). Owner chose "Accept until 04b and ship".
+- Numeric rows (13) are exceptions in ux-budgets.json at the measured values, expiring sprint-05 (04b is the sprint before it).
+- Above-the-fold rows (9, cannot be excepted) accepted by the owner here: Listing opened (preview), Tailor form (pre-filled), Tailoring review (visitor, phone), Find jobs results (both rows), My jobs with the Tailor panel open, Message written, Profile (view), Job page Reply view. Fixed in 04b (visitor flow, search sheet, one Jobs list, Me in full).

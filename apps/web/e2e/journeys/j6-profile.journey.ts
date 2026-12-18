@@ -1,5 +1,7 @@
 import { expect } from "@playwright/test";
 import { headers, rec, test } from "./ux";
+import { PATH } from "../routes";
+import { toMe } from "./nav";
 
 // New in Sprint 02: the profile's record tabs. A fresh account (one saved base resume, an empty profile) per test:
 //   Journey 6: Fill from my resume (Profile -> Experience -> Fill from my resume -> add what was found).
@@ -33,10 +35,9 @@ test("profile-fill-from-resume", async ({ browser, baseURL }, info) => {
   const r = rec(page, "profile-fill-from-resume");
   try {
     await r.run(async () => {
-      await page.goto("/home");
-      await r.screen("Home (signed in)", page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Profile" }).or(page.getByRole("banner").getByRole("button", { name: "Your account" })).first());
-      await page.goto("/profile"); // Profile is reached from the account menu (desktop) or the bottom bar (phone): counted as one click
-      r.clicks++; r.steps.push("click: Profile (menu or bottom bar)");
+      await page.goto(PATH.today);
+      await r.screen("Home (signed in)", page.getByRole("button", { name: "Your account" }).or(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Me\b/ })).first());
+      await toMe(r, page, PATH.profile, "Profile");
       await r.screen("Profile (view)", tab(page, "Experience"));
       await r.click(tab(page, "Experience"), "tab Experience");
       await r.screen("Experience tab, empty", page.getByTestId("experience-fill"));
@@ -57,8 +58,8 @@ test("profile-add-experience", async ({ browser, baseURL }, info) => {
   const r = rec(page, "profile-add-experience");
   try {
     await r.run(async () => {
-      await page.goto("/profile");
-      r.clicks++; r.steps.push("click: Profile (menu or bottom bar)");
+      await page.goto(PATH.today);
+      await toMe(r, page, PATH.profile, "Profile");
       await r.screen("Profile (view)", tab(page, "Experience"));
       await r.click(tab(page, "Experience"), "tab Experience");
       await r.click(page.getByTestId("add-experience"), "Add experience");
@@ -84,8 +85,8 @@ test("profile-add-project", async ({ browser, baseURL }, info) => {
   const r = rec(page, "profile-add-project");
   try {
     await r.run(async () => {
-      await page.goto("/profile");
-      r.clicks++; r.steps.push("click: Profile (menu or bottom bar)");
+      await page.goto(PATH.today);
+      await toMe(r, page, PATH.profile, "Profile");
       await r.screen("Profile (view)", tab(page, "Projects"));
       await r.click(tab(page, "Projects"), "tab Projects");
       await r.click(page.getByTestId("add-projects"), "Add project");

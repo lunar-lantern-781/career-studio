@@ -199,11 +199,11 @@ describe("lessons", () => {
     for (const c of COURSES.filter((c) => !["system-design", "javascript", "typescript", "csharp", "dsa", "project-management"].includes(c.key))) expect([lessonsIn(c.key).length, c.topics.length >= 3]).toEqual([0, true]);
     // Every lesson belongs to exactly one course, and its address says which.
     for (const lesson of LESSONS) expect(COURSES.filter((c) => c.modules.includes(lesson.module))).toHaveLength(1);
-    expect(lessonPath(findLesson("caching")!)).toBe("/learn/system-design/caching");
+    expect(lessonPath(findLesson("caching")!)).toBe("/prepare/learn/system-design/caching");
     expect(courseOf(findLesson("caching")!).title).toBe("System design");
     // A lesson is not found under a course it is not in, and an unknown course has nothing.
     expect(findIn("javascript", "caching")).toBeUndefined();
-    expect(lessonPath(findIn("javascript", "js-closures")!)).toBe("/learn/javascript/js-closures");
+    expect(lessonPath(findIn("javascript", "js-closures")!)).toBe("/prepare/learn/javascript/js-closures");
     expect([findCourse("nope"), lessonsIn("nope"), modulesIn("nope")]).toEqual([undefined, [], []]);
   });
 });
@@ -300,22 +300,22 @@ describe("coding lessons", () => {
 
 describe("from a skill to where it is taught", () => {
   it("a skill with a lesson goes to the lesson; one that is a whole course goes to the course", () => {
-    expect(learnLinkFor("Load Balancing")).toEqual({ href: "/learn/system-design/load-balancing", label: "Lesson: Load balancing" });
-    expect(learnLinkFor("Redis")).toEqual({ href: "/learn/system-design/caching", label: "Lesson: Caching: remember the answer" });
-    expect(learnLinkFor("  javascript ")).toEqual({ href: "/learn/javascript", label: "Course: JavaScript" });
-    expect(learnLinkFor("Javascript")?.href).toBe("/learn/javascript");
-    expect(learnLinkFor("System Design")?.href).toBe("/learn/system-design");
-    expect(learnLinkFor("Closures")?.href).toBe("/learn/javascript/js-closures"); // the lesson, not the course
-    expect(learnLinkFor("AWS")?.href).toBe("/learn/system-design/surviving-a-failure-on-aws");
+    expect(learnLinkFor("Load Balancing")).toEqual({ href: "/prepare/learn/system-design/load-balancing", label: "Lesson: Load balancing" });
+    expect(learnLinkFor("Redis")).toEqual({ href: "/prepare/learn/system-design/caching", label: "Lesson: Caching: remember the answer" });
+    expect(learnLinkFor("  javascript ")).toEqual({ href: "/prepare/learn/javascript", label: "Course: JavaScript" });
+    expect(learnLinkFor("Javascript")?.href).toBe("/prepare/learn/javascript");
+    expect(learnLinkFor("System Design")?.href).toBe("/prepare/learn/system-design");
+    expect(learnLinkFor("Closures")?.href).toBe("/prepare/learn/javascript/js-closures"); // the lesson, not the course
+    expect(learnLinkFor("AWS")?.href).toBe("/prepare/learn/system-design/surviving-a-failure-on-aws");
   });
 
   it("a skill nothing is written for yet has no link, including courses that are only planned", () => {
     for (const skill of ["Angular", "Microsoft SQL Server", "Asp.net core", "Critical Thinking", "", "Java"]) expect(learnLinkFor(skill)).toBeNull();
-    expect(learnLinkFor("C#")?.href).toBe("/learn/csharp");
-    expect(learnLinkFor("Microsoft .NET Framework")?.href).toBe("/learn/csharp");
-    expect(learnLinkFor("LINQ")?.href).toBe("/learn/csharp/cs-linq");
-    expect(learnLinkFor("TypeScript")?.href).toBe("/learn/typescript");
-    expect(learnLinkFor("Generics")?.href).toBe("/learn/typescript/ts-generics");
+    expect(learnLinkFor("C#")?.href).toBe("/prepare/learn/csharp");
+    expect(learnLinkFor("Microsoft .NET Framework")?.href).toBe("/prepare/learn/csharp");
+    expect(learnLinkFor("LINQ")?.href).toBe("/prepare/learn/csharp/cs-linq");
+    expect(learnLinkFor("TypeScript")?.href).toBe("/prepare/learn/typescript");
+    expect(learnLinkFor("Generics")?.href).toBe("/prepare/learn/typescript/ts-generics");
     // "Java" is not "JavaScript": names are matched whole, never by a part.
     expect(learnLinkFor("JavaScript frameworks")).toBeNull();
   });
@@ -324,7 +324,7 @@ describe("from a skill to where it is taught", () => {
     expect(normalizeSkill("  Node.js   20 ")).toBe("node.js");
     expect(normalizeSkill("Angular 17")).toBe("angular");
     expect(normalizeSkill("ES6")).toBe("es6");
-    expect(learnLinkFor("Node.js 20")?.href).toBe("/learn/javascript");
+    expect(learnLinkFor("Node.js 20")?.href).toBe("/prepare/learn/javascript");
   });
 
   it("every lesson and course a skill can lead to exists", () => {

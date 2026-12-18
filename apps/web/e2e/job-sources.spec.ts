@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH, AT } from "./routes";
 
 const headers = { "X-CareerStudio-Client": "web" };
 
@@ -59,12 +60,12 @@ test.describe("Job sources", () => {
     await page.route("**/api/v1/ai-usage", (route) => route.fulfill({ json: { calls: [], totals: [] } }));
 
     // Settings is in tabs, so that nothing is at the bottom of a long page: this part has its own, by address too.
-    await page.goto("/settings");
+    await page.goto(PATH.settings);
     const tabs = page.getByRole("tablist", { name: "Settings" });
-    await expect(tabs.getByRole("tab")).toHaveText(["Account", "Email", "Job sources", "Acquisition", "AI usage"]);
+    await expect(tabs.getByRole("tab")).toHaveText(["Account", "Job sources", "Acquisition", "AI usage"]); // (Sprint 04 review m9: Email is its own page, /me/email)
     await expect(page.getByRole("region", { name: "Job sources: employers’ own boards" })).toBeHidden();
     await tabs.getByRole("tab", { name: "Job sources" }).click();
-    await expect(page).toHaveURL(/\/settings#sources$/);
+    await expect(page).toHaveURL(AT.settingsSources);
     await page.reload();
     await expect(tabs.getByRole("tab", { name: "Job sources" })).toHaveAttribute("aria-selected", "true");
     const section = page.getByRole("region", { name: "Job sources: employers’ own boards" });
@@ -148,7 +149,7 @@ test.describe("Job sources", () => {
       await route.fulfill({ response, json: { ...(await response.json()), owner: true } });
     });
 
-    await page.goto("/settings#sources");
+    await page.goto(PATH.settingsSources);
     const section = page.getByRole("region", { name: "Job sources: employers’ own boards" });
     const discovery = section.getByRole("group", { name: "Find employers’ boards" });
     await expect(discovery).toContainText("0 found · 0 not found · 3 still to check");
@@ -195,7 +196,7 @@ test.describe("Job sources", () => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...(await response.json()), owner: true } });
     });
-    await page.goto("/settings");
+    await page.goto(PATH.settings);
     expect(asked).toBe(0); // counted only when the tab is opened
     await page.getByRole("tab", { name: "Acquisition" }).click();
     await expect(page).toHaveURL(/#acquisition$/);
@@ -245,7 +246,7 @@ test.describe("Job sources", () => {
     // The employer's page is never really opened by the test.
     await context.route("https://boards.example/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>Apply</title>" }));
 
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     const list = page.getByRole("list", { name: "Jobs found" });
     const direct = list.getByRole("listitem").filter({ hasText: title });
     await expect(direct.getByText("Direct from the employer")).toBeVisible();

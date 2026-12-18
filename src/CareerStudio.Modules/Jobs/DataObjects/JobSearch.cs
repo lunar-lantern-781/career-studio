@@ -14,6 +14,13 @@ public sealed class JobSearchResult
     public DateTime FetchedAt { get; set; }
 }
 
+/// <summary>Which kept search results hold a listing, so a listing is found by its id without reading every kept result. Goes with the result.</summary>
+public sealed class JobSearchListing
+{
+    public string QueryKey { get; set; } = "";
+    public string ListingId { get; set; } = "";
+}
+
 /// <summary>How many new searches were made: by one account on one day, and by everyone in one month.</summary>
 public sealed class JobSearchUse
 {
@@ -24,6 +31,38 @@ public sealed class JobSearchUse
     public int Count { get; set; }
 }
 
+/// <summary>
+/// A listing as it was when a person opened it, kept for them so its page still opens after the service no longer lists it.
+/// One per person and listing. Kept for the person alone (never shared), cut to a size, and deleted with the account.
+/// </summary>
+public sealed class JobListingSnapshot
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    /// <summary>The listing's id in search results.</summary>
+    public string ListingId { get; set; } = "";
+    /// <summary>The listing as a <c>JobListing</c> in JSON.</summary>
+    public string ListingJson { get; set; } = "";
+    public DateTime CapturedAt { get; set; }
+    public DateTime LastOpenedAt { get; set; }
+    /// <summary>Set when the person said "not for me" to a listing they had not kept.</summary>
+    public DateTime? DismissedAt { get; set; }
+    /// <summary>The job it became once the person acted on it. Not a foreign key: if that job is deleted this stops resolving.</summary>
+    public Guid? PositionId { get; set; }
+}
+
+internal sealed class JobListingSnapshotConfiguration : IEntityTypeConfiguration<JobListingSnapshot>
+{
+    public void Configure(EntityTypeBuilder<JobListingSnapshot> e)
+    {
+        e.Property(x => x.Id).ValueGeneratedNever();
+        e.Property(x => x.ListingId).HasMaxLength(120).IsRequired();
+        e.Property(x => x.ListingJson).IsRequired();
+        e.HasOne<CareerStudio.Modules.Identity.DataObjects.User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(x => new { x.UserId, x.ListingId }).IsUnique();
+    }
+}
+
 internal sealed class JobSearchResultConfiguration : IEntityTypeConfiguration<JobSearchResult>
 {
     public void Configure(EntityTypeBuilder<JobSearchResult> e)
@@ -32,6 +71,18 @@ internal sealed class JobSearchResultConfiguration : IEntityTypeConfiguration<Jo
         e.Property(x => x.QueryKey).HasMaxLength(64);
         e.Property(x => x.ResultsJson).IsRequired();
         e.HasIndex(x => x.FetchedAt);
+    }
+}
+
+internal sealed class JobSearchListingConfiguration : IEntityTypeConfiguration<JobSearchListing>
+{
+    public void Configure(EntityTypeBuilder<JobSearchListing> e)
+    {
+        e.HasKey(x => new { x.QueryKey, x.ListingId });
+        e.Property(x => x.QueryKey).HasMaxLength(64);
+        e.Property(x => x.ListingId).HasMaxLength(120);
+        e.HasOne<JobSearchResult>().WithMany().HasForeignKey(x => x.QueryKey).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(x => x.ListingId);
     }
 }
 
@@ -104,3 +155,12 @@ public sealed record JobSearchDefaultsDto(bool Configured, string? Keywords, str
     /// <summary>The kind of job the person looks for (their profile): all, fulltime, contract, parttime or internship.</summary>
     public string? JobType { get; init; }
 }
+
+/// <summary>
+/// A listing opened from search, as it stands now or as it was when first opened (once the service no longer lists it).
+/// </summary>
+/// <param name="CapturedAt">When the stored copy was first made.</param>
+/// <param name="MayBeClosed">True when the listing is no longer found: what is shown is the stored copy, and the posting may be closed.</param>
+/// <param name="PositionId">The job it became, once the person acted on it; the page is then that job's page.</param>
+/// <param name="DismissedAt">When the person said "not for me" to it; null otherwise.</param>
+public sealed record ListingViewDto(JobListingDto Listing, DateTime CapturedAt, bool MayBeClosed, Guid? PositionId, DateTime? DismissedAt);

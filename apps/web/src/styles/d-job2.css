@@ -1,0 +1,399 @@
+@layer screens {
+/* ==================================================================================================
+   One job page (Sprint 04, story 2): the title and where it came from, the next-step card, the stage track, five tabs and a side column.
+   Tokens only. Targets are 44px on a phone.
+   ================================================================================================== */
+
+.shell-main:has(.job-top) {
+  max-width: 1200px;
+}
+.job-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+.job-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.job-title-row h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 26px;
+}
+.job-title-row h1 {
+  flex: 0 1 auto;
+}
+.job-title-row .menu-wrap {
+  flex: none;
+  margin-top: 1px;
+}
+/* The "more" button matches the round back arrow: same size, line and hover. */
+.job-title-row .menu-wrap > .btn {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+}
+.job-title-row .menu-wrap > .btn:hover:not(:disabled),
+.job-title-row .menu-wrap > .btn[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: var(--peach);
+  color: var(--peach-ink);
+}
+@media (max-width: 760px) {
+  .job-title-row .menu-wrap > .btn {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
+.job-meta {
+  margin: var(--s-1) 0 0;
+  font-size: var(--t-sm);
+}
+.job-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: var(--s-2) 0 0;
+}
+
+/* The next step: the one filled button of the page. Compact: a line of why, then the button. */
+.next {
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  border: 1px solid var(--peach-line);
+  border-radius: var(--r-md);
+  background: var(--peach);
+}
+.next .lbl {
+  margin: 0 0 4px;
+  color: var(--peach-ink);
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+.next .why {
+  margin: 0 0 var(--s-3);
+  font-size: var(--t-xs);
+  line-height: 1.45;
+}
+.next .btn-lg {
+  min-height: 44px;
+  padding: 0 var(--s-5);
+  font-size: var(--t-base);
+}
+.next .btn-block {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+}
+.next .after {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--s-4);
+  margin-top: var(--s-3);
+}
+.next .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--peach-ink);
+  font: inherit;
+  font-size: var(--t-sm);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .next .link {
+    min-height: 44px;
+  }
+}
+.next .link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* The stage track */
+.track-wrap {
+  margin: var(--s-4) 0;
+}
+.track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.track li {
+  display: grid;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: center;
+}
+.track li::before {
+  content: "";
+  height: 6px;
+  border-radius: 6px;
+  background: var(--line);
+}
+.track li.done {
+  color: var(--mint-ink);
+}
+.track li.done::before {
+  background: var(--mint-line);
+}
+.track li.now {
+  color: var(--peach-ink);
+  font-weight: 800;
+}
+.track li.now::before {
+  background: var(--primary);
+}
+.track button {
+  min-height: 36px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.track button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.track button[aria-disabled="true"] {
+  cursor: default;
+}
+@media (max-width: 760px) {
+  .track button {
+    min-height: 44px;
+  }
+}
+.track-note {
+  margin: var(--s-2) 0 0;
+  color: var(--text-2);
+  font-size: var(--t-xs);
+}
+.track-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.track-ask label {
+  font-weight: 650;
+}
+
+/* Tabs and the side column */
+.job-cols {
+  display: block;
+}
+.job-main {
+  min-width: 0;
+}
+.job-side {
+  display: grid;
+  gap: var(--s-4);
+}
+@media (min-width: 960px) {
+  .job-top {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .job-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: var(--s-6);
+    align-items: start;
+  }
+  .job-side {
+    position: sticky;
+    top: var(--s-5);
+  }
+}
+.job-side .card + .card {
+  margin-top: 0;
+}
+.card-h {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+.card-h h2 {
+  margin: 0;
+}
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: var(--s-3);
+  padding-bottom: var(--s-3);
+  font-size: var(--t-sm);
+}
+.timeline li::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--mint-line);
+}
+.timeline li.now::before {
+  background: var(--primary);
+}
+.timeline li.later::before {
+  background: transparent;
+  border: 2px solid var(--line-strong);
+}
+.timeline .d {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--t-xs);
+}
+
+/* The Job tab and the Resume tab */
+.job-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+}
+.job-setup {
+  margin: 0 0 var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.job-setup > summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.job-setup[open] > summary {
+  margin-bottom: var(--s-3);
+}
+.job-setup > .card {
+  margin: 0;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+}
+
+.job-tags .tag {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.job-tags .tag-line {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-2);
+}
+.job-tags .t-mint {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+/* On a phone the next-step card takes the full width under the back arrow, instead of the column beside it. */
+@media (max-width: 959px) {
+  .job-top {
+    display: block;
+  }
+  .job-top > .next {
+    clear: left;
+    margin-top: var(--s-4);
+  }
+}
+
+/* Editing a suggested point in place (Sprint 04): Edit, a text box with Save and Cancel, the Edited tag. */
+.rv-row {
+  flex-wrap: wrap;
+}
+.rv-edit-wrap {
+  flex-basis: 100%;
+  padding-left: 28px;
+}
+.rv-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.rv-editing {
+  display: grid;
+  gap: var(--s-2);
+}
+.rv-editing .textarea {
+  width: 100%;
+}
+.rv-editing label {
+  font-weight: 650;
+}
+.rv-editing .hint {
+  margin: 0;
+}
+.rv-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.rv-edit .btn {
+  min-height: 36px;
+}
+.badge.edited {
+  margin-left: var(--s-1);
+  background: var(--sky);
+  color: var(--sky-ink);
+}
+@media (max-width: 760px) {
+  .rv-edit .btn,
+  .rv-edit-actions .btn {
+    min-height: 44px;
+  }
+  .rv-edit-wrap {
+    padding-left: 0;
+  }
+}
+
+/* On a phone the sticky "Create and preview" bar stays above the floating bar along the bottom (as the profile's Save does). */
+@media (max-width: 760px) {
+  .apply-bar.sticky {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+}
+}

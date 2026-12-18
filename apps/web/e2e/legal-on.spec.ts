@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH } from "./routes";
 
 // Run with LEGAL=on (see playwright.trust.config.ts): the switch is read when the web app is built.
 test.describe("legal pages while the switch is on", () => {
@@ -34,7 +35,7 @@ test.describe("legal pages while the switch is on", () => {
   });
 
   test("the footer is on pages and links to Privacy, Terms, Contact and About", async ({ page }) => {
-    await page.goto("/home");
+    await page.goto(PATH.today);
     const footer = page.getByTestId("site-footer");
     await expect(footer).toBeVisible();
     await expect(footer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");

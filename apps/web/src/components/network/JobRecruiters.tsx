@@ -115,7 +115,7 @@ export function JobRecruiters({ positionId, title, company, compact = false }: {
                   <strong>{c.name}</strong>
                   <span className="muted"> · {[c.title, c.company].filter(Boolean).join(", ")}</span>
                   <p className="hint">
-                    {c.messages} {c.messages === 1 ? "message" : "messages"} · <Link className="row-main" href={`/network#contact=${c.id}`}>Open in Network</Link>
+                    {c.messages} {c.messages === 1 ? "message" : "messages"} · <Link className="row-main" href={`/me/people#contact=${c.id}`}>Open in Network</Link>
                   </p>
                 </div>
                 <button type="button" className="btn btn-sm" aria-expanded={writing === c.id} onClick={() => { setWriting(writing === c.id ? null : c.id); setWritten(null); }}>

@@ -145,7 +145,7 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
     return (
       <div className="tp" ref={root}>
         <div className="tp-download">
-          <DownloadControl resumeId={resumeId} announce={announce} />
+          <DownloadControl resumeId={resumeId} announce={announce} plain />
         </div>
         {load.kind === "loading" ? (
           <p className="hint">Loading the preview…</p>
@@ -227,7 +227,7 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
           <button type="button" className="btn" onClick={() => void save()} disabled={!dirty || busy} aria-busy={busy}>
             Save changes
           </button>
-          <Link className="btn" href={`/resumes/${resumeId}/edit`}>
+          <Link className="btn" href={`/me/resumes/${resumeId}/edit`}>
             Open the full editor
           </Link>
         </div>
@@ -256,7 +256,7 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
       )}
 
       <div className="tp-download">
-        <DownloadControl resumeId={resumeId} announce={announce} before={save} revision={revision} />
+        <DownloadControl resumeId={resumeId} announce={announce} before={save} revision={revision} plain />
       </div>
 
 
@@ -331,7 +331,7 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
             );
           })}
           <p className="hint">
-            For anything else (contact details, dates, education, a new position), <Link href={`/resumes/${resumeId}/edit`}>open the full editor</Link>.
+            For anything else (contact details, dates, education, a new position), <Link href={`/me/resumes/${resumeId}/edit`}>open the full editor</Link>.
           </p>
         </section>
         <div className="tp-sheet" role="region" aria-label="Preview of the tailored resume" tabIndex={0}>

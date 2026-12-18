@@ -72,7 +72,7 @@ export function learnLinkFor(skillName: string): SkillLink | null {
   for (const lesson of lessons) if (LESSON_SKILLS[lesson.slug]?.includes(skill)) return { href: lessonPath(lesson), label: `Lesson: ${lesson.title}` };
   for (const course of COURSES)
     if (lessonsIn(course.key).length > 0 && (COURSE_SKILLS[course.key]?.includes(skill) || normalizeSkill(course.title) === skill))
-      return { href: `/learn/${course.key}`, label: `Course: ${course.title}` };
+      return { href: `/prepare/learn/${course.key}`, label: `Course: ${course.title}` };
   return null;
 }
 

@@ -1,0 +1,116 @@
+@layer legacy, base, shell, screens;
+@layer screens {
+/* ==================================================================================================
+   Today and the phone cuts (Sprint 04, stories 3 and 4). Tokens only. Phone targets are 44px.
+   ================================================================================================== */
+
+/* A row's action and its "Not for me" cross, side by side in the action column. */
+.hm-acts {
+  display: flex;
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-items: center;
+  gap: var(--s-2);
+}
+.hm-acts .hm-act {
+  grid-column: auto;
+  grid-row: auto;
+}
+.hm-jobcard .hm-acts {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  margin-top: var(--s-3);
+}
+.hm-x {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-2);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.hm-x:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.hm-undo {
+  margin: 0 0 var(--s-3);
+  color: var(--text-2);
+}
+
+/* Jobs > Search on a phone (story 4): the search folds to one line after it has answered; every field is behind Change. */
+.find-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: var(--s-3);
+}
+.find-summary p {
+  margin: 0;
+  font-weight: 650;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.find-form[data-folded] {
+  display: none;
+}
+.find-form .field[hidden] {
+  display: none;
+}
+.find-skills-link {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 44px;
+}
+.find-kind-select {
+  width: 100%;
+  min-height: 44px;
+}
+
+@media (max-width: 760px) {
+  .hm-x {
+    width: 44px;
+    height: 44px;
+  }
+  .hm-acts {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 0;
+  }
+}
+
+/* People pages on a phone (story 4): the main action first. Nothing is hidden: what moves down is still on the page, in the same order for a screen reader. */
+.net-change {
+  display: none;
+}
+@media (max-width: 760px) {
+  /* Recruiter results: the results lead, the search is below them with a link back to it. */
+  .net-find[data-searched] > .stack {
+    order: -1;
+  }
+  .net-find[data-searched] .net-change {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  /* A chosen contact: the person and the message to write come before the contact strip and the notes. */
+  .net-split[data-chosen] > .net-detail {
+    order: -1;
+  }
+  .net-contact .net-two > .stack:last-child {
+    order: -1;
+  }
+  /* Once a message is written it is what the person came for: it leads, and "Write it" is the next one down. */
+  .net-contact .net-two > .stack:last-child > [aria-labelledby="net-history-heading"]:has(article) {
+    order: -1;
+  }
+}
+}

@@ -1,8 +1,10 @@
 import { expect } from "@playwright/test";
 import { headers, rec, standInPostings, test, DESCRIPTION } from "./ux";
+import { PATH, barLink } from "../routes";
+import { filled } from "./nav";
 
-// Journey 4 (re-recorded for Sprint 03, same name and id): My jobs (history) -> open a job -> its page (Resume | Reply | People | Prep blocks)
-// -> Apply / Status / People (Find recruiters) / Reply. On a phone each block is a tab, so reaching People and Reply costs a tap there.
+// Journey 4 (re-recorded for Sprint 04, same name and id): Today > Jobs (the list) > open a job > its page (Job | Resume | Note | People | Prep,
+// the stage track, one next step) > mark it Applied on the track > People (Find recruiters) > Note.
 test("my-jobs", async ({ page, request }) => {
   const r = rec(page, "my-jobs");
   await standInPostings(page);
@@ -11,41 +13,32 @@ test("my-jobs", async ({ page, request }) => {
   const made = await request.post("/api/v1/positions", { headers, data: { title, clientName: "Contoso Mutual", description: DESCRIPTION, applyUrl: "https://jobs.example/apply/m1", source: "LinkedIn" } });
   expect(made.status()).toBe(201);
   const id = ((await made.json()) as { id: string }).id;
-  const phone = (page.viewportSize()?.width ?? 1440) < 800;
   try {
     await r.run(async () => {
-      await page.goto("/home");
-      await r.screen("Home (signed in)", page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "My jobs", exact: true }));
-      await r.click(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "My jobs", exact: true }), "nav My jobs");
+      await page.goto(PATH.today);
+      await r.screen("Home (signed in)", barLink(page, "jobs"));
+      await r.click(barLink(page, "jobs"), "bar: Jobs");
       await expect(page.getByRole("heading", { name: "My jobs", level: 1 })).toBeVisible();
       await r.screen("My jobs (history)", page.getByRole("listitem").filter({ hasText: title }).getByRole("link").first());
       // Observation only (not counted): the side panel the Tailor button opens.
       if (await page.getByLabel("Job title").isHidden()) {
-        await page.getByRole("button", { name: "Tailor a resume" }).click();
+        await page.getByRole("button", { name: "Tailor a resume" }).first().click();
         await expect(page.getByLabel("Job title")).toBeVisible();
-        await r.screen("My jobs with the Tailor panel open (observed, not counted)");
+        await r.screen("My jobs with the Tailor panel open (observed, not counted)", filled(page));
         await page.getByRole("button", { name: "Back to history" }).first().click();
       }
-      const link = page.getByRole("list").getByRole("link", { name: new RegExp(title) }).first();
-      await r.click(link.or(page.getByRole("listitem").filter({ hasText: title }).getByRole("link").first()), "open the job");
+      await r.click(page.getByRole("listitem").filter({ hasText: title }).getByRole("link").first(), "open the job");
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      const apply = page.getByRole("link", { name: /^Apply on/ });
-      await expect(apply).toBeVisible();
       r.firstValue();
-      await r.screen("Job page: Next steps row", page.getByRole("main").locator(".btn-primary:visible").first());
-      const popup = page.waitForEvent("popup");
-      await r.click(apply, "Apply on LinkedIn (opens the posting)");
-      await (await popup).close();
-      await r.click(page.getByRole("button", { name: "Yes, I applied" }), "Yes, I applied");
-      await r.select(page.getByLabel("Status"), "interviewing", "Status");
-      if (phone) await r.click(page.getByRole("tab", { name: "People" }), "tab People");
-      await r.click(page.getByRole("button", { name: "Find recruiters" }), "Find recruiters (People block)");
+      await r.screen("Job page: Next steps row", filled(page));
+      await r.click(page.getByRole("button", { name: "Applied", exact: true }), "stage track: Applied");
+      await r.click(page.getByRole("tab", { name: "People" }), "tab People");
+      await page.waitForTimeout(1200);
+      await r.click(page.getByRole("button", { name: "Find recruiters" }).first(), "Find recruiters");
       await expect(page.getByRole("heading", { name: "Named on this job" })).toBeVisible();
-      await r.screen("Recruiters tab", page.getByRole("button", { name: "Add someone" }));
-      if (phone) await r.click(page.getByRole("tab", { name: "Reply" }), "tab Reply");
-      const reply = page.getByRole("region", { name: "Reply to the recruiter" });
-      await expect(reply).toBeVisible();
-      await r.screen("Reply tab", reply.getByRole("button", { name: "Write reply" }));
+      await r.screen("Recruiters tab", filled(page).or(page.getByRole("button", { name: "Add someone" })));
+      await r.click(page.getByRole("tab", { name: /^(Note|Reply)/ }), "tab Note");
+      await r.screen("Note tab", filled(page).or(page.getByRole("main").getByRole("textbox").first()));
     });
   } finally {
     await request.delete(`/api/v1/positions/${id}`, { headers });

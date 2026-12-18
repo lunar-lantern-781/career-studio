@@ -5,6 +5,13 @@ import type { ReactNode } from "react";
  * Inline SVG, no package, no image request. Always decorative: the control that holds an icon carries its name.
  */
 const PATHS = {
+  today: (
+    <>
+      <path d="M4.6 11.2l7.4-6.4 7.4 6.4" />
+      <path d="M6.4 9.9v8.1c0 .9.7 1.6 1.6 1.6h8c.9 0 1.6-.7 1.6-1.6V9.9" />
+      <path d="M10 19.4v-4.6c0-.6.4-1 1-1h2c.6 0 1 .4 1 1v4.6" />
+    </>
+  ),
   find: (
     <>
       <circle cx="10.6" cy="10.4" r="6.3" />

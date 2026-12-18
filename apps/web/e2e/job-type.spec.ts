@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH, at } from "./routes";
 
 // Sprint 03, story 7: the kind of job. Find jobs has a switch (All, Full time, Contract, Part time, Internship) with counts, the profile's
 // "Looking for" is its starting choice, and Home's "New for you" says it. The listings service is stood in for; the profile is the real API.
@@ -33,7 +34,7 @@ test.describe("Kind of job", () => {
 
   test("Find jobs: five choices with counts; switching asks the server for that kind and is remembered for the visit", async ({ page }) => {
     const asked = await standIn(page);
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(kinds(page).getByRole("button")).toHaveText(["All 4", "Full time 1", "Contract 2", "Part time 0", "Internship 0"]);
     await expect(kinds(page).getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true");
     await expect(jobs(page)).toHaveCount(4); // the one with no stated kind is under All
@@ -61,7 +62,7 @@ test.describe("Kind of job", () => {
 
   test("the profile's choice is the starting point and is not sent; a different one is", async ({ page }) => {
     const asked = await standIn(page, { jobType: "fulltime" });
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(kinds(page).getByRole("button", { name: /^Full time/ })).toHaveAttribute("aria-pressed", "true");
     expect(asked).toEqual(["(none)"]); // the server uses the profile's own choice
     await kinds(page).getByRole("button", { name: /^All/ }).click();
@@ -78,7 +79,7 @@ test.describe("Kind of job", () => {
       data: { skills: [], links: { linkedin: "", github: "", portfolio: "", website: "" }, fullName: "Avery Example", currentTitle: "Backend engineer", currentClient: null, targetRole: "Backend Engineer", jobType: "all" },
     });
     expect(put.ok(), `PUT /profile ${put.status()}`).toBeTruthy();
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await page.getByRole("tablist", { name: "Parts of your profile" }).getByRole("tab", { name: "Target role", exact: true }).click();
     await expect(page.getByText("Looking for")).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit profile" })).toBeVisible();
@@ -98,7 +99,7 @@ test.describe("Kind of job", () => {
     // And Find jobs starts there (no preference is sent: the server uses it).
     await page.unroute("**/api/v1/job-search/defaults").catch(() => undefined);
     const asked = await standIn(page, { jobType: "contract" });
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(kinds(page).getByRole("button", { name: /^Contract/ })).toHaveAttribute("aria-pressed", "true");
     expect(asked[0]).toBe("(none)");
     // Put it back so other specs on this account start as they expect.
@@ -116,7 +117,7 @@ test.describe("Kind of job", () => {
       await page.route("**/api/v1/job-search/latest", (route) =>
         route.fulfill({ json: { configured: true, canSearch: true, items: [ALL[1]], fetchedAt: new Date().toISOString(), searchesLeftToday: 14, total: 1 } }),
       );
-      await page.goto("/home");
+      await page.goto(PATH.today);
       const section = page.locator("#home-col-new, .hm-preview").first();
       await expect(section.getByRole("heading", { name: /New (jobs )?for you/ })).toBeVisible();
       if (expected) await expect(section).toContainText(expected);
@@ -132,11 +133,14 @@ test.describe("Kind of job", () => {
         await page.setViewportSize(size);
         await page.addInitScript((m) => localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: m })), mode);
         await standIn(page);
-        await page.goto("/find-jobs");
-        await expect(kinds(page)).toBeVisible();
+        await page.goto(PATH.findJobs);
+        // (Changed on purpose, Sprint 04 story 4: on a phone the kind of job is one select, not five buttons.)
+        const phone = size.width < 761;
+        await expect(phone ? page.getByRole("combobox", { name: "Kind of job" }) : kinds(page)).toBeVisible();
         await expect(page.getByRole("main").locator(".btn-primary:visible").first()).toBeVisible();
         await expectNoA11yViolations(page);
-        await kinds(page).getByRole("button", { name: /^Contract/ }).click();
+        if (phone) await page.getByRole("combobox", { name: "Kind of job" }).selectOption("contract");
+        else await kinds(page).getByRole("button", { name: /^Contract/ }).click();
         await expect(jobs(page)).toHaveCount(2);
         await expectNoA11yViolations(page);
       });

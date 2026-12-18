@@ -37,7 +37,7 @@ export function MailSettings() {
     const word = new URLSearchParams(window.location.search).get("gmail");
     const message = gmailReturnMessage(word);
     if (message) setSaid(message);
-    if (word !== null) window.history.replaceState(null, "", `${window.location.pathname}#email`);
+    if (word !== null) window.history.replaceState(null, "", window.location.pathname.endsWith("/email") ? window.location.pathname : `${window.location.pathname}#email`);
   }, []);
 
   useEffect(() => {
@@ -348,7 +348,7 @@ export function MailSettings() {
                           ))}
                         </select>
                         <span className="hint">
-                          Top strengths are the skills you starred on <Link href="/profile">your profile</Link>. Each reply uses about three of your daily AI runs; at most five are prepared per check.
+                          Top strengths are the skills you starred on <Link href="/me/profile">your profile</Link>. Each reply uses about three of your daily AI runs; at most five are prepared per check.
                         </span>
                       </div>
                       <ul className="mail-facts">

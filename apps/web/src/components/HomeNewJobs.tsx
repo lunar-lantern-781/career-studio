@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, describeError } from "@/lib/api";
+import { SLOW_DOWN, api, describeError, isRateLimited } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { JOB_TYPES, keepListing, searchQuery, type JobLatest, type JobListing, type JobType } from "@/lib/jobSearch";
 import { Avatar, type AvatarTone } from "./Avatar";
 import { MoreSkills } from "./SkillChips";
+import type { JobLead } from "@/lib/mail";
 import { tailorFromListing } from "@/lib/tailorListing";
 
 const TONES: AvatarTone[] = ["peach", "sky", "butter", "mint"];
@@ -53,7 +54,7 @@ export function useLatestJobs() {
  * `column` is the Today layout (a list in a card); `row` is the Setting up layout (cards across). `primary` makes the
  * first "Tailor my resume" the page's one filled button, which happens only when nothing else waits for the person.
  */
-export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, jobType = "all", panel }: { latest: JobLatest | null; onLatest: (l: JobLatest) => void; variant: "column" | "row"; primary?: boolean; role?: string | null; jobType?: JobType; panel?: { labelledBy: string } }) {
+export function HomeNewJobs({ latest, onLatest, leads = [], onLeads, variant, primary = false, role, jobType = "all", panel }: { latest: JobLatest | null; onLatest: (l: JobLatest) => void; leads?: JobLead[]; onLeads?: (update: (all: JobLead[]) => JobLead[]) => void; variant: "column" | "row"; primary?: boolean; role?: string | null; jobType?: JobType; panel?: { labelledBy: string } }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -92,9 +93,63 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, 
     setTailoring(null);
   };
 
-  // Nothing to show where there is no listings service, or no role or skills to search by.
-  if (!latest || !latest.configured || !latest.canSearch) return null;
-  const checked = latest.fetchedAt !== null;
+  /** "Not for me" on a row, with the way back: nothing is lost by a slip. */
+  const [undo, setUndo] = useState<{ text: string; restore: () => Promise<void> } | null>(null);
+  const dismissListing = async (job: JobListing) => {
+    if (!latest) return;
+    setProblem(null);
+    const before = latest;
+    onLatest({ ...latest, items: latest.items.filter((j) => j.id !== job.id), total: Math.max(0, latest.total - 1) });
+    try {
+      await api.dismissListing(job.id);
+      setUndo({
+        text: `${job.title} is set aside.`,
+        restore: async () => {
+          await api.dismissListing(job.id, true);
+          onLatest(before);
+        },
+      });
+    } catch (e) {
+      onLatest(before);
+      setProblem(isRateLimited(e) ? SLOW_DOWN : describeError(e));
+    }
+  };
+  const dismissLead = async (lead: JobLead) => {
+    setProblem(null);
+    try {
+      const saved = (await api.dismissJobLead(lead.id, true)).data;
+      onLeads?.((all) => all.map((l) => (l.id === saved.id ? saved : l)));
+      setUndo({
+        text: `${lead.title} is set aside.`,
+        restore: async () => {
+          const back = (await api.dismissJobLead(lead.id, false)).data;
+          onLeads?.((all) => all.map((l) => (l.id === back.id ? back : l)));
+        },
+      });
+    } catch (e) {
+      setProblem(describeError(e));
+    }
+  };
+  /** An email job is saved the moment the person acts on it; its page opens. */
+  const [opening, setOpening] = useState<string | null>(null);
+  const openLead = async (lead: JobLead) => {
+    if (opening) return;
+    setProblem(null);
+    setOpening(lead.id);
+    try {
+      const added = (await api.addJobLead(lead.id)).data;
+      onLeads?.((all) => all.map((l) => (l.id === added.id ? added : l)));
+      router.push(added.positionId ? `/jobs/${added.positionId}` : "/jobs#email");
+    } catch (e) {
+      setProblem(describeError(e));
+      setOpening(null);
+    }
+  };
+
+  // Nothing to show where there is no listings service, or no role or skills to search by, and no email waiting.
+  const listingsOn = Boolean(latest && latest.configured && latest.canSearch);
+  if (!latest || (!listingsOn && leads.length === 0)) return null;
+  const checked = listingsOn && latest.fetchedAt !== null;
   const row = variant === "row";
   // The kind of job the person looks for leads the subtitle ("Full time · Backend engineer"); "All" is no preference and is not said.
   const kindLabel = jobType !== "all" ? JOB_TYPES.find((t) => t.value === jobType)?.label : undefined;
@@ -115,24 +170,70 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, 
               <p>
                 {problemLinks.href && <Link href={problemLinks.href}>Open the job</Link>}
                 {problemLinks.href && problemLinks.profile && " · "}
-                {problemLinks.profile && <Link href="/profile">Go to your profile</Link>}
+                {problemLinks.profile && <Link href="/me/profile">Go to your profile</Link>}
               </p>
             )}
           </div>
         </div>
       )}
       <div role="status">
-        {checked && latest.items.length === 0 && <p className="muted">No new jobs were posted for your role in the past day.</p>}
-        {!checked && !busy && <p className="muted">Today's jobs for your role have not been checked yet.</p>}
+        {undo && (
+          <p className="hm-undo">
+            {undo.text}{" "}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={async () => {
+                const back = undo;
+                setUndo(null);
+                try {
+                  await back.restore();
+                } catch (e) {
+                  setProblem(describeError(e));
+                }
+              }}
+            >
+              Undo
+            </button>
+          </p>
+        )}
+        {listingsOn && checked && latest.items.length === 0 && leads.length === 0 && <p className="muted">No new jobs were posted for your role in the past day.</p>}
+        {listingsOn && !checked && !busy && leads.length === 0 && <p className="muted">Today's jobs for your role have not been checked yet.</p>}
         {busy && <p className="muted">Checking…</p>}
       </div>
-      {latest.items.length > 0 && (
+      {leads.length > 0 && (
+        <ul className="hm-items" aria-label="New job emails">
+          {leads.map((lead, i) => (
+            <li key={lead.id} className="hm-item is-row">
+              <Avatar name={lead.company ?? lead.title} tone={toneOf(lead.company ?? lead.title)} />
+              <p className="hm-t">
+                <Link href="/jobs#email" className="row-main">
+                  <strong>{lead.title}</strong>
+                </Link>
+              </p>
+              <p className="hm-d">
+                <span className="hm-tag is-plain">Email · {lead.fromName || lead.fromAddress}</span>
+                <span>{[lead.company, lead.location, lead.terms].filter(Boolean).join(" · ")}</span>
+              </p>
+              <span className="hm-acts">
+                <button type="button" className={`btn btn-sm hm-act${primary && i === 0 ? " btn-primary" : ""}`} onClick={() => void openLead(lead)} disabled={opening !== null} aria-busy={opening === lead.id}>
+                  Open the job<span className="sr-only"> {lead.title}</span>
+                </button>
+                <button type="button" className="hm-x" aria-label={`Not for me: ${lead.title}`} onClick={() => void dismissLead(lead)}>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {listingsOn && latest.items.length > 0 && (
         <ul className={row ? "hm-jobrow" : "hm-items"} aria-label="New jobs for you">
           {latest.items.map((job, i) => (
             <li key={job.id} className={`${row ? "hm-jobcard" : "hm-item"} is-row`}>
               <Avatar name={job.company ?? job.title} tone={toneOf(job.company ?? job.title)} />
               <p className="hm-t">
-                <Link href={`/find-jobs/${encodeURIComponent(job.id)}`} className="row-main" onClick={() => keepListing(job)}>
+                <Link href={`/jobs/search/${encodeURIComponent(job.id)}`} className="row-main" onClick={() => keepListing(job)}>
                   <strong>{job.title}</strong>
                 </Link>
               </p>
@@ -140,21 +241,26 @@ export function HomeNewJobs({ latest, onLatest, variant, primary = false, role, 
                 <span>{[job.company, job.remote ? "Remote" : job.location, job.postedAt ? `Posted ${relativeDay(job.postedAt)}` : null].filter(Boolean).join(" · ")}</span>
                 {job.matchedSkills.length > 0 && <HomeSkills skills={job.matchedSkills} />}
               </p>
-              <button type="button" className={`btn btn-sm hm-act${primary && i === 0 ? " btn-primary" : ""}`} onClick={() => void tailor(job)} disabled={tailoring !== null} aria-busy={tailoring === job.id}>
-                {tailoring === job.id ? "Making the changes…" : "Tailor my resume"}
-                <span className="sr-only">
-                  {" "}
-                  for {job.title}
-                  {job.company ? ` at ${job.company}` : ""}
-                </span>
-              </button>
+              <span className="hm-acts">
+                <button type="button" className={`btn btn-sm hm-act${primary && leads.length === 0 && i === 0 ? " btn-primary" : ""}`} onClick={() => void tailor(job)} disabled={tailoring !== null} aria-busy={tailoring === job.id}>
+                  {tailoring === job.id ? "Making the changes…" : "Tailor my resume"}
+                  <span className="sr-only">
+                    {" "}
+                    for {job.title}
+                    {job.company ? ` at ${job.company}` : ""}
+                  </span>
+                </button>
+                <button type="button" className="hm-x" aria-label={`Not for me: ${job.title}`} onClick={() => void dismissListing(job)}>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </span>
             </li>
           ))}
         </ul>
       )}
       <div className="hm-col-foot">
         {checked ? (
-          <Link href="/find-jobs" className="link-go">
+          <Link href="/jobs/search" className="link-go">
             {latest.total > latest.items.length ? `See all ${latest.total} in Find jobs` : "Search in Find jobs"}
           </Link>
         ) : (

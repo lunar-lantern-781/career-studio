@@ -73,6 +73,12 @@ public sealed record TailoringChange(
     /// It is then only put back by a tick the person makes after being told it was marked not used, never by a list sent from an older view.
     /// </summary>
     public bool TakenOut { get; init; }
+
+    /// <summary>
+    /// When the person changed the wording before applying: what the AI proposed (<see cref="After"/> then holds the person's text).
+    /// Null when not edited.
+    /// </summary>
+    public string? Suggested { get; init; }
 }
 
 /// <summary>How a change was taken back or put back on the current resume.</summary>
@@ -400,6 +406,36 @@ public static partial class TailoringRules
     {
         var name = KeywordMatch.Core(term);
         return name.Length > 0 ? name : term;
+    }
+
+    /// <summary>
+    /// Checks the person's own wording for suggested points and returns the changes with it in <see cref="TailoringChange.After"/>
+    /// (the proposal kept in <see cref="TailoringChange.Suggested"/>). The text is cleaned the way the resume save path cleans it
+    /// and held to the same limits. Returns every problem in plain language instead, one per change under the path <c>edits.&lt;changeId&gt;</c>.
+    /// </summary>
+    public static (List<TailoringChange>? Changes, IReadOnlyDictionary<string, string[]>? Errors) ApplyEdits(
+        IReadOnlyList<TailoringChange> changes, IReadOnlyCollection<string> accepted, IReadOnlyDictionary<string, string>? edits)
+    {
+        var result = changes.ToList();
+        if (edits is null || edits.Count == 0) return (result, null);
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var (id, raw) in edits)
+        {
+            var path = $"edits.{id}";
+            var i = result.FindIndex(c => string.Equals(c.Id, id, StringComparison.Ordinal));
+            if (i < 0) { errors[path] = ["You can only change the wording of a point in this proposal."]; continue; }
+            var change = result[i];
+            if (!accepted.Contains(id, StringComparer.Ordinal)) { errors[path] = ["Tick a point to use it before changing its wording."]; continue; }
+            if (change.Type is not (ChangeTypes.RewriteBullet or ChangeTypes.AddBullet or ChangeTypes.RewriteSummary))
+            { errors[path] = ["The wording of this kind of change cannot be edited."]; continue; }
+            var summary = change.Type == ChangeTypes.RewriteSummary;
+            var text = summary ? TextSanitizer.MultiLine(raw) : TextSanitizer.SingleLine(raw);
+            var max = summary ? ContentLimits.MaxMultilineLength : ContentLimits.MaxBulletLength;
+            if (text.Length == 0) { errors[path] = ["Write some text, or use the suggested wording."]; continue; }
+            if (text.Length > max) { errors[path] = [$"Keep this to {max:N0} characters or fewer."]; continue; }
+            if (text != change.After) result[i] = change with { After = text, Suggested = change.After };
+        }
+        return errors.Count > 0 ? (null, errors) : (result, null);
     }
 
     /// <summary>

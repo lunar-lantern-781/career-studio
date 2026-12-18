@@ -7,6 +7,7 @@ import { dayAndTime } from "@/lib/library";
 import { REPLY_LIMITS, gapsIn, gmailComposeUrl, mailtoUrl, toDetailsBody, type Reply } from "@/lib/reply";
 import { GMAIL_DRAFTS_URL, sourceEmailText } from "@/lib/jobPage";
 import { relativeDay } from "@/lib/format";
+import { invalidateNeeds } from "@/lib/needs";
 import type { SourceEmail } from "@/lib/jobs";
 import { Says } from "./Says";
 
@@ -23,12 +24,15 @@ export function JobReply({
   positionId,
   announce,
   primary = false,
+  writeSignal = 0,
   onLoaded,
 }: {
   positionId: string;
   announce: (message: string) => void;
   /** This is the job's next step: "Write reply" is the one filled button on the page. */
   primary?: boolean;
+  /** Raised by one each time the page's next-step button says "Write the reply": writes it now, unless one is already written. */
+  writeSignal?: number;
   /** Told once what was found: whether a reply is already written (the job page works out its next step from it). */
   onLoaded?: (hasReply: boolean) => void;
 }) {
@@ -108,6 +112,7 @@ export function JobReply({
       focusResult.current = true;
       show(r.data);
       onLoadedRef.current?.(true);
+      invalidateNeeds(); // a reply to write is one thing less
       announce(r.data.toFill.length > 0 ? `Reply written. ${r.data.toFill.length} to fill in before sending.` : "Reply written.");
     } catch (e) {
       const message = e instanceof ApiError && e.status === 422 ? (Object.values(e.errors).flat()[0] ?? e.message) : describeError(e);
@@ -117,6 +122,15 @@ export function JobReply({
       setBusy(false);
     }
   };
+
+  const writeSeen = useRef(0);
+  useEffect(() => {
+    if (writeSignal === writeSeen.current || load.kind !== "ready") return;
+    writeSeen.current = writeSignal;
+    if (!reply) void write();
+    // Fires when the page asks, once the reply is loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writeSignal, load.kind]);
 
   const copy = async () => {
     try {
@@ -290,31 +304,6 @@ export function JobReply({
                 {dayAndTime(reply.createdAt)}. Read it and change anything before sending.
               </p>
 
-              {reply.warnings.length > 0 && (
-                <div className="notice warning">
-                  <div>
-                    {reply.warnings.map((w) => (
-                      <p key={w}>
-                        <Says text={w} />
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {gaps.length > 0 && (
-                <div className="notice warning" role="status" data-testid="before-you-send">
-                  <div>
-                    <strong>Before you send</strong>
-                    <p>The reply has {gaps.length === 1 ? "a gap" : "gaps"} in square brackets that only you can answer:</p>
-                    <ul className="plain-list" aria-label="To fill in">
-                      {gaps.map((g) => (
-                        <li key={g}>[{g}]</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-
               <div className="reply-actions">
                 <button type="button" className="btn" onClick={copy}>
                   Copy reply
@@ -344,6 +333,31 @@ export function JobReply({
                 <label htmlFor="reply-body">Message</label>
                 <textarea id="reply-body" className="textarea" rows={6} maxLength={REPLY_LIMITS.body} value={body} onChange={(e) => setBody(e.target.value)} />
               </div>
+
+              {reply.warnings.length > 0 && (
+                <div className="notice warning">
+                  <div>
+                    {reply.warnings.map((w) => (
+                      <p key={w}>
+                        <Says text={w} />
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {gaps.length > 0 && (
+                <div className="notice warning" role="status" data-testid="before-you-send">
+                  <div>
+                    <strong>Before you send</strong>
+                    <p>The reply has {gaps.length === 1 ? "a gap" : "gaps"} in square brackets that only you can answer:</p>
+                    <ul className="plain-list" aria-label="To fill in">
+                      {gaps.map((g) => (
+                        <li key={g}>[{g}]</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
 
               {!attached && <p className="hint">There is no resume for this job yet to attach.</p>}
               {attached && !source?.hasDraft && (

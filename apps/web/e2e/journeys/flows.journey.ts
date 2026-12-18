@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Audit, headers, standInMail, standInOneStep, standInRealTailoring } from "./audit";
 import { listing, standInJobSearch, standInPostings, standInPrep, DESCRIPTION } from "./ux";
+import { PATH, placeLink, bar } from "../routes";
 
 // Sprint 02 flow audit: each flow is walked as a signed-in person would, at 1440x900 and 390x844.
 const ids = async (page: import("@playwright/test").Page) => {
@@ -14,13 +15,13 @@ const card = async (a: Audit, page: import("@playwright/test").Page, n: number) 
   await a.click(link, "open the listing");
   await page.waitForURL(/\/find-jobs\/[^/]+$/, { timeout: 6000 }).catch(async () => { await link.click(); await page.waitForURL(/\/find-jobs\/[^/]+$/, { timeout: 8000 }); });
 };
-const nav = (page: import("@playwright/test").Page, name: string) => page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name, exact: true });
+const nav = (page: import("@playwright/test").Page, name: string) => bar(page).getByRole("link", { name, exact: true });
 
 test("F1 Find jobs: card, listing, tailor, prepare, apply", async ({ page }) => {
   const a = new Audit(page, "f1-find-jobs");
   await standInJobSearch(page, [listing("f1"), listing("f2", { title: "Platform Engineer", company: "Fabrikam" })]);
   await standInOneStep(page); await standInRealTailoring(page, { alreadyProposed: true }); await standInPrep(page); await standInPostings(page);
-  await a.step("results", async () => { await page.goto("/home"); await a.click(nav(page, "Find jobs"), "nav"); a.navigated(); await expect(page.getByRole("list", { name: "Jobs found" })).toBeVisible(); await page.waitForTimeout(1500); await a.mark("Find jobs results"); });
+  await a.step("results", async () => { await page.goto(PATH.today); await a.click(nav(page, "Find jobs"), "nav"); a.navigated(); await expect(page.getByRole("list", { name: "Jobs found" })).toBeVisible(); await page.waitForTimeout(1500); await a.mark("Find jobs results"); });
   await a.step("listing", async () => { await card(a, page, 0); a.navigated(); await expect(page.getByRole("button", { name: "Tailor my resume", exact: true })).toBeVisible(); await a.mark("Listing page"); });
   await a.step("back from listing", async () => { const to = await a.backArrow("listing"); await a.mark("After back from listing: are the results still there?", `lands ${to}`); });
   await a.step("tailor", async () => {
@@ -51,7 +52,7 @@ test("F1 Find jobs: card, listing, tailor, prepare, apply", async ({ page }) => 
     void jobUrl;
   });
   await a.step("prepare", async () => {
-    await page.goto("/home"); await nav(page, "Find jobs").click(); await expect(page.getByRole("list", { name: "Jobs found" })).toBeVisible();
+    await page.goto(PATH.today); await nav(page, "Find jobs").click(); await expect(page.getByRole("list", { name: "Jobs found" })).toBeVisible();
     await card(a, page, 1); a.navigated();
     await a.click(page.getByRole("button", { name: /^(Prepare for the interview|See my interview preparation)$/ }), "Prepare for the interview"); a.navigated();
     await expect(page.getByRole("heading", { name: "Your preparation" })).toBeVisible({ timeout: 30_000 });
@@ -70,7 +71,7 @@ test("F2 Job emails: new email job, add, prepare, open the job, reply", async ({
   // Sprint 03 (stories 3 and 5): Job emails is the "From your email" tab of My jobs; a new lead has one button, "Prepare reply & open
   // the job", which waits for the reply and lands on the job's Reply block.
   await a.step("find the tab", async () => {
-    await page.goto("/home"); await a.mark("Home: is Job emails visible?");
+    await page.goto(PATH.today); await a.mark("Home: is Job emails visible?");
     await a.click(nav(page, "My jobs"), "nav My jobs"); a.navigated();
     await a.click(page.getByRole("tab", { name: /From your email/ }), "From your email (tab)");
     await a.mark("My jobs, From your email tab (one new lead)");
@@ -92,7 +93,7 @@ test("F3 Pasted job: Tailor panel, result, job page, resume, edit, back", async 
   await standInRealTailoring(page); await standInPostings(page);
   const title = `Backend Engineer ${Date.now().toString(36)}`;
   await a.step("panel", async () => {
-    await page.goto("/home"); await a.click(nav(page, "My jobs"), "nav My jobs"); a.navigated();
+    await page.goto(PATH.today); await a.click(nav(page, "My jobs"), "nav My jobs"); a.navigated();
     await a.mark("My jobs history");
     await a.click(page.getByRole("button", { name: "Tailor a resume" }), "Tailor a resume");
     await a.mark("Tailor panel open");
@@ -131,7 +132,7 @@ test("F4 Home: New for you and Needs you", async ({ page }) => {
   await standInJobSearch(page, [listing("h1"), listing("h2", { title: "Platform Engineer", company: "Fabrikam" })]);
   await page.route("**/api/v1/job-search/latest", (r) => r.fulfill({ json: { configured: true, canSearch: true, items: [listing("h1"), listing("h2", { title: "Platform Engineer", company: "Fabrikam" })], fetchedAt: new Date().toISOString(), searchesLeftToday: 15, total: 14 } }));
   await standInRealTailoring(page); await standInPrep(page);
-  await a.step("home", async () => { await page.goto("/home"); await expect(page.getByRole("heading", { name: /Needs you|things? needs? you/i }).first()).toBeVisible({ timeout: 15000 }); await a.mark("Home: Needs you and New for you"); });
+  await a.step("home", async () => { await page.goto(PATH.today); await expect(page.getByRole("heading", { name: /Needs you|things? needs? you/i }).first()).toBeVisible({ timeout: 15000 }); await a.mark("Home: Needs you and New for you"); });
   const needRows = () => page.locator("a.row-main[href^='/jobs/'], a.row-main[href^='/network']");
   await a.step("needs: interviewing", async () => {
     await a.click(needRows().filter({ hasText: /Interviewing/ }), "Needs you: Interviewing item"); a.navigated();
@@ -140,14 +141,14 @@ test("F4 Home: New for you and Needs you", async ({ page }) => {
     await a.mark("After back from the job", `lands ${to}`);
   });
   await a.step("needs: reminder", async () => {
-    await page.goto("/home");
+    await page.goto(PATH.today);
     await a.click(page.locator("a.row-main[href^='/network']").first(), "Needs you: follow-up"); a.navigated();
     await a.mark("Needs you -> follow-up (Network contact)");
     const to = await a.backArrow("network opened from Needs you");
     await a.mark("After back from Network", `lands ${to}`);
   });
   await a.step("needs: untailored", async () => {
-    await page.goto("/home");
+    await page.goto(PATH.today);
     const row = page.locator("a.row-main[href^='/jobs/']").filter({ hasText: /no tailored resume/ }).first();
     await a.click(row, "Needs you: saved job, 'Tailor my resume'"); a.navigated();
     await a.mark("Needs you -> saved job (which tab opens?)", `active tab: ${await page.getByRole("tablist", { name: "Parts of this job" }).locator("[aria-selected=true]").innerText().catch(() => "?")}`);
@@ -155,7 +156,7 @@ test("F4 Home: New for you and Needs you", async ({ page }) => {
     await a.mark("After back", `lands ${to}`);
   });
   await a.step("new for you", async () => {
-    await page.goto("/home");
+    await page.goto(PATH.today);
     if (page.viewportSize()!.width < 800) await page.getByRole("tab", { name: /New for you/ }).click();
     await a.click(page.locator("a[href^='/find-jobs/']").first(), "New for you: listing"); a.navigated();
     await a.mark("New for you -> listing page");
@@ -169,7 +170,7 @@ test("F5 Network: a recruiter from a job, a message, back", async ({ page }) => 
   const a = new Audit(page, "f5-network");
   const all = await ids(page);
   await a.step("recruiters tab", async () => {
-    await page.goto(`/jobs/${all["Data Engineer"]}`);
+    await page.goto(PATH.job(all["Data Engineer"]!));
     // On a phone each block is a tab: People costs one tap there.
     if ((page.viewportSize()?.width ?? 1440) < 800) await a.click(page.getByRole("tab", { name: "People" }), "tab People");
     await a.click(page.getByRole("button", { name: "Find recruiters" }), "Find recruiters (People block)");
@@ -193,7 +194,7 @@ test("F5 Network: a recruiter from a job, a message, back", async ({ page }) => 
     await a.mark("After back from Network", `lands ${to}`);
   });
   await a.step("message", async () => {
-    await page.goto("/network"); await a.mark("Network Contacts");
+    await page.goto(PATH.people); await a.mark("Network Contacts");
     await a.click(page.getByRole("list", { name: "Your contacts" }).getByRole("button", { name: /Dana Lee/ }), "pick Dana");
     await a.mark("Contact open (message compose)");
   });
@@ -202,7 +203,7 @@ test("F5 Network: a recruiter from a job, a message, back", async ({ page }) => 
 
 test("F6 Profile and Resumes: view, edit, an entry, back", async ({ page }) => {
   const a = new Audit(page, "f6-profile");
-  await a.step("profile", async () => { await page.goto("/home"); await a.click(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Profile" }).or(page.getByRole("banner").getByRole("button", { name: "Your account" })).first(), "Profile"); await page.goto("/profile"); a.navigated(); await a.mark("Profile (view)"); });
+  await a.step("profile", async () => { await page.goto(PATH.today); await a.click(placeLink(page, "profile").or(page.getByRole("banner").getByRole("button", { name: "Your account" })).first(), "Profile"); await page.goto(PATH.profile); a.navigated(); await a.mark("Profile (view)"); });
   await a.step("edit", async () => {
     await a.click(page.getByRole("button", { name: "Edit profile" }), "Edit profile");
     await a.mark("Profile edit mode (back arrow = discard)");
@@ -216,17 +217,17 @@ test("F6 Profile and Resumes: view, edit, an entry, back", async ({ page }) => {
     await a.mark("After back from edit mode", `lands ${to2}`);
   });
   await a.step("resumes", async () => {
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await a.click(page.getByRole("link", { name: "Your resumes" }), "Your resumes"); a.navigated();
     await a.mark("Resumes list");
     const to = await a.backArrow("resumes list");
     await a.mark("After back from resumes list", `lands ${to}`);
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await a.click(page.locator("main a[href$='/edit']").first(), "Open Base resume"); a.navigated();
     await a.mark("Resume editor");
     const to2 = await a.backArrow("resume editor");
     await a.mark("After back from resume editor", `lands ${to2}`);
-    await page.goto("/resumes/new"); await a.mark("New resume");
+    await page.goto(PATH.resumeNew); await a.mark("New resume");
     await a.mark("New resume: back arrow is the fixed parent", "href /profile (AppShell PROFILE_PAGES)");
   });
   a.save();
@@ -237,7 +238,7 @@ test("F7 Interview prep: from a job and from the hub", async ({ page }) => {
   const all = await ids(page);
   await standInPrep(page);
   await a.step("from job", async () => {
-    await page.goto(`/jobs/${all["Senior Backend Engineer"]}`);
+    await page.goto(PATH.job(all["Senior Backend Engineer"]!));
     await a.click(page.getByRole("tab", { name: /Interview prep/ }), "tab Interview prep");
     await a.mark("Job page, Interview prep tab");
     const gen = page.getByRole("button", { name: /Prepare me|Prepare/ }).first();
@@ -245,11 +246,11 @@ test("F7 Interview prep: from a job and from the hub", async ({ page }) => {
     await a.mark("Prep made on the job page");
   });
   await a.step("hub", async () => {
-    await page.goto("/home"); await a.click(nav(page, "Interview prep"), "nav Interview prep"); a.navigated();
+    await page.goto(PATH.today); await a.click(nav(page, "Interview prep"), "nav Interview prep"); a.navigated();
     await a.mark("Interview prep hub");
     const to = await a.backArrow("hub");
     await a.mark("After back from the hub", `lands ${to}`);
-    await page.goto("/interview-prep");
+    await page.goto(PATH.prepare);
     const row = page.locator("main a[href^='/jobs/']").first();
     if (await row.isVisible().catch(() => false)) { await a.click(row, "open a prep"); a.navigated(); await a.mark("Prep opened from the hub"); const t = await a.backArrow("job opened from the hub"); await a.mark("After back from the job", `lands ${t}`); }
     else { await page.getByRole("tab", { name: /My preparations/ }).click(); await a.mark("My preparations tab"); }

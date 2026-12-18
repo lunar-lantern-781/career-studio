@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH, AT } from "./routes";
 
 /** What each screen does when things go wrong: an address that is no page, a fault in a page, and a server that cannot be reached. */
 test.describe("When things go wrong", () => {
@@ -10,10 +11,10 @@ test.describe("When things go wrong", () => {
     await expect(page).toHaveTitle(/Page not found/);
     await expectNoA11yViolations(page);
     await page.getByRole("link", { name: "Go to the start page" }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(AT.today);
 
     // A made-up address under a real section is the same.
-    await page.goto("/learn/no-such-course/no-such-lesson/extra");
+    await page.goto(PATH.learnAt("no-such-course/no-such-lesson/extra"));
     await expect(page.getByRole("heading", { level: 1, name: "This page does not exist" })).toBeVisible();
   });
 
@@ -21,7 +22,7 @@ test.describe("When things go wrong", () => {
     // The server answers with something the page cannot make sense of, as a fault on our side would.
     let broken = true;
     await page.route("**/api/v1/resumes?*", (route) => (broken ? route.fulfill({ json: { items: "not a list" } }) : route.continue()));
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
 
     const heading = page.getByRole("heading", { level: 1, name: "This page ran into a problem" });
     await expect(heading).toBeVisible();

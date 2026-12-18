@@ -19,7 +19,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
             </button>
           </p>
           <p>
-            <a href="/home">Go to the start page</a>
+            <a href="/today">Go to the start page</a>
           </p>
         </main>
       </body>

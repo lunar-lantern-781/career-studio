@@ -10,6 +10,7 @@ namespace CareerStudio.Api.Endpoints;
 public static class ProfileEndpoints
 {
     public const string ImportRateLimitPolicy = "imports";
+    public const string ListingRateLimitPolicy = "listings";
 
     public static RouteGroupBuilder MapProfileEndpoints(this RouteGroupBuilder api)
     {

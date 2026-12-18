@@ -35,7 +35,7 @@ export function audienceOf(profile: ProfileForAudience | null | undefined): Audi
   const counts = new Map<Audience, number>();
   for (const skill of profile.skills ?? []) {
     const link = learnLinkFor(skill.name);
-    const course = link && COURSES.find((c) => link.href === `/learn/${c.key}` || link.href.startsWith(`/learn/${c.key}/`));
+    const course = link && COURSES.find((c) => link.href === `/prepare/learn/${c.key}` || link.href.startsWith(`/prepare/learn/${c.key}/`));
     for (const audience of course?.audience ?? []) counts.set(audience, (counts.get(audience) ?? 0) + 1);
   }
   const best = [...counts.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1])[0];

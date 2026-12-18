@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, freshAccount, test, type Page } from "./fixtures";
 import { SAMPLE_RESUME, docx, docxParagraphs, expectNoA11yViolations } from "./helpers";
+import { PATH, AT, bar, BACK, barLink, jobTab } from "./routes";
 
 // The app has one local user, so these tests share one profile: run them one after another and start each from empty.
 test.describe.configure({ mode: "serial" });
@@ -46,7 +47,7 @@ const viewSkills = (page: Page, group: string) => page.getByRole("list", { name:
 
 /** Opens the profile in its form, on one of its parts (Skills unless said). A saved profile opens as read-only labels first, so this chooses Edit. */
 async function open(page: Page, part: Parameters<typeof go>[1] = "Skills") {
-  await page.goto("/profile");
+  await page.goto(PATH.profile);
   // Sprint 02: the tab strip is on the labels view too, so the Edit button (not the strip) tells the two apart.
   await expect(editForm(page)).toBeVisible();
   if (await editButton(page).isVisible()) await editButton(page).click();
@@ -73,25 +74,24 @@ test.describe("Profile", () => {
   });
 
   test("is reachable from the bar along the top and starts empty", async ({ page }) => {
-    await page.goto("/resumes");
-    // Navigation is a bar across the top on a wide window, with Profile and Settings as icons at its right-hand end.
-    const nav = page.getByRole("navigation", { name: "Primary" });
+    await page.goto(PATH.resumes);
+    // Navigation is a bar across the top on a wide window, with the person's own menu (Me) as an icon at its right-hand end.
+    // (Changed on purpose, Sprint 04: the Settings icon is gone; the theme is under Me, Appearance.)
+    const nav = bar(page);
     const box = (await nav.boundingBox())!;
     expect(box.y).toBeLessThan(20);
     expect(box.width).toBeGreaterThan(box.height * 5);
-    const [account, resumes, settings] = await Promise.all([
+    const [account, prepare] = await Promise.all([
       page.getByRole("button", { name: "Your account" }).boundingBox(),
-      nav.getByRole("link", { name: "Learn" }).boundingBox(),
-      page.getByRole("button", { name: "Settings" }).boundingBox(),
+      barLink(page, "prepare").boundingBox(),
     ]);
-    expect(account!.x).toBeGreaterThan(resumes!.x + 300); // set apart, at the right
+    expect(account!.x).toBeGreaterThan(prepare!.x + 300); // set apart, at the right
     expect(account!.width).toBeLessThan(50); // an icon, not a word
-    expect(settings!.width).toBeLessThan(50);
-    expect(settings!.x).toBeGreaterThan(account!.x);
+    await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
     // The profile is reached from the person's own menu.
     await page.getByRole("button", { name: "Your account" }).click();
     await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
-    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page).toHaveURL(AT.profile);
     // A new profile is in parts, and starts on the resume, which can fill in the rest.
     await expect(editForm(page).getByRole("tab")).toHaveText(["About you", "Target role", "Experience", "Projects", "Education & certifications", /^Skills\s*0$/, "Resume"]);
     await expect(page.getByRole("tab", { name: "Resume" })).toHaveAttribute("aria-selected", "true");
@@ -318,7 +318,7 @@ test.describe("Profile", () => {
       headers: { ...headers, "If-Match": current.headers()["etag"]! },
       data: { targetRole: "Data Engineer", skills: [{ name: "Spark" }] },
     });
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await go(page, "Skills");
     await expect(viewSkills(page, "Tools and technologies")).toHaveText([/^SparkIntermediate/]);
 
@@ -508,19 +508,19 @@ test.describe("Profile", () => {
     // Nothing is written for this one yet, so it is not a link.
     await expect(skillsCard.getByRole("link", { name: /Underwater Basket Weaving/ })).toHaveCount(0);
     await expect(skillsCard.getByText("Underwater Basket Weaving")).toBeVisible();
-    await expect(skillsCard.getByRole("link", { name: "JavaScript (Course: JavaScript)" })).toHaveAttribute("href", "/learn/javascript");
+    await expect(skillsCard.getByRole("link", { name: "JavaScript (Course: JavaScript)" })).toHaveAttribute("href", PATH.learnAt("javascript"));
     await expectNoA11yViolations(page);
 
     // A skill with its own lesson goes straight to that lesson.
     await skillsCard.getByRole("link", { name: "Load Balancing (Lesson: Load balancing)" }).click();
-    await expect(page).toHaveURL(/\/learn\/system-design\/load-balancing$/);
+    await expect(page).toHaveURL(/\/prepare\/learn\/system-design\/load-balancing$/);
     await expect(page.getByRole("heading", { level: 1, name: "Load balancing" })).toBeVisible();
   });
 
   test("load failure offers a retry", async ({ page }) => {
     let fail = true;
     await page.route("**/api/v1/profile", (route) => (fail ? route.abort() : route.continue()));
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await expect(page.getByText("Your profile could not be loaded.")).toBeVisible();
     fail = false;
     await page.getByRole("button", { name: "Try again" }).click();
@@ -691,7 +691,7 @@ test.describe("Profile", () => {
       const baseCard = page.getByRole("region", { name: "Base resume" });
       await baseCard.getByRole("link", { name: "Base resume" }).click();
 
-      await expect(page).toHaveURL(/\/resumes\/[0-9a-f-]{36}\/edit$/);
+      await expect(page).toHaveURL(AT.anyResume());
       await expect(page.getByRole("heading", { name: "Base resume", level: 1 })).toBeVisible();
       await expect(page.getByText("2 positions, 3 bullet points · Updated today")).toBeVisible();
       await expect(page.getByRole("region", { name: "Download" }).getByRole("radio", { name: /Word/ })).toBeChecked();
@@ -713,7 +713,7 @@ test.describe("Profile", () => {
       await expect(review(page).getByText("Basic reading cannot read your work history, so there is no base resume to save.", { exact: false })).toBeVisible();
       await expect(review(page).getByRole("checkbox", { name: /base resume/ })).toHaveCount(0);
 
-      await page.goto("/resumes/00000000-0000-7000-8000-0000000000ff/edit");
+      await page.goto(PATH.resumeEdit("00000000-0000-7000-8000-0000000000ff"));
       await expect(page.getByRole("heading", { name: "Resume not found" })).toBeVisible();
     });
 
@@ -812,7 +812,7 @@ test.describe("Profile", () => {
     });
     const id = ((await created.json()) as { id: string }).id;
     try {
-      await page.goto(`/jobs/${id}`);
+      await page.goto(PATH.job(id));
       await page.getByRole("button", { name: "Analyze against my profile" }).click();
 
       await expect(page.getByLabel("63 percent match")).toBeVisible();
@@ -837,9 +837,9 @@ test.describe("Profile", () => {
       await expect(page.getByRole("list", { name: "Requirements you have" }).getByRole("listitem")).toHaveCount(4);
       await expect(page.getByRole("list", { name: "Requirements you are missing" }).getByRole("listitem")).toHaveText([/^TerraformNice to have/]);
 
-      await page.getByRole("link", { name: "Back to My jobs" }).click();
+      await page.getByRole("link", { name: `Back to ${BACK.jobs}` }).click();
       await expect(page.getByRole("listitem").filter({ hasText: "Backend Engineer (end to end)" })).toContainText("88% match");
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await go(page, "Skills");
       await expect(page.getByText("ASP.NET Core", { exact: true }).first()).toBeVisible();
     } finally {
@@ -869,8 +869,8 @@ test.describe("Profile", () => {
     });
     const id = ((await created.json()) as { id: string }).id;
     try {
-      await page.goto(`/jobs/${id}`);
-      await page.getByRole("tab", { name: "Tailor" }).click();
+      await page.goto(PATH.job(id));
+      await jobTab(page, "resume").click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await panel.getByRole("button", { name: "Propose changes" }).click();
 
@@ -921,14 +921,14 @@ test.describe("Profile", () => {
       await expect(page.getByRole("heading", { name: "Platform Engineer (tailoring)", level: 1 })).toBeVisible();
       await expect(page.getByRole("article", { name: "Resume content" }).getByText("C#, SQL Server, Kubernetes, Docker, Terraform")).toBeVisible();
       // ...and the base resume still has the old one.
-      await page.goto(`/resumes/${baseId}/edit`);
+      await page.goto(PATH.resumeEdit(baseId));
       await expect(page.getByRole("article", { name: "Resume content" }).getByText("Docker, C#, SQL Server, Kubernetes")).toBeVisible();
 
       // Back on the position, the outcome is remembered.
       // (Changed on purpose, Sprint 03 story 3: a job with its resume made opens on Overview, whose Resume block has the download;
       // the record of what was used is on the Tailor tab.)
-      await page.goto(`/jobs/${id}`);
-      await page.getByRole("tab", { name: "Tailor" }).click();
+      await page.goto(PATH.job(id));
+      await jobTab(page, "resume").click();
       await expect(page.getByRole("region", { name: "Tailored resume" }).getByText("Tailored resume created", { exact: false })).toBeVisible();
       await expect(page.getByRole("region", { name: "Tailored resume" }).getByText("Used", { exact: true })).toBeVisible();
     } finally {
@@ -958,7 +958,7 @@ test.describe("Profile", () => {
     const id = ((await created.json()) as { id: string }).id;
     try {
       // On the profile: nothing kept yet, so tailored copies would use the standard layout.
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await go(page, "Resume"); // the base resume and its formatting are on the Resume tab
       const card = page.getByRole("group", { name: "Formatting of tailored resumes" });
       await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
@@ -998,8 +998,8 @@ test.describe("Profile", () => {
       await expect(card.getByText("Avery resume.docx is kept. Tailored copies will keep its formatting.")).toBeVisible();
 
       // Tailor: the Word download is their own file with only the skills line changed.
-      await page.goto(`/jobs/${id}`);
-      await page.getByRole("tab", { name: "Tailor" }).click();
+      await page.goto(PATH.job(id));
+      await jobTab(page, "resume").click();
       const panel = page.getByRole("region", { name: "Tailored resume" });
       await panel.getByRole("button", { name: "Propose changes" }).click();
       await expect(panel.getByRole("list", { name: "Wording changes for Skills · Technologies" }).getByRole("listitem")).toHaveCount(1);
@@ -1023,7 +1023,7 @@ test.describe("Profile", () => {
       expect(docxParagraphs(await original.body())).toEqual(own);
 
       // Removing the file goes back to the standard layout.
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await go(page, "Resume"); // the base resume and its formatting are on the Resume tab
       await card.getByRole("button", { name: "Remove file" }).click();
       await expect(card.getByText("Formatting: standard layout.")).toBeVisible();
@@ -1040,16 +1040,17 @@ test.describe("Profile", () => {
       headers: { ...headers, "If-Match": current.headers()["etag"]! },
       data: { targetRole: "Data Engineer", skills: [{ name: "Spark" }] },
     });
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
+    // (Changed on purpose, Sprint 04: the profile is under Me, so its arrow leads to Me, not to Home.)
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+    await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
     await editButton(page).click();
     await expect(page.getByRole("heading", { level: 1, name: "Edit profile" })).toBeVisible();
     // Editing: the arrow is the way back to the view, not to Home.
-    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveCount(0);
     await page.getByRole("button", { name: "Back to your profile" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
-    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page).toHaveURL(AT.profile);
     // With edits not saved it asks first, as Cancel does; keeping the edits stays in the form.
     await editButton(page).click();
     await go(page, "Skills");
@@ -1066,10 +1067,10 @@ test.describe("Profile", () => {
 
   test("a new empty profile opens in edit mode with nothing to go back to, so its arrow goes Home", async ({ page }) => {
     const account = await freshAccount(page, "emptyprofile");
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to your profile" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+    await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
     await page.context().request.post("/api/v1/auth/delete-account", { headers: { "X-CareerStudio-Client": "web" }, data: { password: account.password } }).catch(() => undefined);
   });
 });

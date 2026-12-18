@@ -8,6 +8,7 @@ import { coursesFor } from "@/lib/learn/audience";
 import { AUDIENCE_WORDS, COURSES } from "@/lib/learn/course";
 import { doneCount } from "@/lib/learn/progress";
 import { BackLink } from "../BackLink";
+import { PrepareNav } from "../PlaceNav";
 import { AppShell } from "../AppShell";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
@@ -38,11 +39,12 @@ export function LearnCatalog() {
 
   return (
     <AppShell>
+      <PrepareNav />
       {/* The top of the page: what Learn is, how much of it there is, and how far this person has got. */}
       <div className="learn-hero">
         <div className="learn-hero-text">
           <div className="learn-hero-title">
-            <BackLink href="/home" to="Home" origin="none" />
+            <BackLink href="/today" to="Today" origin="none" />
             <h1>Learn</h1>
           </div>
           <p>Choose a course. Each one is made of small lessons, about ten minutes each, told step by step with a picture that changes as you go.</p>
@@ -70,7 +72,7 @@ export function LearnCatalog() {
         <span className="learn-progress-actions">
           {/* Only the owner writes lessons; the server refuses anyone else whatever this page shows. */}
           {session?.owner && (
-            <Link href="/learn/studio" className="btn">
+            <Link href="/prepare/learn/studio" className="btn">
               Lesson studio
             </Link>
           )}
@@ -92,7 +94,7 @@ export function LearnCatalog() {
       {personal && (
         <p className="learn-for-you">
           <strong>Chosen for you</strong> from your profile{role ? ` (${role})` : ""}: courses for {AUDIENCE_WORDS[audience!]} come first.{" "}
-          <Link href="/profile">Change your role on your profile</Link>
+          <Link href="/me/profile">Change your role on your profile</Link>
         </p>
       )}
       {known && audience && forYou.length === 0 && (
@@ -125,7 +127,7 @@ export function LearnCatalog() {
                   <div className="learn-course-head">
                     <CourseIcon course={c.key} />
                     <h3>
-                      <Link href={`/learn/${c.key}`} className="row-main">
+                      <Link href={`/prepare/learn/${c.key}`} className="row-main">
                         {c.title}
                       </Link>
                     </h3>
@@ -148,7 +150,7 @@ export function LearnCatalog() {
                         {started ? "Continue" : "Start"}: {next.title}
                       </Link>
                     )}
-                    <Link href={`/learn/${c.key}`} className="link-go">
+                    <Link href={`/prepare/learn/${c.key}`} className="link-go">
                       See the lessons<span className="sr-only"> in {c.title}</span>
                     </Link>
                   </div>

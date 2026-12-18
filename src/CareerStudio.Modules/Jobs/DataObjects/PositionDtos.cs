@@ -10,6 +10,8 @@ public sealed record CreatePositionRequest(string? Title, string? ClientName, st
     public string? ApplyUrl { get; init; }
     /// <summary>Where the posting was found, in words, when known.</summary>
     public string? Source { get; init; }
+    /// <summary>The listing this job was made from (its id in search results), when it was made from one. Used to keep the opened listing's snapshot with the job.</summary>
+    public string? ListingId { get; init; }
 }
 
 public sealed record SetPageTargetRequest(int? Pages);
@@ -26,10 +28,32 @@ public sealed record ConfirmExperienceRequest(List<string?>? Have);
 /// <param name="HasReply">True when a reply to the recruiter has been written for it.</param>
 /// <param name="HasPrep">True when interview preparation has been made for it.</param>
 public sealed record PositionSummaryDto(Guid Id, string Title, string? ClientName, DateTime CreatedAt, AnalysisSummaryDto? Analysis,
-    int TailoredCount = 0, DateTime? LastTailoredAt = null, int ResumeCount = 0, string Stage = PositionStages.Saved, bool HasReply = false, bool HasPrep = false);
+    int TailoredCount = 0, DateTime? LastTailoredAt = null, int ResumeCount = 0, string Stage = PositionStages.Saved, bool HasReply = false, bool HasPrep = false)
+{
+    /// <summary>The stage as the track shows it: saved, tailored (a saved job with a tailored resume), applied, interviewing, offer or closed.</summary>
+    public string Pipeline { get; init; } = Stage;
+    public DateTime? AppliedAt { get; init; }
+    public DateTime? InterviewAt { get; init; }
+    public DateTime? OfferAt { get; init; }
+    public DateTime? ClosedAt { get; init; }
+    public DateTime? ReplySentAt { get; init; }
+}
 
 /// <param name="Stage">One of saved, applied, interviewing, offer, closed.</param>
-public sealed record SetStageRequest(string? Stage);
+public sealed record SetStageRequest(string? Stage)
+{
+    /// <summary>
+    /// When it happened, as the person says: the interview's date, or the day they applied or closed the job. Left out, now is
+    /// used for applied, offer and closed; an interview then has no date.
+    /// </summary>
+    public DateTime? On { get; init; }
+}
+
+/// <summary>"You said you sent it": whether the person says they sent the stored reply, and when.</summary>
+public sealed record SetReplySentRequest(bool? Sent, DateTime? On = null);
+
+/// <summary>Where one job stands, as the stage track shows it. Every date is the person's own word.</summary>
+public sealed record StageDatesDto(string Stage, string Pipeline, DateTime? ChangedAt, DateTime? AppliedAt, DateTime? InterviewAt, DateTime? OfferAt, DateTime? ClosedAt, DateTime? ReplySentAt);
 
 public sealed record AnalysisSummaryDto(int MatchScore, string Method, DateTime CreatedAt);
 
@@ -45,6 +69,8 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
     public string? Source { get; init; }
     /// <summary>Where the application stands: saved, applied, interviewing, offer or closed.</summary>
     public string Stage { get; init; } = PositionStages.Saved;
+    /// <summary>The stage as the track shows it (a saved job with a tailored resume is tailored), and the dates the person gave.</summary>
+    public StageDatesDto? Track { get; init; }
     /// <summary>The resume tailoring for this position starts from, or null when there is none yet.</summary>
     public PositionBaseResumeDto? BaseResume { get; init; }
     /// <summary>The number of pages chosen for the tailored resume, or null for "the same as the resume it is tailored from".</summary>
@@ -56,6 +82,8 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
 /// <summary>What is kept for a position's reply: the recruiter's email as pasted, and the latest reply written, if any.</summary>
 public sealed record PositionReplyDto(string? RecruiterEmail, ReplyDto? Reply)
 {
+    /// <summary>When the person said they sent this reply; null until they do.</summary>
+    public DateTime? SentAt { get; init; }
     /// <summary>The email this job came from (Job emails), so the Reply tab needs no pasting; null for a job that did not come from email.</summary>
     public PositionSourceEmailDto? SourceEmail { get; init; }
 }

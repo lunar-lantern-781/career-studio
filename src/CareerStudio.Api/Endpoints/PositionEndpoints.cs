@@ -15,6 +15,16 @@ public static class PositionEndpoints
         // Job listings from the listings service (ADR 0029). Shares the tighter limit of the costlier operations.
         api.MapGet("/job-search/defaults", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DefaultsAsync(ct)));
         // The newest kept listings for the person's opening search, for the start page. Never costs a search.
+        // A listing opened from a search is kept for the person, so its page opens after the service stops listing it (no job is made).
+        api.MapPost("/job-search/listings/{id}/open", async (string id, JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.OpenListingAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
+        api.MapPost("/job-search/listings/{id}/dismiss", async (string id, JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DismissListingAsync(id, true, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
+        api.MapDelete("/job-search/listings/{id}/dismiss", async (string id, JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DismissListingAsync(id, false, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
+        api.MapGet("/job-search/dismissed", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.DismissedAsync(ct) }));
+        // What needs the person and what is new, in numbers (the bar's count and the page agree). endOfDay: where the person's day ends, as an ISO time.
+        api.MapGet("/today", async (DateTime? endOfDay, TodayManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(endOfDay, ct)));
         api.MapGet("/job-search/latest", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.LatestAsync(ct)));
         // A preview of interview preparation for a visitor (a free try session): from a job description, or a role, skill or topic.
         api.MapPost("/interview-prep/preview", async (PrepPreviewRequest? body, InterviewPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PreviewAsync(body, ct)))
@@ -198,6 +208,9 @@ public static class PositionEndpoints
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 
         // Where the person's application stands. Their own record.
+        // "You said you sent it": the person's word that they sent the stored reply, with its date. Nothing is sent from here.
+        g.MapPut("/{id:guid}/reply/sent", async (Guid id, SetReplySentRequest? body, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.SetSentAsync(id, body, ct)));
+
         g.MapPut("/{id:guid}/stage", async (Guid id, SetStageRequest? body, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.SetStageAsync(id, body, ct)));
         g.MapPut("/{id:guid}/page-target", async (Guid id, SetPageTargetRequest body, JobResumeManager svc, CancellationToken ct) =>
             Results.Ok(await svc.SetPageTargetAsync(id, body.Pages, ct)));

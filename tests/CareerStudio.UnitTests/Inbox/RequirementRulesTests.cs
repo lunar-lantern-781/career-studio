@@ -130,7 +130,7 @@ public class RequirementRulesTests
         var lead = new JobLead { Id = Guid.NewGuid(), Title = "Senior <b>.NET</b> Developer", Company = "Contoso & Co", Location = "Austin, TX", FromName = "Dana <script>", FromAddress = "dana@contoso.example" };
         var one = MailDigest.Build("avery@example.test", "https://app.example.test/", [lead], new Dictionary<Guid, IReadOnlyList<string>> { [lead.Id] = ["C#", "Azure"] });
         Assert.Equal(("avery@example.test", "1 new job requirement in your email"), (one.To, one.Subject));
-        Assert.Contains("https://app.example.test/job-emails", one.TextBody);
+        Assert.Contains("https://app.example.test/jobs#email", one.TextBody);
         Assert.Contains("Names your skills: C#, Azure", one.TextBody);
         Assert.Contains("Senior &lt;b&gt;.NET&lt;/b&gt; Developer", one.HtmlBody);
         Assert.Contains("Contoso &amp; Co", one.HtmlBody);

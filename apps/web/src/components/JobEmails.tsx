@@ -276,11 +276,11 @@ export function JobEmails({ onNewCount }: { onNewCount?: (count: number) => void
             <p className="hint mail-bar-note">
               {anySource ? (
                 <>
-                  Gmail is not connected. <Link href="/settings#email">Set it up in Settings, Email</Link>.
+                  Gmail is not connected. <Link href="/me/email">Set it up in Settings, Email</Link>.
                 </>
               ) : (
                 <>
-                  No email is set up here. <Link href="/settings#email">Open Settings, Email</Link>.
+                  No email is set up here. <Link href="/me/email">Open Settings, Email</Link>.
                 </>
               )}
             </p>

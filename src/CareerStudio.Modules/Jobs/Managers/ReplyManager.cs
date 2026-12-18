@@ -54,10 +54,32 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
         var position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
         var stored = position.ReplyJson is null ? null : JsonSerializer.Deserialize<StoredReply>(position.ReplyJson, Json);
         var source = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, positionId, ct);
-        if (stored is null) return new PositionReplyDto(position.RecruiterEmail, null) { SourceEmail = source };
+        var sentAt = position.ReplySentAt is { } sent ? DateTime.SpecifyKind(sent, DateTimeKind.Utc) : (DateTime?)null;
+        if (stored is null) return new PositionReplyDto(position.RecruiterEmail, null) { SourceEmail = source, SentAt = sentAt };
         var resume = await ResumeForAsync(position, ct);
         return new PositionReplyDto(position.RecruiterEmail, new ReplyDto(stored.Subject, stored.Body, stored.To, stored.ToFill, stored.Warnings, stored.Method, stored.Model,
-            DateTime.SpecifyKind(stored.CreatedAt, DateTimeKind.Utc), resume?.Id, resume?.Name)) { SourceEmail = source };
+            DateTime.SpecifyKind(stored.CreatedAt, DateTimeKind.Utc), resume?.Id, resume?.Name)) { SourceEmail = source, SentAt = sentAt };
+    }
+
+    /// <summary>
+    /// "You said you sent it": the person says they sent the stored reply (or takes that back). Only their word is kept, with the
+    /// date they give (now if none); nothing is sent from here. There must be a stored reply to say it of.
+    /// </summary>
+    public async Task<PositionReplyDto> SetSentAsync(Guid positionId, SetReplySentRequest? request, CancellationToken ct)
+    {
+        if (request?.Sent is null) throw ValidationFailedException.For("sent", "Say whether you sent it.");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        if (position.ReplyJson is null) throw new StateConflictException("no_reply", "There is no reply for this job yet. Write one first.");
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (request.Sent == true)
+        {
+            var on = request.On is { } given ? (given.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(given, DateTimeKind.Utc) : given.ToUniversalTime()) : now;
+            if (on > now.AddDays(1) || on < now.AddYears(-2)) throw ValidationFailedException.For("on", "Give the day you sent it: within the last two years, and not a day that has not come yet.");
+            position.ReplySentAt = on;
+        }
+        else position.ReplySentAt = null;
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(positionId, ct);
     }
 
     /// <summary>Writes a reply for the position and keeps it (with the recruiter's email, if one was given) in place of any earlier one.</summary>

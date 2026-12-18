@@ -152,4 +152,13 @@ public class TailoringAdjustRulesTests
         Entry(resume, "job").Bullets.RemoveAt(1);
         Assert.True(TailoringRules.WasTakenOut(resume, Rewrite()));
     }
+
+    [Theory]
+    [InlineData("saved", false, "saved")]
+    [InlineData("saved", true, "tailored")]
+    [InlineData("applied", true, "applied")]
+    [InlineData("interviewing", false, "interviewing")]
+    [InlineData("closed", true, "closed")]
+    public void Tailored_is_shown_only_for_a_saved_job_with_a_tailored_resume(string stage, bool tailored, string expected) =>
+        Assert.Equal(expected, CareerStudio.Modules.Jobs.DataObjects.PositionStages.Pipeline(stage, tailored));
 }

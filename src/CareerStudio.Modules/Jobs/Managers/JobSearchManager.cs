@@ -108,7 +108,8 @@ public sealed class JobSearchManager(
         var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == key, ct);
         if (kept is null || kept.FetchedAt <= Now.AddHours(-LatestHours)) return new JobLatestDto(true, true, [], null, defaults.SearchesLeftToday, 0);
         var listings = ReadKept(kept.ResultsJson).Listings;
-        var newest = Rank(listings, await SkillsAsync(ct)).OrderByDescending(j => j.PostedAt ?? DateTime.MinValue).Take(LatestCount).ToList();
+        var dismissed = await DismissedIdsAsync(ct);
+        var newest = Rank(listings.Where(j => !dismissed.Contains(j.Id)).ToList(), await SkillsAsync(ct)).OrderByDescending(j => j.PostedAt ?? DateTime.MinValue).Take(LatestCount).ToList();
         return new JobLatestDto(true, true, newest, Utc(kept.FetchedAt), defaults.SearchesLeftToday, listings.Count);
     }
 
@@ -239,6 +240,7 @@ public sealed class JobSearchManager(
         if (row is null) db.Set<JobSearchResult>().Add(row = new JobSearchResult { QueryKey = key });
         row.ResultsJson = JsonSerializer.Serialize(found, Json);
         row.FetchedAt = Now;
+        await IndexListingsAsync(key, found, ct);
         // What was kept and is long out of date goes, so the table stays small.
         var old = Now.AddDays(-2);
         await db.Set<JobSearchResult>().Where(r => r.FetchedAt < old).ExecuteDeleteAsync(ct);
@@ -310,6 +312,7 @@ public sealed class JobSearchManager(
         if (row is null) db.Set<JobSearchResult>().Add(row = new JobSearchResult { QueryKey = key });
         row.ResultsJson = JsonSerializer.Serialize(found, Json);
         row.FetchedAt = Now;
+        await IndexListingsAsync(key, found, ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -483,6 +486,142 @@ public sealed class JobSearchManager(
     private static JobListingDto ToDto(JobListing j, IReadOnlyList<string> matched, int top) =>
         new(j.Id, j.Title, j.Company, j.Location, j.Remote, j.PostedAt is { } at ? Utc(at) : null, j.Source, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, matched, top,
             j.Sources ?? (j.Source is null ? [] : [j.Source]), j.Direct ? [.. JobCategories.For(j), JobCategories.Employer] : JobCategories.For(j), j.Direct) { Contacts = j.Contacts };
+
+    // ---- Listings opened and listings dismissed (flow v2) ----
+
+    /// <summary>How many unkept snapshots a person keeps: past it the least recently opened go.</summary>
+    public const int MaxSnapshots = 200;
+    public const int MaxSnapshotChars = 30_000;
+    private IQueryable<JobListingSnapshot> MySnapshots => db.Set<JobListingSnapshot>().Where(s => s.UserId == currentUser.UserId);
+
+    private static string ListingKey(string? id)
+    {
+        var text = (id ?? "").Trim();
+        if (text.Length is 0 or > 120 || text.Any(c => char.IsControl(c) || c is '"' or '\\'))
+            throw ValidationFailedException.For("id", "That is not a listing.");
+        return text;
+    }
+
+    /// <summary>The listing as the person's profile compares it, from what is found now: kept search results, or an employer's own board.</summary>
+    private async Task<JobListing?> FindLiveAsync(string id, CancellationToken ct, bool haveSnapshot = false)
+    {
+        if (id.StartsWith("cs-", StringComparison.Ordinal) && Guid.TryParseExact(id[3..], "N", out var jobId))
+        {
+            var job = await db.Set<InventoryJob>().AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId && j.Active && db.Set<Employer>().Any(e => e.Id == j.EmployerId && e.Enabled), ct);
+            if (job is null) return null;
+            var from = $"{job.Company} careers";
+            return new JobListing(id, job.Title, job.Company, job.Location, job.Remote, job.PostedAt, from, job.ApplyUrl, job.Description, job.EmploymentType, job.Salary, [from], Direct: true);
+        }
+        // 1. By the index of which kept results hold the listing (an indexed lookup).
+        var rows = await db.Set<JobSearchResult>().AsNoTracking()
+            .Where(r => db.Set<JobSearchListing>().Any(l => l.QueryKey == r.QueryKey && l.ListingId == id)).OrderByDescending(r => r.FetchedAt).Take(20).ToListAsync(ct);
+        var found = rows.Select(r => ReadKept(r.ResultsJson).Listings.FirstOrDefault(j => j.Id == id)).FirstOrDefault(j => j is not null);
+        if (found is not null || rows.Count > 0) return found;
+        // 2. A listing this person has opened before is never searched for in the whole cache: if it is not in the index it is no longer listed.
+        if (haveSnapshot) return null;
+        // 3. Results kept before the index existed: the full scan, only for a first open that the index could not answer.
+        var old = await db.Set<JobSearchResult>().AsNoTracking().Where(r => r.ResultsJson.Contains("\"" + id + "\"")).OrderByDescending(r => r.FetchedAt).Take(20).ToListAsync(ct);
+        return old.Select(r => ReadKept(r.ResultsJson).Listings.FirstOrDefault(j => j.Id == id)).FirstOrDefault(j => j is not null);
+    }
+
+    /// <summary>Notes which listings a kept result holds (replacing what was noted for it before), so FindLiveAsync can look one up by id.</summary>
+    private async Task IndexListingsAsync(string key, JobSearchPage found, CancellationToken ct)
+    {
+        await db.Set<JobSearchListing>().Where(l => l.QueryKey == key).ExecuteDeleteAsync(ct);
+        foreach (var id in found.Listings.Select(j => j.Id).Where(i => !string.IsNullOrEmpty(i) && i.Length <= 120).Distinct(StringComparer.Ordinal))
+            db.Set<JobSearchListing>().Add(new JobSearchListing { QueryKey = key, ListingId = id });
+    }
+
+    private static string Capped(JobListing listing)
+    {
+        var json = JsonSerializer.Serialize(listing, Json);
+        if (json.Length <= MaxSnapshotChars) return json;
+        var room = Math.Max(0, listing.Description.Length - (json.Length - MaxSnapshotChars) - 200);
+        return JsonSerializer.Serialize(listing with { Description = listing.Description[..room] }, Json);
+    }
+
+    private async Task<JobListingSnapshot> StoreSnapshotAsync(JobListingSnapshot? snapshot, string id, JobListing live, CancellationToken ct)
+    {
+        var now = Now;
+        if (snapshot is null)
+        {
+            db.Set<JobListingSnapshot>().Add(snapshot = new JobListingSnapshot { Id = Guid.CreateVersion7(), UserId = currentUser.UserId, ListingId = id, ListingJson = Capped(live), CapturedAt = now, LastOpenedAt = now });
+            // Only so many are kept: the ones opened longest ago and neither kept as jobs nor marked "not for me" go (a mark is never evicted).
+            var extra = await MySnapshots.CountAsync(ct) + 1 - MaxSnapshots;
+            if (extra > 0)
+            {
+                var old = await MySnapshots.Where(s => s.PositionId == null && s.DismissedAt == null).OrderBy(s => s.LastOpenedAt).Take(extra).ToListAsync(ct);
+                db.Set<JobListingSnapshot>().RemoveRange(old);
+            }
+        }
+        else if (snapshot.PositionId is null) snapshot.ListingJson = Capped(live);
+        snapshot.LastOpenedAt = now;
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Opens a listing: the stored copy is made on first open (and refreshed while the listing is found and not yet a job), so the
+    /// page still opens after the service stops listing it. It creates no job; a job is made when the person acts on it.
+    /// </summary>
+    public async Task<ListingViewDto> OpenListingAsync(string? id, CancellationToken ct)
+    {
+        RequireAccount();
+        var key = ListingKey(id);
+        var snapshot = await MySnapshots.FirstOrDefaultAsync(s => s.ListingId == key, ct);
+        var live = await FindLiveAsync(key, ct, haveSnapshot: snapshot is not null);
+        if (live is null && snapshot is null) throw new NotFoundException("Listing");
+        if (live is not null) snapshot = await StoreSnapshotAsync(snapshot, key, live, ct);
+        else snapshot!.LastOpenedAt = Now;
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException) when (live is not null)
+        {
+            // Opened twice at the same moment: the other call stored it, which is all that was wanted.
+            db.ChangeTracker.Clear();
+            snapshot = await MySnapshots.AsNoTracking().FirstAsync(s => s.ListingId == key, ct);
+        }
+        return await ViewAsync(snapshot!, live, ct);
+    }
+
+    private async Task<ListingViewDto> ViewAsync(JobListingSnapshot snapshot, JobListing? live, CancellationToken ct)
+    {
+        var listing = live ?? JsonSerializer.Deserialize<JobListing>(snapshot.ListingJson, Json) ?? throw new NotFoundException("Listing");
+        // A job that has since been deleted no longer holds the listing.
+        if (snapshot.PositionId is { } kept && !await db.Positions.AnyAsync(p => p.Id == kept && p.UserId == currentUser.UserId, ct))
+        {
+            snapshot.PositionId = null;
+            await db.SaveChangesAsync(ct);
+        }
+        var dto = Rank([listing], await SkillsAsync(ct))[0];
+        return new ListingViewDto(dto, Utc(snapshot.CapturedAt), live is null, snapshot.PositionId, snapshot.DismissedAt is { } at ? Utc(at) : null);
+    }
+
+    /// <summary>"Not for me" on a listing that is not a job: it is hidden from what is new, and can be brought back. A kept job is closed or deleted instead.</summary>
+    public async Task<ListingViewDto> DismissListingAsync(string? id, bool dismissed, CancellationToken ct)
+    {
+        RequireAccount();
+        var key = ListingKey(id);
+        var snapshot = await MySnapshots.FirstOrDefaultAsync(s => s.ListingId == key, ct);
+        if (snapshot is null)
+        {
+            var live = await FindLiveAsync(key, ct) ?? throw new NotFoundException("Listing");
+            snapshot = await StoreSnapshotAsync(null, key, live, ct);
+        }
+        if (snapshot.PositionId is { } kept && await db.Positions.AnyAsync(p => p.Id == kept && p.UserId == currentUser.UserId, ct))
+            throw new StateConflictException("listing_kept", "This job is in your list. Close it or delete it there.");
+        snapshot.DismissedAt = dismissed ? Now : null;
+        await db.SaveChangesAsync(ct);
+        return await ViewAsync(snapshot, null, ct);
+    }
+
+    /// <summary>The ids of the listings this person said "not for me" to, so the page can leave them out.</summary>
+    public async Task<IReadOnlyList<string>> DismissedAsync(CancellationToken ct)
+    {
+        RequireAccount();
+        return [.. await DismissedIdsAsync(ct)];
+    }
+
+    internal async Task<HashSet<string>> DismissedIdsAsync(CancellationToken ct) =>
+        (await MySnapshots.AsNoTracking().Where(s => s.DismissedAt != null && s.PositionId == null).Select(s => s.ListingId).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
 
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
 

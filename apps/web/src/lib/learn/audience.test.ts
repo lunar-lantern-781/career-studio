@@ -53,10 +53,10 @@ describe("courses, chosen for a person", () => {
 
   it("every course says who it is for, and a project manager's skills lead to lessons", () => {
     for (const course of COURSES) expect([course.key, course.audience.length > 0]).toEqual([course.key, true]);
-    expect(learnLinkFor("Risk Management")?.href).toBe("/learn/project-management/pm-risk");
-    expect(learnLinkFor("Stakeholder management")?.href).toBe("/learn/project-management/pm-stakeholders");
-    expect(learnLinkFor("Critical Path Method")?.href).toBe("/learn/project-management/pm-critical-path");
-    expect(learnLinkFor("Project Management")).toEqual({ href: "/learn/project-management", label: "Course: Project management" });
-    expect(learnLinkFor("PMP")?.href).toBe("/learn/project-management");
+    expect(learnLinkFor("Risk Management")?.href).toBe("/prepare/learn/project-management/pm-risk");
+    expect(learnLinkFor("Stakeholder management")?.href).toBe("/prepare/learn/project-management/pm-stakeholders");
+    expect(learnLinkFor("Critical Path Method")?.href).toBe("/prepare/learn/project-management/pm-critical-path");
+    expect(learnLinkFor("Project Management")).toEqual({ href: "/prepare/learn/project-management", label: "Course: Project management" });
+    expect(learnLinkFor("PMP")?.href).toBe("/prepare/learn/project-management");
   });
 });

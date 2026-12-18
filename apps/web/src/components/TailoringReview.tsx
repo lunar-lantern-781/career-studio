@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useId, useRef, useState } from "react";
+import { cleanWording, isEditable, limitFor, nearLimit, wordingProblem } from "@/lib/pointEdit";
 import { arrangeChanges, changeTypeLabel, claimsUnstatedSkill, listOf, type ChangeGroup, type Tailoring, type TailoringChange } from "@/lib/jobs";
 
 interface Props {
@@ -11,6 +13,108 @@ interface Props {
   onToggle?: (ids: string[], on: boolean) => void;
   /** After the resume is made: the same list, to put a point back or take it out (Adjust). Nothing is waiting for an answer, and the words say so. */
   adjusting?: boolean;
+  /** The person's own wording for some changes, kept here until Create (id to text). Editing is offered only while changes are being chosen. */
+  edits?: Record<string, string>;
+  onEdit?: (id: string, text: string | null) => void;
+  /** A reason the server gave for a change's wording, shown on its row. */
+  editErrors?: Record<string, string>;
+  /** Says "Edited" and the like to a screen reader (the page's own live region). */
+  announce?: (message: string) => void;
+}
+
+/**
+ * One point's wording, in place: an Edit button, a text box with Save and Cancel, and (once edited) "Use the suggestion". Save keeps the text in
+ * the page until Create; Esc cancels; focus goes to the box, and back to the button when it closes. Plain buttons: Create is the filled one.
+ */
+function PointEditor({ change, current, edited, error, onSave, onRevert }: { change: TailoringChange; current: string; edited: boolean; error?: string; onSave: (text: string) => void; onRevert: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(current);
+  const [problem, setProblem] = useState<string | null>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const id = useId();
+  useEffect(() => {
+    if (open) area.current?.focus();
+    else if (wasOpen.current) button.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  const where = change.where ? ` at ${change.where}` : "";
+  const length = cleanWording(draft, change).length;
+  const close = () => {
+    setOpen(false);
+    setProblem(null);
+  };
+  if (!open)
+    return (
+      <div className="rv-edit">
+        <button ref={button} type="button" className="btn btn-sm btn-quiet" aria-label={`Edit this point${where}`} onClick={() => { setDraft(current); setOpen(true); }} data-testid={`edit-${change.id}`}>
+          Edit
+        </button>
+        {edited && (
+          <button type="button" className="btn btn-sm btn-quiet" onClick={onRevert} data-testid={`revert-${change.id}`}>
+            Use the suggestion<span className="sr-only">{where}</span>
+          </button>
+        )}
+        {error && (
+          <p className="field-msg error" role="alert">
+            <span className="tag">Error:</span> {error}
+          </p>
+        )}
+      </div>
+    );
+  return (
+    <form
+      className="rv-edit rv-editing"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const found = wordingProblem(draft, change);
+        if (found) return setProblem(found);
+        onSave(cleanWording(draft, change));
+        close();
+      }}
+    >
+      <label htmlFor={id}>Your wording{where}</label>
+      <textarea
+        id={id}
+        ref={area}
+        className="textarea"
+        rows={change.type === "rewrite_summary" ? 5 : 3}
+        value={draft}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={problem ? `${id}-help ${id}-error` : `${id}-help`}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setProblem(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          }
+        }}
+        data-testid={`edit-text-${change.id}`}
+      />
+      <p id={`${id}-help`} className="hint">
+        {nearLimit(length, change) ? <span data-testid="edit-counter">{length.toLocaleString("en-US")} of {limitFor(change).toLocaleString("en-US")} characters. </span> : null}
+        Used in place of the suggestion when the resume is made; the suggestion is kept.
+      </p>
+      {problem && (
+        <p id={`${id}-error`} className="field-msg error" role="alert">
+          <span className="tag">Error:</span> {problem}
+        </p>
+      )}
+      <div className="rv-edit-actions">
+        <button type="submit" className="btn btn-sm" data-testid={`edit-save-${change.id}`}>
+          Save
+        </button>
+        <button type="button" className="btn btn-sm btn-quiet" onClick={close} data-testid={`edit-cancel-${change.id}`}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
 }
 
 /**
@@ -19,9 +123,34 @@ interface Props {
  * 2. wording changes, grouped by where they apply, each one line that opens to the before and after;
  * 3. skills from their profile; 4. points taken out to keep to the pages.
  */
-export function TailoringReview({ tailoring, selected, answered = [], onToggle, adjusting = false }: Props) {
+export function TailoringReview({ tailoring, selected, answered = [], onToggle, adjusting = false, edits = {}, onEdit, editErrors = {}, announce }: Props) {
   const groups = arrangeChanges(tailoring);
   const editable = onToggle !== undefined;
+  // Wording can be changed while the changes are being chosen, not after the resume is made.
+  const canEdit = editable && !adjusting && onEdit !== undefined;
+  const wordsOf = (c: TailoringChange) => edits[c.id] ?? c.after;
+  const isEdited = (c: TailoringChange) => (edits[c.id] !== undefined && edits[c.id] !== c.after) || c.edited === true;
+  const editedTag = (c: TailoringChange) => (isEdited(c) ? <span className="badge edited" data-testid={`edited-${c.id}`}>Edited</span> : null);
+  const editor = (c: TailoringChange) =>
+    canEdit && isEditable(c) ? (
+      <PointEditor
+        change={c}
+        current={wordsOf(c)}
+        edited={edits[c.id] !== undefined && edits[c.id] !== c.after}
+        error={editErrors[c.id]}
+        onSave={(text) => {
+          // Equal to the suggestion is not an edit. Saving also ticks the change: the person has just worked on it.
+          onEdit!(c.id, text === c.after ? null : text);
+          // A new point also needs its answer: an edit says yes.
+          if (!selected.includes(c.id) || c.type === "add_bullet") onToggle!([c.id], true);
+          announce?.(text === c.after ? "Back to the suggestion." : `Edited. Your wording is used for this point${c.where ? ` at ${c.where}` : ""}.`);
+        }}
+        onRevert={() => {
+          onEdit!(c.id, null);
+          announce?.("Back to the suggestion.");
+        }}
+      />
+    ) : null;
   const isOn = (c: TailoringChange) => (editable ? selected.includes(c.id) : c.decision === "accepted");
   const count = (changes: TailoringChange[]) => `${changes.filter(isOn).length} of ${changes.length} ${adjusting ? "used" : editable ? "selected" : "used"}`;
   const flat = (list: ChangeGroup[]) => list.flatMap((g) => g.changes);
@@ -144,7 +273,9 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle, 
                   <li key={c.id} className={`rv-row${isOn(c) ? " on" : ""}${editable && !answered.includes(c.id) ? " is-waiting" : ""}`}>
                     {!editable && <Mark change={c} label={`Add this point to ${group.where}: ${c.after}`} />}
                     <div className="rv-body">
-                      <p className="rv-text">{c.after}</p>
+                      <p className="rv-text">
+                        {wordsOf(c)} {editedTag(c)}
+                      </p>
                       {claimsUnstatedSkill(c) && (
                         <p className="rv-claim">
                           <span className="rv-tag">confirm</span> This says you used {listOf(c.unstated ?? [])} in this position, which your resume does not
@@ -153,6 +284,7 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle, 
                       )}
                       {c.reason && <p className="rv-why">{c.reason}</p>}
                       {editable && <Answer change={c} where={group.where} />}
+                      {editor(c)}
                     </div>
                   </li>
                 ))}
@@ -182,7 +314,7 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle, 
                     <details className="rv-body rv-details">
                       <summary>
                         <span className="rv-kind">{changeTypeLabel(c.type)}</span>
-                        <span className="rv-text clamp">{c.after}</span>
+                        <span className="rv-text clamp">{wordsOf(c)}</span> {editedTag(c)}
                       </summary>
                       <dl className="change-diff">
                         <div>
@@ -190,12 +322,14 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle, 
                           <dd className="description-text">{c.before}</dd>
                         </div>
                         <div>
-                          <dt>Proposed</dt>
-                          <dd className="description-text">{c.after}</dd>
+                          <dt>{isEdited(c) ? "Your wording" : "Proposed"}</dt>
+                          <dd className="description-text">{wordsOf(c)}</dd>
                         </div>
                       </dl>
                       {c.reason && <p className="rv-why">Why: {c.reason}</p>}
+                      {isEdited(c) && c.suggested && <p className="rv-why">Suggested: {c.suggested}</p>}
                     </details>
+                    {editor(c) && <div className="rv-edit-wrap">{editor(c)}</div>}
                   </li>
                 ))}
               </ul>

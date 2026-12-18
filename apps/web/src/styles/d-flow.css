@@ -1,0 +1,135 @@
+@layer screens {
+/* ==================================================================================================
+   Flow v2 (Sprint 04): the four places, the count on Today, the strip of links between the parts of a place, and Me.
+   Tokens only. Targets are 44px on a phone.
+   ================================================================================================== */
+
+/* The count on Today: the only count in the bar. It sits on the corner of the icon on a phone and after the word on a wide screen. */
+.shell-nav a {
+  position: relative;
+}
+.shell-nav a[data-count]::after {
+  content: attr(data-count);
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--butter);
+  color: var(--butter-ink);
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1;
+}
+@media (max-width: 760px) {
+  .shell-nav a[data-count]::after {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 6px);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+  .shell-nav a {
+    min-height: 56px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+}
+
+/* The parts of a place that are pages of their own (Jobs: Mine, From your email, Search; Prepare: Interviews, Learn): links in a pill track. */
+.place-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 var(--s-4);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+.place-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  font-weight: 650;
+  text-decoration: none;
+}
+.place-nav a:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.place-nav a[aria-current="page"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
+}
+@media (max-width: 760px) {
+  .place-nav a {
+    min-height: 44px;
+  }
+}
+
+/* Me: the index of the person's things and settings. */
+.me-index {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 640px;
+}
+.me-group {
+  display: grid;
+  gap: var(--s-2);
+}
+.me-group h2 {
+  margin: 0;
+  font-size: var(--t-sm);
+  color: var(--text-2);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.me-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow: hidden;
+}
+.me-list li + li {
+  border-top: 1px solid var(--line);
+}
+.me-list a,
+.me-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: 56px;
+  padding: 0 var(--s-4);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.me-list a:hover,
+.me-list button:hover {
+  background: var(--surface-2);
+}
+.me-list .me-hint {
+  color: var(--text-2);
+  font-weight: 500;
+  font-size: var(--t-sm);
+}
+}

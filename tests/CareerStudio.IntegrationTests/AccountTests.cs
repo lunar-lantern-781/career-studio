@@ -293,6 +293,13 @@ public class DeleteAccountTests(EmailAccountsFactory factory) : IClassFixture<Em
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/job-search?keywords=Delete%20Engineer")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.SendJsonAsync(HttpMethod.Post, "/api/v1/learning/run", new { language = "csharp", code = "System.Console.WriteLine(15);" })).StatusCode);
         var (id, otherId) = (await IdOfAsync(email), await IdOfAsync(otherEmail));
+        // An opened listing is kept for each of them; it goes with the account (it hangs off the user row).
+        foreach (var owner in new[] { id, otherId })
+            await factory.WithDbAsync(async db =>
+            {
+                db.Set<CareerStudio.Modules.Jobs.DataObjects.JobListingSnapshot>().Add(new() { Id = Guid.CreateVersion7(), UserId = owner, ListingId = "x-1", ListingJson = "{}", CapturedAt = DateTime.UtcNow, LastOpenedAt = DateTime.UtcNow });
+                return await db.SaveChangesAsync();
+            });
         var before = await RowsKeptForAsync(id);
         var otherBefore = await RowsKeptForAsync(otherId);
         Assert.True(before >= 6, $"only {before} rows were made for the account");

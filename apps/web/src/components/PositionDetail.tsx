@@ -7,23 +7,26 @@ import { Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, stageOf, type ClientBrief, type JobAnalysis, type Position, type Requirement, type Stage, type Tailoring } from "@/lib/jobs";
-import { cameFromEmail, isBlock, nextAction, partFromHash, type BlockId, type PartId } from "@/lib/jobPage";
+import { TAB_IDS, cameFromEmail, defaultTab, nextCard, partFromHash, pipelineOf, tabLabel, type CardAction, type TabId } from "@/lib/jobPage";
 import type { InterviewPrep as Prep } from "@/lib/prep";
 import { AppShell } from "./AppShell";
-import { JobNextSteps } from "./JobNextSteps";
 import { JobRecruiters } from "./network/JobRecruiters";
 import { useSession } from "./Session";
 import { BackLink, TrailTitle } from "./BackLink";
 import { forgetPath } from "@/lib/navTrail";
+import { invalidateNeeds } from "@/lib/needs";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
-import { JobPrepBlock, JobResumeBlock } from "./JobBlocks";
+import { Menu } from "./Menu";
 import { useWide } from "./useWide";
 import { InterviewPrep } from "./InterviewPrep";
 import { JobReply } from "./JobReply";
 import { TailoringPanel } from "./TailoringPanel";
 import { Says } from "./Says";
 import { MatchRing } from "./MatchRing";
+import { StageTrack } from "./job/StageTrack";
+import { NextStepCard } from "./job/NextStepCard";
+import { JobSide } from "./job/JobSide";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
 type RunState = { kind: "idle" } | { kind: "running" } | { kind: "error"; message: string; needsProfile: boolean };
@@ -87,32 +90,21 @@ function RequirementList({
   );
 }
 
-/**
- * The parts of a job's page. Resume, Reply and People are blocks; on a wide screen they stand side by side under one "Overview" tab
- * (with the Interview prep summary), on a phone each is a tab of its own. Match, Tailor, Interview prep, Job description and
- * Email are the deep views, tabs everywhere.
- */
-const PHONE_TABS: { id: PartId; label: string }[] = [
-  { id: "resume", label: "Resume" },
-  { id: "reply", label: "Reply" },
-  { id: "people", label: "People" },
-  { id: "prepare", label: "Interview prep" },
-  { id: "match", label: "Match" },
-  { id: "tailor", label: "Tailor" },
-  { id: "description", label: "Job description" },
-  { id: "email", label: "Email" },
-];
-const WIDE_TABS: { id: string; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "match", label: "Match" },
-  { id: "tailor", label: "Tailor" },
-  { id: "prepare", label: "Interview prep" },
-  { id: "description", label: "Job description" },
-  { id: "email", label: "Email" },
-];
-type TabId = PartId;
+/** The site a posting is on, in words: its own name where the listing gave one, else the address without "www.". */
+function siteOf(position: Position): string | null {
+  const named = position.source?.trim();
+  if (named) return named;
+  try {
+    return position.applyUrl ? new URL(position.applyUrl).hostname.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+}
 
-/** One position: its description, and how it compares with the profile. */
+/**
+ * One job, one page (flow v2): the title and where it came from, the next step with its one filled button, the stage track (the only place a
+ * status is changed by hand), then five tabs (Job, Resume, Reply or Note, People, Prep) with, on a wide screen, a side column beside them.
+ */
 export function PositionDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -127,23 +119,19 @@ export function PositionDetail() {
   const confirmRecent = useRef(params.get("recent") === "1").current;
   // Arriving from "Prepare for the interview" on a listing: the preparation is made on arrival if there is none.
   const autoPrepare = useRef(params.get("prepare") === "1").current;
-  // Arriving to tailor (from the new-job form) opens Tailor; otherwise Match, until it is known that changes
-  // were already proposed, when Tailor is shown unless the person has chosen a tab themselves.
-  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "tailor" : autoPrepare ? "prepare" : "resume");
-  // The preparation starts on arrival when asked for in the address, and when "Prepare" is pressed in the Interview prep block.
+  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "resume" : autoPrepare ? "prep" : "job");
+  // The preparation starts on arrival when asked for in the address, and when the next step says to start it.
   const [startPrep, setStartPrep] = useState(autoPrepare);
-  const tabChosen = useRef(false);
+  // The address already named a part (arriving to tailor, to prepare): the stage does not choose over it.
+  const tabChosen = useRef(autoGenerate || Boolean(quick) || resumeUploadFailed || autoPrepare);
   const firstTailoring = useRef(true);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const choose = (next: TabId, focus = false) => {
     tabChosen.current = true;
     setTab(next);
-    // Kept in the address, so a reload or the Back button returns to the same part.
+    // Kept in the address, so a reload or the Back button returns to the same part (a tab change adds no step to the back arrow).
     window.history.replaceState(null, "", `#${next}`);
-    if (!focus) return;
-    // A block on a wide screen has no tab of its own: the block takes the focus. Otherwise the tab does.
-    if (wide && isBlock(next)) requestAnimationFrame(() => document.getElementById(`block-${next}`)?.focus());
-    else tabRefs.current[next]?.focus();
+    if (focus) requestAnimationFrame(() => tabRefs.current[next]?.focus());
   };
   useEffect(() => {
     const named = partFromHash(window.location.hash);
@@ -165,12 +153,17 @@ export function PositionDetail() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
-  // What the blocks and the next step are worked out from. undefined: still loading.
+  // What the next step and the track are worked out from. undefined: still loading.
   const [tailoring, setTailoring] = useState<Tailoring | null | undefined>(undefined);
   const [hasReply, setHasReply] = useState<boolean | undefined>(undefined);
   const [prep, setPrep] = useState<Prep | null | undefined>(undefined);
   const [stage, setStage] = useState<Stage>("saved");
+  const [stageBusy, setStageBusy] = useState(false);
+  const [stageProblem, setStageProblem] = useState<string | null>(null);
   const [adjustSignal, setAdjustSignal] = useState(0);
+  const [panelFilled, setPanelFilled] = useState(false);
+  const [proposeSignal, setProposeSignal] = useState(0);
+  const [writeSignal, setWriteSignal] = useState(0);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
 
@@ -182,8 +175,8 @@ export function PositionDetail() {
       .then((r) => {
         setLoad({ kind: "ready", position: r.data });
         setStage(stageOf(r.data));
-        // A job that came from an email opens on its reply, unless the address or a choice already named a part.
-        if (r.data.sourceEmail && !tabChosen.current) setTab("reply");
+        // The first part follows where the job stands, unless the address or a choice already named one.
+        if (!tabChosen.current) setTab(defaultTab(pipelineOf(r.data.stage ?? "saved", r.data.track?.pipeline === "tailored"), r.data.sourceEmail != null, false));
         setAnalysis(r.data.analysis);
         setBrief(r.data.clientBrief);
       })
@@ -194,9 +187,9 @@ export function PositionDetail() {
     return () => controller.abort();
   }, [id, reloadToken]);
 
-  // The preparation's size for the Interview prep block: asked for again whenever the person leaves the preparation itself.
+  // The preparation's size for the next step: asked for again whenever the person leaves the preparation itself.
   useEffect(() => {
-    if (tab === "prepare") return;
+    if (tab === "prep") return;
     const controller = new AbortController();
     api
       .getInterviewPrep(id, controller.signal)
@@ -205,7 +198,7 @@ export function PositionDetail() {
         if (!controller.signal.aborted) setPrep((p) => (p === undefined ? null : p));
       });
     return () => controller.abort();
-  }, [id, tab === "prepare"]);
+  }, [id, tab === "prep"]);
 
   useEffect(() => {
     if (focusResult.current && analysis) {
@@ -216,7 +209,7 @@ export function PositionDetail() {
 
   const analyze = async () => {
     if (run.kind === "running") return;
-    choose("match"); // the result, or what went wrong, is shown there
+    choose("job"); // the result, or what went wrong, is shown there
     setRun({ kind: "running" });
     setAnnouncement("Comparing the position with your profile…");
     try {
@@ -280,10 +273,63 @@ export function PositionDetail() {
     }
   };
 
+  /** Moves the job along the stage track (the only way a status is changed by hand). */
+  const moveStage = async (next: Stage | "reopen", on?: string) => {
+    if (stageBusy || load.kind !== "ready") return;
+    setStageBusy(true);
+    setStageProblem(null);
+    try {
+      const r = await api.setStage(id, next, on ?? null);
+      setLoad({ kind: "ready", position: { ...load.position, ...r.data } });
+      setStage(stageOf(r.data));
+      invalidateNeeds(); // the bar's count may have changed
+      setAnnouncement(next === "closed" ? "Not going ahead with this job." : next === "reopen" ? "Brought back." : `Moved to ${next === "interviewing" ? "Interview" : next}.`);
+    } catch (e) {
+      setStageProblem(`The stage was not changed. ${describeError(e)}`);
+    } finally {
+      setStageBusy(false);
+    }
+  };
+
+  const act = (action: CardAction) => {
+    switch (action.id) {
+      case "tailor":
+        choose("resume", true);
+        setProposeSignal((n) => n + 1);
+        break;
+      case "review":
+        choose("resume", true);
+        break;
+      case "write-reply":
+        choose("reply", true);
+        setWriteSignal((n) => n + 1);
+        break;
+      case "prep":
+        setStartPrep(true);
+        choose("prep", true);
+        break;
+      case "practise":
+        choose("prep", true);
+        break;
+      case "follow-up":
+        choose("people", true);
+        break;
+      case "applied-elsewhere":
+        void moveStage("applied");
+        break;
+      case "reopen":
+        void moveStage("reopen");
+        break;
+      default:
+        // apply, draft, download: links. Nothing to do here: their site or the draft opens, and nothing is sent or applied for the person.
+        break;
+    }
+  };
+
   if (load.kind !== "ready") {
     return (
       <AppShell>
-        <BackLink href="/jobs" to="My jobs" />
+        <BackLink href="/jobs" to="Jobs" />
         {load.kind === "loading" && (
           <div role="status" aria-busy="true" aria-label="Loading position">
             <div className="skeleton" />
@@ -317,90 +363,86 @@ export function PositionDetail() {
   const { position } = load;
   const split = analysis ? splitRequirements(analysis.requirements) : null;
   const email = position.sourceEmail ?? null;
-  const link = position.applyUrl && isWebLink(position.applyUrl);
-  const next = nextAction({ stage, tailoring, hasApplyLink: !!link, fromEmail: email !== null, hasReply, hasPrep: prep === undefined ? undefined : prep !== null });
-  // The one next step is shown with the blocks; the deep tabs have buttons of their own.
-  const blocksShown = isBlock(tab);
-  const tabValue = wide && blocksShown ? "overview" : tab;
-  const tabItems = (wide ? WIDE_TABS : PHONE_TABS.filter((t) => !(guest && t.id === "people"))).filter((t) => t.id !== "email" || email !== null);
-  const openPrep = (start: boolean) => {
-    if (start) setStartPrep(true);
-    choose("prepare", true);
-  };
-  const blockPanel = (id: BlockId) =>
-    wide ? {} : { role: "tabpanel" as const, id: `panel-${id}`, "aria-labelledby": `tab-${id}`, hidden: tab !== id };
+  const resumeId = tailoring?.status === "applied" ? (tailoring.tailoredResume?.id ?? null) : null;
+  const proposalWaiting = tailoring?.status === "proposed" && tailoring.changes.length > 0;
+  const pipeline = pipelineOf(stage, tailoring === undefined ? position.track?.pipeline === "tailored" : resumeId !== null);
+  const site = siteOf(position);
+  const card = nextCard({
+    pipeline,
+    fromEmail: email !== null,
+    hasReply,
+    hasDraft: email?.hasDraft === true,
+    applyUrl: position.applyUrl && isWebLink(position.applyUrl) ? position.applyUrl : null,
+    site,
+    proposalWaiting,
+    tailoredResumeId: resumeId,
+    hasPrep: prep === undefined ? undefined : prep !== null,
+    appliedAt: position.track?.appliedAt ?? null,
+    now: new Date(),
+  });
+  // One filled button on the page: when the tab on show has its own (Create and preview, Save while adjusting, Prepare), the next step is drawn plain.
+  const ownFilled = (tab === "resume" && panelFilled) || (tab === "prep" && prep === null);
+  const tabs = TAB_IDS.filter((t) => !(guest && t === "people"));
+  const tabNames = Object.fromEntries(TAB_IDS.map((t) => [t, tabLabel(t, email !== null)])) as Record<TabId, string>;
+  const source = email ? "Email" : position.applyUrl || position.source ? "Search" : "Pasted";
 
   return (
     <AppShell>
-      <BackLink href="/jobs" to="My jobs" />
+      <BackLink href="/jobs" to="Jobs" />
       <TrailTitle title={position.title} />
-      <div className="page-head">
-        <div>
-          <h1>{position.title}</h1>
-          <p className="muted">
+      <header className="job-top">
+        <div className="job-title">
+          <div className="job-title-row">
+            <h1>{position.title}</h1>
+            <Menu
+              label="More: not going ahead, delete"
+              items={[
+                ...(stage !== "closed" ? [{ label: "Not going ahead", onSelect: () => void moveStage("closed") }] : [{ label: "Undo: bring it back", onSelect: () => void moveStage("reopen") }]),
+                { label: "Delete this job", danger: true, onSelect: () => setConfirmDelete(true) },
+              ]}
+            >
+              <span aria-hidden="true">⋯</span>
+            </Menu>
+          </div>
+          <p className="muted job-meta">
             {position.clientName ? `${position.clientName} · ` : ""}
             {email ? cameFromEmail(email, relativeDay(email.receivedAt)) : `Added ${relativeDay(position.createdAt)}`}
           </p>
+          <p className="job-tags">
+            <span className="tag tag-line">{source}</span>
+            {analysis && <span className="tag t-mint">{analysis.matchScore}% match</span>}
+          </p>
         </div>
-        <div className="head-actions">
-          <button type="button" className="btn btn-sm btn-quiet" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
-            {run.kind === "running" ? "Analyzing…" : analysis ? "Analyze again" : "Analyze against my profile"}
-          </button>
-          <button type="button" className="btn btn-sm btn-quiet btn-danger" onClick={() => setConfirmDelete(true)}>
-            Delete
-          </button>
-        </div>
-      </div>
+        <NextStepCard card={card} busy={stageBusy} plain={ownFilled} onAct={act} />
+      </header>
+      {stageProblem && (
+        <p className="field-msg error" role="alert">
+          <span className="tag">Error:</span> {stageProblem}
+        </p>
+      )}
+      <StageTrack pipeline={pipeline} busy={stageBusy} hasDates={Boolean(position.track?.appliedAt || position.track?.interviewAt || position.track?.offerAt)} onSet={(s, on) => void moveStage(s, on)} />
 
-      <JobNextSteps
-        position={position}
-        stage={stage}
-        onStage={setStage}
-        next={blocksShown ? next : "none"}
-        onNext={(action) => (action === "prep" ? openPrep(true) : choose("tailor", true))}
-        announce={setAnnouncement}
-      />
+      <div className="job-cols">
+        <div className="job-main">
+          <Tabs
+            label="This job"
+            tabs={tabs.map((t) => ({ id: t, label: tabNames[t], note: t === "job" && analysis ? `${analysis.matchScore}%` : undefined }))}
+            value={tab}
+            onChange={(t) => choose(t as TabId)}
+            tabRef={(t, el) => {
+              tabRefs.current[t as TabId] = el;
+            }}
+            tabPrefix="tab"
+            panelPrefix="panel"
+          />
 
-      <Tabs
-        label="Parts of this job"
-        tabs={tabItems.map((t) => ({ id: t.id, label: t.label, note: t.id === "match" && analysis ? `${analysis.matchScore}%` : undefined }))}
-        value={tabValue}
-        onChange={(id) => choose(id === "overview" ? "resume" : (id as TabId))}
-        tabRef={(id, el) => {
-          tabRefs.current[id as TabId] = el;
-        }}
-        tabPrefix="tab"
-        panelPrefix="panel"
-      />
-
-      {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
-      <div
-        className={`job-blocks${email ? " is-email" : ""}`}
-        {...(wide ? { role: "tabpanel", id: "panel-overview", "aria-labelledby": "tab-overview", hidden: !blocksShown } : {})}
-      >
-        <div className="job-block block-resume" id="block-resume" tabIndex={-1} {...blockPanel("resume")}>
-          <JobResumeBlock position={position} tailoring={tailoring} onOpenTailor={() => choose("tailor", true)} onAdjust={() => {
-              setAdjustSignal((n) => n + 1);
-              choose("tailor", true);
-            }} />
-        </div>
-        <div className="job-block block-reply" id="block-reply" tabIndex={-1} {...blockPanel("reply")}>
-          <JobReply positionId={position.id} announce={setAnnouncement} primary={next === "reply"} onLoaded={setHasReply} />
-        </div>
-        {!guest && (
-          <div className="job-block block-people" id="block-people" tabIndex={-1} {...blockPanel("people")}>
-            {/* Looked for only when the part is on show (always, on a wide screen). */}
-            {(wide || tab === "people") && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} compact />}
-          </div>
-        )}
-        {wide && (
-          <div className="job-block block-prep">
-            <JobPrepBlock prep={prep} onOpen={openPrep} />
-          </div>
-        )}
-      </div>
-
-      <div className="profile tab-panel" role="tabpanel" id="panel-match" aria-labelledby="tab-match" hidden={tab !== "match"}>
+          {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
+          <div className="profile tab-panel" role="tabpanel" id="panel-job" aria-labelledby="tab-job" hidden={tab !== "job"}>
+            <div className="job-actions-row">
+              <button type="button" className="btn btn-sm btn-quiet" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
+                {run.kind === "running" ? "Analyzing…" : analysis ? "Analyze again" : "Analyze against my profile"}
+              </button>
+            </div>
         {run.kind === "error" && (
           <div className="notice error" role="alert">
             <div>
@@ -409,7 +451,7 @@ export function PositionDetail() {
             </div>
             {run.needsProfile && (
               <div className="actions">
-                <Link className="btn btn-sm" href="/profile">
+                <Link className="btn btn-sm" href="/me/profile">
                   Go to your profile
                 </Link>
               </div>
@@ -478,7 +520,7 @@ export function PositionDetail() {
                   <>
                     <p>
                       <strong>Do you have any of these?</strong> They were not found in your profile or resume. Tick the ones you really
-                      have and save: they are added to <Link href="/profile">your profile</Link> as skills and the match is worked out again.
+                      have and save: they are added to <Link href="/me/profile">your profile</Link> as skills and the match is worked out again.
                     </p>
                     <RequirementList
                       label="Requirements you are missing"
@@ -534,67 +576,7 @@ export function PositionDetail() {
           </section>
         )}
 
-      </div>
 
-      <div className="profile tab-panel" role="tabpanel" id="panel-tailor" aria-labelledby="tab-tailor" hidden={tab !== "tailor"}>
-        <JobResume
-          position={position}
-          announce={setAnnouncement}
-          uploadFailed={resumeUploadFailed}
-          onChange={(next) => setLoad({ kind: "ready", position: next })}
-        />
-
-        {quick === "done" && (
-          <div className="notice success" role="status">
-            <div>
-              <strong>Your tailored resume was created and downloaded as a Word file.</strong>
-              <p>What was changed is listed below. To choose the changes yourself, use Propose again.</p>
-            </div>
-          </div>
-        )}
-        {quick === "download" && (
-          <div className="notice warning" role="status">
-            <div>
-              <strong>Your tailored resume was created, but the file could not be downloaded.</strong>
-              <p>Download it from the section below.</p>
-            </div>
-          </div>
-        )}
-        {quick === "review" && (
-          <div className="notice warning" role="status">
-            <div>
-              <strong>The resume was not created automatically.</strong>
-              <p>The proposed changes are below: choose what to use and create it from there.</p>
-            </div>
-          </div>
-        )}
-
-        {/* Remounted when the resume changes: changes proposed from the other resume no longer apply. */}
-        <TailoringPanel
-          key={`${position.baseResume?.id ?? "none"}:${position.pageTarget ?? "same"}:${(position.experiences ?? []).map((e) => `${e.title}|${e.start}`).join(",")}`}
-          positionId={position.id}
-          announce={setAnnouncement}
-          autoPropose={autoGenerate}
-          confirmRecent={confirmRecent}
-          onAutoProposeStarted={() => {
-            setTab("tailor");
-            router.replace(`/jobs/${position.id}`);
-          }}
-          adjustSignal={adjustSignal}
-          onTailoring={(t) => {
-            setTailoring(t);
-            // Changes are waiting for a yes: a job opened on its own (not from an email, not by an address naming a part) opens on them.
-            if (!firstTailoring.current) return;
-            firstTailoring.current = false;
-            if (t?.status === "proposed" && !tabChosen.current && !position.sourceEmail) setTab("tailor");
-          }}        />
-      </div>
-
-      <div className="profile tab-panel" role="tabpanel" id="panel-prepare" aria-labelledby="tab-prepare" hidden={tab !== "prepare"}>
-        <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={startPrep} />
-      </div>
-
-      <div className="profile tab-panel" role="tabpanel" id="panel-description" aria-labelledby="tab-description" hidden={tab !== "description"}>
 
         {position.clientName && (
           <section className="card" aria-labelledby="client-heading">
@@ -667,36 +649,83 @@ export function PositionDetail() {
           {(position.keywords.length > 0 || position.notes) && <h3>Description</h3>}
           <p className="description-text">{position.description}</p>
         </section>
-      </div>
+          </div>
 
-      {email && (
-        <div className="profile tab-panel" role="tabpanel" id="panel-email" aria-labelledby="tab-email" hidden={tab !== "email"}>
-          <section className="card" aria-labelledby="email-heading">
-            <h2 id="email-heading">The email this job came from</h2>
-            <dl className="job-email-meta">
-              <div>
-                <dt>From</dt>
-                <dd>{email.fromName ? `${email.fromName} <${email.fromAddress}>` : email.fromAddress}</dd>
-              </div>
-              {email.replyTo && email.replyTo !== email.fromAddress && (
+          <div className="profile tab-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden={tab !== "resume"}>
+            {/* The set-up (which resume, how long, extra positions) is folded: the proposed changes and the one filled button show first. */}
+            <details className="job-setup" open={resumeUploadFailed || !position.baseResume} data-testid="tailor-setup">
+              <summary>
+                Set-up for this job <span className="muted">· {position.baseResume ? position.baseResume.name : "no resume chosen yet"}</span>
+              </summary>
+              <JobResume position={position} announce={setAnnouncement} uploadFailed={resumeUploadFailed} onChange={(next) => setLoad({ kind: "ready", position: next })} />
+            </details>
+
+            {quick === "done" && (
+              <div className="notice success" role="status">
                 <div>
-                  <dt>Replies go to</dt>
-                  <dd>{email.replyTo}</dd>
+                  <strong>Your tailored resume was created and downloaded as a Word file.</strong>
+                  <p>What was changed is listed below. To choose the changes yourself, use Propose again.</p>
                 </div>
-              )}
-              <div>
-                <dt>Subject</dt>
-                <dd>{email.subject || "No subject"}</dd>
               </div>
-              <div>
-                <dt>Received</dt>
-                <dd>{relativeDay(email.receivedAt)}</dd>
+            )}
+            {quick === "download" && (
+              <div className="notice warning" role="status">
+                <div>
+                  <strong>Your tailored resume was created, but the file could not be downloaded.</strong>
+                  <p>Download it from the section below.</p>
+                </div>
               </div>
-            </dl>
-            {email.body.trim() ? <p className="description-text">{email.body.trim()}</p> : <p className="muted">The text of this email can no longer be read.</p>}
-          </section>
+            )}
+            {quick === "review" && (
+              <div className="notice warning" role="status">
+                <div>
+                  <strong>The resume was not created automatically.</strong>
+                  <p>The proposed changes are below: choose what to use and create it from there.</p>
+                </div>
+              </div>
+            )}
+
+            {/* Remounted when the resume changes: changes proposed from the other resume no longer apply. */}
+            <TailoringPanel
+              key={`${position.baseResume?.id ?? "none"}:${position.pageTarget ?? "same"}:${(position.experiences ?? []).map((e) => `${e.title}|${e.start}`).join(",")}`}
+              positionId={position.id}
+              announce={setAnnouncement}
+              autoPropose={autoGenerate}
+              confirmRecent={confirmRecent}
+              onAutoProposeStarted={() => {
+                setTab("resume");
+                router.replace(`/jobs/${position.id}`);
+              }}
+              adjustSignal={adjustSignal}
+              proposeSignal={proposeSignal}
+              onFilled={setPanelFilled}
+              onTailoring={(t) => {
+                setTailoring(t);
+                // The first time it is known: changes waiting for a yes open the Resume tab, unless the address or a choice named a part.
+                if (!firstTailoring.current) return;
+                firstTailoring.current = false;
+                if (!tabChosen.current && t?.status === "proposed") setTab("resume");
+              }}
+            />
+          </div>
+
+          <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
+            <JobReply positionId={position.id} announce={setAnnouncement} writeSignal={writeSignal} onLoaded={setHasReply} />
+          </div>
+
+          {!guest && (
+            <div className="profile tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden={tab !== "people"}>
+              {/* Looked for only when the part is on show. */}
+              {tab === "people" && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} compact />}
+            </div>
+          )}
+
+          <div className="profile tab-panel" role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" hidden={tab !== "prep"}>
+            <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={startPrep} onPrep={setPrep} />
+          </div>
         </div>
-      )}
+        {wide && <JobSide position={position} tailoring={tailoring} fromEmail={email ? cameFromEmail(email, relativeDay(email.receivedAt)) : null} onPeople={guest ? undefined : () => choose("people", true)} />}
+      </div>
 
       <ConfirmDialog
         open={confirmDelete}

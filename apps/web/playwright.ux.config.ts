@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: [["list"]],
   timeout: 120_000,
   expect: { timeout: 10_000 },
-  use: { baseURL: "http://127.0.0.1:4107", trace: "off" },
+  use: { baseURL: `http://127.0.0.1:${process.env.UX_WEB_PORT ?? 4116}`, trace: "off" },
   outputDir: "./test-results-ux",
   projects: [
     { name: "setup", testMatch: /.*\.uxsetup\.ts/ },

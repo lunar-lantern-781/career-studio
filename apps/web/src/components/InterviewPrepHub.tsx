@@ -8,6 +8,7 @@ import { api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
 import { STAGE_LABELS, stageOf, type PositionForm, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
+import { PrepareNav } from "./PlaceNav";
 import { EMPTY_PREPARE, PrepareNew } from "./PrepareNew";
 import { useSession } from "./Session";
 import { Tabs } from "./Tabs";
@@ -38,7 +39,7 @@ export function InterviewPrepHub() {
   const visitor = session !== null && session.mode === "accounts" && !hasAccount(session);
   const ready = session !== null && !visitor;
   useEffect(() => {
-    if (visitor) router.replace("/find-jobs#prepare");
+    if (visitor) router.replace("/jobs/search#prepare");
   }, [visitor, router]);
 
   useEffect(() => {
@@ -68,6 +69,7 @@ export function InterviewPrepHub() {
 
   return (
     <AppShell>
+      <PrepareNav />
       <div className="page-head">
         <div>
           <h1>Interview prep</h1>

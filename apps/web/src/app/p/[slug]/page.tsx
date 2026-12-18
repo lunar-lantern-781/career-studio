@@ -44,7 +44,7 @@ export default async function Page({ params }: Props) {
       <PortfolioPage content={portfolio.content} design={portfolio.design} live />
       <footer className="pf-foot">
         <p>
-          Made with <Link href="/home">Career Studio</Link>
+          Made with <Link href="/today">Career Studio</Link>
         </p>
       </footer>
     </main>

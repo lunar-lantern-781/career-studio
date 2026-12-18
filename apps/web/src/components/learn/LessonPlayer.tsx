@@ -274,7 +274,7 @@ export function LessonPlayer() {
   if (info && course && lessonState === "failed")
     return (
       <AppShell>
-        <BackLink href={`/learn/${course.key}`} to={course.title} origin="none" />
+        <BackLink href={`/prepare/learn/${course.key}`} to={course.title} origin="none" />
         <div className="page-head">
           <h1>{info.title}</h1>
         </div>
@@ -306,12 +306,12 @@ export function LessonPlayer() {
   if (!lesson || !course)
     return (
       <AppShell>
-        <BackLink href={course ? `/learn/${course.key}` : "/learn"} to={course ? course.title : "Learn"} origin="none" />
+        <BackLink href={course ? `/prepare/learn/${course.key}` : "/prepare/learn"} to={course ? course.title : "Learn"} origin="none" />
         <div className="page-head">
           <h1>Lesson not found</h1>
         </div>
         <p>
-          There is no lesson at this address. {course ? <Link href={`/learn/${course.key}`}>See the lessons in {course.title}</Link> : <Link href="/learn">See all courses</Link>}.
+          There is no lesson at this address. {course ? <Link href={`/prepare/learn/${course.key}`}>See the lessons in {course.title}</Link> : <Link href="/prepare/learn">See all courses</Link>}.
         </p>
       </AppShell>
     );
@@ -328,13 +328,13 @@ export function LessonPlayer() {
 
   return (
     <AppShell>
-      <BackLink href={`/learn/${course.key}`} to={course.title} origin="none" />
+      <BackLink href={`/prepare/learn/${course.key}`} to={course.title} origin="none" />
       {drafts.has(lesson.slug) && (
         <div className="notice warning">
           <div>
             <strong>This is a draft written by AI. Only you can see it.</strong>
             <p>
-              Read every step before publishing it from the <Link href="/learn/studio">lesson studio</Link>.
+              Read every step before publishing it from the <Link href="/prepare/learn/studio">lesson studio</Link>.
             </p>
           </div>
         </div>
@@ -342,7 +342,7 @@ export function LessonPlayer() {
       <div className="page-head learn-head">
         <div>
           <p className="hint">
-            <Link href="/learn">Learn</Link> · <Link href={`/learn/${course.key}`}>{course.title}</Link> · {moduleInfo.title} · Lesson {inModule.findIndex((l) => l.slug === lesson.slug) + 1} of{" "}
+            <Link href="/prepare/learn">Learn</Link> · <Link href={`/prepare/learn/${course.key}`}>{course.title}</Link> · {moduleInfo.title} · Lesson {inModule.findIndex((l) => l.slug === lesson.slug) + 1} of{" "}
             {inModule.length}
           </p>
           <h1>{lesson.title}</h1>
@@ -543,7 +543,7 @@ export function LessonPlayer() {
             Next lesson: {next.title}
           </Link>
         ) : (
-          <Link href={`/learn/${course.key}`}>All lessons in {course.title}</Link>
+          <Link href={`/prepare/learn/${course.key}`}>All lessons in {course.title}</Link>
         )}
       </nav>
     </AppShell>

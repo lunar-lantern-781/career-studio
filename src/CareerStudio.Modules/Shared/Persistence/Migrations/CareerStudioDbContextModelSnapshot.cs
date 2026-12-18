@@ -838,6 +838,60 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.ToTable("InventoryJobs", (string)null);
                 });
 
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobListingSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DismissedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("LastOpenedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ListingId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ListingJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "ListingId")
+                        .IsUnique();
+
+                    b.ToTable("JobListingSnapshot");
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchListing", b =>
+                {
+                    b.Property<string>("QueryKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("ListingId")
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("QueryKey", "ListingId");
+
+                    b.HasIndex("ListingId");
+
+                    b.ToTable("JobSearchListing");
+                });
+
             modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchResult", b =>
                 {
                     b.Property<string>("QueryKey")
@@ -881,6 +935,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("AppliedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("ApplyUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -902,6 +959,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -915,12 +975,18 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.Property<string>("ExtraExperienceJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<DateTime?>("InterviewAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("KeywordsJson")
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("Notes")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("OfferAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<int?>("PageTarget")
                         .HasColumnType("int");
@@ -933,6 +999,9 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
 
                     b.Property<string>("ReplyJson")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ReplySentAt")
+                        .HasColumnType("datetime2");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -2192,6 +2261,24 @@ namespace CareerStudio.Modules.Shared.Persistence.Migrations
                     b.HasOne("CareerStudio.Modules.Jobs.DataObjects.Employer", null)
                         .WithMany()
                         .HasForeignKey("EmployerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobListingSnapshot", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Identity.DataObjects.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CareerStudio.Modules.Jobs.DataObjects.JobSearchListing", b =>
+                {
+                    b.HasOne("CareerStudio.Modules.Jobs.DataObjects.JobSearchResult", null)
+                        .WithMany()
+                        .HasForeignKey("QueryKey")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

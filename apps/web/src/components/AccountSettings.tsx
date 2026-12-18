@@ -40,7 +40,7 @@ export function AccountSettings() {
     try {
       await api.deleteAccount(deletePassword);
       clearAllDrafts(window.localStorage);
-      window.location.assign("/home");
+      window.location.assign("/today");
     } catch (err) {
       setDeleteProblem(err instanceof ApiError && err.status === 422 ? (Object.values(err.errors).flat()[0] ?? err.message) : describeError(err));
       setDeleteBusy(false);

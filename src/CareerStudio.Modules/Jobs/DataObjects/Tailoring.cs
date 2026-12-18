@@ -63,6 +63,12 @@ public sealed record TailoringChangeDto(string Id, string Type, string Where, st
 
     /// <summary>For a new point: skills it names that its position does not state, so the person must confirm it.</summary>
     public IReadOnlyList<string>? Unstated { get; init; }
+
+    /// <summary>When the person changed the wording before applying: what the AI proposed (<c>After</c> is then the person's text). Null otherwise.</summary>
+    public string? Suggested { get; init; }
+
+    /// <summary>True when <c>After</c> is the person's own wording rather than the suggestion.</summary>
+    public bool Edited { get; init; }
 }
 
 public sealed record TailoredResumeDto(Guid Id, string Name);
@@ -91,7 +97,8 @@ public sealed record KeywordMatchDto(int Before, int After, IReadOnlyList<Keywor
 /// <param name="InProfile">For a missing term: whether the profile lists it. False means nothing can truthfully be added.</param>
 public sealed record KeywordTermDto(string Term, string Status, bool InProfile);
 
-public sealed record ApplyTailoringRequest(List<string>? Accepted);
+/// <param name="Edits">Optional. The person's own wording for suggested points, by change id; each id must also be in <c>Accepted</c>.</param>
+public sealed record ApplyTailoringRequest(List<string>? Accepted, Dictionary<string, string>? Edits = null);
 
 /// <summary>The full set of changes to be in use on a tailored resume that has been made. Unticking takes one out; ticking puts one back.</summary>
 /// <param name="Accepted">The full set to be in use.</param>

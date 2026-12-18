@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { createResume, expectNoA11yViolations, getResume, unique } from "./helpers";
+import { PATH } from "./routes";
 
 test.describe("Resume editor", () => {
   test("a resume is edited, saved and shown with the changes; unsaved changes are not lost by accident", async ({ page, request }) => {
@@ -7,7 +8,7 @@ test.describe("Resume editor", () => {
     const id = await createResume(request, name);
 
     // A resume with nothing in it yet opens straight in the editor.
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     await expect(page.getByRole("heading", { level: 1, name: "Edit resume" })).toBeVisible();
 
     // There is no Save button: changes are saved a moment after the typing stops.
@@ -93,7 +94,7 @@ test.describe("Resume editor", () => {
 
   test("sections are added, moved, hidden and removed, and every change can be undone", async ({ page, request }) => {
     const id = await createResume(request, unique("Sections"));
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     await expect(page.getByRole("heading", { level: 1, name: "Edit resume" })).toBeVisible();
     const sectionNames = () => page.locator("section.card .edit-section-head h2").allTextContents();
     const before = await sectionNames();
@@ -153,7 +154,7 @@ test.describe("Resume editor", () => {
 
   test("points are reordered by dragging, the preview follows the form, and an earlier version can be brought back", async ({ page, request }) => {
     const id = await createResume(request, unique("Versions"));
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     await expect(page.getByRole("heading", { level: 1, name: "Edit resume" })).toBeVisible();
     const status = page.locator(".save-status");
 
@@ -225,7 +226,7 @@ test.describe("Resume editor", () => {
         json.issues.push({ code: "field", severity: "warning", message: "This employer name is unusually long.", sectionId: experience.id, entryId: experience.entries[0].id, field: "employer" });
       await route.fulfill({ response, json });
     });
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     const experience = page.getByRole("region", { name: "Experience" });
     await experience.getByRole("button", { name: "Add a role" }).click();
     await experience.getByLabel("Job title").fill("Lead Engineer");
@@ -244,7 +245,7 @@ test.describe("Resume editor", () => {
 
   test("when the server cannot be reached nothing is called saved, and the changes are sent when it is back", async ({ page, request }) => {
     const id = await createResume(request, unique("Offline"));
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     await expect(page.getByRole("heading", { level: 1, name: "Edit resume" })).toBeVisible();
 
     let down = true;
@@ -290,7 +291,7 @@ test.describe("Resume editor", () => {
 
   test("a resume changed elsewhere while typing is not overwritten, and the latest can be loaded", async ({ page, request }) => {
     const id = await createResume(request, unique("Elsewhere"));
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     await expect(page.getByRole("heading", { level: 1, name: "Edit resume" })).toBeVisible();
 
     const current = await getResume(request, id);
@@ -320,7 +321,7 @@ test.describe("Resume editor", () => {
     await page.route(`**/api/v1/resumes/${id}/source-file`, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sourceFile: { fileName: "Mine.docx", kind: "docx", current: true, createdAt: new Date().toISOString() } }) }),
     );
-    await page.goto(`/resumes/${id}/edit`);
+    await page.goto(PATH.resumeEdit(id));
     await expect(page.getByText("This resume keeps the formatting of your own Word file.")).toBeVisible();
 
     // Someone (another tab) saves the resume after this page opened it.
