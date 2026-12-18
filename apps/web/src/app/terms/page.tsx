@@ -4,7 +4,7 @@ import { Placeholder } from "@/components/Placeholder";
 import { SUPPORT_EMAIL } from "@/lib/copy";
 import { GOVERNING_LAW, LEGAL_ENTITY, LAST_UPDATED } from "@/lib/legal";
 
-export const metadata: Metadata = { title: "Terms", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Terms" };
 
 export default function Page() {
   return (

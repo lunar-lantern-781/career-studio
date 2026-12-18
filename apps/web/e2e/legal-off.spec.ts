@@ -1,7 +1,8 @@
 import { expect, test } from "./fixtures";
 import { PATH } from "./routes";
 
-// Shipped state: the legal pages are drafted but not published (NEXT_PUBLIC_LEGAL_PAGES is not "on").
+// A build without NEXT_PUBLIC_LEGAL_PAGES=on (development and the standard test build) has no legal pages or footer.
+// The live image is built with it on (apps/web/Dockerfile).
 test.describe("legal pages while the switch is off", () => {
   for (const path of ["/privacy", "/terms", "/about"]) {
     test(`${path} is a 404`, async ({ page }) => {

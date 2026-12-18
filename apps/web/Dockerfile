@@ -12,7 +12,10 @@ COPY . .
 # Where /api/* is forwarded. Next.js fixes its rewrites when it builds, so this is a build setting, not a
 # run-time one. The default is the API's name inside the Azure Container Apps environment.
 ARG CAREERSTUDIO_API_URL=http://careerstudio-api
-ENV NEXT_TELEMETRY_DISABLED=1 \
+# The privacy, terms and about pages and the footer are published on the live site (owner decision, 2026-12-17).
+ARG NEXT_PUBLIC_LEGAL_PAGES=on
+ENV NEXT_PUBLIC_LEGAL_PAGES=$NEXT_PUBLIC_LEGAL_PAGES \
+    NEXT_TELEMETRY_DISABLED=1 \
     CAREERSTUDIO_STANDALONE=1 \
     CAREERSTUDIO_HOSTED=1 \
     CAREERSTUDIO_API_URL=$CAREERSTUDIO_API_URL
