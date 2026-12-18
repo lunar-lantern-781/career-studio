@@ -12,12 +12,12 @@ export default function NotFound() {
         <h1>This page does not exist</h1>
         <p>The address may be mistyped, or the page may have been removed. Nothing of yours is affected.</p>
         <p>
-          <Link className="btn btn-primary" href="/home">
+          <Link className="btn btn-primary" href="/today">
             Go to the start page
           </Link>
         </p>
         <p>
-          <Link href="/resumes">Your resumes</Link> · <Link href="/jobs">Your jobs</Link>
+          <Link href="/me/resumes">Your resumes</Link> · <Link href="/jobs">Your jobs</Link>
         </p>
       </div>
     </main>

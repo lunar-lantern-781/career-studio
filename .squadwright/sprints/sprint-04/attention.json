@@ -1,0 +1,214 @@
+{
+  "measured_by": "attention-analyst",
+  "source": "sprint-04 screenshots (shots/, shots/after/) and ux-metrics.json of 14:25, re-measured after the review fixes (app not run by the analyst). Every row keeps the tester's primary_actions and words_above_fold; there are no overrides. The earlier 'Job page, tailored resume made' = 2 was withdrawn: Download is plain now (shot at 13:25). decisions and interruptions are the analyst's. The visitor free-try screens and Find jobs results on a phone are known Sprint 04b scope.",
+  "screens": [
+    {
+      "name": "Home (signed in)",
+      "primary_actions": 1,
+      "words_above_fold": 117,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Today (the top item to its job page)",
+      "primary_actions": 1,
+      "words_above_fold": 71,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page (stage track and next step)",
+      "primary_actions": 1,
+      "words_above_fold": 107,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page, marked Applied",
+      "primary_actions": 1,
+      "words_above_fold": 112,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page with the proposed changes",
+      "primary_actions": 1,
+      "words_above_fold": 129,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page, tailored resume made",
+      "primary_actions": 1,
+      "words_above_fold": 114,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page, Reply view (reply, draft, resume to download)",
+      "primary_actions": 1,
+      "words_above_fold": 118,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Reply tab",
+      "primary_actions": 1,
+      "words_above_fold": 118,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Note tab",
+      "primary_actions": 1,
+      "words_above_fold": 133,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Recruiters tab",
+      "primary_actions": 1,
+      "words_above_fold": 100,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page: Interview prep tab",
+      "primary_actions": 1,
+      "words_above_fold": 102,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page: Next steps row",
+      "primary_actions": 1,
+      "words_above_fold": 110,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "My jobs (history)",
+      "primary_actions": 1,
+      "words_above_fold": 118,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job emails (one new lead)",
+      "primary_actions": 1,
+      "words_above_fold": 104,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Find jobs results",
+      "primary_actions": 2,
+      "words_above_fold": 121,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Find jobs results (listing card with its buttons)",
+      "primary_actions": 2,
+      "words_above_fold": 121,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Listing page",
+      "primary_actions": 1,
+      "words_above_fold": 124,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Settings > Email: Connect",
+      "primary_actions": 0,
+      "words_above_fold": 124,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Settings > Email: Automatic & morning email",
+      "primary_actions": 1,
+      "words_above_fold": 176,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Profile (view)",
+      "primary_actions": 1,
+      "words_above_fold": 56,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Fill review (what the resume holds)",
+      "primary_actions": 1,
+      "words_above_fold": 92,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Fill done",
+      "primary_actions": 1,
+      "words_above_fold": 85,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Recruiter results",
+      "primary_actions": 1,
+      "words_above_fold": 136,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Listing opened (preview)",
+      "primary_actions": 4,
+      "words_above_fold": 164,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Tailor form (pre-filled)",
+      "primary_actions": 2,
+      "words_above_fold": 189,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Tailoring review",
+      "primary_actions": 1,
+      "words_above_fold": 128,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Demanding"
+    }
+  ]
+}

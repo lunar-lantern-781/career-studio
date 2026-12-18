@@ -58,20 +58,23 @@ export function setTrailHash(path: string, hash: string) {
 /** What a path is called in "Back to ...", or null when it is not a page to return to. */
 export function labelFor(path: string): string | null {
   const fixed: Record<string, string> = {
-    "/home": "Home",
-    "/jobs": "My jobs",
-    "/find-jobs": "Find jobs",
-    "/network": "Network",
-    "/resumes": "Resumes",
-    "/interview-prep": "Interview prep",
-    "/profile": "Profile",
-    "/portfolio": "Portfolio",
-    "/settings": "Settings",
+    "/today": "Today",
+    "/jobs": "Jobs",
+    "/jobs/search": "Find jobs",
+    "/me": "Me",
+    "/me/people": "People",
+    "/me/resumes": "Resumes",
+    "/prepare": "Prepare",
+    "/me/profile": "Profile",
+    "/me/portfolio": "Portfolio",
+    "/me/account": "Settings",
+    "/me/email": "Email",
+    "/me/appearance": "Appearance",
   };
   if (fixed[path]) return fixed[path];
-  if (/^\/jobs\/[^/]+$/.test(path)) return titles.get(path) ?? "the job";
-  if (/^\/find-jobs\/[^/]+$/.test(path)) return titles.get(path) ?? "the listing";
-  if (/^\/resumes\/(?!new$)[^/]+\/edit$/.test(path)) return titles.get(path) ?? "the resume";
+  if (/^\/jobs\/(?!search$)[^/]+$/.test(path)) return titles.get(path) ?? "the job";
+  if (/^\/jobs\/search\/[^/]+$/.test(path)) return titles.get(path) ?? "the listing";
+  if (/^\/me\/resumes\/(?!new$)[^/]+\/edit$/.test(path)) return titles.get(path) ?? "the resume";
   return null;
 }
 
@@ -83,7 +86,7 @@ export function previousPath(current: string, origin: Origin): { href: string; l
   const at = trail.lastIndexOf(current);
   const prev = at >= 0 ? trail[at - 1] : trail[trail.length - 1];
   if (!prev || prev === current) return null;
-  if (origin === "detail" && !/^\/(jobs|find-jobs|resumes)\/./.test(prev)) return null;
+  if (origin === "detail" && !/^\/(jobs\/(?!search$)[^/]+|jobs\/search\/.+|me\/resumes\/.+)$/.test(prev)) return null;
   const label = labelFor(prev);
   return label ? { href: prev + (hashes.get(prev) ?? ""), label } : null;
 }

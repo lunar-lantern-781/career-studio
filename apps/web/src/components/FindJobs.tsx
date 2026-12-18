@@ -9,6 +9,8 @@ import { ApiError, api, describeError } from "@/lib/api";
 import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, type JobType, JOB_TYPES, postingOf } from "@/lib/jobSearch";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
+import { JobsNav } from "./PlaceNav";
+import { usePhone } from "./useWide";
 import { Avatar } from "./Avatar";
 import { SkillChips } from "./SkillChips";
 
@@ -133,7 +135,7 @@ export function FindJobs() {
         };
         // /find-jobs?job=<id> is the old address of a listing's own page.
         const wanted = new URLSearchParams(window.location.search).get("job");
-        if (wanted) return router.replace(`/find-jobs/${encodeURIComponent(wanted)}`);
+        if (wanted) return router.replace(`/jobs/search/${encodeURIComponent(wanted)}`);
         normal();
       })
       .catch((e: unknown) => {
@@ -159,8 +161,16 @@ export function FindJobs() {
     void run(wanted, 1, false);
   };
 
+  // On a phone, once a search has answered, the filled-in search folds to one line ("Backend Engineer · Chicago · Past 24 hours", Change): the fields
+  // are all still there behind Change, and the skills and keywords behind a link of their own.
+  const phone = usePhone();
+  const [changing, setChanging] = useState(false);
+  const [showSkills, setShowSkills] = useState(false);
+  const folded = phone && state.kind === "results" && !changing;
+  const skillsFolded = phone && !showSkills && !problems.skills;
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setChanging(false);
     const found = searchProblems(form);
     setProblems(found);
     if (found.keywords) return keywordsRef.current?.focus();
@@ -234,6 +244,7 @@ export function FindJobs() {
 
   return (
     <AppShell>
+      <JobsNav />
       <div className="page-head">
         <div>
           <h1>Find jobs</h1>
@@ -252,7 +263,26 @@ export function FindJobs() {
         </div>
       ) : (
         <>
-          <form className="card find-form" onSubmit={submit} noValidate role="search" aria-label="Search jobs">
+          {folded && (
+            <div className="card find-summary">
+              <p>
+                <span className="sr-only">Your search: </span>
+                {[form.keywords.trim() || "Any job", form.remote ? "Remote" : form.location.trim() || null, POSTED.find((p) => p.value === form.posted)?.label.replace("Past ", "")].filter(Boolean).join(" · ")}
+              </p>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-expanded={false}
+                onClick={() => {
+                  setChanging(true);
+                  setTimeout(() => keywordsRef.current?.focus(), 0);
+                }}
+              >
+                Change<span className="sr-only"> the search</span>
+              </button>
+            </div>
+          )}
+          <form className="card find-form" onSubmit={submit} noValidate role="search" aria-label="Search jobs" data-folded={folded ? "true" : undefined}>
             <div className="field grow">
               <label htmlFor="find-keywords">Job title</label>
               <input
@@ -274,7 +304,12 @@ export function FindJobs() {
                 </span>
               )}
             </div>
-            <div className="field grow">
+            {skillsFolded && (
+              <button type="button" className="link-btn find-skills-link" aria-expanded={false} aria-controls="find-skills" onClick={() => setShowSkills(true)}>
+                Skills and keywords{form.skills.trim() ? ` (${form.skills.trim()})` : ""}
+              </button>
+            )}
+            <div className="field grow" hidden={skillsFolded}>
               <label htmlFor="find-skills">
                 Skills or keywords <span className="optional">(optional)</span>
               </label>
@@ -341,7 +376,7 @@ export function FindJobs() {
             </button>
           </form>
 
-          {fromProfile && form.skills === fromProfile && (
+          {fromProfile && form.skills === fromProfile && !folded && !skillsFolded && (
             <p id="find-skills-note" className="hint find-note">
               The skills are the strongest ones in your profile. Change or clear them to search for anything else.
             </p>
@@ -356,7 +391,7 @@ export function FindJobs() {
           )}
           {noSkills && state.kind === "results" && (
             <p className="hint find-note">
-              Your profile has no skills yet. <Link href="/profile">Add your skills</Link> and the listings that name most of them come first.
+              Your profile has no skills yet. <Link href="/me/profile">Add your skills</Link> and the listings that name most of them come first.
             </p>
           )}
           {state.kind === "error" && (
@@ -432,6 +467,16 @@ export function FindJobs() {
                 <p className="small-h" aria-hidden="true">
                   Kind of job
                 </p>
+                {phone ? (
+                  <select className="input find-kind-select" aria-label="Kind of job" value={kind} onChange={(e) => chooseKind(e.target.value as JobType)}>
+                    {JOB_TYPES.map((t) => (
+                      <option key={t.value} value={t.value}>
+                        {t.label}
+                        {results.typeCounts ? ` (${results.typeCounts[t.value] ?? 0})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
                 <Segmented
                   label="Kind of job"
                   options={JOB_TYPES.map((t) => ({
@@ -446,6 +491,7 @@ export function FindJobs() {
                   value={kind}
                   onChange={(id) => chooseKind(id as JobType)}
                 />
+                )}
               </div>
               {results.items.length > 0 && counts && (
                 <div className="find-tabs">
@@ -485,7 +531,7 @@ export function FindJobs() {
                         <Avatar name={job.company ?? job.title} tone="sky" />
                         <div className="find-title">
                           <h3>
-                            <Link className="row-main" href={`/find-jobs/${encodeURIComponent(job.id)}`} onClick={() => keepListing(job)}>
+                            <Link className="row-main" href={`/jobs/search/${encodeURIComponent(job.id)}`} onClick={() => keepListing(job)}>
                               {job.title}
                             </Link>
                           </h3>
@@ -585,7 +631,7 @@ export function FindJobs() {
                                 <p>
                                   {prepProblem.href && <Link href={prepProblem.href}>Open the job</Link>}
                                   {prepProblem.href && prepProblem.needsProfile && " · "}
-                                  {prepProblem.needsProfile && <Link href="/profile">Go to your profile</Link>}
+                                  {prepProblem.needsProfile && <Link href="/me/profile">Go to your profile</Link>}
                                 </p>
                               )}
                             </div>

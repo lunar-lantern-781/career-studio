@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH, AT, barLink, bar } from "./routes";
 
 // These tests are about signing in, so they start signed out.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -21,15 +22,15 @@ test.describe("Accounts", () => {
     const email = newEmail();
     expect((await request.post("/api/v1/auth/register", { headers, data: { email, password: PASSWORD } })).status()).toBe(200);
 
-    await page.goto("/jobs#history");
-    await expect(page).toHaveURL(/\/signin\?next=%2Fjobs%23history$/);
+    await page.goto(PATH.jobsHistory);
+    await expect(page).toHaveURL(AT.signinNext(PATH.jobsHistory));
     await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
     await expectNoA11yViolations(page);
 
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    await expect(page).toHaveURL(/\/jobs#history$/);
+    await expect(page).toHaveURL(AT.jobsHistory);
     await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeVisible();
   });
 
@@ -80,14 +81,14 @@ test.describe("Accounts", () => {
 
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(AT.today);
 
     // A new account starts with nothing: no one else's work is in it.
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await expect(page.getByRole("heading", { level: 1, name: "Resumes" })).toBeVisible();
     await expect(page.getByRole("listitem").filter({ hasText: "Open" })).toHaveCount(0);
 
-    await page.goto("/settings");
+    await page.goto(PATH.settings);
     const account = page.getByRole("region", { name: "Account" });
     await expect(account.getByText(email)).toBeVisible();
     await expect(page.getByRole("region", { name: "Your allowances" })).toContainText(/AI runs: 0 of \d+ used today/);
@@ -96,9 +97,9 @@ test.describe("Accounts", () => {
 
     await expect(page).toHaveURL(/\/signin$/);
     // Signed out, the pages about an account ask to sign in; the start page is open to anyone.
-    await page.goto("/resumes");
-    await expect(page).toHaveURL(/\/signin\?next=%2Fresumes$/);
-    await page.goto("/home");
+    await page.goto(PATH.resumes);
+    await expect(page).toHaveURL(AT.signinNext(PATH.resumes));
+    await page.goto(PATH.today);
     await expect(page.getByRole("heading", { level: 1, name: "A resume written for each job" })).toBeVisible();
   });
 
@@ -108,20 +109,26 @@ test.describe("Accounts", () => {
       await page.setViewportSize({ width: 1360, height: 800 });
       await page.goto(path);
       // The places a visitor can go, as on any other page: someone who does not want to sign in after all has a way on.
-      const nav = page.getByRole("navigation", { name: "Primary" });
-      await expect(nav.getByRole("link")).toHaveText(["Find jobs", "Learn"]);
+      const nav = bar(page);
+      await expect(nav.getByRole("link")).toHaveText(["Today", "Jobs", "Prepare"]); // (Sprint 04: the four places; a visitor has no Me)
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
-      // The name is there at every width, once, and is a link to the start page: in the bar, or in the strip on a phone.
+      // The name is there once on a wide screen and is a link to the start page; on a phone (Sprint 04: no strip for it any more) Today is the first place of the bar.
       for (const width of [390, 900, 1360]) {
         await page.setViewportSize({ width, height: 800 });
-        await expect(name).toHaveCount(1);
-        await expect(name).toHaveAttribute("href", "/home");
-        await expect(nav.getByRole("link", { name: "Find jobs" })).toBeVisible();
+        if (width > 760) {
+          await expect(name).toHaveCount(1);
+          await expect(name).toHaveAttribute("href", PATH.today);
+        } else {
+          await expect(name).toHaveCount(0);
+          await expect(barLink(page, "today")).toHaveAttribute("href", PATH.today);
+        }
+        await expect(barLink(page, "jobs")).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
       }
       await expectNoA11yViolations(page);
+      await page.setViewportSize({ width: 1360, height: 800 });
       await name.click();
-      await expect(page).toHaveURL(/\/home$/);
+      await expect(page).toHaveURL(AT.today);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     }
     // With the keyboard: the way past the bar first, then the name.
@@ -132,7 +139,7 @@ test.describe("Accounts", () => {
     await page.keyboard.press("Tab");
     await expect(name).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(AT.today);
   });
 
   test("a wrong password is refused without saying which part was wrong", async ({ page, request }) => {
@@ -172,8 +179,8 @@ test.describe("Accounts", () => {
     await page.goto("/signup");
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(/\/home$/);
-    await page.goto("/settings");
+    await expect(page).toHaveURL(AT.today);
+    await page.goto(PATH.settings);
     const account = page.getByRole("region", { name: "Account" });
 
     // It is asked for in a dialog of its own, which says what goes and can be backed out of.
@@ -201,9 +208,9 @@ test.describe("Accounts", () => {
     await dialog.getByRole("button", { name: "Delete account for good" }).click();
 
     // Signed out, on the start page; the address and password no longer sign in.
-    await expect(page).toHaveURL(/\/home$/);
-    await page.goto("/resumes");
-    await expect(page).toHaveURL(/\/signin\?next=%2Fresumes$/);
+    await expect(page).toHaveURL(AT.today);
+    await page.goto(PATH.resumes);
+    await expect(page).toHaveURL(AT.signinNext(PATH.resumes));
     expect((await request.post("/api/v1/auth/sign-in", { headers, data: { email, password: PASSWORD } })).status()).toBe(401);
   });
 
@@ -213,8 +220,8 @@ test.describe("Accounts", () => {
     await page.goto("/signup");
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page).toHaveURL(/\/home$/);
-    await page.goto("/settings");
+    await expect(page).toHaveURL(AT.today);
+    await page.goto(PATH.settings);
     const account = page.getByRole("region", { name: "Account" });
 
     await account.getByLabel("Current password").fill("not my password");
@@ -241,7 +248,7 @@ test.describe("Accounts", () => {
     await expect(page.getByRole("alert").filter({ hasText: "You could not be signed in." })).toContainText("The email or password is not right.");
     await fill(page, email, next);
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page).toHaveURL(/\/home$/);
+    await expect(page).toHaveURL(AT.today);
   });
 
   test("a link that names another site does not leave the app after sign-in", async ({ page, request }) => {
@@ -252,6 +259,6 @@ test.describe("Accounts", () => {
     await fill(page, email, PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    await expect(page).toHaveURL(new URL("/home", test.info().project.use.baseURL!).href); // this app's own /home, whatever port the run uses
+    await expect(page).toHaveURL(new URL(PATH.today, test.info().project.use.baseURL!).href); // this app's own start page, whatever port the run uses
   });
 });

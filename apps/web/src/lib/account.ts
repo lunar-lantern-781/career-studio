@@ -35,16 +35,14 @@ export const hasAccount = (session: Session | null | undefined): boolean => sess
 
 /** Pages anyone may open without signing in. Everything else sends a signed-out visitor to sign in. */
 export const isPublicPage = (pathname: string): boolean =>
-  // Find jobs shows a visitor a preview in place of the full search, and Interview prep sends a visitor there.
-  /^\/(home|find-jobs|interview-prep|signin|signup|privacy|terms|about|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname) ||
-  // The lessons are open to everyone: reading one needs no account (its progress is then kept in the browser only).
-  // Writing lessons is the owner's.
-  (/^\/learn(\/|$)/.test(pathname) && !/^\/learn\/studio(\/|$)/.test(pathname)) ||
+  // Today is the visitor's start page; Jobs > Search shows a visitor a preview in place of the full search; Prepare sends a visitor to it, and
+  // its lessons are open to everyone: reading one needs no account (its progress is then kept in the browser only). Writing lessons is the owner's.
+  (/^\/(today|jobs\/search|prepare|signin|signup|privacy|terms|about|forgot-password|reset-password|verify-email|complete-signup)(\/|$)/.test(pathname) && !/^\/prepare\/learn\/studio(\/|$)/.test(pathname)) ||
   // A portfolio someone has published is for anyone with its address.
   /^\/p\/[^/]+\/?$/.test(pathname);
 
 /** Pages that are about an account's own things, which a free try does not have. */
-export const needsAccount = (pathname: string): boolean => /^\/(profile|resumes|settings|job-emails|portfolio|network|learn\/studio)(\/|$)/.test(pathname);
+export const needsAccount = (pathname: string): boolean => /^\/(me|prepare\/learn\/studio)(\/|$)/.test(pathname);
 
 /** The secret of an emailed link. It travels after "#", which the browser keeps to itself. */
 export function tokenFromHash(hash: string): string | null {
@@ -113,13 +111,13 @@ export function newPasswordProblem(password: string, email = ""): string | null 
  * (or a path the browser would read as one, like //example.com) falls back to the start page.
  */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || /[\u0000-\u001f]/.test(next)) return "/home";
-  if (/^\/(signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|\?|#|$)/.test(next)) return "/home";
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || /[\u0000-\u001f]/.test(next)) return "/today";
+  if (/^\/(signin|signup|forgot-password|reset-password|verify-email|complete-signup)(\/|\?|#|$)/.test(next)) return "/today";
   return next;
 }
 
 /** The sign-in page's address, remembering the page the person was on. */
 export function signInUrl(from: string | null): string {
   const next = safeNext(from);
-  return next === "/home" ? "/signin" : `/signin?next=${encodeURIComponent(next)}`;
+  return next === "/today" ? "/signin" : `/signin?next=${encodeURIComponent(next)}`;
 }

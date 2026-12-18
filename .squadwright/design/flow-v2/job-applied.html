@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API Engineer, Tailspin Toys: applied · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  .msg { border-radius: var(--r); background: var(--surface-2); border: 1px solid var(--line); padding: var(--s3) var(--s4); font-size: var(--t-sm); }
+  .msg + .msg { margin-top: var(--s3); }
+  .msg .d { color: var(--text-2); font-size: var(--t-xs); margin-bottom: 4px; }
+  .msg.draft { background: var(--butter); border-color: var(--butter-line); }
+  .msg.draft .d { color: var(--butter-ink); font-weight: 700; }
+</style>
+</head>
+<body data-place="jobs">
+<main class="page job-wrap" id="main">
+  <div class="job-bar">
+    <a class="back" href="today.html"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Today</a>
+    <button class="icon-btn" type="button" aria-label="More: not going ahead, delete"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
+  </div>
+
+  <header class="job-top">
+    <span class="co co-lg t-butter" aria-hidden="true">TT</span>
+    <div>
+      <h1>API Engineer</h1>
+      <p class="meta">Tailspin Toys · Remote, US · Contract, 9 months</p>
+      <p class="tags"><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Email · Priya Nair</span><span class="tag t-sky">Applied Wednesday 9 Dec</span></p>
+    </div>
+    <section class="next" aria-label="Next step">
+      <p class="lbl">Next step · due today</p>
+      <p class="why">A week without an answer from Priya. A short follow-up is written for you; it opens as a draft in Gmail.</p>
+      <a class="btn btn-primary btn-block btn-lg" href="#" data-primary>Write a follow-up</a>
+      <div class="after"><button class="link" type="button">Move it to next week</button><a class="link" href="job-interviewing.html">They asked for an interview</a></div>
+    </section>
+  </header>
+
+  <ol class="track" aria-label="Where this job stands">
+    <li class="done"><button type="button">Saved</button></li>
+    <li class="done"><button type="button">Tailored</button></li>
+    <li class="now"><button type="button" aria-current="step">Applied</button></li>
+    <li><button type="button">Interview</button></li>
+    <li><button type="button">Offer</button></li>
+  </ol>
+  <p class="track-note">Heard back? Tap Interview to add the date, or More for "not going ahead".</p>
+
+  <div class="job-cols">
+    <div>
+      <div class="tabs" role="tablist" aria-label="This job">
+        <button role="tab" aria-selected="false" aria-controls="p-job">Job</button>
+        <button role="tab" aria-selected="false" aria-controls="p-resume"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg>Resume</button>
+        <button role="tab" aria-selected="false" aria-controls="p-reply"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg>Reply</button>
+        <button role="tab" aria-selected="true" aria-controls="p-people">People</button>
+        <button role="tab" aria-selected="false" aria-controls="p-prep">Prep</button>
+      </div>
+      <section class="card panel" id="p-people" role="tabpanel">
+        <div class="person" style="margin-bottom: var(--s4)"><span class="av t-butter" aria-hidden="true">PN</span><div><p class="n">Priya Nair</p><p class="r">Technical Recruiter, Tailspin Toys · priya@tailspin.example</p></div></div>
+        <div class="msg"><p class="d">You, Wednesday 9 Dec · sent from your Gmail</p>Thanks Priya, the role looks a close match to my API work at Woodgrove. My tailored resume is attached; my day rate is $720.</div>
+        <div class="msg draft"><p class="d">Follow-up draft, not sent</p>Hi Priya, following up on the API Engineer contract. I'm still very interested and free for a call this week or next. Is there anything else you need from me?</div>
+        <div class="btn-row"><button class="btn btn-sm" type="button">Edit the draft</button><button class="btn btn-sm btn-quiet" type="button">Find others at Tailspin</button></div>
+      </section>
+      <section class="card panel" id="p-job" role="tabpanel" hidden></section>
+      <section class="card panel" id="p-resume" role="tabpanel" hidden></section>
+      <section class="card panel" id="p-reply" role="tabpanel" hidden></section>
+      <section class="card panel" id="p-prep" role="tabpanel" hidden><p class="muted">Ready to make when they ask for an interview, or now if you want a head start.</p></section>
+    </div>
+    <aside class="job-side" aria-label="About this job">
+      <section class="card">
+        <h2 style="margin-bottom: var(--s3)">Where it stands</h2>
+        <ol class="timeline">
+          <li><div>Found in your email<p class="d">Tuesday 8 Dec · Priya Nair</p></div></li>
+          <li><div>Resume tailored, reply drafted<p class="d">Tuesday 8 Dec</p></div></li>
+          <li><div>You sent it from Gmail<p class="d">Wednesday 9 Dec · marked applied</p></div></li>
+          <li class="now"><div>Follow up<p class="d">Due today</p></div></li>
+        </ol>
+      </section>
+      <section class="card">
+        <h2 style="margin-bottom: var(--s2)">Get ahead</h2>
+        <p class="small muted" style="margin-bottom: var(--s3)">12 likely questions for an API contract role, made from this posting and your resume.</p>
+        <a class="btn btn-sm" href="job-interviewing.html">Start interview prep</a>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

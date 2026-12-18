@@ -32,9 +32,9 @@ describe("interview preparation", () => {
   });
 
   it("offers a lesson where the Learning Studio has one, by the topic or by the profile skill that covers it", () => {
-    expect(lessonFor(topic("Binary search", "learn"))?.href).toBe("/learn/dsa/dsa-binary-search");
-    expect(lessonFor(topic("C#", "strong"))).toEqual({ href: "/learn/csharp", label: "Course: C# and .NET" });
-    expect(lessonFor(topic("Backend language", "refresh", "medium", "TypeScript"))?.href).toBe("/learn/typescript");
+    expect(lessonFor(topic("Binary search", "learn"))?.href).toBe("/prepare/learn/dsa/dsa-binary-search");
+    expect(lessonFor(topic("C#", "strong"))).toEqual({ href: "/prepare/learn/csharp", label: "Course: C# and .NET" });
+    expect(lessonFor(topic("Backend language", "refresh", "medium", "TypeScript"))?.href).toBe("/prepare/learn/typescript");
     expect(lessonFor(topic("Underwater basket weaving", "learn"))).toBeNull();
   });
 

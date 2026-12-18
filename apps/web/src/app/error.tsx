@@ -30,7 +30,7 @@ export default function PageError({ error, retry }: { error: unknown; retry: () 
           </button>
         </p>
         <p>
-          <Link href="/home">Go to the start page</Link>
+          <Link href="/today">Go to the start page</Link>
         </p>
       </div>
     </main>

@@ -74,7 +74,7 @@ export function CreateResumeDialog({ open, onClose }: { open: boolean; onClose: 
         { name: trimmed, targetRole: targetRole.trim() || null, templateKey },
         idempotencyKey.current,
       );
-      router.push(`/resumes/${data.id}/edit`);
+      router.push(`/me/resumes/${data.id}/edit`);
     } catch (err) {
       if (err instanceof ApiError && err.errors.name?.[0]) {
         setNameError(err.errors.name[0]);
@@ -133,7 +133,7 @@ export function CreateResumeDialog({ open, onClose }: { open: boolean; onClose: 
 
           <p className="hint">
             It starts with the standard sections (Summary, Skills, Experience, Education), empty and ready to fill in. To start from a
-            resume you already have, upload it on your <Link href="/profile">profile</Link> instead.
+            resume you already have, upload it on your <Link href="/me/profile">profile</Link> instead.
           </p>
 
           <fieldset className="plain">

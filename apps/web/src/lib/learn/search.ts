@@ -39,7 +39,7 @@ export function searchLearning(query: string, most = 6): { courses: LearnHit[]; 
   if (named) {
     const lesson = LESSONS.find((l) => lessonPath(l) === named.href);
     if (lesson) bump(lessonScore, lesson.slug, 10);
-    else for (const c of open) if (named.href === `/learn/${c.key}`) bump(courseScore, c.key, 10);
+    else for (const c of open) if (named.href === `/prepare/learn/${c.key}`) bump(courseScore, c.key, 10);
   }
   const audience = audienceOf({ currentTitle: typed });
   if (audience) for (const c of open) if (c.audience.includes(audience)) bump(courseScore, c.key, 6);
@@ -60,7 +60,7 @@ export function searchLearning(query: string, most = 6): { courses: LearnHit[]; 
   }
 
   const courses = open.filter((c) => (courseScore.get(c.key) ?? 0) >= 4).sort((a, b) => courseScore.get(b.key)! - courseScore.get(a.key)!)
-    .map((c) => ({ href: `/learn/${c.key}`, title: c.title, kind: "Course", about: c.about, minutes: lessonsIn(c.key).reduce((sum, l) => sum + l.minutes, 0) }));
+    .map((c) => ({ href: `/prepare/learn/${c.key}`, title: c.title, kind: "Course", about: c.about, minutes: lessonsIn(c.key).reduce((sum, l) => sum + l.minutes, 0) }));
   let lessons = LESSONS.filter((l) => (lessonScore.get(l.slug) ?? 0) >= 2).sort((a, b) => lessonScore.get(b.slug)! - lessonScore.get(a.slug)!);
   // A line of work has few words in common with its lessons ("project manager"): where its course starts is added,
   // so there are always a few lessons to open.

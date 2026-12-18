@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Reads the raw journey numbers (.squadwright/tmp/ux3/raw) and writes ux-metrics.json (the gate's shape).
+"""Reads the raw journey numbers (.squadwright/tmp/ux4/raw) and writes ux-metrics.json (the gate's shape).
 Run from the project root: python3 .squadwright/baseline/journeys/aggregate.py"""
 import glob, json, os
 
-RAW = ".squadwright/tmp/ux3/raw"
-OUT = ".squadwright/sprints/sprint-03/ux-metrics.json"
-ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network", "profile-fill-from-resume", "profile-add-experience", "profile-add-project", "email-job", "listing-tailor", "settings-email"]
+RAW = ".squadwright/tmp/ux4/raw"
+OUT = ".squadwright/sprints/sprint-04/ux-metrics.json"
+ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network", "profile-fill-from-resume", "profile-add-experience", "profile-add-project", "email-job", "listing-tailor", "settings-email", "today-to-applied"]
 TITLE = {
     "new-visitor": "1. New visitor: jobs for a role, free try, tailored resume",
     "tailor-from-listing": "2. Account holder: Find jobs, tailor to a listing",
@@ -17,7 +17,8 @@ TITLE = {
     "profile-add-project": "8. Account holder: Profile, add a project",
     "email-job": "9. Account holder: email job, Prepare reply and open the job, reply with the resume to download",
     "listing-tailor": "10. Account holder: Find jobs, open the listing, Tailor, job page",
-    "settings-email": "11. Account holder: Settings, Email, Connect and Automatic",
+    "settings-email": "11. Account holder: Me, Email settings, Connect and Automatic",
+    "today-to-applied": "12. Account holder: Today, open the top item, mark it Applied",
 }
 
 runs = {}
@@ -58,5 +59,5 @@ for j in ORDER:
                 m["words_above_fold"] = max(m["words_above_fold"], s["words_above_fold"])
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({"sprint": "sprint-03", "measured_by": "ux-test-engineer", "journeys": journeys, "screens": list(screens.values())}, open(OUT, "w"), indent=2)
+json.dump({"sprint": "sprint-04", "measured_by": "ux-test-engineer", "journeys": journeys, "screens": list(screens.values())}, open(OUT, "w"), indent=2)
 print("wrote", OUT)

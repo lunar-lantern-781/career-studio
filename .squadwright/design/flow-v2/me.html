@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Me · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  .exp li { display: grid; grid-template-columns: 44px 1fr auto; gap: var(--s3); padding: var(--s4) 0; border-top: 1px solid var(--line); }
+  .exp li:first-child { border-top: 0; padding-top: 0; }
+  .exp .r { color: var(--text-2); font-size: var(--t-sm); }
+  .first-list { margin-top: 0; }
+</style>
+</head>
+<body data-place="me">
+<main class="page" id="main">
+  <header class="me-head">
+    <span class="av t-mint" aria-hidden="true">AE</span>
+    <div><h1>Avery Example</h1><p class="muted small">Backend Engineer · Chicago · looking for full time or contract</p></div>
+  </header>
+
+  <div class="me-cols">
+    <div class="index-wrap">
+      <p class="list-h first-list">Yours</p>
+      <nav class="index" aria-label="Yours">
+        <a href="#" aria-current="page"><span class="i"><svg class="ic"><use href="#i-me"/></svg></span><span><span class="l">Profile</span><br><span class="s">Experience, education, skills, projects</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+        <a href="#"><span class="i"><svg class="ic"><use href="#i-doc"/></svg></span><span><span class="l">Resumes</span><br><span class="s">Your base resume and 6 tailored</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+        <a href="#"><span class="i"><svg class="ic"><use href="#i-people"/></svg></span><span><span class="l">People</span><br><span class="s">24 contacts · 1 follow-up today</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+        <a href="#"><span class="i"><svg class="ic"><use href="#i-portfolio"/></svg></span><span><span class="l">Portfolio</span><br><span class="s">Your public page, 3 projects</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+      </nav>
+      <p class="list-h">Settings</p>
+      <nav class="index" aria-label="Settings">
+        <a href="#"><span class="i"><svg class="ic"><use href="#i-mail"/></svg></span><span><span class="l">Email</span><br><span class="s">Gmail connected · checked 20 min ago</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+        <a href="#"><span class="i"><svg class="ic"><use href="#i-moon"/></svg></span><span><span class="l">Appearance</span><br><span class="s">Light, dark or match this device</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+        <a href="#"><span class="i"><svg class="ic"><use href="#i-lock"/></svg></span><span><span class="l">Account</span><br><span class="s">Password, your data, delete account</span></span><svg class="ic chev" aria-hidden="true"><use href="#i-chev"/></svg></a>
+        <a href="#" class="danger"><span class="i"><svg class="ic"><use href="#i-out"/></svg></span><span class="l">Sign out</span><span></span></a>
+      </nav>
+    </div>
+
+    <section class="desk-only" aria-labelledby="prof-h">
+      <div class="panel-h"><h2 id="prof-h" style="font-size: var(--t-lg)">Profile</h2><a class="btn btn-sm end" href="#" data-ic="doc">Fill from my resume</a></div>
+      <div class="tabs" role="tablist" aria-label="Profile" style="margin-bottom: var(--s4)">
+        <button role="tab" aria-selected="false">About</button>
+        <button role="tab" aria-selected="true">Experience</button>
+        <button role="tab" aria-selected="false">Education</button>
+        <button role="tab" aria-selected="false">Skills</button>
+        <button role="tab" aria-selected="false">Projects</button>
+        <button role="tab" aria-selected="false">Looking for</button>
+      </div>
+      <div class="card">
+        <ul class="exp">
+          <li><span class="co t-peach" aria-hidden="true">WB</span><div><p style="font-weight:700">Senior Software Engineer, Woodgrove Bank</p><p class="r">March 2021 to now · Chicago · 6 points</p></div><button class="btn btn-sm btn-quiet" type="button">Edit</button></li>
+          <li><span class="co t-sky" aria-hidden="true">AD</span><div><p style="font-weight:700">Software Engineer, Adatum</p><p class="r">June 2017 to February 2021 · Remote · 5 points</p></div><button class="btn btn-sm btn-quiet" type="button">Edit</button></li>
+          <li><span class="co t-mint" aria-hidden="true">LW</span><div><p style="font-weight:700">Junior Developer, Litware</p><p class="r">July 2015 to May 2017 · Chicago · 3 points</p></div><button class="btn btn-sm btn-quiet" type="button">Edit</button></li>
+        </ul>
+        <div class="btn-row"><button class="btn btn-sm" type="button">Add experience</button></div>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

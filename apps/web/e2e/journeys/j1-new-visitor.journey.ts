@@ -11,9 +11,9 @@ test("new-visitor", async ({ page }) => {
   await standInTailoring(page);
   await standInResumeReader(page);
   await r.run(async () => {
-    await page.goto("/");
+    await page.goto("/today");
     await r.screen("Start page", page.getByRole("button", { name: "Tailor a resume" }));
-    await r.click(page.getByRole("navigation").getByRole("link", { name: "Find jobs", exact: true }).first(), "nav Find jobs");
+    await r.click(page.getByRole("navigation").getByRole("link", { name: "Jobs", exact: true }).first(), "bar: Jobs");
     await r.screen("Find jobs (preview)", page.getByLabel("Job title or skill"), page.getByRole("button", { name: "Show me jobs" }));
     await r.type(page.getByLabel("Job title or skill"), "Backend Engineer", "job title or skill");
     await r.click(page.getByRole("button", { name: "Show me jobs" }), "Show me jobs");

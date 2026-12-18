@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { pageReady, unique } from "./helpers";
+import { PATH, AT, placeLink, openPlace, BACK, at, jobTab } from "./routes";
 
 // Sprint 03, story 2: the back arrow returns to the in-app page the person came from; a typed address, a reload or a new tab
 // has no such page, and then the arrow shows its fixed parent.
@@ -34,33 +35,33 @@ test.describe("Back arrows return to where you came from", () => {
     const id = await makeJob(request, title);
     try {
       // Typed address: no origin, so the fixed parent.
-      await page.goto(`/jobs/${id}`);
+      await page.goto(PATH.job(id));
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await expect(arrow(page)).toHaveAttribute("href", "/jobs");
-      await expect(page.getByRole("link", { name: "Back to My jobs" })).toBeVisible();
+      await expect(arrow(page)).toHaveAttribute("href", PATH.jobs);
+      await expect(page.getByRole("link", { name: `Back to ${BACK.jobs}` })).toBeVisible();
 
       // From My jobs.
-      await page.goto("/jobs");
+      await page.goto(PATH.jobs);
       await page.getByRole("link", { name: new RegExp(title) }).first().click();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Back to My jobs" })).toHaveAttribute("href", "/jobs");
+      await expect(page.getByRole("link", { name: `Back to ${BACK.jobs}` })).toHaveAttribute("href", PATH.jobs);
 
       // From Home "Needs you" (a saved job with no tailored resume is listed there).
-      await page.goto("/home");
+      await page.goto(PATH.today);
       await page.getByRole("list", { name: "Things that need you" }).getByRole("link", { name: new RegExp(title) }).click();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+      await expect(page.getByRole("link", { name: `Back to ${BACK.today}` })).toHaveAttribute("href", PATH.today);
       // Tabs on the job page add no arrow step.
-      await page.getByRole("tab", { name: "Match" }).click();
-      await expect(page.getByRole("link", { name: "Back to Home" })).toBeVisible();
-      await page.getByRole("link", { name: "Back to Home" }).click();
-      await expect(page).toHaveURL(/\/home$/);
+      await jobTab(page, "job").click();
+      await expect(page.getByRole("link", { name: `Back to ${BACK.today}` })).toBeVisible();
+      await page.getByRole("link", { name: `Back to ${BACK.today}` }).click();
+      await expect(page).toHaveURL(AT.today);
 
       // A reload forgets the origin: the fixed parent.
       await page.goBack();
       await page.reload();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Back to My jobs" })).toBeVisible();
+      await expect(page.getByRole("link", { name: `Back to ${BACK.jobs}` })).toBeVisible();
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
     }
@@ -78,27 +79,28 @@ test.describe("Back arrows return to where you came from", () => {
     const saved = await request.put(`/api/v1/resumes/${resumeId}`, { headers: { ...headers, "If-Match": got.headers()["etag"]! }, data: { name: body.name, content: body.content, design: body.design } });
     expect(saved.ok(), `PUT resume ${saved.status()}`).toBeTruthy();
     try {
-      await page.goto("/home");
+      await page.goto(PATH.today);
       await page.getByRole("list", { name: "Things that need you" }).getByRole("link", { name: new RegExp(title) }).click();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
       // The job page has no link to an arbitrary resume without a tailoring (needs AI), so go the way its links do: a client-side push.
       await page.evaluate((to) => (window as unknown as { next: { router: { push: (p: string) => void } } }).next.router.push(to), `/resumes/${resumeId}/edit`);
       await expect(page).toHaveURL(new RegExp(`/resumes/${resumeId}/edit`));
-      await expect(page.getByRole("link", { name: `Back to ${title}` })).toHaveAttribute("href", `/jobs/${id}`);
+      await expect(page.getByRole("link", { name: `Back to ${title}` })).toHaveAttribute("href", PATH.job(id));
       await page.getByRole("link", { name: `Back to ${title}` }).click();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
       // Loop: the job was reached from Home, not from the resume.
-      await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+      await expect(page.getByRole("link", { name: `Back to ${BACK.today}` })).toHaveAttribute("href", PATH.today);
       // A resume opened directly (in a new tab): Resumes.
       const tab = await page.context().newPage();
-      await tab.goto(`/resumes/${resumeId}/edit`);
-      await expect(tab.getByRole("link", { name: "Back to Resumes" })).toHaveAttribute("href", "/resumes");
+      await tab.goto(PATH.resumeEdit(resumeId));
+      await expect(tab.getByRole("link", { name: "Back to Resumes" })).toHaveAttribute("href", PATH.resumes);
       // The Resumes list and a new resume keep their fixed parents.
-      await tab.goto("/resumes");
-      await expect(tab.getByRole("link", { name: "Back to Profile" })).toHaveAttribute("href", "/profile");
+      await tab.goto(PATH.resumes);
+      // (Changed on purpose, Sprint 04: resumes are under Me, so the list leads back to Me.)
+      await expect(tab.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
       await tab.getByRole("link", { name: /New resume/ }).first().click();
-      await expect(tab).toHaveURL(/\/resumes\/new/);
-      await expect(tab.getByRole("link", { name: "Back to Resumes" })).toHaveAttribute("href", "/resumes");
+      await expect(tab).toHaveURL(AT.resumeNew);
+      await expect(tab.getByRole("link", { name: "Back to Resumes" })).toHaveAttribute("href", PATH.resumes);
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
       await request.delete(`/api/v1/resumes/${resumeId}?active=true`, { headers });
@@ -113,15 +115,15 @@ test.describe("Back arrows return to where you came from", () => {
       await page.route(`**/api/v1/positions/${id}/recruiters`, (route) =>
         route.fulfill({ json: { confirmed: [], fromEmail: [], atCompany: [], search: [], company: "Fabrikam Robotics", saved: [{ id: cid, name: "Dana Lee", title: "Recruiter", company: "Fabrikam Robotics", kind: "job_contact", stage: "saved", messages: 0 }] } }),
       );
-      await page.goto(`/jobs/${id}`);
+      await page.goto(PATH.job(id, "people"));
       await page.getByRole("list", { name: "Your contacts for this job" }).getByRole("listitem").click({ position: { x: 4, y: 4 } });
-      await expect(page).toHaveURL(new RegExp(`/network#contact=${cid}`));
-      await expect(page.getByRole("link", { name: `Back to ${title}` })).toHaveAttribute("href", `/jobs/${id}`);
+      await expect(page).toHaveURL(at(PATH.peopleAt(`contact=${cid}`), ""));
+      await expect(page.getByRole("link", { name: `Back to ${title}` })).toHaveAttribute("href", PATH.job(id));
       await page.getByRole("link", { name: `Back to ${title}` }).click();
       await expect(page).toHaveURL(new RegExp(`/jobs/${id}`));
-      // Network by its own place in the bar: Home.
-      await page.goto("/network");
-      await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+      // People (Network) by its own address: back to Me, where it lives now.
+      await page.goto(PATH.people);
+      await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
     }
@@ -133,52 +135,52 @@ test.describe("Back arrows return to where you came from", () => {
     await page.route("**/api/v1/job-search/defaults", (route) => route.fulfill({ json: { configured: true, keywords: "Backend Engineer", skillWords: "C#", location: "Austin, TX", searchesLeftToday: 15, skills: 4 } }));
     await page.route("**/api/v1/job-search?**", (route) => route.fulfill({ json: { configured: true, items: [l], fromKept: false, fetchedAt: new Date().toISOString(), searchesLeftToday: 14, page: 1, hasMore: false, skillsCompared: 4 } }));
 
-    await page.goto("/home");
+    await page.goto(PATH.today);
     await page.getByRole("list", { name: "New jobs for you" }).getByRole("link", { name: /Back Listing Engineer/ }).first().click();
-    await expect(page).toHaveURL(/\/find-jobs\/lb1/);
-    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+    await expect(page).toHaveURL(at(PATH.listing("lb1"), ""));
+    await expect(page.getByRole("link", { name: `Back to ${BACK.today}` })).toHaveAttribute("href", PATH.today);
 
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await page.getByRole("list", { name: "Jobs found" }).getByRole("link", { name: /Back Listing Engineer/ }).first().click();
-    await expect(page).toHaveURL(/\/find-jobs\/lb1/);
-    await expect(page.getByRole("link", { name: "Back to Find jobs" }).first()).toHaveAttribute("href", "/find-jobs");
+    await expect(page).toHaveURL(at(PATH.listing("lb1"), ""));
+    await expect(page.getByRole("link", { name: "Back to Find jobs" }).first()).toHaveAttribute("href", PATH.findJobs);
 
-    await page.goto("/find-jobs/lb1");
-    await expect(page.getByRole("link", { name: "Back to Find jobs" }).first()).toHaveAttribute("href", "/find-jobs");
+    await page.goto(PATH.listing("lb1"));
+    await expect(page.getByRole("link", { name: "Back to Find jobs" }).first()).toHaveAttribute("href", PATH.findJobs);
   });
 
   test("A to B to A: back from A goes to A's own origin, not B", async ({ page, request }) => {
     const title = unique("Loop Engineer");
     const id = await makeJob(request, title);
     try {
-      await page.goto("/home");
+      await page.goto(PATH.today);
       await page.getByRole("list", { name: "Things that need you" }).getByRole("link", { name: new RegExp(title) }).click();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await page.getByRole("link", { name: "Back to Home" }).click();
-      await expect(page).toHaveURL(/\/home$/);
+      await page.getByRole("link", { name: `Back to ${BACK.today}` }).click();
+      await expect(page).toHaveURL(AT.today);
       // Home to the job to Home to the job again: still Home, and Home's arrow does not exist.
       await page.getByRole("list", { name: "Things that need you" }).getByRole("link", { name: new RegExp(title) }).click();
-      await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
-      // Via My jobs and back to the job: My jobs still leads to Home (not to the job just left), and the job, being A again, keeps A's origin.
-      await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "My jobs" }).click();
-      await expect(page).toHaveURL(/\/jobs$/);
-      await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+      await expect(page.getByRole("link", { name: `Back to ${BACK.today}` })).toHaveAttribute("href", PATH.today);
+      // Via Jobs and back to the job: Jobs is a place and has no arrow to lead to the job just left, and the job, being A again, keeps A's origin.
+      await openPlace(page, "myJobs");
+      await expect(page).toHaveURL(AT.jobs);
+      await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
       await page.getByRole("link", { name: new RegExp(title) }).first().click();
       await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-      await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+      await expect(page.getByRole("link", { name: `Back to ${BACK.today}` })).toHaveAttribute("href", PATH.today);
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
     }
   });
 
-  test("the From your email tab of My jobs goes back to Home, like My jobs itself", async ({ page }) => {
-    await page.goto("/jobs#email");
+  test("the From your email tab of Jobs has no back arrow, like Jobs itself (a place)", async ({ page }) => {
+    await page.goto(PATH.jobsEmail);
     await expect(page.getByRole("tab", { name: /^From your email/ })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/home");
+    await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
   });
 
   test("a profile record form shows one exit, the form's own", async ({ page }) => {
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await expect(async () => {
       await page.getByRole("button", { name: "Edit profile" }).click();
       await expect(page.getByRole("button", { name: "Back to your profile" })).toBeVisible({ timeout: 2000 });
@@ -196,7 +198,7 @@ test.describe("Back arrows return to where you came from", () => {
   });
 
   test("one exit on the Tailor panel", async ({ page }) => {
-    await page.goto("/jobs");
+    await page.goto(PATH.jobs);
     await pageReady(page);
     // (Clicked again until the page, still starting up, takes it.)
     await expect(async () => {

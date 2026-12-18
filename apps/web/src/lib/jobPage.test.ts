@@ -1,41 +1,76 @@
 import { describe, expect, it } from "vitest";
 import type { SourceEmail, Tailoring } from "./jobs";
-import { cameFromEmail, changesUsed, nextAction, partFromHash, sourceEmailText } from "./jobPage";
+import { cameFromEmail, changesUsed, defaultTab, nextCard, partFromHash, pipelineOf, sourceEmailText, tabLabel } from "./jobPage";
 
-const tailoring = (status: "proposed" | "applied", decisions: ("accepted" | "rejected" | null)[] = ["accepted", "rejected"]) =>
-  ({ id: "t", status, changes: decisions.map((decision, i) => ({ id: `c${i}`, decision })), tailoredResume: null }) as unknown as Tailoring;
-const base = { stage: "saved" as const, tailoring: null, hasApplyLink: true, fromEmail: false, hasReply: undefined, hasPrep: undefined };
+const tailoring = (decisions: ("accepted" | "rejected" | null)[]) => ({ id: "t", status: "applied", changes: decisions.map((decision, i) => ({ id: `c${i}`, decision })), tailoredResume: null }) as unknown as Tailoring;
+const NOW = new Date("2026-12-17T10:00:00Z");
+const base = { pipeline: "saved" as const, fromEmail: false, hasReply: undefined, hasDraft: false, applyUrl: "https://jobs.example/apply/1", site: "jobs.example", proposalWaiting: false, tailoredResumeId: null, hasPrep: undefined, appliedAt: null, now: NOW };
 
-describe("nextAction", () => {
-  it("waits while the tailoring is loading", () => expect(nextAction({ ...base, tailoring: undefined })).toBe("none"));
-  it("tailors first, then reviews what was proposed", () => {
-    expect(nextAction(base)).toBe("tailor");
-    expect(nextAction({ ...base, tailoring: tailoring("proposed") })).toBe("review");
-    expect(nextAction({ ...base, tailoring: tailoring("proposed", []) })).toBe("tailor");
-  });
-  it("after tailoring the next step is applying, never apply and prepare together", () => {
-    expect(nextAction({ ...base, tailoring: tailoring("applied"), hasPrep: false })).toBe("apply");
-    expect(nextAction({ ...base, tailoring: tailoring("applied"), hasApplyLink: false, hasPrep: false })).toBe("prep");
-    expect(nextAction({ ...base, tailoring: tailoring("applied"), stage: "applied", hasPrep: false })).toBe("prep");
-    expect(nextAction({ ...base, tailoring: tailoring("applied"), stage: "interviewing", hasPrep: true })).toBe("none");
+describe("nextCard: one filled button for each stage", () => {
+  it("a saved job starts with tailoring, and a waiting proposal with its review", () => {
+    expect(nextCard(base).primary?.label).toBe("Tailor my resume");
+    expect(nextCard({ ...base, proposalWaiting: true }).primary?.label).toBe("Review changes");
   });
   it("a job from an email with no reply yet starts with the reply", () => {
-    expect(nextAction({ ...base, fromEmail: true, hasReply: false })).toBe("reply");
-    expect(nextAction({ ...base, fromEmail: true, hasReply: true })).toBe("tailor");
+    expect(nextCard({ ...base, fromEmail: true, hasReply: false }).primary).toMatchObject({ id: "write-reply" });
+    expect(nextCard({ ...base, fromEmail: true, hasReply: true }).primary?.id).toBe("tailor");
   });
-  it("offers nothing once an offer is in or the job is closed", () => {
-    expect(nextAction({ ...base, stage: "offer" })).toBe("none");
-    expect(nextAction({ ...base, stage: "closed" })).toBe("none");
+  it("a tailored job applies on their site (a link that opens elsewhere) or opens the Gmail draft", () => {
+    const c = nextCard({ ...base, pipeline: "tailored", tailoredResumeId: "r1" });
+    expect(c.primary).toMatchObject({ id: "apply", label: "Apply on jobs.example", href: "https://jobs.example/apply/1", external: true });
+    expect(c.quiet.map((q) => q.id)).toEqual(["download", "applied-elsewhere"]);
+    const d = nextCard({ ...base, pipeline: "tailored", fromEmail: true, hasDraft: true });
+    expect(d.primary).toMatchObject({ id: "draft", label: "Open the draft in Gmail", external: true });
+    expect(nextCard({ ...base, pipeline: "tailored", applyUrl: null }).primary?.id).toBe("prep");
+  });
+  it("an applied job follows up once a week has gone, else prepares", () => {
+    expect(nextCard({ ...base, pipeline: "applied", appliedAt: "2026-12-16T10:00:00Z" }).primary?.id).toBe("prep");
+    expect(nextCard({ ...base, pipeline: "applied", appliedAt: "2026-12-10T10:00:00Z" }).primary?.id).toBe("follow-up");
+    expect(nextCard({ ...base, pipeline: "applied", appliedAt: null }).primary?.id).toBe("prep");
+    expect(nextCard({ ...base, pipeline: "applied", hasPrep: true }).primary?.label).toBe("Open your interview prep");
+  });
+  it("an interview practises, an offer writes a reply, a closed job has no filled button and can be undone", () => {
+    expect(nextCard({ ...base, pipeline: "interviewing", hasPrep: true }).primary?.label).toBe("Practise the next question");
+    expect(nextCard({ ...base, pipeline: "offer" }).primary?.label).toBe("Write a reply");
+    const closed = nextCard({ ...base, pipeline: "closed" });
+    expect(closed.primary).toBeNull();
+    expect(closed.quiet[0]!.id).toBe("reopen");
+  });
+  it("never says anything is sent or applied for the person", () => {
+    for (const pipeline of ["saved", "tailored", "applied", "interviewing", "offer", "closed"] as const) expect(nextCard({ ...base, pipeline }).why).not.toMatch(/\b(we|will be) (sent|sends|applies)/i);
   });
 });
 
-describe("page parts", () => {
-  it("counts used changes", () => expect(changesUsed(tailoring("applied", ["accepted", "accepted", "rejected"]))).toEqual({ used: 2, total: 3 }));
+describe("the parts of a job's page", () => {
+  it("opens on the part the stage points to", () => {
+    expect(defaultTab("saved", false, false)).toBe("job");
+    expect(defaultTab("saved", true, false)).toBe("reply");
+    expect(defaultTab("saved", false, true)).toBe("resume");
+    expect(defaultTab("tailored", false, false)).toBe("resume");
+    expect(defaultTab("tailored", true, false)).toBe("reply");
+    expect(defaultTab("applied", false, false)).toBe("people");
+    expect(defaultTab("interviewing", false, false)).toBe("prep");
+    expect(defaultTab("offer", false, false)).toBe("reply");
+  });
+  it("derives tailored from a resume, and nothing else", () => {
+    expect(pipelineOf("saved", true)).toBe("tailored");
+    expect(pipelineOf("saved", false)).toBe("saved");
+    expect(pipelineOf("applied", true)).toBe("applied");
+    expect(pipelineOf("whatever", true)).toBe("saved");
+  });
   it("reads old and new addresses", () => {
     expect(partFromHash("#recruiters")).toBe("people");
-    expect(partFromHash("#prepare")).toBe("prepare");
+    expect(partFromHash("#tailor")).toBe("resume");
+    expect(partFromHash("#prepare")).toBe("prep");
+    expect(partFromHash("#match")).toBe("job");
+    expect(partFromHash("#email")).toBe("reply");
     expect(partFromHash("#nothing")).toBeNull();
   });
+  it("calls the reply a note for a job that did not come from an email", () => {
+    expect(tabLabel("reply", true)).toBe("Reply");
+    expect(tabLabel("reply", false)).toBe("Note");
+  });
+  it("counts used changes", () => expect(changesUsed(tailoring(["accepted", "accepted", "rejected"]))).toEqual({ used: 2, total: 3 }));
   it("says where an email job came from", () => expect(cameFromEmail({ fromName: "Dana Lee", fromAddress: "d@x.test" }, "today")).toBe("Came from email (Dana Lee, today)"));
   it("rebuilds the email as the reply is written from it", () => {
     const e = { fromName: "Dana Lee", fromAddress: "d@x.test", replyTo: null, subject: "Role", body: " Hello \n" } as SourceEmail;

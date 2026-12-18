@@ -44,7 +44,7 @@ public sealed class PositionManager(
     public async Task<IReadOnlyList<PositionSummaryDto>> ListAsync(CancellationToken ct)
     {
         var positions = await Owned.AsNoTracking().OrderByDescending(p => p.CreatedAt).Take(PositionLimits.MaxPositions)
-            .Select(p => new { p.Id, p.Title, p.ClientName, p.CreatedAt, p.Stage, HasReply = p.ReplyJson != null, HasPrep = p.PrepJson != null })
+            .Select(p => new { p.Id, p.Title, p.ClientName, p.CreatedAt, p.Stage, p.AppliedAt, p.InterviewAt, p.OfferAt, p.ClosedAt, p.ReplySentAt, HasReply = p.ReplyJson != null, HasPrep = p.PrepJson != null })
             .ToListAsync(ct);
         var ids = positions.Select(p => p.Id).ToList();
         var analyses = await db.PositionAnalyses.AsNoTracking().Where(a => ids.Contains(a.PositionId))
@@ -61,7 +61,11 @@ public sealed class PositionManager(
             var tailored = mine[p.Id].Where(l => l.Kind == "tailored").ToList();
             return new PositionSummaryDto(p.Id, p.Title, p.ClientName, DateTime.SpecifyKind(p.CreatedAt, DateTimeKind.Utc),
                 latest.TryGetValue(p.Id, out var a) ? new AnalysisSummaryDto(a.MatchScore, a.Method, a.CreatedAt) : null,
-                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count(), p.Stage, p.HasReply, p.HasPrep);
+                tailored.Count, tailored.Count == 0 ? null : tailored.Max(l => l.At), mine[p.Id].Count(), p.Stage, p.HasReply, p.HasPrep)
+            {
+                Pipeline = PositionStages.Pipeline(p.Stage, tailored.Count > 0),
+                AppliedAt = Utc(p.AppliedAt), InterviewAt = Utc(p.InterviewAt), OfferAt = Utc(p.OfferAt), ClosedAt = Utc(p.ClosedAt), ReplySentAt = Utc(p.ReplySentAt),
+            };
         }).ToList();
     }
 
@@ -76,19 +80,81 @@ public sealed class PositionManager(
             try { baseResume = baseResume with { Pages = await sourceFiles.PagesAsync((await resumes.GetAsync(baseResume.Id, ct)).Value, ct) }; }
             catch (NotFoundException) { }
         }
-        return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with { BaseResume = baseResume, SourceEmail = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, id, ct) };
+        var tailored = await db.PositionTailorings.AsNoTracking().AnyAsync(t => t.PositionId == id && t.ResultResumeId != null
+            && db.Resumes.Any(r => r.Id == t.ResultResumeId && r.UserId == currentUser.UserId), ct);
+        return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with
+        {
+            BaseResume = baseResume, SourceEmail = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, id, ct),
+            Track = new StageDatesDto(position.Stage, PositionStages.Pipeline(position.Stage, tailored), Utc(position.StageChangedAt), Utc(position.AppliedAt), Utc(position.InterviewAt), Utc(position.OfferAt), Utc(position.ClosedAt), Utc(position.ReplySentAt)),
+        };
     }
 
-    /// <summary>Records where the person's application stands. It is their own note: nothing is sent to anyone.</summary>
+    private static DateTime? Utc(DateTime? value) => value is { } v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null;
+
+    /// <summary>
+    /// Moves a job along the stage track and stores when, as the person says it (their own record; nothing is sent anywhere).
+    /// Moving to a stage clears the dates of the stages after it, so a job moved back does not keep a date for what has not happened;
+    /// closing keeps the earlier ones, and moving a closed job to any stage opens it again. Re-entering a stage with no date keeps the date already stored for it. The stage "reopen" restores a closed job from its stored dates. "Tailored" cannot be set: it follows from
+    /// having a tailored resume.
+    /// </summary>
     public async Task<PositionDto> SetStageAsync(Guid id, SetStageRequest? request, CancellationToken ct)
     {
         var stage = request?.Stage?.Trim().ToLowerInvariant();
-        if (stage is null || !PositionStages.All.Contains(stage)) throw ValidationFailedException.For("stage", "Choose a status from the list.");
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
-        if (position.Stage != stage)
+        if (stage == "reopen") return await ReopenAsync(id, ct);
+        if (stage == "tailored") throw ValidationFailedException.For("stage", "Tailored follows from making a tailored resume: it cannot be set by hand.");
+        if (stage is null || !PositionStages.All.Contains(stage)) throw ValidationFailedException.For("stage", "Choose a stage from the list.");
+        var now = UtcNow;
+        DateTime? on = null;
+        if (request!.On is { } given)
         {
-            position.Stage = stage;
-            position.StageChangedAt = clock.GetUtcNow().UtcDateTime;
+            on = given.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(given, DateTimeKind.Utc) : given.ToUniversalTime();
+            if (on < now.AddYears(-2) || on > now.AddYears(2)) throw ValidationFailedException.For("on", "Give a date within two years of today.");
+            if (stage is PositionStages.Applied or PositionStages.Offer or PositionStages.Closed && on > now.AddDays(1))
+                throw ValidationFailedException.For("on", "That cannot be a day that has not come yet. Use the date it happened.");
+        }
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var before = (position.Stage, position.AppliedAt, position.InterviewAt, position.OfferAt, position.ClosedAt);
+        position.Stage = stage;
+        switch (stage)
+        {
+            case PositionStages.Saved:
+                (position.AppliedAt, position.InterviewAt, position.OfferAt, position.ClosedAt) = (null, null, null, null);
+                break;
+            case PositionStages.Applied:
+                (position.AppliedAt, position.InterviewAt, position.OfferAt, position.ClosedAt) = (on ?? position.AppliedAt ?? now, null, null, null);
+                break;
+            case PositionStages.Interviewing:
+                (position.InterviewAt, position.OfferAt, position.ClosedAt) = (on ?? position.InterviewAt, null, null);
+                break;
+            case PositionStages.Offer:
+                (position.OfferAt, position.ClosedAt) = (on ?? position.OfferAt ?? now, null);
+                break;
+            case PositionStages.Closed:
+                position.ClosedAt = on ?? now;
+                break;
+        }
+        if (before != (position.Stage, position.AppliedAt, position.InterviewAt, position.OfferAt, position.ClosedAt))
+        {
+            position.StageChangedAt = now;
+            await db.SaveChangesAsync(ct);
+        }
+        return await GetAsync(id, ct);
+    }
+
+    /// <summary>
+    /// Takes a closed job back to the furthest stage its stored dates show (offer, interviewing, applied, else saved). Every date is
+    /// kept and only the closing date is cleared. A job that is not closed is returned unchanged.
+    /// </summary>
+    private async Task<PositionDto> ReopenAsync(Guid id, CancellationToken ct)
+    {
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        if (position.Stage == PositionStages.Closed)
+        {
+            position.Stage = position.OfferAt is not null ? PositionStages.Offer
+                : position.InterviewAt is not null ? PositionStages.Interviewing
+                : position.AppliedAt is not null ? PositionStages.Applied : PositionStages.Saved;
+            position.ClosedAt = null;
+            position.StageChangedAt = UtcNow;
             await db.SaveChangesAsync(ct);
         }
         return await GetAsync(id, ct);
@@ -139,6 +205,10 @@ public sealed class PositionManager(
             ApplyUrl = applyUrl, Source = source,
         };
         db.Positions.Add(position);
+        // A listing opened earlier is kept with the job it became.
+        if (!string.IsNullOrWhiteSpace(request.ListingId) && request.ListingId.Length <= 120)
+            foreach (var snapshot in await db.Set<JobListingSnapshot>().Where(s => s.UserId == currentUser.UserId && s.ListingId == request.ListingId).ToListAsync(ct))
+                (snapshot.PositionId, snapshot.DismissedAt) = (position.Id, null);
         await db.SaveChangesAsync(ct);
         return ToDto(position, null);
     }

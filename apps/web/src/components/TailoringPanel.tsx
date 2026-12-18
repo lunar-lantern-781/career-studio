@@ -17,6 +17,8 @@ import {
   initialAnswered,
   unanswered,
 } from "@/lib/jobs";
+import { editsToSend } from "@/lib/pointEdit";
+import { invalidateNeeds } from "@/lib/needs";
 import { TailoredPreview } from "./TailoredPreview";
 import { ConfirmDialog } from "./Dialog";
 import { TailoringReview } from "./TailoringReview";
@@ -70,7 +72,7 @@ function KeywordMatchBlock({ match, applied }: { match: KeywordMatch; applied: b
         <p className="hint">
           These are not skills that can be added to a skills list (a degree, a certification, a kind of experience), so the app does
           not add them. If your resume should say one of them, add it to the resume yourself. Skills you have can also be added to{" "}
-          <Link href="/profile">your profile</Link>.
+          <Link href="/me/profile">your profile</Link>.
         </p>
       )}
       </details>
@@ -104,6 +106,8 @@ export function TailoringPanel({
   onLoaded,
   onTailoring,
   adjustSignal = 0,
+  proposeSignal = 0,
+  onFilled,
   confirmRecent = false,
 }: {
   /** The person said on the job form that the job's skills were used in their most recent position: those points start ticked. */
@@ -119,12 +123,19 @@ export function TailoringPanel({
   onTailoring?: (tailoring: Tailoring | null) => void;
   /** Raised by one each time the page asks to adjust (the Resume block's "Adjust"): opens the list of used points for changing. */
   adjustSignal?: number;
+  /** Raised by one each time the page's "Tailor my resume" is pressed: proposes the changes now, unless some are already waiting or made. */
+  proposeSignal?: number;
+  /** Told when the panel shows a filled button of its own (Create and preview, or Save while adjusting): the page's next step is then drawn plain. */
+  onFilled?: (filled: boolean) => void;
 }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [tailoring, setTailoring] = useState<Tailoring | null>(null);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  // The person's own wording for some changes (id to text), kept here until Create; and a reason the server gave for one of them.
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
   // The new points the person has said yes or no to. The resume is not made until all of them are here.
   const [answered, setAnswered] = useState<string[]>([]);
   const [busy, setBusy] = useState<"propose" | "apply" | null>(null);
@@ -194,6 +205,8 @@ export function TailoringPanel({
       focusHeading.current = true;
       setTailoring(r.data);
       onTailoringRef.current?.(r.data);
+      setEdits({});
+      setEditErrors({});
       byHand.current = new Set();
       setSelected(initialSelection(r.data, confirmRecent));
       setAnswered(initialAnswered(r.data, confirmRecent));
@@ -210,14 +223,26 @@ export function TailoringPanel({
     if (busy || !tailoring || selected.length === 0 || unanswered(tailoring, answered).length > 0) return;
     setBusy("apply");
     setProblem(null);
+    setEditErrors({});
+    const sending = editsToSend(tailoring.changes, edits, selected);
     try {
-      const r = await api.applyTailoring(positionId, tailoring.id, selected);
+      const r = await api.applyTailoring(positionId, tailoring.id, selected, sending);
       focusHeading.current = true;
       setTailoring(r.data);
       onTailoringRef.current?.(r.data);
       // Nothing is downloaded yet: the resume is shown first, to be checked and changed (ADR 0046).
+      setEdits({});
+      invalidateNeeds(); // a saved job with a tailored resume no longer needs one
       announce(r.data.tailoredResume ? "Tailored resume created. Check the preview, change anything you want, then download it." : "Tailored resume created.");
     } catch (e) {
+      // A refused wording (empty, too long, not allowed for this change) is said on the row it is about, and the proposal stays as it was.
+      if (e instanceof ApiError && e.status === 422) {
+        // One message for each change that was refused (`edits.<changeId>`), each on its own row.
+        const rows = Object.entries(e.errors).flatMap(([key, messages]) => (key.startsWith("edits.") && messages[0] ? [[key.slice(6), messages[0]] as const] : []));
+        const general = e.errors["edits"]?.[0];
+        if (rows.length > 0) setEditErrors(Object.fromEntries(rows));
+        else if (general && sending) setEditErrors(Object.fromEntries(Object.keys(sending).map((id) => [id, general])));
+      }
       fail(e, "The tailored resume could not be created.");
     } finally {
       setBusy(null);
@@ -263,6 +288,20 @@ export function TailoringPanel({
     focusHeading.current = true;
     headingRef.current?.focus();
   };
+  const onFilledRef = useRef(onFilled);
+  onFilledRef.current = onFilled;
+  const filledNow = adjusting || (tailoring?.status === "proposed" && tailoring.changes.length > 0);
+  useEffect(() => {
+    onFilledRef.current?.(filledNow);
+  }, [filledNow]);
+  const proposeSeen = useRef(0);
+  useEffect(() => {
+    if (proposeSignal === proposeSeen.current || load.kind !== "ready") return;
+    proposeSeen.current = proposeSignal;
+    if (!tailoring) void propose();
+    // Fires when the page asks, once the tailoring is loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proposeSignal, load.kind]);
   const adjustSeen = useRef(0);
   useEffect(() => {
     if (adjustSignal === adjustSeen.current || load.kind !== "ready" || !tailoring) return;
@@ -376,7 +415,7 @@ export function TailoringPanel({
                 <strong>
                   Tailored resume created
                   {applied.tailoredResume ? ": " : "."}
-                  {applied.tailoredResume && <Link href={`/resumes/${applied.tailoredResume.id}/edit`}>{applied.tailoredResume.name}</Link>}
+                  {applied.tailoredResume && <Link href={`/me/resumes/${applied.tailoredResume.id}/edit`}>{applied.tailoredResume.name}</Link>}
                 </strong>
                 <p>
                   {applied.tailoredResume
@@ -384,6 +423,11 @@ export function TailoringPanel({
                     : "That resume has since been deleted. Your base resume was not changed."}
                 </p>
                 {applied.tailoredResume && originalFormatNote(applied.originalFormat) && <p>{originalFormatNote(applied.originalFormat)}</p>}
+                {applied.tailoredResume && applied.changes.length > 0 && (
+                  <p data-testid="resume-changes">
+                    {applied.changes.filter((c) => c.decision === "accepted").length} of {applied.changes.length} {applied.changes.length === 1 ? "change" : "changes"} used
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -462,7 +506,24 @@ export function TailoringPanel({
               onToggle={(ids, on) => setTouched((cur) => ({ ...cur, ...Object.fromEntries(ids.map((id) => [id, on])) }))}
             />
           )}
-          {tailoring && tailoring.changes.length > 0 && !adjusting && <TailoringReview tailoring={tailoring} selected={selected} answered={answered} onToggle={proposed ? toggle : undefined} />}
+          {tailoring && tailoring.changes.length > 0 && !adjusting && <TailoringReview
+              tailoring={tailoring}
+              selected={selected}
+              answered={answered}
+              onToggle={proposed ? toggle : undefined}
+              edits={edits}
+              announce={announce}
+              editErrors={editErrors}
+              onEdit={proposed ? (id, text) => {
+                setEditErrors({});
+                setEdits((cur) => {
+                  const next = { ...cur };
+                  if (text === null) delete next[id];
+                  else next[id] = text;
+                  return next;
+                });
+              } : undefined}
+            />}
 
           {problem && (
             <div className="notice error" role="alert">
@@ -474,7 +535,7 @@ export function TailoringPanel({
               </div>
               {problem.needsBase && (
                 <div className="actions">
-                  <Link className="btn btn-sm" href="/profile">
+                  <Link className="btn btn-sm" href="/me/profile">
                     Go to your profile
                   </Link>
                 </div>

@@ -18,7 +18,7 @@ import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
 import type { JobLatest, JobSearch, JobSearchDefaults, JobType } from "./jobSearch";
 import type { JobLead, MailStatus } from "./mail";
-import type { ClientBrief, JobAnalysis, JobExperience, ListingTailor, Position, PositionSummary, Tailoring, TailoringAdjust, toCreateBody } from "./jobs";
+import type { ClientBrief, JobAnalysis, JobExperience, ListingTailor, ListingView, Position, PositionSummary, Tailoring, TailoringAdjust, Today, toCreateBody } from "./jobs";
 import type { ApplyImport, ImportOptions, ProfileDto, RecordSection, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
 /** A response the server produced (RFC 7807 problem). */
@@ -663,7 +663,7 @@ export const api = {
   listPositions(signal?: AbortSignal) {
     return request<{ items: PositionSummary[]; aiEnabled: boolean }>("GET", "/positions", { signal });
   },
-  createPosition(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null; applyUrl?: string | null; source?: string | null }) {
+  createPosition(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null; applyUrl?: string | null; source?: string | null; /** The listing it was made from, so opening that listing again leads to this job. */ listingId?: string | null }) {
     return request<Position>("POST", "/positions", { body });
   },
   getPosition(id: string, signal?: AbortSignal) {
@@ -675,9 +675,32 @@ export const api = {
     form.append("file", file, file.name);
     return request<Position>("POST", `/positions/${positionId}/base-resume`, { form });
   },
-  /** Records where the person's application stands. */
-  setStage(positionId: string, stage: string) {
-    return request<Position>("PUT", `/positions/${positionId}/stage`, { body: { stage } });
+  /**
+   * Moves a job along the stage track. `on` is when it happened (the interview's date, or the day they applied or closed it);
+   * left out, now is used for applied, offer and closed, and an interview has no date. "tailored" cannot be set: it follows from the resume.
+   */
+  setStage(positionId: string, stage: string, on?: string | null) {
+    return request<Position>("PUT", `/positions/${positionId}/stage`, { body: on ? { stage, on } : { stage } });
+  },
+  /** "You said you sent it": the person's word that they sent the stored reply, with a date (now if none). Nothing is sent from here. */
+  setReplySent(positionId: string, sent: boolean, on?: string | null) {
+    return request<PositionReply>("PUT", `/positions/${positionId}/reply/sent`, { body: on ? { sent, on } : { sent } });
+  },
+  /** Opens a listing from a search: keeps a copy for this person so the page opens after the listing expires. Makes no job. */
+  openListing(listingId: string) {
+    return request<ListingView>("POST", `/job-search/listings/${encodeURIComponent(listingId)}/open`);
+  },
+  /** "Not for me" on a listing that is not a job; `undo` brings it back. A kept job is closed or deleted instead. */
+  dismissListing(listingId: string, undo = false) {
+    return request<ListingView>(undo ? "DELETE" : "POST", `/job-search/listings/${encodeURIComponent(listingId)}/dismiss`);
+  },
+  /** The ids of the listings dismissed, to leave out of what is new. */
+  dismissedListings(signal?: AbortSignal) {
+    return request<{ items: string[] }>("GET", "/job-search/dismissed", { signal });
+  },
+  /** What needs the person and what is new, in numbers. `endOfDay` is where the person's day ends (default: the end of the day in UTC). */
+  today(endOfDay?: Date, signal?: AbortSignal) {
+    return request<Today>("GET", `/today${endOfDay ? `?endOfDay=${encodeURIComponent(endOfDay.toISOString())}` : ""}`, { signal });
   },
   /** Sets how many pages the tailored resume should be; null for the same as the resume it is tailored from. */
   setPageTarget(positionId: string, pages: number | null) {
@@ -799,8 +822,9 @@ export const api = {
     return request<Tailoring>("POST", `/positions/${positionId}/tailoring${fresh ? "?fresh=true" : ""}`);
   },
   /** Creates a new resume from the base resume with the accepted changes. The base resume is not changed. */
-  applyTailoring(positionId: string, tailoringId: string, accepted: string[]) {
-    return request<Tailoring>("POST", `/positions/${positionId}/tailoring/${tailoringId}/apply`, { body: { accepted } });
+  /** `edits` is the person's own wording for some of the accepted changes (a reworded point, a new point, the summary); it is used instead of the suggestion. */
+  applyTailoring(positionId: string, tailoringId: string, accepted: string[], edits?: Record<string, string>) {
+    return request<Tailoring>("POST", `/positions/${positionId}/tailoring/${tailoringId}/apply`, { body: edits ? { accepted, edits } : { accepted } });
   },
   /** Changes which of the applied changes are in use on the tailored resume. No AI. Edits made by hand are kept and listed in `kept`. */
   adjustTailoring(positionId: string, tailoringId: string, accepted: string[], readd: string[] = []) {
@@ -808,7 +832,7 @@ export const api = {
     return request<TailoringAdjust>("PUT", `/positions/${positionId}/tailoring/${tailoringId}/decisions`, { body: readd.length > 0 ? { accepted, readd } : { accepted } });
   },
   /** One step from a listing: the job (or the one already made for that posting) and a tailoring proposal. */
-  tailorFromListing(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null; applyUrl?: string | null; source?: string | null }) {
+  tailorFromListing(body: ReturnType<typeof toCreateBody> & { pageTarget?: number | null; applyUrl?: string | null; source?: string | null; /** The listing it was made from, so opening that listing again leads to this job. */ listingId?: string | null }) {
     return request<ListingTailor>("POST", "/positions/from-listing", { body });
   },
   /** Saves the ticked gaps to the profile as skills and returns the analysis scored again. */
@@ -824,6 +848,10 @@ export const api = {
 };
 
 /** Human-readable message for any thrown value. */
+/** The server is asking this person to slow down (opening and dismissing listings are limited per minute). */
+export const isRateLimited = (e: unknown): boolean => e instanceof ApiError && (e.status === 429 || e.code === "rate_limited");
+export const SLOW_DOWN = "Too many at once. Try again in a minute.";
+
 export function describeError(e: unknown): string {
   if (e instanceof ApiError || e instanceof NetworkError) return e.message;
   return "Something went wrong. Try again.";

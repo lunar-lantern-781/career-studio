@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH, AT } from "./routes";
 
 const headers = { "X-CareerStudio-Client": "web" };
 
@@ -16,7 +17,7 @@ test.describe("Portfolio", () => {
 
   test("is filled in, previewed, saved, published at its own address, taken down and deleted", async ({ page, browser }) => {
     const slug = `avery-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    await page.goto("/portfolio");
+    await page.goto(PATH.portfolio);
     await expect(page.getByRole("heading", { level: 1, name: "Portfolio" })).toBeVisible();
     const status = page.getByRole("region", { name: /Your portfolio is not saved yet/ });
     await expect(status).toContainText("nothing is public until you publish");
@@ -195,7 +196,7 @@ test.describe("Portfolio, the interactive design", () => {
     expect((await request.post("/api/v1/portfolio/publish", { headers, data: { published: true } })).ok()).toBeTruthy();
 
     // The editor offers it by name, and previews it inside its box.
-    await page.goto("/portfolio");
+    await page.goto(PATH.portfolio);
     await page.getByRole("tab", { name: "Design", exact: true }).click();
     await expect(page.getByRole("radio", { name: /^Interactive/ })).toBeChecked();
 
@@ -268,8 +269,8 @@ test.describe("Portfolio without an account", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
   test("the editor is for accounts: a visitor is sent to sign in, and cannot save one", async ({ page }) => {
-    await page.goto("/portfolio");
-    await expect(page).toHaveURL(/\/signin\?next=%2Fportfolio$/);
+    await page.goto(PATH.portfolio);
+    await expect(page).toHaveURL(AT.signinNext(PATH.portfolio));
     expect((await page.request.put("/api/v1/portfolio", { headers, data: { slug: "nobody-here", design: "modern", content: { name: "x" } } })).status()).toBe(401);
   });
 });

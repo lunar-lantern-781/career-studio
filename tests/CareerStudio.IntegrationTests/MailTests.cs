@@ -292,7 +292,7 @@ public class MailTests(MailFactory factory) : IClassFixture<MailFactory>
         Assert.Equal("2 new job requirements in your email", sent.Subject);
         Assert.Contains("Senior .NET Developer", sent.TextBody);
         Assert.Contains("Project Manager", sent.TextBody);
-        Assert.Contains("https://app.example.test/job-emails", sent.TextBody);
+        Assert.Contains("https://app.example.test/jobs#email", sent.TextBody);
         Assert.Contains("From Dana Lee", sent.TextBody);
 
         // What has been emailed is not emailed again.
@@ -336,15 +336,15 @@ public class MailTests(MailFactory factory) : IClassFixture<MailFactory>
             return response.Headers.Location!.ToString();
         }
         // Said no at Google; a note this application did not write; someone else's note; a code Google refuses.
-        Assert.Equal("https://app.example.test/job-emails?gmail=declined", await ReturnAsync(client, "error=access_denied"));
-        Assert.Equal("https://app.example.test/job-emails?gmail=expired", await ReturnAsync(client, "code=good-code&state=made-up"));
+        Assert.Equal("https://app.example.test/me/email?gmail=declined", await ReturnAsync(client, "error=access_denied"));
+        Assert.Equal("https://app.example.test/me/email?gmail=expired", await ReturnAsync(client, "code=good-code&state=made-up"));
         var (other, _, _) = await factory.NewAccountAsync();
-        Assert.Equal("https://app.example.test/job-emails?gmail=expired", await ReturnAsync(other, $"code=good-code&state={Uri.EscapeDataString(state)}"));
+        Assert.Equal("https://app.example.test/me/email?gmail=expired", await ReturnAsync(other, $"code=good-code&state={Uri.EscapeDataString(state)}"));
         Assert.False((await (await other.GetAsync(Url)).ReadJsonAsync())["gmail"]!["connected"]!.GetValue<bool>());
-        Assert.Equal("https://app.example.test/job-emails?gmail=failed", await ReturnAsync(client, $"code=bad-code&state={Uri.EscapeDataString(state)}"));
+        Assert.Equal("https://app.example.test/me/email?gmail=failed", await ReturnAsync(client, $"code=bad-code&state={Uri.EscapeDataString(state)}"));
         Assert.False((await (await client.GetAsync(Url)).ReadJsonAsync())["gmail"]!["connected"]!.GetValue<bool>());
 
-        Assert.Equal("https://app.example.test/job-emails?gmail=connected", await ReturnAsync(client, $"code=good-code&state={Uri.EscapeDataString(state)}"));
+        Assert.Equal("https://app.example.test/me/email?gmail=connected", await ReturnAsync(client, $"code=good-code&state={Uri.EscapeDataString(state)}"));
         var gmail = (await (await client.GetAsync(Url)).ReadJsonAsync())["gmail"]!;
         Assert.Equal((true, "avery@gmail.example"), (gmail["connected"]!.GetValue<bool>(), gmail["address"]!.GetValue<string>()));
         // What Google gave is kept encrypted, and is never sent to the browser.

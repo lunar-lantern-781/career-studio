@@ -201,12 +201,12 @@ function Landing() {
         <section className="landing-look" aria-labelledby="landing-look-heading">
           <h2 id="landing-look-heading">Look around before you sign up</h2>
           <div className="landing-look-cards">
-            <Link href="/find-jobs" className="card landing-look-card">
+            <Link href="/jobs/search" className="card landing-look-card">
               <strong>See real jobs for your role</strong>
               <span className="muted">Type a job title or a skill and see the newest listings from the public job sites. You can also get a start on preparing for an interview.</span>
               <span className="link-go">Open Find jobs</span>
             </Link>
-            <Link href="/learn" className="card landing-look-card">
+            <Link href="/prepare/learn" className="card landing-look-card">
               <strong>Read a lesson</strong>
               <span className="muted">Short lessons told step by step with pictures that move: software, algorithms, project management. The first steps of every lesson are open.</span>
               <span className="link-go">Open Learn</span>
@@ -315,7 +315,7 @@ function Landing() {
               <Link className="btn btn-primary btn-lg" href="/signup">
                 Create your free account
               </Link>
-              <Link className="btn" href="/find-jobs">
+              <Link className="btn" href="/jobs/search">
                 Look at jobs first
               </Link>
             </div>

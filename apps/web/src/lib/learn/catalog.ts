@@ -31,7 +31,7 @@ export function findLesson(courseKey: string, slug: string, all: Ref[] = LESSON_
   return lessonsIn(courseKey, all).find((l) => l.slug === slug);
 }
 
-export const lessonPath = (lesson: Ref) => `/learn/${courseOf(lesson).key}/${lesson.slug}`;
+export const lessonPath = (lesson: Ref) => `/prepare/learn/${courseOf(lesson).key}/${lesson.slug}`;
 
 /** The lesson before and after, within its course. */
 export function neighbours(lesson: Ref): { previous?: LessonInfo; next?: LessonInfo };

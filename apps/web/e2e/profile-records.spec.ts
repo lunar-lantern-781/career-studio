@@ -1,5 +1,6 @@
 import { expect, freshAccount, test, type Locator, type Page } from "./fixtures";
 import { SAMPLE_RESUME, docx, expectNoA11yViolations } from "./helpers";
+import { PATH } from "./routes";
 
 // Sprint 02: the full profile (ADR 0054). Jobs, projects, education and certifications each save on their own; skills show where they
 // were used; "Fill from my resume" reads the saved base resume and never deletes. Each worker has its own account, and each test starts by emptying its profile.
@@ -87,7 +88,7 @@ const job = (over: Record<string, unknown> = {}) => ({
 
 /** Opens the profile on one tab. A profile with something in it opens as labels first; the record tabs work in both. */
 async function open(page: Page, name: string | RegExp) {
-  await page.goto("/profile");
+  await page.goto(PATH.profile);
   await expect(tablist(page)).toBeVisible();
   await tab(page, name).click();
 }
@@ -129,7 +130,7 @@ test.describe("Full profile", () => {
   test("seven tabs, each with an empty state and one way forward", async ({
     page,
   }) => {
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await expect(tablist(page).getByRole("tab")).toHaveText(TABS);
     // A new profile starts on the Resume tab, which can fill in the rest.
     await expect(tab(page, "Resume")).toHaveAttribute("aria-selected", "true");
@@ -669,7 +670,7 @@ test.describe("Full profile", () => {
       fullName: "Avery Example",
       skills: [{ name: "Go" }],
     });
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await editButton(page).click();
     await tab(page, "About you").click();
     let puts = 0;
@@ -929,7 +930,7 @@ test.describe("Full profile", () => {
     test("a resume uploaded in the Resume tab goes through the same review", async ({
       page,
     }) => {
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await expect(tab(page, "Resume")).toHaveAttribute(
         "aria-selected",
         "true",
@@ -968,7 +969,7 @@ test.describe("Full profile", () => {
       fullName: "Avery Example",
       skills: [{ name: "Go" }],
     });
-    await page.goto("/profile");
+    await page.goto(PATH.profile);
     await editButton(page).click();
     await tab(page, "About you").click();
     await page.getByLabel("Current position").fill("Typed but not saved");
@@ -1073,19 +1074,19 @@ test.describe("Full profile", () => {
     test("cut 4: the header is one line, the links moved into the Resume tab, and the content starts high on a phone", async ({ page }) => {
       await write(page, "PUT", "/profile", { fullName: "Avery Example", skills: [{ name: "Go" }] });
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await expect(page.getByText("Resumes start from what is here.")).toBeVisible();
       await expect(page.getByRole("banner").or(page.locator(".page-head")).getByRole("link", { name: "Your resumes" })).toHaveCount(0);
       const panel = await page.getByRole("tabpanel", { name: "About you" }).boundingBox();
       expect(panel!.y).toBeLessThan(300);
       await tab(page, "Resume").click();
-      await expect(page.getByRole("link", { name: "Your resumes" })).toHaveAttribute("href", "/resumes");
-      await expect(page.getByRole("link", { name: "Your portfolio" })).toHaveAttribute("href", "/portfolio");
+      await expect(page.getByRole("link", { name: "Your resumes" })).toHaveAttribute("href", PATH.resumes);
+      await expect(page.getByRole("link", { name: "Your portfolio" })).toHaveAttribute("href", PATH.portfolio);
     });
 
     test("cut 5: one card, the saved resume first, the upload behind a link, and the result links to the tabs it names", async ({ page }) => {
       await write(page, "PUT", "/profile", { skills: [{ name: "Go" }] });
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await editButton(page).click();
       await tab(page, "Resume").click();
       const panel = page.getByRole("tabpanel", { name: "Resume" });
@@ -1111,7 +1112,7 @@ test.describe("Full profile", () => {
 
     test("cut 5: with no saved resume the upload is shown straight away", async ({ page }) => {
       await freshAccount(page, "nobase");
-      await page.goto("/profile");
+      await page.goto(PATH.profile);
       await expect(page.getByRole("heading", { name: "Fill from a resume" })).toBeVisible();
       await expect(page.getByLabel("Resume file")).toBeVisible();
       await expect(page.getByTestId("upload-another")).toHaveCount(0);
@@ -1166,7 +1167,7 @@ test.describe("Full profile", () => {
             expires: "2020-01",
           });
 
-          await page.goto("/profile");
+          await page.goto(PATH.profile);
           if (editing) await editButton(page).click();
           for (const name of TABS) {
             await tab(page, name).click();

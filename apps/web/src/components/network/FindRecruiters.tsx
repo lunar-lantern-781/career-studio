@@ -133,7 +133,7 @@ export function FindRecruiters({ onSaved }: { onSaved: (c: SavedContact) => void
     </div>
   );
   return (
-    <div className="net-split">
+    <div className="net-split net-find" data-searched={result ? "true" : undefined}>
       <section className="card" aria-labelledby="net-find-heading">
         <h2 id="net-find-heading">Find recruiters</h2>
         <form className="stack" onSubmit={(e) => void search(e)}>
@@ -182,6 +182,10 @@ export function FindRecruiters({ onSaved }: { onSaved: (c: SavedContact) => void
               <h2 id="net-results-heading">
                 Named by employers <span className="muted">({result.total.toLocaleString("en-US")})</span>
               </h2>
+              {/* On a phone the results come first and the search folds below them: this is the way back to it. */}
+              <a className="net-change" href="#net-find-heading">
+                Change the search
+              </a>
               {result.contacts.length === 0 ? (
                 <p className="muted">None found. Try fewer words, or open a LinkedIn search.</p>
               ) : (

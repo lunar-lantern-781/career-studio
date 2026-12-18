@@ -45,6 +45,15 @@ public sealed class Position
     public string Stage { get; set; } = PositionStages.Saved;
     /// <summary>When they last changed it; null while it is as it was when the job was added.</summary>
     public DateTime? StageChangedAt { get; set; }
+    /// <summary>When the person said they applied (the stage track); null while they have not, or when moved back.</summary>
+    public DateTime? AppliedAt { get; set; }
+    /// <summary>The date of the interview, as the person gave it. Null when none was given.</summary>
+    public DateTime? InterviewAt { get; set; }
+    public DateTime? OfferAt { get; set; }
+    /// <summary>When the person closed the job ("not going ahead"). Moving it to any stage again clears it.</summary>
+    public DateTime? ClosedAt { get; set; }
+    /// <summary>"You said you sent it": when the person said they sent the stored reply. Their word; nothing is sent from here.</summary>
+    public DateTime? ReplySentAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public byte[] RowVersion { get; set; } = [];
@@ -54,7 +63,15 @@ public sealed class Position
 public static class PositionStages
 {
     public const string Saved = "saved";
-    public static readonly IReadOnlyList<string> All = [Saved, "applied", "interviewing", "offer", "closed"];
+    public const string Applied = "applied";
+    public const string Interviewing = "interviewing";
+    public const string Offer = "offer";
+    public const string Closed = "closed";
+    /// <summary>What can be stored. "Tailored" is not one: it is shown for a saved job that has a tailored resume.</summary>
+    public static readonly IReadOnlyList<string> All = [Saved, Applied, Interviewing, Offer, Closed];
+
+    /// <summary>The stage as the track shows it: a saved job with a tailored resume is Tailored. Nothing is stored for that.</summary>
+    public static string Pipeline(string stage, bool tailored) => stage == Saved && tailored ? "tailored" : stage;
 }
 
 /// <summary>One analysis of a position against the profile as it was at that moment. Rows are inserted, never updated.</summary>

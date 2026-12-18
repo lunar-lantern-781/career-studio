@@ -78,7 +78,7 @@ export function SettingsMenu() {
           )}
           <ThemeSettings basic={!full} />
           {full && (
-            <Link className="settings-panel-link" href="/settings" onClick={() => setOpen(false)}>
+            <Link className="settings-panel-link" href="/me/account" onClick={() => setOpen(false)}>
               All settings
             </Link>
           )}

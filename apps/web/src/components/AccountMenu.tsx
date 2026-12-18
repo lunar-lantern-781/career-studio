@@ -61,12 +61,27 @@ export function AccountMenu() {
               <strong title={session.email ?? undefined}>{session.email}</strong>
             </p>
           )}
-          <Link href="/profile" onClick={() => setOpen(false)}>
+          <Link href="/me/profile" onClick={() => setOpen(false)}>
             My profile
           </Link>
           {account && (
-            <Link href="/resumes" onClick={() => setOpen(false)}>
+            <Link href="/me/resumes" onClick={() => setOpen(false)}>
               My resumes
+            </Link>
+          )}
+          {account && (
+            <Link href="/me/people" onClick={() => setOpen(false)}>
+              People
+            </Link>
+          )}
+          {account && (
+            <Link href="/me/portfolio" onClick={() => setOpen(false)}>
+              Portfolio
+            </Link>
+          )}
+          {account && (
+            <Link href="/me/appearance" onClick={() => setOpen(false)}>
+              Appearance
             </Link>
           )}
           {account && (
@@ -82,6 +97,11 @@ export function AccountMenu() {
               }}
             >
               Job emails
+            </Link>
+          )}
+          {account && (
+            <Link href="/me" onClick={() => setOpen(false)}>
+              All of Me
             </Link>
           )}
           {account && (

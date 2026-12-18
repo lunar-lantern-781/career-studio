@@ -19,21 +19,21 @@ describe("who may open what", () => {
     expect(hasAccount(null)).toBe(false);
   });
   it("lets anyone open the start page, the sign-in pages and the lessons, and nothing else", () => {
-    for (const path of ["/learn", "/learn/dsa", "/learn/project-management/pm-risk"]) expect(isPublicPage(path)).toBe(true);
-    expect(isPublicPage("/find-jobs")).toBe(true); // a visitor is shown a preview there
-    expect(isPublicPage("/interview-prep")).toBe(true); // a visitor is sent on to that preview
-    for (const path of ["/learn/studio", "/learning", "/find-jobs-now"]) expect(isPublicPage(path)).toBe(false);
+    for (const path of ["/prepare/learn", "/prepare/learn/dsa", "/prepare/learn/project-management/pm-risk"]) expect(isPublicPage(path)).toBe(true);
+    expect(isPublicPage("/jobs/search")).toBe(true); // a visitor is shown a preview there
+    expect(isPublicPage("/prepare")).toBe(true); // a visitor is sent on to that preview
+    for (const path of ["/prepare/learn/studio", "/learning", "/jobs/search-now", "/prepare-me"]) expect(isPublicPage(path)).toBe(false);
     // A published portfolio is for anyone with its address; the editor is the owner's.
     for (const path of ["/p/avery-example", "/p/avery-example/"]) expect(isPublicPage(path)).toBe(true);
-    for (const path of ["/portfolio", "/p", "/p/", "/p/a/b", "/profile"]) expect(isPublicPage(path)).toBe(false);
-    for (const path of ["/home", "/signin", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/complete-signup"]) expect(isPublicPage(path)).toBe(true);
-    for (const path of ["/jobs", "/jobs/123", "/profile", "/resumes", "/settings", "/homepage"]) expect(isPublicPage(path)).toBe(false);
+    for (const path of ["/me/portfolio", "/p", "/p/", "/p/a/b", "/me/profile", "/me"]) expect(isPublicPage(path)).toBe(false);
+    for (const path of ["/today", "/signin", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/complete-signup"]) expect(isPublicPage(path)).toBe(true);
+    for (const path of ["/jobs", "/jobs/123", "/me/profile", "/me/resumes", "/me/account", "/todayish"]) expect(isPublicPage(path)).toBe(false);
   });
   it("keeps a free try out of the pages about an account's own things", () => {
-    for (const path of ["/profile", "/resumes", "/resumes/abc", "/settings", "/job-emails", "/learn/studio"]) expect(needsAccount(path)).toBe(true);
-    expect(needsAccount("/find-jobs")).toBe(false);
+    for (const path of ["/me", "/me/profile", "/me/resumes", "/me/resumes/abc", "/me/account", "/me/people", "/prepare/learn/studio"]) expect(needsAccount(path)).toBe(true);
+    expect(needsAccount("/jobs/search")).toBe(false);
     // The lessons are for everyone, a free try included.
-    for (const path of ["/home", "/jobs", "/jobs/123", "/learn", "/learn/system-design/load-balancing"]) expect(needsAccount(path)).toBe(false);
+    for (const path of ["/today", "/jobs", "/jobs/123", "/prepare/learn", "/prepare/learn/system-design/load-balancing"]) expect(needsAccount(path)).toBe(false);
   });
 });
 import { confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext, signInUrl, tokenFromHash } from "./account";
@@ -129,14 +129,14 @@ describe("safeNext", () => {
   it.each([null, undefined, "", "https://example.com", "//example.com", "/\\example.com", "javascript:alert(1)", "jobs", "/a\nb"])(
     "sends %j to the start page",
     (value) => {
-      expect(safeNext(value)).toBe("/home");
+      expect(safeNext(value)).toBe("/today");
     },
   );
   it("never returns to the sign-in pages themselves", () => {
-    expect(safeNext("/signin?next=/jobs")).toBe("/home");
-    expect(safeNext("/signup")).toBe("/home");
-    expect(safeNext("/reset-password#token=x")).toBe("/home");
-    expect(safeNext("/verify-email")).toBe("/home");
+    expect(safeNext("/signin?next=/jobs")).toBe("/today");
+    expect(safeNext("/signup")).toBe("/today");
+    expect(safeNext("/reset-password#token=x")).toBe("/today");
+    expect(safeNext("/verify-email")).toBe("/today");
   });
 });
 
@@ -145,7 +145,7 @@ describe("signInUrl", () => {
     expect(signInUrl("/jobs#history")).toBe("/signin?next=%2Fjobs%23history");
   });
   it("is plain when there is nothing worth remembering", () => {
-    expect(signInUrl("/home")).toBe("/signin");
+    expect(signInUrl("/today")).toBe("/signin");
     expect(signInUrl(null)).toBe("/signin");
   });
 });

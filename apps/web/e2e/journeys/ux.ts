@@ -5,8 +5,9 @@ import { type Locator, type Page, test } from "@playwright/test";
 import * as fs from "node:fs";
 
 export const headers = { "X-CareerStudio-Client": "web" };
-export const SHOTS = "../../.squadwright/sprints/sprint-03/shots/ux";
-const RAW = "../../.squadwright/tmp/ux3/raw";
+export const SHOTS = "../../.squadwright/sprints/sprint-04/shots";
+export const MODE = process.env.UX_MODE === "dark" ? "dark" : "light";
+const RAW = MODE === "dark" ? "../../.squadwright/tmp/ux4/raw-dark" : "../../.squadwright/tmp/ux4/raw";
 
 export type ScreenRec = {
   name: string;
@@ -45,7 +46,7 @@ const measure = () => {
     return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
   };
   const root = document.querySelector("main") ?? document.body;
-  const prim = [...root.querySelectorAll(".btn-primary")].filter((e) => visible(e) && !e.closest("nav,header,footer"));
+  const prim = [...root.querySelectorAll(".btn-primary")].filter((e) => visible(e) && !e.closest("nav,footer,header.sidebar"));
   const fields = [...root.querySelectorAll("input,select,textarea")].filter(
     (e) => visible(e) && (e as HTMLInputElement).type !== "hidden",
   ).length;
@@ -72,6 +73,7 @@ export class Rec {
   private vp: string;
   constructor(public page: Page, public journey: string) {
     this.vp = page.viewportSize()!.width >= 1000 ? "desktop" : "mobile";
+    if (MODE === "dark") void page.addInitScript(() => window.localStorage.setItem("careerstudio:theme", JSON.stringify({ mode: "dark", theme: "persimmon" })));
   }
   /** Scrolling is counted when the thing to act on is not fully visible. */
   private async need(l: Locator) {
@@ -112,9 +114,16 @@ export class Rec {
     await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
     const m = await p.evaluate(measure);
     const vh = p.viewportSize()!.height;
+    // Above the fold = fully inside the first screen AND not covered by anything (on a phone the bar along the bottom can sit over it).
     const inView = async (l: Locator) => {
-      const b = await l.first().boundingBox().catch(() => null);
-      return !!b && b.y >= 0 && b.y + b.height <= vh;
+      if ((await l.first().count()) === 0) return false;
+      const b = await l.first().boundingBox({ timeout: 3000 }).catch(() => null);
+      if (!b || b.y < 0 || b.y + b.height > vh) return false;
+      return l.first().evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return !!top && (top === e || e.contains(top) || top.contains(e));
+      }).catch(() => false);
     };
     const rec: ScreenRec = { name, primary_actions: m.primary, primary_action_above_fold: main ? await inView(main) : m.aboveFold, words_above_fold: m.words, fields: m.fields, primary_label: m.label };
     if (main) rec.main_action = (await main.first().evaluate((e) => (e.textContent || (e as HTMLInputElement).name || (e.getAttribute("aria-label") ?? "")).trim().slice(0, 50)).catch(() => "")) || "(field)";
@@ -128,7 +137,7 @@ export class Rec {
       else if (v.impact === "serious") this.a11ySerious.add(tag);
     }
     fs.mkdirSync(SHOTS, { recursive: true });
-    await p.screenshot({ path: `${SHOTS}/${this.journey}-${this.vp}-${this.screens.length}-${name.replace(/\W+/g, "-").toLowerCase()}.png` });
+    await p.screenshot({ path: `${SHOTS}/${this.journey}-${this.vp}${MODE === "dark" ? "-dark" : ""}-${this.screens.length}-${name.replace(/\W+/g, "-").toLowerCase()}.png` });
     this.overheadMs += Date.now() - t0;
   }
   firstValue() {
@@ -143,7 +152,7 @@ export class Rec {
       await body();
     } catch (e) {
       this.failedAt = `${this.steps[this.steps.length - 1] ?? "start"} :: ${String((e as Error).message).split("\n")[0]}`;
-      try { await this.page.screenshot({ path: `${SHOTS}/${this.journey}-${this.vp}-DEAD-END.png` }); } catch { /* page gone */ }
+      try { await this.page.screenshot({ path: `${SHOTS}/${this.journey}-${this.vp}${MODE === "dark" ? "-dark" : ""}-DEAD-END.png` }); } catch { /* page gone */ }
     }
     this.write();
   }
@@ -175,6 +184,12 @@ export const listing = (id: string, more: object = {}) => ({
 export async function standInJobSearch(page: Page, items: object[]) {
   await page.route("**/api/v1/job-search/defaults", (r) => r.fulfill({ json: { configured: true, keywords: "Backend Engineer", location: "Chicago, IL", skillWords: "C#, SQL Server", searchesLeftToday: 15, skills: 6 } }));
   await page.route("**/api/v1/job-search?*", (r) => r.fulfill({ json: { configured: true, items, fromKept: false, fetchedAt: new Date().toISOString(), searchesLeftToday: 14, page: 1, hasMore: false, skillsCompared: 6 } }));
+  // Opening a listing page keeps a copy on the server (POST .../listings/{id}/open); the listings service is blanked here, so it is answered from the listing.
+  await page.route("**/api/v1/job-search/listings/*/open", (r) => {
+    const id = decodeURIComponent(new URL(r.request().url()).pathname.split("/")[5] ?? "");
+    const i: any = items.find((x: any) => x.id === id) ?? items[0];
+    return r.fulfill({ json: { listing: i, capturedAt: new Date().toISOString(), mayBeClosed: false, positionId: null, dismissedAt: null } });
+  });
   await page.route("**/api/v1/job-search/preview/listing?*", (r) => {
     const id = new URL(r.request().url()).searchParams.get("id");
     const i: any = items.find((x: any) => x.id === id) ?? items[0];

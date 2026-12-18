@@ -8,7 +8,7 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
   if (!legalPagesOn()) notFound();
   return (
     <main id="main" className="legal-page" tabIndex={-1}>
-      <Link href="/home" className="legal-brand">CAREER STUDIO</Link>
+      <Link href="/today" className="legal-brand">CAREER STUDIO</Link>
       <h1>{title}</h1>
       <p className="legal-draft" role="note">
         This is a draft for review. It describes how Career Studio works today.

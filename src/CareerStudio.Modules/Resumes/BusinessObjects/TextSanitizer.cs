@@ -36,6 +36,7 @@ public static class TextSanitizer
                     break;
                 default:
                     if (char.IsControl(c) || c is '\uFFFE' or '\uFFFF') break;
+                    if (c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069') break; // bidi overrides and isolates: they can make text read differently from how it is stored
                     if (char.IsHighSurrogate(c))
                     {
                         if (i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))

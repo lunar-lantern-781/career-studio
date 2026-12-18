@@ -3,15 +3,21 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, describeError } from "@/lib/api";
+import { SLOW_DOWN, api, describeError, isRateLimited } from "@/lib/api";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
 import { employmentLabel, keptListing, postedAgo, postingOf, savedJobFor, toHandoff, type JobListing } from "@/lib/jobSearch";
 import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
 import { BackLink, TrailTitle } from "./BackLink";
 import { freshSaved, tailorFromListing } from "@/lib/tailorListing";
+import { invalidateNeeds } from "@/lib/needs";
+import { Tabs } from "./Tabs";
+import { StageTrack } from "./job/StageTrack";
+import { NextStepCard } from "./job/NextStepCard";
+import type { CardAction } from "@/lib/jobPage";
 
 type Load = { kind: "loading" } | { kind: "found"; job: JobListing } | { kind: "missing" };
+type Tab = "job" | "resume" | "reply" | "people" | "prep";
 
 /**
  * One listing from Find jobs, with everything the listing says. It is shown from what Find jobs or Home left in this
@@ -28,20 +34,41 @@ export function FindJobListing() {
   const [problem, setProblem] = useState<string | { text: string; keptHref: string | null; needsProfile: boolean } | null>(null);
   const [tailoringNow, setTailoringNow] = useState(false);
   const tailoringRef = useRef(false);
+  const [closed, setClosed] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const [hidden, setHidden] = useState<"idle" | "busy" | "done">("idle");
+  const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<Tab>("job");
 
   useEffect(() => {
     const controller = new AbortController();
     const kept = keptListing(id);
+    // Opening a listing keeps a copy for this person, so the page still opens after the listing expires (and makes no job). A listing that has
+    // become a job leads to that job's page. The answer may come from the stand-in or fail: the page then works from what it has.
+    const snapshot = api
+      .openListing(id)
+      .then((r) => {
+        if (controller.signal.aborted) return null;
+        if (r.data.positionId) router.replace(`/jobs/${r.data.positionId}`);
+        setClosed(r.data.mayBeClosed);
+        return r.data.listing;
+      })
+      .catch((e: unknown) => {
+        // Asked too often: not a broken listing. Say so, calmly; what the page already has is shown.
+        if (isRateLimited(e) && !controller.signal.aborted) setSlow(true);
+        return null;
+      });
     if (kept) setLoad({ kind: "found", job: kept });
     else
       api
         .getLatestJobs(controller.signal)
-        .then((r) => {
-          const job = r.data.items.find((j) => j.id === id);
+        .then(async (r) => {
+          const job = r.data.items.find((j) => j.id === id) ?? (await snapshot);
           if (!controller.signal.aborted) setLoad(job ? { kind: "found", job } : { kind: "missing" });
         })
-        .catch(() => {
-          if (!controller.signal.aborted) setLoad({ kind: "missing" });
+        .catch(async () => {
+          const stored = await snapshot;
+          if (!controller.signal.aborted) setLoad(stored ? { kind: "found", job: stored } : { kind: "missing" });
         });
     api
       .listPositions(controller.signal)
@@ -53,16 +80,24 @@ export function FindJobListing() {
   if (load.kind !== "found") {
     return (
       <AppShell>
-        <BackLink href="/find-jobs" to="Find jobs" />
+        <BackLink href="/jobs/search" to="Find jobs" />
         {load.kind === "loading" ? (
           <div role="status" aria-busy="true" aria-label="Loading the listing">
             <div className="skeleton" />
+          </div>
+        ) : slow ? (
+          <div className="empty" data-testid="slow-down">
+            <h1>Too many at once</h1>
+            <p className="muted" role="status">{SLOW_DOWN}</p>
+            <button type="button" className="btn" onClick={() => window.location.reload()}>
+              Try again
+            </button>
           </div>
         ) : (
           <div className="empty">
             <h1>This listing is not here any more</h1>
             <p className="muted">Listings are kept for a short time. Search again to see the latest ones.</p>
-            <Link className="btn btn-primary" href="/find-jobs">
+            <Link className="btn btn-primary" href="/jobs/search">
               Back to Find jobs
             </Link>
           </div>
@@ -110,112 +145,227 @@ export function FindJobListing() {
     }
   };
 
+  const keepForLater = async () => {
+    if (saving) return;
+    setSaving(true);
+    setProblem(null);
+    const listing = toHandoff(job);
+    if (listing.description.trim().length < POSITION_LIMITS.minDescription) {
+      setSaving(false);
+      return setProblem("This listing says too little to keep. Paste its full description under Jobs.");
+    }
+    try {
+      const r = await api.createPosition({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description: listing.description.trim(), keywords: [], notes: null, ...postingOf(job), listingId: job.id });
+      invalidateNeeds();
+      router.push(`/jobs/${r.data.id}`);
+    } catch (e) {
+      setProblem(`The job could not be kept. ${describeError(e)}`);
+      setSaving(false);
+    }
+  };
+
+  const notForMe = async (undo = false) => {
+    setHidden("busy");
+    try {
+      await api.dismissListing(job.id, undo);
+      invalidateNeeds();
+      setHidden(undo ? "idle" : "done");
+    } catch (e) {
+      setProblem(isRateLimited(e) ? SLOW_DOWN : `That did not work. ${describeError(e)}`);
+      setHidden(undo ? "done" : "idle");
+    }
+  };
+
+  const act = (action: CardAction) => {
+    if (action.id === "tailor") void tailor();
+  };
+  const note = (text: string) => <p className="muted">{text}</p>;
+
   return (
     <AppShell>
-      <BackLink href="/find-jobs" to="Find jobs" />
+      <BackLink href="/jobs/search" to="Find jobs" />
       <TrailTitle title={job.title} />
-      <div className="listing-page">
-        <section className="card listing-main" aria-labelledby="listing-title">
-          <div className="listing-head">
+      <header className="job-top">
+        <div className="job-title">
+          <div className="job-title-row">
             <Avatar name={job.company ?? job.title} tone="sky" large />
-            <div>
-              <h1 id="listing-title">{job.title}</h1>
-              {job.company && <p className="listing-company">{job.company}</p>}
-            </div>
+            <h1 id="listing-title">{job.title}</h1>
           </div>
-          {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
-          <dl className="listing-facts">
-            {place && (
-              <div>
-                <dt>Where</dt>
-                <dd>{place}</dd>
-              </div>
-            )}
-            {employmentLabel(job.employmentType) && (
-              <div>
-                <dt>Type</dt>
-                <dd>{employmentLabel(job.employmentType)}</dd>
-              </div>
-            )}
-            {job.salary && (
-              <div>
-                <dt>Pay</dt>
-                <dd>
-                  <span className="pay-pill">{job.salary}</span>
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>Posted</dt>
-              <dd>{when ?? "Posting date not given"}</dd>
-            </div>
-            {where && (
-              <div>
-                <dt>Found on</dt>
-                <dd>{where}</dd>
-              </div>
-            )}
-          </dl>
-          {(job.contacts ?? 0) > 0 && (
-            <p className="find-contact">
-              {job.contacts === 1 ? "A recruiter is named on this job" : `${job.contacts} contacts are named on this job`}: keep it to see {job.contacts === 1 ? "who" : "them"} under its Recruiters tab.
-            </p>
-          )}
+          <p className="muted job-meta">
+            {[job.company, place].filter(Boolean).join(" · ")}
+            {job.company || place ? " · " : ""}
+            {when ?? "Posting date not given"}
+          </p>
+          <p className="job-tags">
+            <span className="tag tag-line">Search{where ? ` · ${where}` : ""}</span>
+            {employmentLabel(job.employmentType) && <span className="tag tag-line">{employmentLabel(job.employmentType)}</span>}
+            {job.salary && <span className="tag t-mint">{job.salary}</span>}
+            {job.fromEmployer && <span className="tag tag-line">Direct from the employer</span>}
+            {closed && <span className="tag tag-line" data-testid="may-be-closed">This listing may be closed</span>}
+          </p>
+        </div>
+        <NextStepCard
+          card={{
+            why: "You choose each change before anything is made. Nothing is sent or applied.",
+            primary: { id: "tailor", label: tailoringNow ? "Making the changes…" : "Tailor my resume" },
+            quiet: [],
+          }}
+          busy={tailoringNow || preparing || saving}
+          onAct={act}
+        />
+      </header>
+      <StageTrack pipeline="saved" saved={false} onSet={() => undefined} />
+      <div className="job-actions-row listing-quiet">
+        <button type="button" className="btn btn-sm btn-quiet" onClick={() => void keepForLater()} disabled={saving} data-testid="save-for-later">
+          {saving ? "Keeping…" : "Save for later"}
+        </button>
+        <button type="button" className="btn btn-sm btn-quiet" onClick={() => void notForMe()} disabled={hidden !== "idle"} data-testid="not-for-me">
+          Not for me
+        </button>
+        <button type="button" className="btn btn-sm btn-quiet" onClick={() => void prepare()} disabled={preparing} aria-busy={preparing}>
+          {preparing ? "Keeping the job…" : kept?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
+        </button>
+        {job.applyUrl && (
+          <a className="btn btn-sm btn-quiet" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow">
+            {job.fromEmployer ? "Apply on the employer’s site" : "Apply"}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        )}
+      </div>
+      {hidden === "done" && (
+        <div className="notice" role="status">
           <div>
-            <h2 className="small-h" id="listing-skills">
-              Your skills it names
-            </h2>
-            {job.matchedSkills.length > 0 ? (
-              <ul className="find-skills" aria-labelledby="listing-skills">
-                {job.matchedSkills.map((s) => (
-                  <li key={s} className="find-skill">
-                    {s}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="hint">Names none of the skills in your profile.</p>
-            )}
-          </div>
-          <div className="listing-actions">
-            <button type="button" className="btn btn-primary" onClick={() => void tailor()} disabled={tailoringNow || preparing} aria-busy={tailoringNow}>
-              {tailoringNow ? "Making the changes…" : "Tailor my resume"}
-            </button>
-            <button type="button" className="btn" onClick={() => void prepare()} disabled={preparing} aria-busy={preparing}>
-              {preparing ? "Keeping the job…" : kept?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
-            </button>
-            {job.applyUrl && (
-              <a className="btn" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow">
-                {job.fromEmployer ? "Apply on the employer’s site" : "Apply"}
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            )}
-          </div>
-          {kept && (
-            <p className="hint">
-              Kept under <Link href={`/jobs/${kept.id}`}>My jobs</Link>.
+            <strong>Hidden: you will not see this one under what is new.</strong>
+            <p>
+              <button type="button" className="btn btn-sm btn-quiet" onClick={() => void notForMe(true)}>
+                Undo
+              </button>{" "}
+              · <Link href="/jobs/search">Back to the search</Link>
             </p>
-          )}
-          {problem && (
-            <div className="notice warning" role="alert">
+          </div>
+        </div>
+      )}
+      {slow && (
+        <div className="notice" role="status" data-testid="slow-down-note">
+          <div>
+            <p>{SLOW_DOWN} This page is shown as it is; a copy is not kept for later until then.</p>
+          </div>
+        </div>
+      )}
+      {kept && (
+        <p className="hint">
+          Kept under <Link href={`/jobs/${kept.id}`}>Jobs</Link>.
+        </p>
+      )}
+      {problem && (
+        <div className="notice warning" role="alert">
+          <div>
+            <p>{typeof problem === "string" ? problem : problem.text}</p>
+            {typeof problem !== "string" && (problem.keptHref || problem.needsProfile) && (
+              <p>
+                {problem.keptHref && <Link href={problem.keptHref}>Open the job</Link>}
+                {problem.keptHref && problem.needsProfile && " · "}
+                {problem.needsProfile && <Link href="/me/profile">Go to your profile</Link>}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="job-cols">
+        <div className="job-main">
+          <Tabs
+            label="This job"
+            tabs={[
+              { id: "job", label: "Job" },
+              { id: "resume", label: "Resume" },
+              { id: "reply", label: "Note" },
+              { id: "people", label: "People" },
+              { id: "prep", label: "Prep" },
+            ]}
+            value={tab}
+            onChange={(t) => setTab(t as Tab)}
+            tabPrefix="tab"
+            panelPrefix="panel"
+          />
+          <div className="profile tab-panel" role="tabpanel" id="panel-job" aria-labelledby="tab-job" hidden={tab !== "job"}>
+            <section className="card listing-main" aria-labelledby="listing-skills-h">
+              <dl className="listing-facts">
+                {place && (
+                  <div>
+                    <dt>Where</dt>
+                    <dd>{place}</dd>
+                  </div>
+                )}
+                {employmentLabel(job.employmentType) && (
+                  <div>
+                    <dt>Type</dt>
+                    <dd>{employmentLabel(job.employmentType)}</dd>
+                  </div>
+                )}
+                {job.salary && (
+                  <div>
+                    <dt>Pay</dt>
+                    <dd>
+                      <span className="pay-pill">{job.salary}</span>
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Posted</dt>
+                  <dd>{when ?? "Posting date not given"}</dd>
+                </div>
+                {where && (
+                  <div>
+                    <dt>Found on</dt>
+                    <dd>{where}</dd>
+                  </div>
+                )}
+              </dl>
+              {(job.contacts ?? 0) > 0 && (
+                <p className="find-contact">
+                  {job.contacts === 1 ? "A recruiter is named on this job" : `${job.contacts} contacts are named on this job`}: keep it to see {job.contacts === 1 ? "who" : "them"} under its People tab.
+                </p>
+              )}
               <div>
-                <p>{typeof problem === "string" ? problem : problem.text}</p>
-                {typeof problem !== "string" && (problem.keptHref || problem.needsProfile) && (
-                  <p>
-                    {problem.keptHref && <Link href={problem.keptHref}>Open the job</Link>}
-                    {problem.keptHref && problem.needsProfile && " · "}
-                    {problem.needsProfile && <Link href="/profile">Go to your profile</Link>}
-                  </p>
+                <h2 className="small-h" id="listing-skills">
+                  Your skills it names
+                </h2>
+                {job.matchedSkills.length > 0 ? (
+                  <ul className="find-skills" aria-labelledby="listing-skills">
+                    {job.matchedSkills.map((s) => (
+                      <li key={s} className="find-skill">
+                        {s}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="hint">Names none of the skills in your profile.</p>
                 )}
               </div>
-            </div>
-          )}
-        </section>
-        <section className="card listing-text" aria-labelledby="listing-desc">
-          <h2 id="listing-desc">Job description</h2>
-          <p className="description-text">{job.description}</p>
-          <p className="hint find-note">Career Studio does not check listings: confirm the details on the listing itself before you apply.</p>
-        </section>
+              <span id="listing-skills-h" className="sr-only">
+                About this listing
+              </span>
+            </section>
+            <section className="card listing-text" aria-labelledby="listing-desc">
+              <h2 id="listing-desc">Job description</h2>
+              <p className="description-text">{job.description}</p>
+              <p className="hint find-note">Career Studio does not check listings: confirm the details on the listing itself before you apply.</p>
+            </section>
+          </div>
+          <div className="profile tab-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden={tab !== "resume"}>
+            <section className="card">{note("Your tailored resume for this job is made here. Tailor my resume keeps the job and proposes the changes, each listed before anything is made.")}</section>
+          </div>
+          <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
+            <section className="card">{note("A short note, if their form asks for one, is written here once the job is kept.")}</section>
+          </div>
+          <div className="profile tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden={tab !== "people"}>
+            <section className="card">{note("Recruiters for this job are found here once the job is kept.")}</section>
+          </div>
+          <div className="profile tab-panel" role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" hidden={tab !== "prep"}>
+            <section className="card">{note("Interview preparation is made here once the job is kept. Prepare for the interview keeps it now.")}</section>
+          </div>
+        </div>
       </div>
     </AppShell>
   );

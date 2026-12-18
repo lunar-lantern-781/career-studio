@@ -1277,7 +1277,7 @@ export function ProfileEditor() {
               <h2 id="view-base-heading">Base resume</h2>
               {baseResume ? (
                 <p>
-                  <Link href={`/resumes/${baseResume.id}/edit`}>{baseResume.name}</Link>{" "}
+                  <Link href={`/me/resumes/${baseResume.id}/edit`}>{baseResume.name}</Link>{" "}
                   <span className="muted">· Tailored resumes are made as copies of this one; it is never changed.</span>
                 </p>
               ) : (
@@ -1312,7 +1312,7 @@ export function ProfileEditor() {
           />
           {viewing && (
             <p className="prof-quick-links">
-              <Link href="/resumes">Your resumes</Link> <span aria-hidden="true">·</span> <Link href="/portfolio">Your portfolio</Link>
+              <Link href="/me/resumes">Your resumes</Link> <span aria-hidden="true">·</span> <Link href="/me/portfolio">Your portfolio</Link>
             </p>
           )}
         </div>

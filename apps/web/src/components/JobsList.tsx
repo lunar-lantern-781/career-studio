@@ -351,7 +351,7 @@ export function JobsList() {
           )}
           {!guest && (
             <>
-            <Link href="/interview-prep" className="btn">
+            <Link href="/prepare" className="btn">
               Prepare for an interview
             </Link>
             </>
@@ -365,13 +365,16 @@ export function JobsList() {
           tabs={[
             { id: "history", label: "History" },
             { id: "email", label: "From your email", note: newMail > 0 ? `${newMail} new` : undefined },
+            // Search is its own page (Jobs > Search); choosing it goes there.
+            { id: "search", label: "Search" },
           ]}
           value={tab}
-          onChange={(id) => chooseTab(id as "history" | "email")}
+          onChange={(id) => (id === "search" ? router.push("/jobs/search") : chooseTab(id as "history" | "email"))}
           tabPrefix="jobs-tab"
           panelPrefix="jobs-tabpanel"
         />
       )}
+      {!guest && <div role="tabpanel" id="jobs-tabpanel-search" aria-labelledby="jobs-tab-search" hidden />}
       {!guest && (
         <div className="tab-panel" role="tabpanel" id="jobs-tabpanel-email" aria-labelledby="jobs-tab-email" hidden={tab !== "email"}>
           <JobEmails onNewCount={setNewMail} />
@@ -604,7 +607,7 @@ export function JobsList() {
                   <strong>Upload your resume to tailor it</strong>
                   <p>
                     You have not given a resume yet, so there is nothing to tailor from. Upload one below for this job. To use the same one for every job, add it once on
-                    your <Link href="/profile">Profile</Link>.
+                    your <Link href="/me/profile">Profile</Link>.
                   </p>
                 </div>
               </div>

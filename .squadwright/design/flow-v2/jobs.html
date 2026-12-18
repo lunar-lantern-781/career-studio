@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jobs · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  .jobs-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin-bottom: var(--s4); }
+  .rail h2 { font-size: var(--t-sm); color: var(--text-2); margin: 0 4px -6px; }
+</style>
+</head>
+<body data-place="jobs">
+<main class="page" id="main">
+  <header class="ph">
+    <div class="grow"><h1>Jobs</h1><p class="sub phone-hide">Every job in one list: what search and your email found, and the ones you are working on.</p></div>
+    <a class="btn btn-sm phone-only" href="jobs-search.html#paste" data-ic="paste">Paste a job</a>
+  </header>
+
+  <div class="jobs-layout">
+    <aside class="rail desk-only" aria-label="Filters">
+      <a class="searchbox" href="jobs-search.html"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="q">Backend Engineer <span>· Chicago</span></span></a>
+      <h2>Show</h2>
+      <div class="seg" role="group" aria-label="Show">
+        <button aria-pressed="true">All <span class="n">25</span></button>
+        <button aria-pressed="false">From search <span class="n">14</span></button>
+        <button aria-pressed="false">From email <span class="n">7</span></button>
+        <button aria-pressed="false">Saved <span class="n">16</span></button>
+      </div>
+      <h2>Kind of job</h2>
+      <div class="chips">
+        <span class="chip" aria-pressed="true">Full time <span class="n">15</span></span>
+        <span class="chip" aria-pressed="true">Contract <span class="n">8</span></span>
+        <span class="chip">Part time <span class="n">1</span></span>
+        <span class="chip">Internship <span class="n">1</span></span>
+      </div>
+      <a class="btn" href="jobs-search.html#paste" data-ic="paste">Paste a job</a>
+      <p class="xs muted">Email checked 20 min ago · <a href="me.html">Email settings</a></p>
+    </aside>
+
+    <div>
+      <div class="jobs-top phone-only">
+        <a class="searchbox" href="jobs-search.html" data-primary><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="q">Backend Engineer <span>· Chicago · Full time, Contract</span></span><span class="icon-btn" aria-hidden="true"><svg class="ic"><use href="#i-filter"/></svg></span></a>
+        <div class="seg" role="group" aria-label="Show">
+          <button aria-pressed="true">All <span class="n">25</span></button>
+          <button aria-pressed="false">Search <span class="n">14</span></button>
+          <button aria-pressed="false">Email <span class="n">7</span></button>
+          <button aria-pressed="false">Saved <span class="n">16</span></button>
+        </div>
+      </div>
+
+      <p class="group-h"><span class="new-dot" aria-hidden="true"></span>New since yesterday · 9<span class="end"><button class="link" type="button">Mark all seen</button></span></p>
+      <div class="rows">
+        <div class="row is-new">
+          <span class="co t-sky" aria-hidden="true">FA</span>
+          <p class="t"><span class="new-dot" aria-label="New"></span><a href="job-new-email.html">Backend Engineer</a></p>
+          <p class="m">Fabrikam · Chicago, hybrid · Contract, 12 months</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Email · Dana Lee</span><span class="tag t-mint">8 of 10 skills</span><span class="tag t-butter">Asks your day rate</span></p>
+        </div>
+        <div class="row is-new">
+          <span class="co t-peach" aria-hidden="true">WB</span>
+          <p class="t"><span class="new-dot" aria-label="New"></span><a href="job-new-email.html">Senior Backend Engineer</a></p>
+          <p class="m">Woodgrove Bank · Chicago, hybrid · Full time</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span><span class="tag t-mint">9 of 10 skills</span><span class="tag t-butter">$165k–$185k</span></p>
+        </div>
+        <div class="row is-new">
+          <span class="co t-sky" aria-hidden="true">AD</span>
+          <p class="t"><span class="new-dot" aria-label="New"></span><a href="job-new-email.html">Backend Developer, C#</a></p>
+          <p class="m">Adatum · Remote, US · Contract, 6 months</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Email · Sam Ortiz</span><span class="tag t-mint">7 of 10 skills</span></p>
+        </div>
+        <div class="row">
+          <span class="co t-mint" aria-hidden="true">LI</span>
+          <p class="t"><a href="job-new-email.html">Platform Engineer</a></p>
+          <p class="m">Litware · Remote, US · Full time</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span><span class="tag t-mint">7 of 10 skills</span></p>
+        </div>
+      </div>
+      <p class="xs muted" style="margin: var(--s2) 4px 0">5 more new · <a href="#">Show them</a></p>
+
+      <p class="group-h">Saved · 16 <span class="end muted">Needs you first</span></p>
+      <div class="rows">
+        <div class="row">
+          <span class="co t-peach" aria-hidden="true">NW</span>
+          <p class="t"><a href="job-tailored.html">Senior Backend Engineer</a></p>
+          <p class="m">Northwind Traders · Chicago · Full time</p>
+          <span class="end"><svg class="ic" aria-hidden="true" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+          <p class="tags"><span class="tag t-peach">Tailored · apply next</span><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span><span class="tag t-butter">Closes 20 Dec</span></p>
+        </div>
+        <div class="row">
+          <span class="co t-mint" aria-hidden="true">CO</span>
+          <p class="t"><a href="job-interviewing.html">Senior Backend Engineer</a></p>
+          <p class="m">Contoso · Chicago, hybrid · Full time</p>
+          <span class="end"><svg class="ic" aria-hidden="true" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+          <p class="tags"><span class="tag t-sky">Interview · Friday 10:00</span><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span></p>
+        </div>
+        <div class="row">
+          <span class="co t-butter" aria-hidden="true">TT</span>
+          <p class="t"><a href="job-applied.html">API Engineer</a></p>
+          <p class="m">Tailspin Toys · Remote, US · Contract</p>
+          <span class="end"><svg class="ic" aria-hidden="true" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+          <p class="tags"><span class="tag t-sky">Applied 7 days ago</span><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Email</span><span class="tag t-butter">Follow up today</span></p>
+        </div>
+        <div class="row">
+          <span class="co t-rose" aria-hidden="true">GH</span>
+          <p class="t"><a href="job-tailored.html">Backend Engineer, Payments</a></p>
+          <p class="m">Graphic Design Institute · Chicago · Full time</p>
+          <span class="end"><svg class="ic" aria-hidden="true" style="color:var(--text-3)"><use href="#i-chev"/></svg></span>
+          <p class="tags"><span class="tag tag-line">Saved · not tailored</span><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-paste"/></svg>Pasted</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

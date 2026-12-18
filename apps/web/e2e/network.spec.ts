@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { expectNoA11yViolations, unique } from "./helpers";
+import { PATH, jobPanel, AT, placeLink, openPlace, at } from "./routes";
 
 const headers = { "X-CareerStudio-Client": "web" };
 
@@ -16,9 +17,9 @@ test.describe("Network", () => {
   test("a contact is added, written to, followed up and kept track of, all from one place", async ({ page, request }) => {
     const job = (await (await request.post("/api/v1/positions", { headers, data: { title: unique("Backend Engineer"), clientName: "Contoso Bank", description: "Senior Backend Engineer for a banking client.\nRequirements: C#, ASP.NET Core and SQL Server." } })).json()) as { id: string; title: string };
     try {
-      await page.goto("/home");
-      await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Network" }).click();
-      await expect(page).toHaveURL(/\/network$/);
+      await page.goto(PATH.today);
+      await openPlace(page, "people");
+      await expect(page).toHaveURL(AT.people);
       await expect(page.getByRole("heading", { level: 1, name: "Network" })).toBeVisible();
       await expect(page.getByRole("tablist", { name: "Network" }).getByRole("tab")).toHaveText([/^Contacts/, "Find recruiters", "Messages", "Reminders"]);
       // With no one yet, the form to add someone is open; what is typed is checked where it is.
@@ -110,7 +111,7 @@ test.describe("Network", () => {
       expect(route.request().postDataJSON()).toEqual({ contactId: "c1" });
       return route.fulfill({ json: { id: "s1", name: "Dana Lee", title: "Recruiter", company: "Fabrikam Robotics", kind: "job_contact", email: null, phone: null, profileUrl: null, location: null, specialization: null, source: "posting", sourceUrl: null, notes: null, stage: "saved", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastContactedAt: null, jobs: [], nextReminder: null, messages: 0, linkedInSearch: "https://www.linkedin.com/search/results/people/?keywords=x" } });
     });
-    await page.goto("/network#find");
+    await page.goto(PATH.peopleAt("find"));
     const find = page.getByRole("tabpanel", { name: "Find recruiters" });
     await find.getByLabel("Company").fill("Fabrikam");
     await find.getByLabel("Role they hire for").fill("Robotics Engineer");
@@ -139,9 +140,9 @@ test.describe("Network", () => {
         confirmed: [{ id: "c1", name: "Dana Lee", title: "Recruiter", company: "Fabrikam Robotics", kind: "job_contact", email: null, phone: null, profileUrl: null, location: "Austin, TX", industry: null, specialization: null, source: "posting", sourceUrl: "https://careers.example/fabrikam/1", firstSeenAt: new Date().toISOString(), lastVerifiedAt: new Date().toISOString(), openJobs: 1, savedId: null }],
         fromEmail: [], atCompany: [], saved: [], search: [{ label: "Recruiters for this role on LinkedIn", url: "https://www.linkedin.com/search/results/people/?keywords=recruiter" }], company: "Fabrikam Robotics",
       } }));
-      await page.goto(`/jobs/${job.id}`);
-      // Changed on purpose (Sprint 03, story 3): the people are a block of the job's page; Find recruiters opens the search inside it.
-      const panel = page.locator(".block-people");
+      await page.goto(PATH.job(job.id, "people"));
+      // Changed on purpose (Sprint 04): the people are the People tab of the job's page; Find recruiters opens the search inside it.
+      const panel = jobPanel(page, "people");
       await panel.getByRole("button", { name: "Find recruiters" }).click();
       await expect(panel.getByRole("list", { name: "Named on this job" })).toContainText("Dana Lee");
       await expect(panel.getByRole("region", { name: "Others at Fabrikam Robotics" })).toContainText("No one else at Fabrikam Robotics has been named");
@@ -159,7 +160,7 @@ test.describe("Network", () => {
       applyUrl: "https://careers.example/fabrikam/1/apply", description: "Build robot software in C++ for the arms.", employmentType: null, salary: null, matchedSkills: [], matchedTopStrengths: 0,
       sources: ["Fabrikam Robotics careers"], categories: ["employer"], fromEmployer: true, contacts: 1,
     }], fromKept: false, fetchedAt: new Date().toISOString(), searchesLeftToday: 14, page: 1, hasMore: false, skillsCompared: 0 } }));
-    await page.goto("/find-jobs");
+    await page.goto(PATH.findJobs);
     await expect(page.getByRole("list", { name: "Jobs found" }).getByRole("listitem").first()).toContainText("A recruiter is named on this job");
   });
 
@@ -171,12 +172,12 @@ test.describe("Network", () => {
         confirmed: [], fromEmail: [], atCompany: [], search: [], company: "Fabrikam Robotics",
         saved: [{ id: cid, name: "Dana Lee", title: "Recruiter", company: "Fabrikam Robotics", kind: "job_contact", stage: "saved", messages: 0 }],
       } }));
-      await page.goto(`/jobs/${job.id}`);
+      await page.goto(PATH.job(job.id, "people"));
       const row = page.getByRole("list", { name: "Your contacts for this job" }).getByRole("listitem");
       await row.getByRole("button", { name: /^Write to Dana Lee/ }).click();
       await expect(page).toHaveURL(new RegExp(`/jobs/${job.id}`));
       await row.click({ position: { x: 4, y: 4 } });
-      await expect(page).toHaveURL(new RegExp(`/network#contact=${cid}`));
+      await expect(page).toHaveURL(at(PATH.peopleAt(`contact=${cid}`), ""));
     } finally {
       await request.delete(`/api/v1/positions/${job.id}`, { headers });
     }
@@ -184,7 +185,7 @@ test.describe("Network", () => {
 
   test("networking belongs to an account", async ({ browser }) => {
     const visitor = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
-    await visitor.goto("/network");
+    await visitor.goto(PATH.people);
     await expect(visitor).toHaveURL(/\/signin/);
     expect((await visitor.request.get("/api/v1/network/contacts", { headers })).status()).toBe(401);
     await visitor.context().close();

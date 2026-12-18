@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backend Engineer, Fabrikam: new from email · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+</head>
+<body data-place="jobs">
+<main class="page job-wrap" id="main">
+  <div class="job-bar">
+    <a class="back" href="today.html"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Today</a>
+    <button class="icon-btn" type="button" aria-label="More: not for me, delete"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
+  </div>
+
+  <header class="job-top">
+    <span class="co co-lg t-sky" aria-hidden="true">FA</span>
+    <div>
+      <h1>Backend Engineer</h1>
+      <p class="meta">Fabrikam · Chicago, hybrid · Contract, 12 months</p>
+      <p class="tags"><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Email · Dana Lee, 2 h ago</span><span class="tag t-peach"><span class="new-dot" aria-hidden="true"></span>New</span><span class="tag t-mint">8 of 10 skills</span></p>
+    </div>
+    <section class="next" aria-label="Next step">
+      <p class="lbl">Next step</p>
+      <p class="why">Make a resume for this job and a reply to Dana with it attached. You read both first. Nothing is sent.</p>
+      <a class="btn btn-primary btn-block btn-lg" href="job-tailored.html" data-primary>Tailor &amp; draft reply</a>
+      <div class="after"><button class="link" type="button">Save for later</button><button class="link" type="button">Not for me</button></div>
+    </section>
+  </header>
+
+  <ol class="track" aria-label="Where this job stands">
+    <li><button type="button">Saved</button></li>
+    <li><button type="button">Tailored</button></li>
+    <li><button type="button">Applied</button></li>
+    <li><button type="button">Interview</button></li>
+    <li><button type="button">Offer</button></li>
+  </ol>
+  <p class="track-note">Not in your list yet. It is saved the moment you act on it.</p>
+
+  <div class="job-cols">
+    <div>
+      <div class="tabs" role="tablist" aria-label="This job">
+        <button role="tab" aria-selected="true" aria-controls="p-job">Job</button>
+        <button role="tab" aria-selected="false" aria-controls="p-resume">Resume</button>
+        <button role="tab" aria-selected="false" aria-controls="p-reply">Reply</button>
+        <button role="tab" aria-selected="false" aria-controls="p-people">People</button>
+        <button role="tab" aria-selected="false" aria-controls="p-prep">Prep</button>
+      </div>
+      <section class="card panel" id="p-job" role="tabpanel">
+        <div class="email">
+          <p class="from"><strong>Dana Lee</strong>, Talent Partner at Fabrikam · today 08:12</p>
+          <p>Hi Avery, I came across your profile and think you'd be a strong fit for a 12-month Backend Engineer contract on our payments platform team (C#, .NET 8, Azure, SQL Server).</p>
+          <p>Could you send an updated resume and your expected day rate? We are hoping to start interviews before the holidays.</p>
+        </div>
+        <h3 style="margin-top: var(--s5)">What they ask for</h3>
+        <div class="skills">
+          <span class="tag t-mint">C#</span><span class="tag t-mint">.NET 8</span><span class="tag t-mint">Azure</span><span class="tag t-mint">SQL Server</span><span class="tag t-mint">REST APIs</span><span class="tag t-mint">Docker</span><span class="tag t-mint">CI/CD</span><span class="tag t-mint">Git</span><span class="tag t-butter">Kafka</span><span class="tag t-butter">Terraform</span>
+        </div>
+        <p class="xs muted" style="margin-top: 8px">Green: in your profile. Yellow: a question for you when you tailor.</p>
+        <dl class="facts">
+          <div><dt>Kind of job</dt><dd>Contract, 12 months</dd></div>
+          <div><dt>Where</dt><dd>Chicago, 2 days in office</dd></div>
+          <div><dt>Pay</dt><dd>Day rate, they ask yours</dd></div>
+          <div><dt>Start</dt><dd>January</dd></div>
+        </dl>
+      </section>
+      <section class="card panel" id="p-resume" role="tabpanel" hidden><p class="muted">No resume for this job yet. Tailor &amp; draft reply makes one.</p></section>
+      <section class="card panel" id="p-reply" role="tabpanel" hidden><p class="muted">The reply to Dana is written when you tailor.</p></section>
+      <section class="card panel" id="p-people" role="tabpanel" hidden><p class="muted">Dana Lee, from the email.</p></section>
+      <section class="card panel" id="p-prep" role="tabpanel" hidden><p class="muted">Prep opens when you apply.</p></section>
+    </div>
+    <aside class="job-side" aria-label="About this job">
+      <section class="card">
+        <h2 style="margin-bottom: var(--s3)">Where it stands</h2>
+        <ol class="timeline">
+          <li class="now"><div>Found in your email<p class="d">Today, 08:12 · Dana Lee</p></div></li>
+          <li class="later"><div>Tailor &amp; draft reply<p class="d">Next</p></div></li>
+          <li class="later"><div>Send it from Gmail<p class="d">You press Send, not us</p></div></li>
+        </ol>
+      </section>
+      <section class="card">
+        <h2 style="margin-bottom: var(--s3)">People</h2>
+        <div class="person"><span class="av t-sky" aria-hidden="true">DL</span><div><p class="n">Dana Lee</p><p class="r">Talent Partner · from this email</p></div></div>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

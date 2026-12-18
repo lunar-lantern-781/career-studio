@@ -96,7 +96,7 @@ export function JobResume({
       <h2 id={`${id}-heading`}>Resume for this job</h2>
       <p>
         {jobResumeStatus(resume)}{" "}
-        {resume ? <Link href={`/resumes/${resume.id}/edit`}>{resume.name}</Link> : <Link href="/profile">Go to your profile</Link>}
+        {resume ? <Link href={`/me/resumes/${resume.id}/edit`}>{resume.name}</Link> : <Link href="/me/profile">Go to your profile</Link>}
       </p>
       <fieldset className="choice-group" disabled={busy !== ""}>
         <legend>Tailor from</legend>

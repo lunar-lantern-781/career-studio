@@ -12,7 +12,7 @@ public static class MailDigest
 {
     public const int MaxListed = 12;
 
-    public static string Link(string publicUrl) => $"{publicUrl.TrimEnd('/')}/job-emails";
+    public static string Link(string publicUrl) => $"{publicUrl.TrimEnd('/')}/jobs#email";
 
     public static EmailMessage Build(string to, string publicUrl, IReadOnlyList<JobLead> leads, IReadOnlyDictionary<Guid, IReadOnlyList<string>> skills)
     {

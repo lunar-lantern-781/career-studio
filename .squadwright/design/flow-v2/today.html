@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+<style>
+  @media (min-width: 761px) { .today-cols > [hidden] { display: block !important; } .col-h { display: flex !important; } }
+  .col-h { display: none; align-items: baseline; gap: var(--s2); margin: 0 4px var(--s3); }
+  .col-h .end { margin-left: auto; font-size: var(--t-sm); }
+  .panel-list > * + * { margin-top: var(--s3); }
+  .row .m b { color: var(--text); font-weight: 650; }
+</style>
+</head>
+<body data-place="today" data-today-count="4">
+<main class="page" id="main">
+  <div class="today-head">
+    <header class="greet">
+      <p class="greet-date">Wednesday 16 December</p>
+      <h1>Good morning, Avery</h1>
+      <p class="line"><strong>4 things need you</strong>, and 9 new jobs came in since yesterday.</p>
+    </header>
+    <nav class="strip" aria-label="Your jobs by stage">
+      <a href="jobs.html"><b>5</b><span>Saved</span></a>
+      <a href="jobs.html"><b>2</b><span>Tailored</span></a>
+      <a href="jobs.html"><b>7</b><span>Applied</span></a>
+      <a href="jobs.html" class="is-live"><b>2</b><span>Interview</span></a>
+      <a href="jobs.html"><b>0</b><span>Offer</span></a>
+    </nav>
+  </div>
+
+  <div class="tabs phone-tabs" role="tablist" aria-label="Today" style="margin: var(--s5) 0 var(--s4)">
+    <button role="tab" aria-selected="true" aria-controls="needs">Needs you <span class="tag t-butter">4</span></button>
+    <button role="tab" aria-selected="false" aria-controls="new">New for you <span class="tag tag-line">9</span></button>
+  </div>
+
+  <div class="today-cols">
+    <section id="needs" role="tabpanel" aria-labelledby="needs-h">
+      <div class="col-h"><h2 id="needs-h">Needs you</h2><span class="tag t-butter">4</span><span class="end muted">Soonest first</span></div>
+      <div class="panel-list">
+        <article class="next">
+          <div class="who">
+            <span class="co t-sky" aria-hidden="true">FA</span>
+            <div>
+              <p class="t"><a href="job-new-email.html">Backend Engineer, Fabrikam</a></p>
+              <p class="m">Dana Lee emailed you 2 h ago · Contract, 12 months</p>
+            </div>
+          </div>
+          <p class="why">Dana asked for your resume and your day rate. One tap makes a resume for this job and a reply with it attached. Nothing is sent.</p>
+          <a class="btn btn-primary btn-block btn-lg" href="job-tailored.html" data-primary>Tailor &amp; draft reply</a>
+          <div class="after"><a class="link" href="job-new-email.html">Read the email</a><button class="link" type="button">Not for me</button></div>
+        </article>
+        <div class="rows">
+          <div class="row">
+            <span class="co t-mint" aria-hidden="true">CO</span>
+            <p class="t"><a href="job-interviewing.html">Interview with Contoso</a></p>
+            <p class="m"><span class="when">Friday, 10:00</span> · Jordan Lee, video call</p>
+            <span class="end"><span class="item-act">Practise</span><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+            <p class="tags"><span class="tag t-mint">Prep ready · 4 of 12 practised</span></p>
+          </div>
+          <div class="row">
+            <span class="co t-peach" aria-hidden="true">NW</span>
+            <p class="t"><a href="job-tailored.html">Senior Backend Engineer, Northwind</a></p>
+            <p class="m">Tailored 2 days ago, not applied yet</p>
+            <span class="end"><span class="item-act">Apply</span><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+            <p class="tags"><span class="tag t-butter">Closes Sunday 20 Dec</span></p>
+          </div>
+          <div class="row">
+            <span class="av t-butter" aria-hidden="true">PN</span>
+            <p class="t"><a href="job-applied.html">Follow up with Priya Nair</a></p>
+            <p class="m">Tailspin Toys · you applied 7 days ago</p>
+            <span class="end"><span class="item-act">Write it</span><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></span>
+            <p class="tags"><span class="tag t-butter">Due today</span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="new" role="tabpanel" aria-labelledby="new-h" hidden>
+      <div class="col-h"><h2 id="new-h">New for you</h2><span class="tag tag-line">9</span><a class="end" href="jobs.html">All in Jobs</a></div>
+      <div class="rows">
+        <div class="row is-new">
+          <span class="co t-peach" aria-hidden="true">WB</span>
+          <p class="t"><span class="new-dot" aria-label="New"></span><a href="job-new-email.html">Senior Backend Engineer</a></p>
+          <p class="m">Woodgrove Bank · Chicago, hybrid · Full time</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span><span class="tag t-mint">9 of 10 skills</span><span class="tag t-butter">$165k–$185k</span></p>
+        </div>
+        <div class="row is-new">
+          <span class="co t-sky" aria-hidden="true">AD</span>
+          <p class="t"><span class="new-dot" aria-label="New"></span><a href="job-new-email.html">Backend Developer, C#</a></p>
+          <p class="m">Adatum · Remote, US · Contract, 6 months</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag t-sky"><svg class="ic" aria-hidden="true"><use href="#i-mail"/></svg>Email · Sam Ortiz</span><span class="tag t-mint">7 of 10 skills</span></p>
+        </div>
+        <div class="row">
+          <span class="co t-mint" aria-hidden="true">LI</span>
+          <p class="t"><a href="job-new-email.html">Platform Engineer</a></p>
+          <p class="m">Litware · Remote, US · Full time</p>
+          <span class="end"><button class="x" type="button" aria-label="Not for me"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></span>
+          <p class="tags"><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search</span><span class="tag t-mint">7 of 10 skills</span></p>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

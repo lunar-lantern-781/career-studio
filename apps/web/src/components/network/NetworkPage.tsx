@@ -74,7 +74,7 @@ export function NetworkPage() {
         <div>
           <h1>Network</h1>
           <p className="muted">
-            The recruiters and hiring contacts for your jobs: find them, keep them, and write to them. Messages are written from your own profile; you send them yourself.
+            Find recruiters, keep them, and write to them. You send every message yourself.
           </p>
         </div>
         {overview && (

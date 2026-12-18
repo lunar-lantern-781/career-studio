@@ -22,6 +22,15 @@ export interface PositionSummary {
   stage?: string;
   /** A reply to the recruiter has been written for it. */
   hasReply?: boolean;
+  /** The stage as the track shows it: a saved job with a tailored resume is "tailored" (nothing is stored for that). */
+  pipeline?: PipelineStage;
+  /** The dates the person gave. Interview is the interview's own date; the others are when it happened. */
+  appliedAt?: string | null;
+  interviewAt?: string | null;
+  offerAt?: string | null;
+  closedAt?: string | null;
+  /** When the person said they sent the stored reply. */
+  replySentAt?: string | null;
   /** Interview preparation has been made for it. */
   hasPrep?: boolean;
 }
@@ -125,6 +134,39 @@ export interface Position {
   experiences?: JobExperience[];
   /** The email the job was made from (Job emails); absent for any other job. */
   sourceEmail?: SourceEmail | null;
+  /** Where it stands on the stage track, with the dates the person gave. */
+  track?: StageTrack;
+}
+
+export type PipelineStage = "saved" | "tailored" | "applied" | "interviewing" | "offer" | "closed";
+
+/** Every date is the person's own word; null when none was given or the job was moved back past it. */
+export interface StageTrack {
+  stage: Stage;
+  pipeline: PipelineStage;
+  changedAt: string | null;
+  appliedAt: string | null;
+  interviewAt: string | null;
+  offerAt: string | null;
+  closedAt: string | null;
+  replySentAt: string | null;
+}
+
+/** A listing opened from a search: as it is now, or as it was when first opened once the service no longer lists it. Opening makes no job. */
+export interface ListingView {
+  listing: import("./jobSearch").JobListing;
+  capturedAt: string;
+  /** True when the listing is no longer found: this is the stored copy. Say "This listing may be closed". */
+  mayBeClosed: boolean;
+  /** The job it became once the person acted on it: the page is then that job's page. */
+  positionId: string | null;
+  dismissedAt: string | null;
+}
+
+/** What needs the person today, and what is new. The bar counts `needsYou.total` only. */
+export interface Today {
+  needsYou: { total: number; interviews: number; followUps: number; toTailor: number; repliesToWrite: number };
+  newJobs: { total: number; listings: number; emails: number };
 }
 
 /** The email a job came from, as it said it. A draft is only ever left in the person's own Gmail; nothing is sent. */
@@ -377,6 +419,10 @@ export interface TailoringChange {
   forNewPoints?: boolean;
   /** For a new point: skills it names that its position does not state. Only the person knows whether they used them there. */
   unstated?: string[] | null;
+  /** The person changed the wording: `after` is theirs. */
+  edited?: boolean;
+  /** What was suggested, when the wording was edited. */
+  suggested?: string | null;
 }
 
 /** A new point that says the person used a skill at a position whose own text does not say so. */

@@ -27,6 +27,8 @@ export interface PositionReply {
   reply: Reply | null;
   /** The email the job came from, so the Reply tab needs no pasting; absent for a job that did not come from email. */
   sourceEmail?: SourceEmail | null;
+  /** When the person said they sent this reply; null until they do. */
+  sentAt?: string | null;
 }
 
 export const REPLY_LIMITS = { detail: 200, recruiterEmail: 8000, subject: 200, body: 4000 } as const;

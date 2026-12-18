@@ -606,7 +606,7 @@ export function PortfolioEditor() {
       </div>
 
       <p className="hint">
-        The resume and profile it starts from are on your <Link href="/profile">Profile</Link>.
+        The resume and profile it starts from are on your <Link href="/me/profile">Profile</Link>.
       </p>
 
       <ConfirmDialog

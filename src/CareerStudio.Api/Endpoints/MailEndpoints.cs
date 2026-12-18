@@ -25,7 +25,7 @@ public static class MailEndpoints
         // Connecting Gmail: the page asks where to send the person; Google sends them back to the callback, signed in as before.
         g.MapGet("/gmail/connect", (MailManager svc) => Results.Ok(new { url = svc.GmailConnectUrl() }));
         g.MapGet("/gmail/callback", async (string? code, string? state, string? error, MailManager svc, MailIntake intake, CancellationToken ct) =>
-            Results.Redirect($"{intake.PublicUrl ?? ""}/job-emails?gmail={await svc.GmailCallbackAsync(code, state, error, ct)}"));
+            Results.Redirect($"{intake.PublicUrl ?? ""}/me/email?gmail={await svc.GmailCallbackAsync(code, state, error, ct)}"));
         g.MapDelete("/gmail", async (MailManager svc, CancellationToken ct) => Results.Ok(await svc.GmailDisconnectAsync(ct)));
         g.MapPost("/check", async (MailManager svc, CancellationToken ct) => Results.Ok(await svc.CheckNowAsync(ct))).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
 

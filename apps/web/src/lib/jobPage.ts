@@ -1,44 +1,136 @@
-import type { SourceEmail, Stage, Tailoring } from "./jobs";
+import type { PipelineStage, SourceEmail, Tailoring } from "./jobs";
 
 /**
- * The parts of a job's page (Sprint 03, story 3). Four blocks hold the work on the job: the resume, the reply, the people and the
- * interview preparation. The deep views (Match, the full Tailor review, the preparation itself, the job description, the email)
- * are tabs. A wide screen shows the blocks side by side under one "Overview" tab; a phone shows each block as a tab of its own.
+ * The parts of a job's page (Sprint 04, story 2): five tabs, the same for every job, and on a wide screen a side column beside them.
+ * Job (the posting and how it matches), Resume (set-up folded, the proposed changes, the tailored resume), Reply (a Note for a job that did
+ * not come from an email), People, Prep. Which one opens first follows where the job stands.
  */
-export const BLOCK_IDS = ["resume", "reply", "people"] as const;
-export type BlockId = (typeof BLOCK_IDS)[number];
-export type DeepId = "match" | "tailor" | "prepare" | "description" | "email";
-export type PartId = BlockId | DeepId;
+export const TAB_IDS = ["job", "resume", "reply", "people", "prep"] as const;
+export type TabId = (typeof TAB_IDS)[number];
 
-export const isBlock = (id: string): id is BlockId => (BLOCK_IDS as readonly string[]).includes(id);
+/** What the tab for a job is called; the reply of a job that did not come from an email is a note. */
+export const tabLabel = (id: TabId, fromEmail: boolean): string => (id === "job" ? "Job" : id === "resume" ? "Resume" : id === "reply" ? (fromEmail ? "Reply" : "Note") : id === "people" ? "People" : "Prep");
 
-/** The tab a page address names (`/jobs/{id}#reply`). Older names still work: Recruiters is now People. */
-export function partFromHash(hash: string): PartId | null {
-  const name = hash.replace(/^#/, "");
-  if (name === "recruiters") return "people";
-  if (name === "overview") return "resume";
-  return ["resume", "reply", "people", "match", "tailor", "prepare", "description", "email"].includes(name) ? (name as PartId) : null;
+/** The tab a page address names (`/jobs/{id}#reply`). Older names still work: Tailor is Resume, Recruiters is People, Interview prep is Prep. */
+export function partFromHash(hash: string): TabId | null {
+  switch (hash.replace(/^#/, "")) {
+    case "job":
+    case "match":
+    case "description":
+    case "overview":
+      return "job";
+    case "resume":
+    case "tailor":
+      return "resume";
+    case "reply":
+    case "note":
+    case "email":
+      return "reply";
+    case "people":
+    case "recruiters":
+      return "people";
+    case "prep":
+    case "prepare":
+      return "prep";
+    default:
+      return null;
+  }
 }
 
-/** What the person is most likely to do next on this job; the one filled button on the page. `reply` is drawn inside the Reply block. */
-export type JobAction = "tailor" | "review" | "apply" | "prep" | "reply" | "none";
+/** Which tab opens first for a job, from where it stands (N§3). */
+export function defaultTab(pipeline: PipelineStage, fromEmail: boolean, proposalWaiting: boolean): TabId {
+  if (proposalWaiting && (pipeline === "saved" || pipeline === "tailored")) return "resume";
+  switch (pipeline) {
+    case "saved":
+      return fromEmail ? "reply" : "job";
+    case "tailored":
+      return fromEmail ? "reply" : "resume";
+    case "applied":
+      return "people";
+    case "interviewing":
+      return "prep";
+    case "offer":
+      return "reply";
+    default:
+      return "job";
+  }
+}
 
-export function nextAction(i: {
-  stage: Stage;
-  /** undefined while it is still being loaded. */
-  tailoring: Tailoring | null | undefined;
-  hasApplyLink: boolean;
+/** The stage as the track shows it: a saved job with a tailored resume is "tailored" (nothing is stored for that). */
+export function pipelineOf(stage: string, tailoredResume: boolean): PipelineStage {
+  if (stage === "saved") return tailoredResume ? "tailored" : "saved";
+  return stage === "applied" || stage === "interviewing" || stage === "offer" || stage === "closed" ? stage : "saved";
+}
+
+export interface CardAction {
+  /** What the page does for it; a link has `href`. */
+  id: "tailor" | "review" | "write-reply" | "apply" | "draft" | "prep" | "practise" | "follow-up" | "download" | "applied-elsewhere" | "reopen";
+  label: string;
+  href?: string;
+  /** Opens another site in a new tab. */
+  external?: boolean;
+}
+export interface NextCard {
+  /** One line on why this is next. */
+  why: string;
+  /** The only filled button of the page; none for a closed job. */
+  primary: CardAction | null;
+  quiet: CardAction[];
+}
+
+/** Days after applying when a follow-up is due. */
+export const FOLLOW_UP_DAYS = 7;
+
+/**
+ * The next-step card: one filled button for each stage and nothing else filled on the page. Everything outward is a link to their site or a
+ * Gmail draft; nothing is sent and nothing is applied for the person.
+ */
+export function nextCard(i: {
+  pipeline: PipelineStage;
   fromEmail: boolean;
   /** undefined while it is still being loaded. */
   hasReply: boolean | undefined;
+  hasDraft: boolean;
+  applyUrl: string | null;
+  /** Where the posting is, in words ("northwind.example", "LinkedIn"). */
+  site: string | null;
+  proposalWaiting: boolean;
+  tailoredResumeId: string | null;
   hasPrep: boolean | undefined;
-}): JobAction {
-  if (i.tailoring === undefined) return "none";
-  if (i.fromEmail && i.hasReply === false) return "reply";
-  if (i.stage === "closed" || i.stage === "offer") return "none";
-  if (i.tailoring?.status !== "applied") return i.tailoring?.status === "proposed" && i.tailoring.changes.length > 0 ? "review" : "tailor";
-  if (i.stage === "saved" && i.hasApplyLink) return "apply";
-  return i.hasPrep === false ? "prep" : "none";
+  /** When the person said they applied. */
+  appliedAt: string | null;
+  now: Date;
+}): NextCard {
+  const download: CardAction[] = i.tailoredResumeId ? [{ id: "download", label: "Download resume", href: `/api/v1/resumes/${i.tailoredResumeId}/download?format=docx` }] : [];
+  const prep: CardAction = i.hasPrep ? { id: "practise", label: "Open your interview prep" } : { id: "prep", label: "Start interview prep" };
+  switch (i.pipeline) {
+    case "closed":
+      return { why: "You are not going ahead with this job.", primary: null, quiet: [{ id: "reopen", label: "Undo" }] };
+    case "offer":
+      return { why: "You have an offer. Write your answer: it is a draft for you to send.", primary: { id: "write-reply", label: "Write a reply" }, quiet: download };
+    case "interviewing":
+      return { why: i.hasPrep ? "Go over what they are likely to ask." : "Prepare for what they are likely to ask.", primary: i.hasPrep ? { id: "practise", label: "Practise the next question" } : { id: "prep", label: "Start interview prep" }, quiet: download };
+    case "applied": {
+      const since = i.appliedAt ? new Date(i.appliedAt).getTime() : NaN;
+      const due = !Number.isNaN(since) && i.now.getTime() - since >= FOLLOW_UP_DAYS * 86_400_000;
+      return due
+        ? { why: `It is ${FOLLOW_UP_DAYS} days or more since you said you applied: a short follow-up is the usual next step.`, primary: { id: "follow-up", label: "Write a follow-up" }, quiet: [prep, ...download] }
+        : { why: "You said you applied. Use the wait to get ready for the interview.", primary: prep, quiet: download };
+    }
+    case "tailored": {
+      const applied: CardAction = { id: "applied-elsewhere", label: "I applied another way" };
+      if (i.fromEmail && i.hasDraft)
+        return { why: "Your reply is ready as a draft in your Gmail, with your resume. Nothing is sent from here.", primary: { id: "draft", label: "Open the draft in Gmail", href: GMAIL_DRAFTS_URL, external: true }, quiet: [...download, applied] };
+      if (i.applyUrl)
+        return { why: `Your resume for this job is ready. Their form opens in a new tab on ${i.site ?? "their site"}; nothing is applied for you.`, primary: { id: "apply", label: `Apply on ${i.site ?? "their site"}`, href: i.applyUrl, external: true }, quiet: [...download, applied] };
+      return { why: "Your resume for this job is ready. Apply where the job was posted; nothing is applied for you.", primary: prep, quiet: [...download, applied] };
+    }
+    default: {
+      if (i.fromEmail && i.hasReply === false) return { why: "The recruiter's email is here. Write the reply; nothing is sent from here.", primary: { id: "write-reply", label: "Write the reply" }, quiet: [] };
+      if (i.proposalWaiting) return { why: "Changes are proposed for this job. Each is listed before anything is made.", primary: { id: "review", label: "Review changes" }, quiet: [] };
+      return { why: "You choose each change before anything is made. Nothing is sent or applied.", primary: { id: "tailor", label: "Tailor my resume" }, quiet: [] };
+    }
+  }
 }
 
 /** "2 of 3 changes used": how many of the proposed changes went into the tailored resume. */

@@ -1,5 +1,7 @@
 import { expect } from "@playwright/test";
 import { headers, rec, test } from "./ux";
+import { PATH } from "../routes";
+import { toMe } from "./nav";
 
 // Journey 5: Network -> Find recruiters (search answered by a stand-in) -> save a recruiter -> write a message.
 test("network", async ({ page, request }) => {
@@ -26,9 +28,9 @@ test("network", async ({ page, request }) => {
   void saved;
   try {
     await r.run(async () => {
-      await page.goto("/home");
-      await r.screen("Home (signed in)", page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Network" }));
-      await r.click(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Network" }), "nav Network");
+      await page.goto(PATH.today);
+      await r.screen("Home (signed in)", page.getByRole("button", { name: "Your account" }).or(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Me\b/ })).first());
+      await toMe(r, page, PATH.people, "People");
       await expect(page.getByRole("heading", { level: 1, name: "Network" })).toBeVisible();
       await r.screen("Network (Contacts)", page.getByRole("tab", { name: "Find recruiters" }));
       await r.click(page.getByRole("tab", { name: "Find recruiters" }), "tab Find recruiters");

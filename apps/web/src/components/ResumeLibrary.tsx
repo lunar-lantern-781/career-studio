@@ -140,7 +140,7 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
     <AppShell>
       <div className="page-head">
         <h1>My resumes</h1>
-        <Link className="btn btn-primary" href="/resumes/new">
+        <Link className="btn btn-primary" href="/me/resumes/new">
           + New resume
         </Link>
       </div>
@@ -239,7 +239,7 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
               <>
                 <h2>Create your first resume</h2>
                 <p className="muted">Start from a blank, ATS-friendly template and export to DOCX or PDF.</p>
-                <Link className="btn btn-primary" href="/resumes/new">
+                <Link className="btn btn-primary" href="/me/resumes/new">
                   + New resume
                 </Link>
               </>
@@ -316,7 +316,7 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
         {toast && <div className={`toast${toast.error ? " notice error" : ""}`}>{toast.text}</div>}
       </div>
 
-      <CreateResumeDialog open={createOpen} onClose={() => router.push("/resumes")} />
+      <CreateResumeDialog open={createOpen} onClose={() => router.push("/me/resumes")} />
 
       <RenameDialog
         resume={renaming}
@@ -393,7 +393,7 @@ function ResumeRow({ resume: r, busy, tag, made, role, onDuplicate, onArchive, o
         {archived ? (
           <span className="name">{r.name}</span>
         ) : (
-          <Link className="name row-main" href={`/resumes/${r.id}/edit`}>
+          <Link className="name row-main" href={`/me/resumes/${r.id}/edit`}>
             {r.name}
           </Link>
         )}
@@ -415,7 +415,7 @@ function ResumeRow({ resume: r, busy, tag, made, role, onDuplicate, onArchive, o
           </button>
         ) : (
           <>
-            <Link className="btn btn-sm" href={`/resumes/${r.id}/edit`}>
+            <Link className="btn btn-sm" href={`/me/resumes/${r.id}/edit`}>
               Open<span className="sr-only"> {r.name}</span>
             </Link>
             <a className="btn btn-sm" href={downloadUrl(r.id, "docx")}>

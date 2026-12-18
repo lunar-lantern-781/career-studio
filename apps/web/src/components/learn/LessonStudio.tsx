@@ -45,12 +45,12 @@ export function LessonStudio() {
   if (session && !session.owner)
     return (
       <AppShell>
-        <BackLink href="/learn" to="Learn" origin="none" />
+        <BackLink href="/prepare/learn" to="Learn" origin="none" />
         <div className="page-head">
           <h1>Page not found</h1>
         </div>
         <p>
-          There is nothing at this address. <Link href="/learn">See all courses</Link>.
+          There is nothing at this address. <Link href="/prepare/learn">See all courses</Link>.
         </p>
       </AppShell>
     );
@@ -105,7 +105,7 @@ export function LessonStudio() {
 
   return (
     <AppShell>
-      <BackLink href="/learn" to="Learn" origin="none" />
+      <BackLink href="/prepare/learn" to="Learn" origin="none" />
       <div className="page-head">
         <div>
           <h1>Lesson studio</h1>

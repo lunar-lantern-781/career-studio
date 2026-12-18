@@ -17,8 +17,17 @@ journey come before new features. Items are proposals until the developer confir
 ## Sprint 03 (flows, see sprints/sprint-03/backlog.md)
 One job one page, back arrows, adjust tailored points, Job emails as a My jobs tab, the 5 profile cuts, the flaky discovery test.
 
-## Sprint 04 (proposal): learning synopsis preview
-Free preview of the learning synopsis. Inputs (root, untracked): "Synopsis free preview spec.md", "Career Studio learning synopsis prototype.md", "Role skill graphs seed.json", "Career Studio P0 copy pack.md", "Career Studio app and subscription plan.md". Plans and pricing stay a proposal until the owner confirms; nothing paid is added without approval. Also renew or clear the 18 UX exceptions not cleared in Sprint 03.
+## Sprint 04 (updated 2026-12-16): flow v2, part 1 (sprints/sprint-04/backlog.md)
+Four places (Today | Jobs | Prepare | Me), routes with redirects, one job page with stage track, Today, cuts 3 and 4, test migration. Tailoring review step stays.
+
+## Sprint 04b: flow v2, part 2
+One Jobs list, search sheet (Search | Paste), return prompt after Apply/Gmail, email "Tailor & draft reply" as one action, Prepare and Me in full (People merge), remaining journeys and budget rows.
+
+## Sprint 05: AI search
+Semantic job search and "jobs like this one" (vector search; cost and provider to be approved by the owner first).
+
+## Sprint 06 (proposal): learning synopsis preview
+Free preview of the learning synopsis. Inputs (root, untracked): "Synopsis free preview spec.md", "Career Studio learning synopsis prototype.md", "Role skill graphs seed.json", "Career Studio P0 copy pack.md", "Career Studio app and subscription plan.md". Plans and pricing stay a proposal until the owner confirms; nothing paid is added without approval.
 
 ## Next
 | Item | Why |

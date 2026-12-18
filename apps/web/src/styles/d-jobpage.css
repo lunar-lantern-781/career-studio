@@ -1,88 +1,14 @@
 @layer screens {
 /* ==================================================================================================
-   One job, one page (Sprint 03, story 3). The job's page is four blocks (Resume, Reply, People, Interview prep) and deep tabs.
-   A wide screen shows the blocks side by side; a phone shows one block at a time, as tabs. Tokens only; targets 44px on a phone.
+   What the job page's tabs still use from Sprint 03 (the blocks and the Overview tab are gone in Sprint 04): the People tab's buttons, the
+   Reply tab's parts, and Find jobs' kind-of-job switch. Tokens only; targets 44px on a phone.
    ================================================================================================== */
 
-.job-blocks {
-  display: block;
-}
-.job-blocks[hidden],
-.job-block[hidden] {
-  display: none;
-}
-.job-block {
-  min-width: 0;
-}
-.job-block:focus {
-  outline: none;
-}
-.job-block:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 4px;
-  border-radius: var(--r-md);
-}
-.job-block + .job-block {
-  margin-top: var(--s-4);
-}
-.job-block > .card,
-.job-block > .stack > .card {
-  margin-bottom: 0;
-}
-
-/* Wide: the work on the job in two columns. Resume, People and Interview prep stack on the left; the reply, the tallest, stands on the
-   right. A job that came from an email puts the reply first, on the left. */
-@media (min-width: 960px) {
-  .job-blocks {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: min-content;
-    gap: var(--s-4);
-    align-items: start;
-  }
-  .job-blocks[hidden] {
-    display: none;
-  }
-  .job-block + .job-block {
-    margin-top: 0;
-  }
-  .block-resume {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .block-people {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .block-prep {
-    grid-column: 1;
-    grid-row: 3;
-  }
-  .block-reply {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-  }
-  .job-blocks.is-email .block-reply {
-    grid-column: 1;
-  }
-  .job-blocks.is-email .block-resume,
-  .job-blocks.is-email .block-people,
-  .job-blocks.is-email .block-prep {
-    grid-column: 2;
-  }
-  .job-blocks .net-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* What is inside a block */
+/* What is inside the People tab */
 .job-block-title {
   margin: 0 0 var(--s-3);
   font-size: var(--t-lg);
   letter-spacing: var(--track-heading);
-}
-.job-block-line {
-  margin: 0 0 var(--s-3);
 }
 .job-block-actions {
   display: flex;
@@ -130,29 +56,7 @@
   margin-top: var(--s-3);
 }
 
-/* The Email tab */
-.job-email-meta {
-  display: grid;
-  gap: var(--s-2);
-  margin: 0 0 var(--s-4);
-}
-.job-email-meta > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.job-email-meta dt {
-  min-width: 7em;
-  color: var(--text-muted);
-}
-.job-email-meta dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 959px) {
-  .job-quick .job-quick-status .input.stage-select,
-  .job-quick .btn,
   .job-block-actions .btn,
   .reply-actions .btn {
     min-height: 44px;

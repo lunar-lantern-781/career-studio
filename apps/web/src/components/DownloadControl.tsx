@@ -30,7 +30,8 @@ export function FormatChoice({ value, onChange, disabled, legend = "File format"
  * `before` runs first (saving what was typed, say) and the download goes ahead only if it answers true.
  * `revision` changes when the resume was saved, so that what is said about its own file is asked for again.
  */
-export function DownloadControl({ resumeId, announce, before, revision = 0 }: { resumeId: string; announce?: (message: string) => void; before?: () => Promise<boolean>; revision?: number }) {
+/** `plain`: drawn as an ordinary button, for a page whose one filled button is elsewhere (the job page's next step). */
+export function DownloadControl({ resumeId, announce, before, revision = 0, plain = false }: { resumeId: string; announce?: (message: string) => void; before?: () => Promise<boolean>; revision?: number; plain?: boolean }) {
   const [format, setFormat] = useState<DownloadFormat>(DEFAULT_FORMAT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +68,7 @@ export function DownloadControl({ resumeId, announce, before, revision = 0 }: { 
     <div className="download-control">
       <FormatChoice value={format} onChange={setFormat} disabled={busy} legend="Download as" />
       {layoutNote(source) && <p className="hint">{layoutNote(source)}</p>}
-      <button type="button" className="btn btn-primary" onClick={download} disabled={busy} aria-busy={busy}>
+      <button type="button" className={plain ? "btn" : "btn btn-primary"} onClick={download} disabled={busy} aria-busy={busy}>
         {busy ? "Preparing…" : `Download ${formatName(format)}`}
       </button>
       {error && (

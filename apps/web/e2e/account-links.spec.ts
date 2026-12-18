@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures";
 import { expectNoA11yViolations } from "./helpers";
+import { PATH, at } from "./routes";
 
 // The pages reached from emailed links. The test API sends no email, so its answers are stood in for here;
 // the real links, their expiry and single use are tested against the API itself.
@@ -104,7 +105,7 @@ test.describe("Email links (signed out)", () => {
     await expect(page).toHaveURL(/\/verify-email$/);
     expect(tokens).toEqual([TOKEN]);
     await expectNoA11yViolations(page);
-    await expect(page.getByRole("link", { name: "Open Career Studio" })).toHaveAttribute("href", "/home");
+    await expect(page.getByRole("link", { name: "Open Career Studio" })).toHaveAttribute("href", PATH.today);
   });
 
   test("a confirmation link that no longer works says what to do", async ({ page }) => {
@@ -131,7 +132,7 @@ test.describe("Email links (signed in)", () => {
       if (resent === 1) await route.fulfill({ status: 204 });
       else await route.fulfill(problem(429, "email_recently_sent", "An email was sent a moment ago. Check your inbox and spam folder, or try again in a minute."));
     });
-    await page.goto("/jobs");
+    await page.goto(PATH.jobs);
 
     const banner = page.getByRole("region", { name: "Confirm your email address" });
     await expect(banner).toContainText("We sent a link to avery@example.test");
@@ -146,7 +147,7 @@ test.describe("Email links (signed in)", () => {
   });
 
   test("a confirmed account sees no reminder", async ({ page }) => {
-    await page.goto("/home");
+    await page.goto(PATH.today);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByRole("region", { name: "Confirm your email address" })).toHaveCount(0);
   });

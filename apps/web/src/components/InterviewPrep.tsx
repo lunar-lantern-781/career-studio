@@ -14,7 +14,7 @@ type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { ki
  * (set against the person's own profile, with a lesson where the Learning Studio has one), the questions
  * likely to be asked, and which of their own work to have ready. Made when asked for, kept with the job.
  */
-export function InterviewPrep({ positionId, title, announce, autoStart = false }: { positionId: string; title: string; announce: (message: string) => void; autoStart?: boolean }) {
+export function InterviewPrep({ positionId, title, announce, autoStart = false, onPrep }: { positionId: string; title: string; announce: (message: string) => void; autoStart?: boolean; /** Told what is kept for the job once it is known (and whenever it changes). */ onPrep?: (prep: Prep | null) => void }) {
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
   const [reloadToken, setReloadToken] = useState(0);
   const [prep, setPrep] = useState<Prep | null>(null);
@@ -25,6 +25,11 @@ export function InterviewPrep({ positionId, title, announce, autoStart = false }
   const [explaining, setExplaining] = useState<string | null>(null);
   const [justExplained, setJustExplained] = useState<string | null>(null);
   const started = useRef(false);
+  const onPrepRef = useRef(onPrep);
+  onPrepRef.current = onPrep;
+  useEffect(() => {
+    if (load.kind === "ready") onPrepRef.current?.(prep);
+  }, [load.kind, prep]);
   const [explainProblem, setExplainProblem] = useState<{ topic: string; message: string } | null>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
@@ -207,7 +212,7 @@ export function InterviewPrep({ positionId, title, announce, autoStart = false }
               <div>
                 <strong>The preparation could not be made.</strong>
                 <p>
-                  <Says text={problem.message} /> {problem.profile && <Link href="/profile">Open your profile</Link>}
+                  <Says text={problem.message} /> {problem.profile && <Link href="/me/profile">Open your profile</Link>}
                 </p>
               </div>
             </div>

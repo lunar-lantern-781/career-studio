@@ -54,7 +54,7 @@ export function ResumeView() {
   if (state.kind !== "ready") {
     return (
       <AppShell>
-        <BackLink href="/resumes" to="Resumes" />
+        <BackLink href="/me/resumes" to="Resumes" />
         {state.kind === "loading" && (
           <div role="status" aria-busy="true" aria-label="Loading resume">
             <div className="skeleton" />
@@ -109,7 +109,7 @@ export function ResumeView() {
 
   return (
     <AppShell>
-      <BackLink href="/resumes" to="Resumes" />
+      <BackLink href="/me/resumes" to="Resumes" />
       <div className="page-head">
         <div>
           <h1>{resume.name}</h1>

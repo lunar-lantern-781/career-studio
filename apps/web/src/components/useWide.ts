@@ -19,3 +19,19 @@ export function useWide(): boolean {
     () => false,
   );
 }
+
+const PHONE_QUERY = "(max-width: 760px)";
+const subscribePhone = (notify: () => void) => {
+  const query = window.matchMedia(PHONE_QUERY);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+};
+
+/** Whether the window is phone-sized (the same width as the phone rules in the style sheets); false on the server. */
+export function usePhone(): boolean {
+  return useSyncExternalStore(
+    subscribePhone,
+    () => window.matchMedia(PHONE_QUERY).matches,
+    () => false,
+  );
+}

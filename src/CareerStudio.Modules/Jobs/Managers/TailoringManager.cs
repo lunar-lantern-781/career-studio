@@ -33,6 +33,8 @@ public sealed class TailoringManager(
     ILogger<TailoringManager> logger)
 {
     public const int PastDecisionsForAgent = 6;
+    /// <summary>What the agent is told when the person accepted a point but wrote their own wording instead of the suggestion.</summary>
+    public const string ReworkedDecision = "accepted_with_own_wording";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private DateTime UtcNow => clock.GetUtcNow().UtcDateTime;
@@ -198,6 +200,10 @@ public sealed class TailoringManager(
         var baseResume = stored with { Content = JobExperiences.AddTo(stored.Content, JobExperiences.Read(position.ExtraExperienceJson)) };
         if (baseResume.RevisionId != row.BaseRevisionId)
             throw new StateConflictException("proposal_stale", "Your base resume has changed since these changes were proposed. Propose changes again.");
+
+        var (edited, editErrors) = TailoringRules.ApplyEdits(changes, accepted, request.Edits);
+        if (edited is null) throw new ValidationFailedException(editErrors!);
+        changes = edited;
 
         var decided = changes.Select(c => c with { Decision = accepted.Contains(c.Id) ? ChangeDecisions.Accepted : ChangeDecisions.Rejected }).ToList();
         var (content, applied) = TailoringRules.Apply(baseResume.Content, decided.Where(c => c.Decision == ChangeDecisions.Accepted));
@@ -419,6 +425,8 @@ public sealed class TailoringManager(
             .OrderByDescending(t => t.DecidedAt).Take(5).Select(t => t.ChangesJson).ToListAsync(ct);
         return rows.SelectMany(json => JsonSerializer.Deserialize<List<TailoringChange>>(json, Json) ?? [])
             .Where(c => c.Decision is not null && c.Type is ChangeTypes.RewriteBullet or ChangeTypes.RewriteSummary)
+            // The person's own wording is not the AI's: keep the suggestion as the proposed side and say it was reworded.
+            .Select(c => c.Suggested is null ? c : c with { After = c.Suggested, Decision = ReworkedDecision })
             .Take(PastDecisionsForAgent).ToList();
     }
 
@@ -429,7 +437,7 @@ public sealed class TailoringManager(
             .Where(r => r.Id == resultId && r.UserId == currentUser.UserId)
             .Select(r => new TailoredResumeDto(r.Id, r.Name)).FirstOrDefaultAsync(ct);
         return new TailoringDto(row.Id, row.Status, row.Method, row.Model, row.CreatedAt,
-            changes.Select(c => new TailoringChangeDto(c.Id, c.Type, c.Where, c.Before, c.After, c.Reason, c.Decision) { ForNewPoints = c.ForNewPoints, Unstated = c.Unstated }).ToList(),
+            changes.Select(c => new TailoringChangeDto(c.Id, c.Type, c.Where, c.Before, c.After, c.Reason, c.Decision) { ForNewPoints = c.ForNewPoints, Unstated = c.Unstated, Suggested = c.Suggested, Edited = c.Suggested is not null }).ToList(),
             row.DroppedCount, tailored, warnings)
         {
             KeywordMatch = row.KeywordMatchJson is null ? null : JsonSerializer.Deserialize<KeywordMatchDto>(row.KeywordMatchJson, Json),

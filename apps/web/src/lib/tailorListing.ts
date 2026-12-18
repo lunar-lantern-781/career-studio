@@ -1,4 +1,5 @@
 import { api, describeError } from "./api";
+import { invalidateNeeds } from "./needs";
 import { POSITION_LIMITS, type PositionSummary } from "./jobs";
 import { postingOf, savedJobFor, toHandoff, type JobListing } from "./jobSearch";
 
@@ -28,7 +29,8 @@ export async function tailorFromListing(job: JobListing, saved: readonly Pick<Po
   if (listing.description.trim().length < POSITION_LIMITS.minDescription)
     return { kind: "problem", text: "This listing says too little to tailor a resume from. Paste its full description on My jobs.", keptHref: null, needsProfile: false };
   try {
-    const r = await api.tailorFromListing({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description: listing.description.trim(), keywords: [], notes: null, ...postingOf(job) });
+    const r = await api.tailorFromListing({ title: listing.title.trim(), clientName: listing.clientName.trim() || null, description: listing.description.trim(), keywords: [], notes: null, ...postingOf(job), listingId: job.id });
+    invalidateNeeds(); // a job was kept: the bar's count may have changed
     if (r.data.tailoring) return { kind: "go", href: `/jobs/${r.data.positionId}#tailor` };
     const err = r.data.tailoringError;
     return {

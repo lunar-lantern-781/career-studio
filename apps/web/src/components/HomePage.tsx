@@ -6,6 +6,9 @@ import { api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { stageCounts, stageOf, type PositionSummary } from "@/lib/jobs";
 import type { Reminder } from "@/lib/network";
+import { endOfDay, needsFrom, reportNeedsCount } from "@/lib/needs";
+import type { Today } from "@/lib/jobs";
+import type { JobLead } from "@/lib/mail";
 import { audienceOf, coursesFor } from "@/lib/learn/audience";
 import { lessonPath, lessonsIn } from "@/lib/learn/catalog";
 import { AUDIENCE_WORDS, COURSES, type Audience } from "@/lib/learn/course";
@@ -24,59 +27,7 @@ type State =
   | { kind: "error"; message: string }
   | { kind: "ready"; base: BaseResume | null; name: string | null; role: string | null; jobType: JobType; jobs: PositionSummary[]; audience: Audience | null; described: boolean };
 
-/** One thing waiting for the person. Only things the app really knows: an interview-stage job, a reminder that is due, a saved job with no tailored resume. */
-type Need = { key: string; title: string; href: string; badge: string; detail: string; tag?: { text: string; tone: "mint" | "butter" }; action: string; tone: "peach" | "butter" | "mint" | "sky" };
-
 const NEEDS_SHOWN = 6;
-
-const endOfToday = () => {
-  const d = new Date();
-  d.setHours(23, 59, 59, 999);
-  return d;
-};
-
-function needsFrom(jobs: PositionSummary[], reminders: Reminder[]): Need[] {
-  const out: Need[] = [];
-  // Soonest first: what is nearest an employer (interviews), then what is dated (reminders), then saved jobs waiting for a resume.
-  for (const p of jobs.filter((j) => stageOf(j) === "interviewing")) {
-    out.push({
-      key: `i-${p.id}`,
-      title: `Interviewing: ${p.title}${p.clientName ? `, ${p.clientName}` : ""}`,
-      href: `/jobs/${p.id}#prepare`,
-      badge: p.clientName ?? p.title,
-      detail: "At the interview stage.",
-      tag: p.hasPrep ? { text: "Prep ready", tone: "mint" } : { text: "Prep not started", tone: "butter" },
-      action: p.hasPrep ? "Open your prep" : "Prepare for it",
-      tone: "peach",
-    });
-  }
-  const limit = endOfToday().getTime();
-  for (const r of reminders.filter((x) => !x.doneAt && new Date(x.dueAt).getTime() <= limit).sort((a, b) => a.dueAt.localeCompare(b.dueAt))) {
-    const overdue = new Date(r.dueAt).getTime() < new Date().setHours(0, 0, 0, 0);
-    out.push({
-      key: `r-${r.id}`,
-      title: `Follow up with ${r.contactName}`,
-      href: `/network#contact=${r.contactId}`,
-      badge: r.contactName,
-      detail: r.note || "A reminder you set.",
-      tag: { text: overdue ? `Due ${relativeDay(r.dueAt)}` : "Due today", tone: "butter" },
-      action: "Write the follow-up",
-      tone: "butter",
-    });
-  }
-  for (const p of jobs.filter((j) => stageOf(j) === "saved" && (j.tailoredCount ?? 0) === 0)) {
-    out.push({
-      key: `t-${p.id}`,
-      title: `${p.title}${p.clientName ? `, ${p.clientName}` : ""}`,
-      href: `/jobs/${p.id}#tailor`,
-      badge: p.clientName ?? p.title,
-      detail: `Saved ${relativeDay(p.createdAt)}, no tailored resume yet.`,
-      action: "Tailor my resume",
-      tone: "butter",
-    });
-  }
-  return out;
-}
 
 /** Whether a media query matches now, and as it changes. False until the browser has answered. */
 function useMediaQuery(query: string): boolean {
@@ -110,6 +61,9 @@ export function HomePage() {
   const phone = useMediaQuery("(max-width: 760px)");
   const [latest, setLatest] = useLatestJobs();
   const [column, setColumn] = useState<"needs" | "new">("needs");
+  // The server's own counts (the bar shows the same number), and the emails: new ones are listed under New for you, added ones tell which jobs came from an email.
+  const [today, setToday] = useState<Today | null>(null);
+  const [leads, setLeads] = useState<JobLead[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -130,6 +84,18 @@ export function HomePage() {
       )
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setState({ kind: "error", message: describeError(e) });
+      });
+    api
+      .today(endOfDay(), controller.signal)
+      .then((t) => setToday(t.data))
+      .catch(() => {
+        // The page counts what it lists when the server's count is not to be had.
+      });
+    api
+      .listJobLeads(controller.signal)
+      .then((r) => setLeads(r.data.items))
+      .catch(() => {
+        // Without the emails the page is the same, minus the email rows.
       });
     setRemindersState("unknown");
     api
@@ -164,15 +130,25 @@ export function HomePage() {
   const ready = state.kind === "ready" ? state : null;
   const jobs = ready?.jobs ?? [];
   const steps = [
-    { title: "Say what you do", what: "Your role and skills, so that jobs, courses and interview preparation fit you.", done: ready?.described ?? false, href: "/profile", action: "Open your profile", edit: "Edit" },
-    { title: "Add your resume", what: "Upload the resume every tailored copy will be made from. The one you upload is never changed.", done: ready ? ready.base !== null : false, href: "/profile", action: "Upload your resume", edit: "Replace" },
+    { title: "Say what you do", what: "Your role and skills, so that jobs, courses and interview preparation fit you.", done: ready?.described ?? false, href: "/me/profile", action: "Open your profile", edit: "Edit" },
+    { title: "Add your resume", what: "Upload the resume every tailored copy will be made from. The one you upload is never changed.", done: ready ? ready.base !== null : false, href: "/me/profile", action: "Upload your resume", edit: "Replace" },
     { title: "Add your first job", what: "Paste a job description, or tailor to one of the jobs below.", done: jobs.length > 0, href: "/jobs#tailor", action: "Add your first job", edit: "Add another" },
   ];
   const nowAt = steps.findIndex((s) => !s.done);
   const settingUp = ready !== null && nowAt >= 0;
-  const needs = ready && !settingUp ? needsFrom(jobs, reminders) : [];
+  const emailJobs = new Set(leads.filter((l) => l.status === "added" && l.positionId).map((l) => l.positionId!));
+  const needs = ready && !settingUp ? needsFrom(jobs, reminders, emailJobs) : [];
+  // The bar's count on Today is the server's number for what needs the person (this page lists the same things), as soon as it is known.
+  const needsKnown = ready !== null && remindersState === "ok";
+  const needsTotal = !settingUp && ready !== null ? (today ? today.needsYou.total : needsKnown ? needs.length : null) : null;
+  const needsCount = needsTotal ?? needs.length;
+  useEffect(() => {
+    if (needsTotal !== null) reportNeedsCount(needsTotal);
+  }, [needsTotal]);
   const counts = stageCounts(jobs);
-  const notTailored = jobs.filter((j) => stageOf(j) === "saved" && (j.tailoredCount ?? 0) === 0).length;
+  // Saved and Tailored are two steps on the track: a saved job with its resume made is tailored.
+  const tailored = jobs.filter((j) => stageOf(j) === "saved" && (j.tailoredCount ?? 0) > 0).length;
+  const saved = counts.saved - tailored;
   const prepReady = jobs.filter((j) => stageOf(j) === "interviewing" && j.hasPrep).length;
   // Only a settled "nothing" is said as "nothing waits": not while reminders are still on their way, and not when they failed.
   const nothingKnown = remindersState === "ok";
@@ -180,7 +156,11 @@ export function HomePage() {
   const leftOver = needs.slice(NEEDS_SHOWN);
   const remindersLeft = leftOver.filter((n) => n.key.startsWith("r-")).length;
   const jobsLeft = leftOver.length - remindersLeft;
-  const newTotal = latest && latest.configured && latest.canSearch && latest.fetchedAt !== null ? latest.total : 0;
+  const newEmails = leads.filter((l) => l.status === "new");
+  const newListings = latest && latest.configured && latest.canSearch && latest.fetchedAt !== null ? latest.items.length : 0;
+  const newTotal = newListings + newEmails.length;
+  // New for you is shown when there are listings to show or emails waiting.
+  const newTabShown = newShown || newEmails.length > 0;
 
   const learnLine = course && nextLesson && (
     <section className="hm-later" aria-label="Learn next">
@@ -310,16 +290,19 @@ export function HomePage() {
                 <p className="hm-date">{date}</p>
                 {heading}
                 <p className="hm-line">
-                  {needs.length > 0 ? <strong>{needs.length === 1 ? "One thing needs you" : `${needs.length} things need you`}</strong> : nothingKnown ? <strong>Nothing waits for you today</strong> : <strong>{remindersState === "failed" ? "Follow-ups could not be checked" : "Checking what needs you"}</strong>}
+                  {needsCount > 0 ? <strong>{needsCount === 1 ? "One thing needs you" : `${needsCount} things need you`}</strong> : nothingKnown ? <strong>Nothing waits for you today</strong> : <strong>{remindersState === "failed" ? "Follow-ups could not be checked" : "Checking what needs you"}</strong>}
                   {newTotal > 0 ? `, and ${newTotal} new ${newTotal === 1 ? "job" : "jobs"} came in.` : "."}
                 </p>
               </div>
               <div className="hm-stages-wrap">
                 <nav className="hm-stages" aria-label="Your applications">
                   <Link href="/jobs">
-                    <b>{counts.saved}</b>
+                    <b>{saved}</b>
                     <span>Saved</span>
-                    {notTailored > 0 && <small>{notTailored} not tailored yet</small>}
+                  </Link>
+                  <Link href="/jobs">
+                    <b>{tailored}</b>
+                    <span>Tailored</span>
                   </Link>
                   <Link href="/jobs">
                     <b>{counts.applied}</b>
@@ -338,15 +321,14 @@ export function HomePage() {
                 </nav>
               </div>
             </header>
-            <HomeJobEmails />
 
             {/* Two tabs on a phone, one only if only one section has anything to show; none are offered for a section that is not there. */}
-            {newShown && (
+            {newTabShown && (
               <div className="hm-col-tabs">
                 <Tabs
                   label="Today"
                   tabs={[
-                    { id: "needs", label: "Needs you", note: needs.length },
+                    { id: "needs", label: "Needs you", note: needsCount },
                     { id: "new", label: "New for you", note: newTotal > 0 ? newTotal : undefined },
                   ]}
                   value={column}
@@ -356,15 +338,15 @@ export function HomePage() {
                 />
               </div>
             )}
-            <div className="hm-today" data-show={newShown ? column : "needs"}>
+            <div className="hm-today" data-show={newTabShown ? column : "needs"}>
               <section
                 className="hm-col hm-col-needs"
                 id="home-col-needs"
-                {...(phone && newShown ? { role: "tabpanel", "aria-labelledby": "home-tab-needs" } : { "aria-labelledby": "home-needs-heading" })}
+                {...(phone && newTabShown ? { role: "tabpanel", "aria-labelledby": "home-tab-needs" } : { "aria-labelledby": "home-needs-heading" })}
               >
                 <div className="hm-col-head">
                   <h2 id="home-needs-heading">Needs you</h2>
-                  {needs.length > 0 && <span className="hm-count">{needs.length}</span>}
+                  {needsCount > 0 && <span className="hm-count">{needsCount}</span>}
                   <p>Soonest first</p>
                 </div>
                 {remindersState === "failed" && (
@@ -380,10 +362,10 @@ export function HomePage() {
                 {needs.length === 0 ? (
                   nothingKnown ? (
                     <div className="hm-empty">
-                      <p className="muted">Nothing waits for you today. A good moment to tailor your resume to a new job.</p>
-                      {!(newShown && latest && latest.items.length > 0) && (
-                        <Link className="btn btn-primary" href="/jobs#tailor">
-                          Tailor a resume
+                      <p className="muted">Nothing waits for you today. A good moment to look for a new job.</p>
+                      {newTotal === 0 && (
+                        <Link className="btn btn-primary" href="/jobs/search">
+                          Find jobs
                         </Link>
                       )}
                     </div>
@@ -418,14 +400,14 @@ export function HomePage() {
                       </Link>
                     )}
                     {remindersLeft > 0 && (
-                      <Link href="/network#reminders" className="link-go">
+                      <Link href="/me/people#reminders" className="link-go">
                         {remindersLeft} more in Network
                       </Link>
                     )}
                   </div>
                 )}
               </section>
-              <HomeNewJobs latest={latest} onLatest={setLatest} variant="column" primary={needs.length === 0 && nothingKnown} role={ready.role} jobType={ready.jobType} panel={phone ? { labelledBy: "home-tab-new" } : undefined} />
+              <HomeNewJobs latest={latest} onLatest={setLatest} leads={newEmails} onLeads={setLeads} variant="column" primary={needs.length === 0 && nothingKnown} role={ready.role} jobType={ready.jobType} panel={phone ? { labelledBy: "home-tab-new" } : undefined} />
             </div>
             {learnLine}
           </>

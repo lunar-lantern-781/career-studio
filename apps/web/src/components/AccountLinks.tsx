@@ -306,7 +306,7 @@ export function VerifyEmail() {
         </div>
       )}
       {state !== "checking" && (
-        <a className={`btn${state === "done" ? " btn-primary" : ""}`} href="/home">
+        <a className={`btn${state === "done" ? " btn-primary" : ""}`} href="/today">
           Open Career Studio
         </a>
       )}
@@ -357,7 +357,7 @@ export function CompleteSignup() {
     try {
       const r = await api.completeSignup(link.token, password);
       // Signed in. With a resume waiting, go where it is read into the profile.
-      window.location.assign(r.data.signupResume ? "/profile" : "/home");
+      window.location.assign(r.data.signupResume ? "/me/profile" : "/today");
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.status === 422 && e.errors.password?.[0]) {

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senior Backend Engineer, Northwind: tailored · Career Studio (flow v2)</title>
+<link rel="stylesheet" href="flow.css">
+</head>
+<body data-place="jobs">
+<main class="page job-wrap" id="main">
+  <div class="job-bar">
+    <a class="back" href="jobs.html"><svg class="ic" aria-hidden="true"><use href="#i-back"/></svg>Jobs</a>
+    <button class="icon-btn" type="button" aria-label="More: not going ahead, delete"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg></button>
+  </div>
+
+  <header class="job-top">
+    <span class="co co-lg t-peach" aria-hidden="true">NW</span>
+    <div>
+      <h1>Senior Backend Engineer</h1>
+      <p class="meta">Northwind Traders · Chicago · Full time · $150k–$170k</p>
+      <p class="tags"><span class="tag tag-line"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search · posted 3 days ago</span><span class="tag t-butter">Closes Sunday 20 Dec</span></p>
+    </div>
+    <section class="next" aria-label="Next step">
+      <p class="lbl">Next step</p>
+      <p class="why">Your resume for Northwind is ready. Their form opens in a new tab; we ask when you come back.</p>
+      <a class="btn btn-primary btn-block btn-lg ext" href="job-applied.html" data-primary>Apply on northwind.example</a>
+      <div class="after"><a class="link" href="#" data-ic="download">Download resume</a><button class="link" type="button">I applied another way</button></div>
+    </section>
+  </header>
+
+  <ol class="track" aria-label="Where this job stands">
+    <li class="done"><button type="button">Saved</button></li>
+    <li class="now"><button type="button" aria-current="step">Tailored</button></li>
+    <li><button type="button">Applied</button></li>
+    <li><button type="button">Interview</button></li>
+    <li><button type="button">Offer</button></li>
+  </ol>
+
+  <div class="job-cols">
+    <div>
+      <div class="tabs" role="tablist" aria-label="This job">
+        <button role="tab" aria-selected="false" aria-controls="p-job">Job</button>
+        <button role="tab" aria-selected="true" aria-controls="p-resume"><svg class="ic tick" aria-hidden="true"><use href="#i-check"/></svg>Resume</button>
+        <button role="tab" aria-selected="false" aria-controls="p-reply">Note</button>
+        <button role="tab" aria-selected="false" aria-controls="p-people">People</button>
+        <button role="tab" aria-selected="false" aria-controls="p-prep">Prep</button>
+      </div>
+      <section class="card panel" id="p-resume" role="tabpanel">
+        <div class="panel-h"><h2>Tailored for Northwind</h2><button class="link end" type="button">Adjust changes</button></div>
+        <p class="tally"><span class="tag t-sky">3 reworded</span><span class="tag t-mint">1 moved up</span><span class="tag t-butter">1 waits for you</span><span class="tag tag-line">0 made up</span></p>
+        <div class="sheetlet">
+          <h3>Avery Example</h3>
+          <p class="role">Backend Engineer · Chicago</p>
+          <p class="small" style="font-weight:700">Woodgrove Bank, Senior Software Engineer · 2021 to now</p>
+          <ul>
+            <li><span class="chg chg-new">Cut checkout API latency from 480 ms to 190 ms</span> by moving hot reads to Azure Cache for Redis.</li>
+            <li><span class="chg chg-re">Led the move of 14 .NET services</span> to containers on Azure Kubernetes Service.</li>
+            <li>Built the payments reconciliation job in C# and SQL Server, <span class="chg chg-re">processing 2 million rows a night</span>.</li>
+          </ul>
+        </div>
+        <div class="ask"><span class="q">Northwind asks for event streaming. Have you used Kafka or Azure Event Hubs?</span><button class="btn btn-sm" type="button">Yes, add it</button><button class="btn btn-sm btn-quiet" type="button">No</button></div>
+        <div class="btn-row"><a class="btn" href="#" data-ic="download">Word</a><a class="btn" href="#" data-ic="download">PDF</a><a class="btn btn-quiet" href="#">Open the full editor</a></div>
+      </section>
+      <section class="card panel" id="p-job" role="tabpanel" hidden><p class="muted">The posting.</p></section>
+      <section class="card panel" id="p-reply" role="tabpanel" hidden><p class="muted">A short cover note, if their form asks for one.</p></section>
+      <section class="card panel" id="p-people" role="tabpanel" hidden><p class="muted">Recruiters at Northwind.</p></section>
+      <section class="card panel" id="p-prep" role="tabpanel" hidden><p class="muted">Prep opens when you apply.</p></section>
+    </div>
+    <aside class="job-side" aria-label="About this job">
+      <section class="card">
+        <h2 style="margin-bottom: var(--s3)">Where it stands</h2>
+        <ol class="timeline">
+          <li><div>Found by your search<p class="d">Sunday 13 Dec</p></div></li>
+          <li class="now"><div>Resume tailored<p class="d">Monday 14 Dec · 1 question open</p></div></li>
+          <li class="later"><div>Apply on their site<p class="d">Closes Sunday 20 Dec</p></div></li>
+        </ol>
+      </section>
+      <section class="card">
+        <div class="card-h"><h2>People</h2><a class="end small" href="#">Find recruiters</a></div>
+        <p class="small muted">No one at Northwind yet. Find who hires for this team, so you can write to them after you apply.</p>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="nav.js"></script>
+</body>
+</html>

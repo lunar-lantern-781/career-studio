@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
 import { SettingsTabs } from "@/components/SettingsTabs";
 
-export const metadata: Metadata = { title: "Settings" };
+export const metadata: Metadata = { title: "Account and settings" };
 
 export default function SettingsPage() {
   return (
@@ -11,7 +11,7 @@ export default function SettingsPage() {
         <div>
           <h1>Settings</h1>
           <p className="muted">
-            Appearance and color theme are under the Settings button in the bar. Formatting is in each resume’s Design tab, and your skills are on the Profile page.
+            Appearance and color theme are under Me, Appearance. Formatting is in each resume’s Design tab, and your skills are on the Profile page.
           </p>
         </div>
       </div>

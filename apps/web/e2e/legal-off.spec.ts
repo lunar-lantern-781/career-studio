@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { PATH } from "./routes";
 
 // A build without NEXT_PUBLIC_LEGAL_PAGES=on (development and the standard test build) has no legal pages or footer.
 // The live image is built with it on (apps/web/Dockerfile).
@@ -12,7 +13,7 @@ test.describe("legal pages while the switch is off", () => {
   }
 
   test("the site footer is not shown", async ({ page }) => {
-    await page.goto("/home");
+    await page.goto(PATH.today);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByTestId("site-footer")).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Privacy", exact: true })).toHaveCount(0);

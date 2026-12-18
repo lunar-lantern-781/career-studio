@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { createResume, expectNoA11yViolations, row, unique } from "./helpers";
+import { PATH, AT, at } from "./routes";
 
 test.describe("Resume library", () => {
   test("create dialog validates, creates once and opens the editor", async ({ page }) => {
@@ -9,15 +10,15 @@ test.describe("Resume library", () => {
       if (r.method() === "POST" && r.url().endsWith("/api/v1/resumes")) posts++;
     });
 
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await page.getByRole("link", { name: "+ New resume" }).first().click();
-    await expect(page).toHaveURL(/\/resumes\/new$/);
+    await expect(page).toHaveURL(at(PATH.resumeNew));
 
     const dialog = page.getByRole("dialog", { name: "Create resume" });
     const nameInput = dialog.getByLabel("Resume name");
     await expect(nameInput).toHaveValue("Untitled resume");
     await expect(nameInput).toBeFocused();
-    await expect(dialog.getByRole("link", { name: "profile" })).toHaveAttribute("href", "/profile"); // where an existing resume is uploaded
+    await expect(dialog.getByRole("link", { name: "profile" })).toHaveAttribute("href", PATH.profile); // where an existing resume is uploaded
     await expect(dialog.getByRole("radio", { name: /Compact ATS/ })).toBeChecked();
 
     // Empty name is rejected in place, with the error tied to the field.
@@ -32,10 +33,10 @@ test.describe("Resume library", () => {
     await dialog.getByRole("radio", { name: /Classic ATS/ }).check();
     await dialog.getByRole("button", { name: "Create & edit" }).dblclick();
 
-    await expect(page).toHaveURL(/\/resumes\/[0-9a-f-]{36}\/edit$/);
+    await expect(page).toHaveURL(AT.anyResume());
 
     // Double click produced exactly one resume.
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await page.getByLabel("Search resumes").fill(name);
     await expect(row(page, name)).toHaveCount(1);
     await expect(row(page, name)).toContainText("Platform");
@@ -48,7 +49,7 @@ test.describe("Resume library", () => {
     await createResume(request, zeta);
     await createResume(request, alpha, "Data Platform");
 
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await page.getByLabel("Search resumes").fill(tag);
     await expect(page.getByRole("listitem").filter({ hasText: tag })).toHaveCount(2);
 
@@ -122,7 +123,7 @@ test.describe("Resume library", () => {
     await page.route("**/api/v1/resumes?*", (route) =>
       route.fulfill({ json: { items: [], page: 1, pageSize: 20, total: 0 } }),
     );
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await expect(page.getByRole("heading", { name: "Create your first resume" })).toBeVisible();
     await page.unroute("**/api/v1/resumes?*");
 
@@ -146,17 +147,17 @@ test.describe("Resume library", () => {
 
   test("library and create dialog pass automated accessibility checks", async ({ page, request }) => {
     await createResume(request, unique("A11y"));
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     await expect(page.getByRole("heading", { name: "My resumes" })).toBeVisible();
     await expect(page.locator(".resume-row").first()).toBeVisible();
     await expectNoA11yViolations(page);
 
-    await page.goto("/resumes/new");
+    await page.goto(PATH.resumeNew);
     await expect(page.getByRole("dialog", { name: "Create resume" })).toBeVisible();
     await expect(page.getByRole("radio", { name: /Compact ATS/ })).toBeVisible();
     await expectNoA11yViolations(page);
 
-    await page.goto("/settings");
+    await page.goto(PATH.settings);
     await expectNoA11yViolations(page);
   });
 
@@ -187,7 +188,7 @@ test.describe("Resume library", () => {
       }),
     );
 
-    await page.goto("/resumes");
+    await page.goto(PATH.resumes);
     const base = page.getByRole("list", { name: "Base resume" }).getByRole("listitem");
     await expect(base).toHaveCount(1);
     await expect(base).toContainText("My base");
@@ -197,12 +198,12 @@ test.describe("Resume library", () => {
     await expect(page.getByRole("heading", { level: 3 })).toHaveText([/^Architect1 resume$/, /^Lead Engineer · Contoso3 resumes$/]);
     const contoso = page.getByRole("list", { name: "Resumes for Lead Engineer · Contoso" }).getByRole("listitem");
     await expect(contoso).toHaveText([/v2.*Created Nov 29, 4:40 PM/, /v1.*Created Nov 28, 9:15 AM/, /Sent by recruiter.*Uploaded for this job.*Uploaded Nov 27, 8:00 AM/]);
-    await expect(page.getByRole("heading", { level: 3 }).getByRole("link", { name: "Lead Engineer" })).toHaveAttribute("href", `/jobs/${id(91)}`);
+    await expect(page.getByRole("heading", { level: 3 }).getByRole("link", { name: "Lead Engineer" })).toHaveAttribute("href", PATH.job(id(91)));
     await expect(page.getByRole("list", { name: "Other resumes" }).getByRole("listitem")).toHaveText([/Side project CV/]);
 
     // Open and Download are in view on each row; the rest is under More.
     const first = contoso.first();
-    await expect(first.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", `/resumes/${id(3)}/edit`);
+    await expect(first.getByRole("link", { name: /^Open/ })).toHaveAttribute("href", PATH.resumeEdit(id(3)));
     await expect(first.getByRole("link", { name: /^Download/ })).toHaveAttribute("href", `/api/v1/resumes/${id(3)}/download?format=docx`);
     await first.getByRole("button", { name: /More actions/ }).click();
     await expect(page.getByRole("menuitem")).toHaveText(["Rename", "Duplicate", "Archive", "Download PDF", "Delete permanently…"]);
