@@ -99,6 +99,7 @@ public sealed partial class JobBoardReader(IEnumerable<IJobSource> sources) : IJ
         JobBoards.Greenhouse => $"https://boards.greenhouse.io/{boardId}",
         JobBoards.Lever => $"https://jobs.lever.co/{boardId}",
         JobBoards.SmartRecruiters => $"https://jobs.smartrecruiters.com/{boardId}",
+        JobBoards.HackerNews => "https://news.ycombinator.com/user?id=whoishiring",
         JobBoards.UsaJobs => boardId.Equals("all", StringComparison.OrdinalIgnoreCase) ? "https://www.usajobs.gov/Search/Results" : $"https://www.usajobs.gov/Search/Results?a={boardId}",
         _ => $"https://jobs.ashbyhq.com/{boardId}",
     };

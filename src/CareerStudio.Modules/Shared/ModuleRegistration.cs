@@ -81,6 +81,7 @@ public static class ModuleRegistration
         services.AddTransient<IJobSource, AshbySource>();
         services.AddTransient<IJobSource, SmartRecruitersSource>();
         services.AddTransient<IJobSource, UsaJobsSource>();
+        services.AddTransient<IJobSource, HackerNewsSource>();
         services.AddTransient<IJobBoardReader, JobBoardReader>();
         services.AddSingleton<JobIngestionQueue>();
         services.AddHostedService<JobIngestionService>();
