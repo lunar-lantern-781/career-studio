@@ -167,8 +167,9 @@ public static class JobBoards
     public const string Ashby = "ashby";
     public const string SmartRecruiters = "smartrecruiters";
     public const string UsaJobs = "usajobs";
-    public static readonly IReadOnlyList<string> All = [Greenhouse, Lever, Ashby, SmartRecruiters, UsaJobs];
-    /// <summary>The systems an employer's own board can be found on by its name (USAJobs is one board for all of government).</summary>
+    public const string HackerNews = "hackernews";
+    public static readonly IReadOnlyList<string> All = [Greenhouse, Lever, Ashby, SmartRecruiters, UsaJobs, HackerNews];
+    /// <summary>The systems an employer's own board can be found on by its name (USAJobs and Hacker News are each one board for many employers).</summary>
     public static readonly IReadOnlyList<string> Discoverable = [Greenhouse, Lever, Ashby, SmartRecruiters];
 }
 

@@ -56,7 +56,7 @@ public sealed class BoardHttp(HttpClient http, IOptions<JobInventoryOptions> opt
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> NextAllowed = new(StringComparer.OrdinalIgnoreCase);
 
-    public async Task<JsonDocument> GetJsonAsync(string address, ReadingMeter meter, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null)
+    public async Task<JsonDocument> GetJsonAsync(string address, ReadingMeter meter, CancellationToken ct, IReadOnlyDictionary<string, string>? headers = null, int maxDepth = 32)
     {
         var tries = Math.Clamp(_options.Retries, 0, 6) + 1;
         for (var attempt = 1; ; attempt++)
@@ -83,7 +83,7 @@ public sealed class BoardHttp(HttpClient http, IOptions<JobInventoryOptions> opt
                     throw new RetryableException($"The board answered {(int)response.StatusCode}.");
                 }
                 if (!response.IsSuccessStatusCode) throw new JobBoardException($"The board answered {(int)response.StatusCode}.");
-                return await ReadCappedAsync(response, ct);
+                return await ReadCappedAsync(response, maxDepth, ct);
             }
             catch (RetryableException) { }
             catch (HttpRequestException e) when (attempt < tries) { _ = e; }
@@ -122,7 +122,7 @@ public sealed class BoardHttp(HttpClient http, IOptions<JobInventoryOptions> opt
         finally { gate.Release(); }
     }
 
-    private async Task<JsonDocument> ReadCappedAsync(HttpResponseMessage response, CancellationToken ct)
+    private async Task<JsonDocument> ReadCappedAsync(HttpResponseMessage response, int maxDepth, CancellationToken ct)
     {
         // An answer is read up to a ceiling and no further, however long the board says it is.
         var ceiling = Math.Max(1, _options.MaxResponseMegabytes) * 1024L * 1024L;
@@ -136,7 +136,7 @@ public sealed class BoardHttp(HttpClient http, IOptions<JobInventoryOptions> opt
             kept.Write(buffer, 0, read);
         }
         kept.Position = 0;
-        return await JsonDocument.ParseAsync(kept, new JsonDocumentOptions { MaxDepth = 32 }, ct);
+        return await JsonDocument.ParseAsync(kept, new JsonDocumentOptions { MaxDepth = maxDepth }, ct);
     }
 
     private sealed class RetryableException(string message) : Exception(message);
@@ -334,5 +334,67 @@ public sealed class UsaJobsSource(BoardHttp http, IOptions<JobInventoryOptions> 
         using var doc = await http.GetJsonAsync(Query(board, 1).Replace($"ResultsPerPage={Page}", "ResultsPerPage=1"), meter, ct, Headers());
         var total = doc.RootElement.TryGetProperty("SearchResult", out var r) && r.TryGetProperty("SearchResultCountAll", out var all) && all.TryGetInt32(out var n) ? n : 0;
         return new BoardIdentity(total > 0, total, "U.S. federal government");
+    }
+}
+
+/// <summary>
+/// Hacker News' monthly "Ask HN: Who is hiring?" thread (ADR 0055), through the public Algolia HN Search API. One
+/// "board", <c>whoishiring</c>: the newest such thread by the user <c>whoishiring</c>. A reading is two calls
+/// (find the thread, fetch it whole). Each top-level comment is one job, set under the employer it names.
+/// </summary>
+public sealed class HackerNewsSource(BoardHttp http, IOptions<JobInventoryOptions> options) : IJobSource
+{
+    public const string Board = "whoishiring";
+    public const string Name = "Hacker News: Who is hiring?";
+    private const string Search = "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=10";
+    // Replies nest below every comment in the one answer, so this allows far more depth than the usual limit.
+    private const int Depth = 512;
+
+    public string System => JobBoards.HackerNews;
+    public string PageFor(string board) => FoundId is { } id ? JobBoardReader.HackerNewsItemUrl(id) : "https://news.ycombinator.com/user?id=whoishiring";
+    private volatile string? FoundId;
+
+    private static void Require(string board)
+    {
+        if (!board.Equals(Board, StringComparison.OrdinalIgnoreCase)) throw new JobBoardException("There is no board with that name.") { NotFound = true };
+    }
+
+    /// <summary>The newest thread whose title starts "Ask HN: Who is hiring?" among the user's latest stories, and how many comments it has.</summary>
+    private async Task<(string Id, int Comments)?> FindThreadAsync(ReadingMeter meter, CancellationToken ct)
+    {
+        using var doc = await http.GetJsonAsync(Search, meter, ct);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("hits", out var hits) || hits.ValueKind != JsonValueKind.Array)
+            throw new JobBoardException("The search's answer was not a list of stories.");
+        (string Id, long At, int Comments)? best = null;
+        foreach (var hit in hits.EnumerateArray())
+        {
+            if (hit.ValueKind != JsonValueKind.Object) continue;
+            var title = JobBoardReader.TextOf(hit, "title");
+            var id = JobBoardReader.TextOf(hit, "objectID");
+            if (title is null || id is null || id.Length is 0 or > 12 || !id.All(char.IsAsciiDigit)) continue;
+            if (!title.TrimStart().StartsWith("Ask HN: Who is hiring?", StringComparison.OrdinalIgnoreCase)) continue;
+            var at = hit.TryGetProperty("created_at_i", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt64(out var secs) ? secs : 0;
+            var comments = hit.TryGetProperty("num_comments", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var count) ? count : 0;
+            if (best is null || at > best.Value.At) best = (id, at, comments);
+        }
+        if (best is { } found) FoundId = found.Id;
+        return best is { } b ? (b.Id, b.Comments) : null;
+    }
+
+    public async Task<BoardReading> ReadAsync(string board, IReadOnlySet<string> described, ReadingMeter meter, CancellationToken ct)
+    {
+        Require(board);
+        var thread = await FindThreadAsync(meter, ct) ?? throw new JobBoardException("No current \"Who is hiring?\" thread was found.");
+        using var doc = await http.GetJsonAsync($"https://hn.algolia.com/api/v1/items/{thread.Id}", meter, ct, maxDepth: Depth);
+        var all = JobBoardReader.HackerNews(doc.RootElement).ToList();
+        var max = Math.Max(1, options.Value.MaxJobsPerBoard);
+        return new BoardReading(all.Take(max).ToList(), all.Count <= max, meter.Requests, meter.Retries);
+    }
+
+    public async Task<BoardIdentity> IdentifyAsync(string board, ReadingMeter meter, CancellationToken ct)
+    {
+        Require(board);
+        // One search call: the thread's comment count is an upper bound on its jobs, not a count of them.
+        return await FindThreadAsync(meter, ct) is { } thread ? new BoardIdentity(true, thread.Comments, Name) : new BoardIdentity(false, 0, null);
     }
 }

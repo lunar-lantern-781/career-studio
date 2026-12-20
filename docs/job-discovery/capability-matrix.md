@@ -24,6 +24,7 @@ Status words: **Have** (works and is tested), **Partial** (some of it exists), *
 | Direct ATS: Greenhouse, Lever, Ashby | Missing | none | New connectors. All three publish job-board APIs meant for public reading (to verify: terms and rate limits) |
 | SmartRecruiters, Workday | Missing | none | Later; Workday has no single public interface |
 | USAJobs, universities, healthcare | Missing | `JobCategories.cs` only *labels* a listing as government from its words | USAJobs has an official API with a free key (to verify) |
+| Hacker News "Who is hiring?" | Have | `HackerNewsSource` (`hackernews`, board `whoishiring`) reads the newest monthly thread through the public Algolia HN API: two calls a reading, one job per top-level comment (ADR 0055) | Free-text posts: fields left empty unless clearly stated; no visa filter yet |
 | Adzuna, Careerjet, SerpApi | Missing | none | Benchmark first; no paid plan without approval |
 | ScraperAPI, GetMattered | Missing | owner said "leave that for now" on 2026-12-09 | Evaluate terms before anything |
 | Employer registry | Missing | no employer table; an employer is a text field on a listing | New table: company, domain, careers address, ATS type, board id, permission, polling policy, last success, health |
