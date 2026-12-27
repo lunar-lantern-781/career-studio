@@ -297,7 +297,7 @@ public class JobAcquisitionTests(JobInventoryFactory factory) : IClassFixture<Jo
             Assert.True(metrics[name]!.GetValue<int>() >= 0, name);
         Assert.Equal("US", metrics["country"]!.GetValue<string>());
         Assert.Equal([100, 500, 1000], metrics["discoveryStages"]!.AsArray().Select(n => n!.GetValue<int>()));
-        Assert.Equal(["greenhouse", "lever", "ashby", "smartrecruiters", "usajobs"], metrics["sources"]!.AsArray().Select(s => s!["system"]!.GetValue<string>()));
+        Assert.Equal(["greenhouse", "lever", "ashby", "smartrecruiters", "usajobs", "hackernews"], metrics["sources"]!.AsArray().Select(s => s!["system"]!.GetValue<string>()));
         var cost = metrics["cost"]!;
         Assert.Equal(10m, cost["budgetUsd"]!.GetValue<decimal>());
         // The boards cost nothing; the listings service's price was never entered here, so once it has been used

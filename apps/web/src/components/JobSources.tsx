@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError, type JobInventory } from "@/lib/api";
 import { useSession } from "./Session";
 
-export const SYSTEM: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", usajobs: "USAJobs" };
+export const SYSTEM: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", usajobs: "USAJobs", hackernews: "Hacker News" };
 const number = (n: number) => n.toLocaleString("en-US");
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "never");
 
@@ -98,7 +98,7 @@ export function JobSources() {
     <section className="card job-sources" aria-labelledby="job-sources-heading">
       <h2 id="job-sources-heading">Job sources: employers’ own boards</h2>
       <p className="hint">
-        Jobs read straight from the boards employers publish on Greenhouse, Lever, Ashby and SmartRecruiters, and from USAJobs. They cost nothing to read. A board is read only after
+        Jobs read straight from the boards employers publish on Greenhouse, Lever, Ashby and SmartRecruiters, from USAJobs, and from Hacker News’ monthly “Who is hiring?” thread (board name <strong>whoishiring</strong>; its posts are free text). They cost nothing to read. A board is read only after
         you switch it on: check that it is the employer’s real board first. Only you see this.
       </p>
       {problem && (
@@ -244,7 +244,7 @@ export function JobSources() {
             <h3>Add an employer’s board</h3>
             <p className="hint">
               The board’s name is the last part of its address: boards.greenhouse.io/<strong>name</strong>, jobs.lever.co/<strong>name</strong>, jobs.ashbyhq.com/<strong>name</strong> or
-              jobs.smartrecruiters.com/<strong>name</strong>. For USAJobs, <strong>all</strong> or an agency’s code (it needs USAJobs’ free key in the server’s settings).
+              jobs.smartrecruiters.com/<strong>name</strong>. For USAJobs, <strong>all</strong> or an agency’s code (it needs USAJobs’ free key in the server’s settings). For Hacker News, <strong>whoishiring</strong>.
             </p>
             <div className="job-sources-fields">
               <div className="field">

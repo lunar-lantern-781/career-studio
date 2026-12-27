@@ -668,5 +668,6 @@ public static class JobBoardSeeds
         ("Perplexity", "ashby", "perplexity"), ("ElevenLabs", "ashby", "elevenlabs"), ("Supabase", "ashby", "supabase"), ("1Password", "ashby", "1password"),
         ("Modal", "ashby", "modal"), ("Vanta", "ashby", "vanta"), ("Docker", "ashby", "docker"), ("Replit", "ashby", "replit"),
         ("Linear", "ashby", "linear"), ("PostHog", "ashby", "posthog"), ("Quora", "ashby", "quora"), ("Zapier", "ashby", "zapier"),
+        ("Hacker News: Who is hiring?", JobBoards.HackerNews, "whoishiring"),
     ];
 }
