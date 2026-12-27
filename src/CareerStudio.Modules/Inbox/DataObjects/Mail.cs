@@ -191,6 +191,8 @@ public sealed record JobLeadDto(Guid Id, string Source, string FromName, string 
     public DateTime? PreparedAt { get; init; }
     /// <summary>True when that reply is a draft in the person's Gmail, waiting for them to send it.</summary>
     public bool HasDraft { get; init; }
+    /// <summary>A reply was sent from the app, so <see cref="HasDraft"/> is false; a draft made earlier may still be in Gmail (the app never deletes it).</summary>
+    public bool DraftMayRemain { get; init; }
     /// <summary>What to look at before sending.</summary>
     public IReadOnlyList<string> PrepNotes { get; init; } = [];
 }

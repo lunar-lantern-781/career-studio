@@ -20,10 +20,11 @@ test.describe("legal pages while the switch is on", () => {
     await expect(main.getByText(/OpenAI is asked not to store any of these requests/)).toBeVisible();
     await expect(main.getByText(/gmail\.readonly/)).toBeVisible();
     await expect(main.getByText(/gmail\.compose/)).toBeVisible();
-    await expect(main.getByText(/links expire after 30 days/)).toBeVisible();
+    // (Changed on purpose, final wording check X7: no stored export files exist any more, so the 30-day link sentence is gone.)
+    await expect(main.getByText(/Files you download are made when you ask for them and are not kept/)).toBeVisible();
     await expect(main.getByText(/backups age out after 14 days/)).toBeVisible();
     await expect(main.getByText(/Requests by email are done within 30 days/)).toBeVisible();
-    await expect(main.getByText(/December 17, 2026/)).toBeVisible();
+    await expect(main.getByText(/December 23, 2026/)).toBeVisible();
     await expect(main.getByRole("link", { name: "Google API Services User Data Policy" })).toHaveAttribute("href", "https://developers.google.com/terms/api-services-user-data-policy");
     await expect(main.getByText(/including the Limited Use requirements/)).toBeVisible();
     // No fact is left to be filled in.

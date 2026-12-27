@@ -29,7 +29,7 @@ export function JobsNav() {
     <PlaceNav
       label="Jobs"
       items={[
-        { href: "/jobs", label: "Mine", current: false },
+        { href: "/jobs", label: "My jobs", current: false },
         { href: "/jobs#email", label: "From your email", current: false },
         { href: "/jobs/search", label: "Search", current: pathname.startsWith("/jobs/search") },
       ]}

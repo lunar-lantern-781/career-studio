@@ -46,6 +46,8 @@ public static class ModuleRegistration
         services.AddScoped<ProfileManager>();
         services.AddScoped<CareerStudio.Modules.Jobs.Managers.PositionListingManager>();
         services.AddScoped<CareerStudio.Modules.Jobs.Managers.TodayManager>();
+        services.AddScoped<CareerStudio.Modules.Jobs.Managers.JobListManager>();
+        services.AddSingleton<Inbox.Managers.PrepareRunner>();
         services.AddScoped<ProfileRecordsManager>();
         services.AddScoped<ProfileImportRecordsManager>();
         services.AddSingleton(sp => new RuleBasedResumeExtractor(sp.GetRequiredService<RoleCatalog>(), sp.GetRequiredService<RelatedSkills>()));
@@ -100,7 +102,11 @@ public static class ModuleRegistration
         services.Configure<Inbox.Managers.MailOptions>(configuration.GetSection("Mail"));
         services.Configure<Inbox.ExternalServices.GmailOptions>(configuration.GetSection("Gmail"));
         services.AddHttpClient<Inbox.ExternalServices.IGmailClient, Inbox.ExternalServices.GoogleGmailClient>();
+        services.AddHttpClient<Inbox.ExternalServices.IMailSender, Inbox.ExternalServices.GoogleMailSender>();
         services.AddSingleton<Inbox.BusinessObjects.TokenVault>();
+        services.AddScoped<Inbox.Managers.ReplySendManager>();
+        services.AddScoped<Inbox.Managers.ReplySendRetention>();
+        services.AddHostedService<Inbox.Managers.ReplySendCleanupService>();
         services.AddScoped<Inbox.Managers.MailIntake>();
         services.AddScoped<Inbox.Managers.MailManager>();
         services.AddScoped<Inbox.Managers.MailPrepManager>();

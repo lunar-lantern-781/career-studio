@@ -54,11 +54,12 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
         var position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
         var stored = position.ReplyJson is null ? null : JsonSerializer.Deserialize<StoredReply>(position.ReplyJson, Json);
         var source = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, positionId, ct);
+        var (sentState, earlierSends) = await PositionSourceEmail.SentAsync(db, currentUser.UserId, positionId, stored?.CreatedAt, ct);
         var sentAt = position.ReplySentAt is { } sent ? DateTime.SpecifyKind(sent, DateTimeKind.Utc) : (DateTime?)null;
-        if (stored is null) return new PositionReplyDto(position.RecruiterEmail, null) { SourceEmail = source, SentAt = sentAt };
+        if (stored is null) return new PositionReplyDto(position.RecruiterEmail, null) { SourceEmail = source, SentAt = sentAt, ReplySent = sentState, EarlierSends = earlierSends };
         var resume = await ResumeForAsync(position, ct);
         return new PositionReplyDto(position.RecruiterEmail, new ReplyDto(stored.Subject, stored.Body, stored.To, stored.ToFill, stored.Warnings, stored.Method, stored.Model,
-            DateTime.SpecifyKind(stored.CreatedAt, DateTimeKind.Utc), resume?.Id, resume?.Name)) { SourceEmail = source, SentAt = sentAt };
+            DateTime.SpecifyKind(stored.CreatedAt, DateTimeKind.Utc), resume?.Id, resume?.Name)) { SourceEmail = source, SentAt = sentAt, ReplySent = sentState, EarlierSends = earlierSends };
     }
 
     /// <summary>

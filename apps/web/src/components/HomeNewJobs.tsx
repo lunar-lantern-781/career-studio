@@ -261,7 +261,7 @@ export function HomeNewJobs({ latest, onLatest, leads = [], onLeads, variant, pr
       <div className="hm-col-foot">
         {checked ? (
           <Link href="/jobs/search" className="link-go">
-            {latest.total > latest.items.length ? `See all ${latest.total} in Find jobs` : "Search in Find jobs"}
+            {latest.total > latest.items.length ? `See all ${latest.total} in Search jobs` : "Open Search jobs"}
           </Link>
         ) : (
           <>

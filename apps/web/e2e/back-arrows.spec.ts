@@ -97,7 +97,11 @@ test.describe("Back arrows return to where you came from", () => {
       // The Resumes list and a new resume keep their fixed parents.
       await tab.goto(PATH.resumes);
       // (Changed on purpose, Sprint 04: resumes are under Me, so the list leads back to Me.)
+      // (Sprint 04b: on a wide screen the Me index replaces the arrow to Me; a phone keeps the arrow.)
+      await expect(tab.getByRole("link", { name: `Back to ${BACK.me}` })).toBeHidden();
+      await tab.setViewportSize({ width: 390, height: 844 });
       await expect(tab.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
+      await tab.setViewportSize({ width: 1360, height: 900 });
       await tab.getByRole("link", { name: /New resume/ }).first().click();
       await expect(tab).toHaveURL(AT.resumeNew);
       await expect(tab.getByRole("link", { name: "Back to Resumes" })).toHaveAttribute("href", PATH.resumes);
@@ -123,6 +127,8 @@ test.describe("Back arrows return to where you came from", () => {
       await expect(page).toHaveURL(new RegExp(`/jobs/${id}`));
       // People (Network) by its own address: back to Me, where it lives now.
       await page.goto(PATH.people);
+      await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toBeHidden(); // (wide screen: the Me index replaces it)
+      await page.setViewportSize({ width: 390, height: 844 });
       await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
     } finally {
       await request.delete(`/api/v1/positions/${id}`, { headers });
@@ -143,10 +149,10 @@ test.describe("Back arrows return to where you came from", () => {
     await page.goto(PATH.findJobs);
     await page.getByRole("list", { name: "Jobs found" }).getByRole("link", { name: /Back Listing Engineer/ }).first().click();
     await expect(page).toHaveURL(at(PATH.listing("lb1"), ""));
-    await expect(page.getByRole("link", { name: "Back to Find jobs" }).first()).toHaveAttribute("href", PATH.findJobs);
+    await expect(page.getByRole("link", { name: "Back to Search jobs" }).first()).toHaveAttribute("href", PATH.findJobs);
 
     await page.goto(PATH.listing("lb1"));
-    await expect(page.getByRole("link", { name: "Back to Find jobs" }).first()).toHaveAttribute("href", PATH.findJobs);
+    await expect(page.getByRole("link", { name: "Back to Search jobs" }).first()).toHaveAttribute("href", PATH.findJobs);
   });
 
   test("A to B to A: back from A goes to A's own origin, not B", async ({ page, request }) => {

@@ -100,6 +100,7 @@ export function ProfileEditor() {
   const [skillsView, setSkillsView] = useState<"mine" | "suggest">("mine");
   const [untiedOnly, setUntiedOnly] = useState(false);
   const [fillToken, setFillToken] = useState(0);
+  const [addRequest, setAddRequest] = useState<{ part: string; n: number } | null>(null);
   const [openForms, setOpenForms] = useState<ReadonlySet<string>>(new Set());
   const draftRef = useRef<ProfileDraft | null>(null);
   const savedRef = useRef<ProfileDraft | null>(null);
@@ -522,6 +523,11 @@ export function ProfileEditor() {
     changed(r.data, r.etag);
   };
 
+  const addHandled = useCallback((n: number) => setAddRequest((r) => (r && r.n === n ? null : r)), []);
+  const startAdd = (part: "experience") => {
+    setPart(part);
+    setAddRequest((r) => ({ part, n: (r?.n ?? 0) + 1 }));
+  };
   const startFill = () => {
     setPart("resume");
     setFillToken((n) => n + 1);
@@ -576,6 +582,8 @@ export function ProfileEditor() {
     addSkillBack,
     fill: profile.baseResume ? startFill : null,
     formOpen,
+    addRequest,
+    addHandled,
     openTab: (tab) => choosePart(tab === "education" ? "education" : tab),
   };
   const staleBase = !hasNoRecords(profile) && baseResumeIsNewer(profile);
@@ -638,17 +646,28 @@ export function ProfileEditor() {
             <h1>Profile</h1>
             <p className="muted">Resumes start from what is here.</p>
           </div>
-          <button
-            ref={editButtonRef}
-            type="button"
-            className={`btn${formIsOpen ? "" : " btn-primary"}`}
-            onClick={() => {
-              setJustSaved(false);
-              switchMode("edit");
-            }}
-          >
-            Edit profile
-          </button>
+          <div className="head-actions">
+            <button
+              ref={editButtonRef}
+              type="button"
+              className={`btn${formIsOpen ? "" : " btn-primary"}`}
+              onClick={() => {
+                setJustSaved(false);
+                switchMode("edit");
+              }}
+            >
+              Edit profile
+            </button>
+            {/* The two things people come to do most are one press from the top: fill from the saved resume, and add a job. */}
+            {profile.baseResume && (
+              <button type="button" className="btn" onClick={startFill} data-testid="profile-fill">
+                Fill from my resume
+              </button>
+            )}
+            <button type="button" className="btn" onClick={() => startAdd("experience")} data-testid="profile-add-experience">
+              Add an experience
+            </button>
+          </div>
         </div>
       ) : (
         <div className="page-head">
@@ -907,7 +926,7 @@ export function ProfileEditor() {
                 ))}
               </select>
               <span id="looking-for-hint" className="hint">
-                Find jobs starts with this kind of job, and so does New for you on Home. All means no preference.
+                Search jobs starts with this kind of job, and so does New for you on Home. All means no preference.
               </span>
             </div>
             <div className="field">

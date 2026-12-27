@@ -56,7 +56,7 @@
   padding: 0 4px;
   white-space: nowrap;
 }
-.find-form .btn-ink {
+.find-form button[type="submit"] {
   min-height: 46px;
   padding: 0 28px;
 }
@@ -282,7 +282,7 @@
   .find-remote {
     grid-column: 1;
   }
-  .find-form .btn-ink {
+  .find-form button[type="submit"] {
     grid-column: 2;
   }
   #find-skills-note {
@@ -1021,7 +1021,7 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   padding-block: 6px;
 }
 .find-remote,
-.find-form .btn-ink {
+.find-form button[type="submit"] {
   min-height: 40px;
 }
 @media (min-width: 1021px) {
@@ -1150,7 +1150,7 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   .find-form input,
   .find-form select,
   .find-remote,
-  .find-form .btn-ink {
+  .find-form button[type="submit"] {
     min-height: 44px;
   }
 }

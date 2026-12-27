@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
+import { SENDING_NOT_ON_YET } from "@/lib/legal";
 import { browserTimeZone, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, type MailStatus } from "@/lib/mail";
 import { ConfirmDialog } from "./Dialog";
 import { Tabs } from "./Tabs";
@@ -159,7 +160,7 @@ export function MailSettings() {
           />
           <div className="mail-connect" role="tabpanel" id="mail-panel-connect" aria-labelledby="mail-tab-connect" hidden={sub !== "connect"}>
           <p className="muted mail-settings-intro">
-            Job requirements that recruiters email you are found for you and listed in <Link href="/jobs#email">My jobs, From your email</Link>. Only emails that are job requirements are kept; everything else is read once and dropped.
+            Job emails are listed in <Link href="/jobs#email">My jobs, From your email</Link>.
           </p>
           <div className="mail-sources">
             <div className="mail-col">
@@ -179,7 +180,7 @@ export function MailSettings() {
                       .
                     </p>
                     <p className="hint">
-                      {ready.status.gmail.checkedAt ? `Last checked ${relativeDay(ready.status.gmail.checkedAt)}.` : "Not checked yet."} Career Studio reads your inbox{ready.status.gmail.canDraft ? " and leaves drafts" : ""}. It never sends, changes or deletes anything.
+                      {ready.status.gmail.checkedAt ? `Last checked ${relativeDay(ready.status.gmail.checkedAt)}.` : "Not checked yet."} Career Studio reads your inbox{ready.status.gmail.canDraft ? " and leaves drafts" : ""}. It never changes or deletes anything. {SENDING_NOT_ON_YET}
                     </p>
                     {!ready.status.gmail.canDraft && !ready.status.gmail.problem && (
                       <div className="notice">
@@ -225,17 +226,23 @@ export function MailSettings() {
                   </>
                 ) : (
                   <>
-                    <p className="muted">Let Career Studio look in your inbox for job requirements. You allow it on Google's own page, and can take it back at any time.</p>
+                    <p className="muted">Career Studio reads your inbox to find job emails, and can leave a reply as a draft in your Gmail.</p>
+                    <p className="hint" data-testid="sending-not-on">{SENDING_NOT_ON_YET}</p>
+                    <p className="hint" data-testid="unverified-warning">Google will show an unverified-app warning. That is expected for now.</p>
                     <button type="button" className="btn btn-primary" onClick={connect} disabled={busy !== null} aria-busy={busy === "connect"}>
                       Connect Gmail
                     </button>
-                    <ul className="mail-facts">
-                      <li>Career Studio reads your inbox and can leave a reply as a draft. It never sends, changes or deletes anything: you send from Gmail yourself.</li>
-                      <li>Google's own wording for the drafts permission is "manage drafts and send emails". There is no narrower one. Career Studio has no way to send built into it.</li>
-                      <li>Promotions and social mail are left out unless you switch Promotions on after connecting. Up to 25 new emails are looked at each time.</li>
-                      <li>An email that is not a job requirement is not kept.</li>
-                      <li>Google shows a warning that this app is not verified, and may ask you to connect again after a week. That is expected for now.</li>
-                    </ul>
+                    <details className="mail-how">
+                      <summary>What this means</summary>
+                      <ul className="mail-facts">
+                        <li>You can take this back at any time.</li>
+                        <li>It never changes or deletes anything in your mailbox.</li>
+                        <li>It sends only the one reply you preview and press Send on, and never applies for jobs.</li>
+                        <li>Google's own wording for this permission is "manage drafts and send emails". There is no narrower one. Career Studio uses it to leave drafts and, where sending is switched on, to send a reply only when you press Send on it.</li>
+                        <li>Promotions and social mail are left out unless you switch Promotions on after connecting. Up to 25 new emails are looked at each time, and up to 25 more from Promotions if you switch it on.</li>
+                        <li>Google shows a warning that this app is not verified, and may ask you to connect again after a week. That is expected for now.</li>
+                      </ul>
+                    </details>
                   </>
                 )}
               </section>
@@ -244,7 +251,7 @@ export function MailSettings() {
                 <h2 id="forward-heading">Forward emails to Career Studio</h2>
                 {ready.status.forwardAddress ? (
                   <>
-                    <p className="muted">Your private address. Career Studio sees only what you forward to it, and never the rest of your mailbox.</p>
+                    <p className="muted">Or forward job emails to your private address. Career Studio sees only what you forward.</p>
                     <div className="mail-address">
                       <code>{ready.status.forwardAddress}</code>
                       <button type="button" className="btn btn-sm" onClick={() => void copy(ready.status.forwardAddress!)}>
@@ -254,6 +261,8 @@ export function MailSettings() {
                     <span className="sr-only" role="status">
                       {copied ? "The address was copied." : ""}
                     </span>
+                    <details className="mail-how" open={Boolean(ready.status.forwardConfirm)}>
+                    <summary>Set up forwarding in Gmail</summary>
                     <ol className="mail-steps">
                       <li>In Gmail, open Settings, then "Forwarding and POP/IMAP", and add this address as a forwarding address.</li>
                       <li>
@@ -277,6 +286,7 @@ export function MailSettings() {
                       <li>Create a Gmail filter for emails from recruiters (for example, words such as "requirement" or "position") and choose "Forward it to" this address.</li>
                     </ol>
                     <p className="hint">You can also forward a single email to this address by hand at any time.</p>
+                    </details>
                   </>
                 ) : (
                   <p className="muted">Receiving forwarded email is not set up on this copy of Career Studio yet. Connecting Gmail works without it.</p>
@@ -288,11 +298,12 @@ export function MailSettings() {
           <section className="card" aria-labelledby="mail-privacy-heading">
             <h2 id="mail-privacy-heading">What is kept, and deleting it</h2>
             <ul className="mail-facts">
-              <li>Kept: emails recognized as job requirements (who sent them, the subject and the text), until you delete them.</li>
-              <li>Not kept: every other email. It is read once to decide, and dropped.</li>
-              <li>{ready.status.readByAi ? "The AI reads an email's subject, the sender's name and its text to decide. It is not sent the sender's address, or anything from your profile." : "Emails are read by built-in rules on this copy; nothing is sent to an AI."}</li>
+              <li>Kept: emails recognized as job requirements (who sent them, the subject and the text), until you choose “Delete everything kept about my email” or delete your account.</li>
+              <li>If you send a reply from here, a record is kept for 12 months: who it went to, the subject, the name of the resume attached, when, whether it was sent, Gmail's id for the message, and which job it was for. Tries that failed are recorded too. Deleting the job or disconnecting Gmail does not remove the record. The message text is not in it.</li>
+              <li>Not kept: every other email, except the code and link from Gmail's forwarding confirmation. It is read once to decide, and dropped.</li>
+              <li>{ready.status.readByAi ? "The AI reads an email's subject, the sender's name and its text to decide. The sender's address is not added, but the text can contain addresses and phone numbers. Nothing from your profile is sent." : "Emails are read by built-in rules on this copy; nothing is sent to an AI."}</li>
               <li>A Gmail connection is stored encrypted and is never shown or sent to your browser.</li>
-              <li>Nothing is ever sent from your mailbox. A prepared reply is a draft in your own Gmail until you send it.</li>
+              <li>Where sending is switched on, nothing is sent from your mailbox unless you preview a reply and press Send on it.</li>
             </ul>
             <div>
               <button type="button" className="btn btn-danger" onClick={() => setAsking(true)}>
@@ -322,7 +333,6 @@ export function MailSettings() {
                 }}
               >
                 <div className="mail-save-row">
-                  <p className="muted">Replies and the morning email are saved together.</p>
                   <button type="submit" className="btn btn-primary" disabled={busy !== null} aria-busy={busy === "auto"}>
                     Save
                   </button>
@@ -333,8 +343,7 @@ export function MailSettings() {
                     {auto && (
                       <div className="mail-digest">
                     <p className="muted">
-                        When you check your email, a new requirement that names enough of your top strengths is added to My jobs, your resume is tailored to it, a reply is written, and the reply is left in your Gmail as a draft with the resume attached. You read it and send it yourself: Career Studio never sends.
-                      </p>
+                        A job email naming enough of your top strengths is added to My jobs, and its reply is left as a draft in your Gmail. Your resume can be reworded, reordered or trimmed, and skills already on your profile can be added.                      </p>
                       <label className="check">
                         <input type="checkbox" checked={auto.on} onChange={(e) => setAuto({ ...auto, on: e.target.checked })} /> Prepare a reply automatically
                       </label>
@@ -348,13 +357,19 @@ export function MailSettings() {
                           ))}
                         </select>
                         <span className="hint">
-                          Top strengths are the skills you starred on <Link href="/me/profile">your profile</Link>. Each reply uses about three of your daily AI runs; at most five are prepared per check.
+                          Top strengths: starred on <Link href="/me/profile">your profile</Link>.
                         </span>
                       </div>
-                      <ul className="mail-facts">
-                        <li>Your resume is only reworded, reordered and trimmed. Anything that would say something new about you is left out and waits for your answer on the job's Tailor tab.</li>
-                        <li>Gaps the reply needs from you (your rate, your availability) are marked in [square brackets] and listed beside the requirement.</li>
-                      </ul>
+                      <p className="hint">{SENDING_NOT_ON_YET}</p>
+                      <details className="mail-how">
+                        <summary>What this means</summary>
+                        <ul className="mail-facts">
+                        <li>Career Studio sends only a reply you press Send on, and never applies for jobs.</li>
+                        <li>Replies and the morning email are saved together.</li>
+                        <li>Each reply uses about three of your daily AI runs; at most five are prepared per check.</li>
+                        <li>Anything that would say something new about you waits for your answer on the job's Tailor tab. Gaps the reply needs from you are marked in [square brackets] and listed beside the job email.</li>
+                        </ul>
+                      </details>
                       </div>
                     )}
                   </section>
@@ -366,7 +381,7 @@ export function MailSettings() {
                     ) : (
                       digest && (
                         <div className="mail-digest">
-                      <p className="muted">One email on mornings when new job requirements were found. No email when there is nothing new.</p>
+                      <p className="muted">One email on mornings with new jobs. None when there is nothing new.</p>
                         <label className="check">
                           <input type="checkbox" checked={digest.on} onChange={(e) => setDigest({ ...digest, on: e.target.checked })} /> Send me the morning email
                         </label>
@@ -409,8 +424,8 @@ export function MailSettings() {
         error={deleteError}
         message={
           <>
-            <p>Every job requirement found in your email is deleted, Gmail is disconnected, and the morning email is switched off.</p>
-            <p>Your forwarding address is replaced, so the old one stops working. Jobs you already added to My jobs stay.</p>
+            <p>Every job requirement found in your email and every record of a reply sent from here is deleted, Gmail is disconnected, and the morning email is switched off. Records from the last day are blanked now (only your account, the time and the result stay, to hold the limits on sending and to hold sending back if one was not confirmed) and removed within about a day.</p>
+            <p>Your forwarding address is replaced, so the old one stops working. Jobs you already added to My jobs stay, with the email text and reply saved in them. Delete a job to remove those.</p>
           </>
         }
         onConfirm={async () => {
@@ -421,7 +436,7 @@ export function MailSettings() {
             setAsking(false);
             setDigest(null);
             setAuto(null);
-            setSaid({ kind: "success", text: "Everything kept about your email was deleted." });
+            setSaid({ kind: "success", text: "Everything kept about your email was deleted. (Records of replies sent in the last day are blanked now and removed within about a day. Jobs you added stay.)" });
             setReloadToken((n) => n + 1);
           } catch (e) {
             setDeleteError(describeError(e));

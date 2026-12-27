@@ -25,7 +25,9 @@ import { TailoringPanel } from "./TailoringPanel";
 import { Says } from "./Says";
 import { MatchRing } from "./MatchRing";
 import { StageTrack } from "./job/StageTrack";
-import { NextStepCard } from "./job/NextStepCard";
+import { NextStepCard, ReturnPrompt } from "./job/NextStepCard";
+import { usePrepareLead } from "./usePrepareLead";
+import { stepLine } from "@/lib/jobsList";
 import { JobSide } from "./job/JobSide";
 
 type LoadState = { kind: "loading" } | { kind: "missing" } | { kind: "error"; message: string } | { kind: "ready"; position: Position };
@@ -162,6 +164,8 @@ export function PositionDetail() {
   const [stageProblem, setStageProblem] = useState<string | null>(null);
   const [adjustSignal, setAdjustSignal] = useState(0);
   const [panelFilled, setPanelFilled] = useState(false);
+  const [replyFilled, setReplyFilled] = useState(false);
+  const [sendState, setSendState] = useState<"on" | "off" | "sent" | "unknown" | null>(null);
   const [proposeSignal, setProposeSignal] = useState(0);
   const [writeSignal, setWriteSignal] = useState(0);
   const resultRef = useRef<HTMLHeadingElement>(null);
@@ -273,6 +277,37 @@ export function PositionDetail() {
     }
   };
 
+  // The return prompt: after the person opened Apply (their site) or the Gmail link, the next time this page is in view it asks "Did you apply?".
+  // Nothing moves without their click; "Not yet" changes nothing; it is asked once per visit and never for a job that is already Applied.
+  const openedOut = useRef(false);
+  const promptShown = useRef(false);
+  const [askApplied, setAskApplied] = useState(false);
+  const stageNow = useRef<Stage>("saved");
+  stageNow.current = stage;
+  useEffect(() => {
+    const back = () => {
+      if (!openedOut.current || promptShown.current || document.visibilityState === "hidden") return;
+      openedOut.current = false;
+      if (stageNow.current !== "saved") return;
+      promptShown.current = true;
+      setAskApplied(true);
+    };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, []);
+
+  // "Tailor & draft reply" for a job that came from an email: runs in the background, step by step, then lands on Reply. It never sends.
+  const prepare = usePrepareLead(() => {
+    setReloadToken((n) => n + 1);
+    setTab("reply");
+    window.history.replaceState(null, "", "#reply");
+  });
+  const prepareView = load.kind === "ready" && load.position.sourceEmail ? prepare.views[load.position.sourceEmail.leadId] : undefined;
+
   /** Moves the job along the stage track (the only way a status is changed by hand). */
   const moveStage = async (next: Stage | "reopen", on?: string) => {
     if (stageBusy || load.kind !== "ready") return;
@@ -320,8 +355,16 @@ export function PositionDetail() {
       case "reopen":
         void moveStage("reopen");
         break;
+      case "apply":
+      case "draft":
+        // Their site or the Gmail draft opens in a new tab; when the person comes back, ask whether they applied.
+        openedOut.current = true;
+        break;
+      case "prepare-email":
+        if (load.kind === "ready" && load.position.sourceEmail) void prepare.start(load.position.sourceEmail.leadId);
+        break;
       default:
-        // apply, draft, download: links. Nothing to do here: their site or the draft opens, and nothing is sent or applied for the person.
+        // download: a link. Nothing to do here, and nothing is sent or applied for the person.
         break;
     }
   };
@@ -378,10 +421,11 @@ export function PositionDetail() {
     tailoredResumeId: resumeId,
     hasPrep: prep === undefined ? undefined : prep !== null,
     appliedAt: position.track?.appliedAt ?? null,
+    send: sendState,
     now: new Date(),
   });
   // One filled button on the page: when the tab on show has its own (Create and preview, Save while adjusting, Prepare), the next step is drawn plain.
-  const ownFilled = (tab === "resume" && panelFilled) || (tab === "prep" && prep === null);
+  const ownFilled = (tab === "resume" && panelFilled) || (tab === "prep" && prep === null) || (tab === "reply" && replyFilled);
   const tabs = TAB_IDS.filter((t) => !(guest && t === "people"));
   const tabNames = Object.fromEntries(TAB_IDS.map((t) => [t, tabLabel(t, email !== null)])) as Record<TabId, string>;
   const source = email ? "Email" : position.applyUrl || position.source ? "Search" : "Pasted";
@@ -390,7 +434,7 @@ export function PositionDetail() {
     <AppShell>
       <BackLink href="/jobs" to="Jobs" />
       <TrailTitle title={position.title} />
-      <header className="job-top">
+      <header className="job-top" data-tab={tab}>
         <div className="job-title">
           <div className="job-title-row">
             <h1>{position.title}</h1>
@@ -413,7 +457,51 @@ export function PositionDetail() {
             {analysis && <span className="tag t-mint">{analysis.matchScore}% match</span>}
           </p>
         </div>
-        <NextStepCard card={card} busy={stageBusy} plain={ownFilled} onAct={act} />
+        {askApplied && stage === "saved" ? (
+          <ReturnPrompt
+            busy={stageBusy}
+            plain={ownFilled}
+            onYes={() => {
+              setAskApplied(false);
+              void moveStage("applied");
+            }}
+            onNotYet={() => setAskApplied(false)}
+          />
+        ) : (
+          <NextStepCard
+            card={card}
+            busy={stageBusy || prepareView?.kind === "running"}
+            plain={ownFilled}
+            onAct={act}
+            note={
+              prepareView && prepareView.kind !== "idle" ? (
+                <>
+                  {prepareView.kind === "running" && (
+                    <>
+                      <strong>{prepareView.line}.</strong> Tailoring your resume and drafting the reply. This takes about a minute. Nothing is sent.
+                    </>
+                  )}
+                  {prepareView.kind === "failed" && (
+                    <>
+                      <strong>The reply was not prepared.</strong> {prepareView.message}{" "}
+                      {prepareView.needsResume && <Link href="/me/profile">Add your resume</Link>}
+                    </>
+                  )}
+                  {prepareView.kind === "busy" && (
+                    <>
+                      <strong>Another email is being prepared.</strong> Wait for it to finish, then try again.
+                    </>
+                  )}
+                  {prepareView.kind === "lost" && (
+                    <>
+                      <strong>The preparation was interrupted.</strong> It may have finished: look at the Reply tab, or start it again.
+                    </>
+                  )}
+                </>
+              ) : null
+            }
+          />
+        )}
       </header>
       {stageProblem && (
         <p className="field-msg error" role="alert">
@@ -463,7 +551,7 @@ export function PositionDetail() {
           <div className="notice">
             <div>
               <strong>Not analyzed yet</strong>
-              <p className="muted">Choose “Analyze against my profile” to see which requirements your skills cover and which they do not.</p>
+              <p className="muted not-analyzed-hint">Choose “Analyze against my profile” to see what your skills cover.</p>
             </div>
           </div>
         )}
@@ -710,7 +798,7 @@ export function PositionDetail() {
           </div>
 
           <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
-            <JobReply positionId={position.id} announce={setAnnouncement} writeSignal={writeSignal} onLoaded={setHasReply} />
+            <JobReply positionId={position.id} announce={setAnnouncement} active={tab === "reply"} tailoredKey={resumeId} writeSignal={writeSignal} onLoaded={setHasReply} onFilled={setReplyFilled} onSendMode={setSendState} onTailor={() => act({ id: "tailor", label: "Tailor my resume" })} onSent={() => setStage((st) => (st === "saved" ? "applied" : st))} />
           </div>
 
           {!guest && (

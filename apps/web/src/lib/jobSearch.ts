@@ -302,3 +302,13 @@ export function keptListing(id: string, storage: Pick<Storage, "getItem"> = wind
     return null;
   }
 }
+
+/** How much of a description an opened free-try listing shows before "Read the whole description". */
+export const PEEK = 180;
+
+/** The first lines of a description, cut at a word, with an ellipsis; a short one is returned whole. */
+export function peek(text: string): string {
+  if (text.length <= PEEK) return text;
+  const at = text.lastIndexOf(" ", PEEK);
+  return `${text.slice(0, at > 0 ? at : PEEK).trimEnd()}…`;
+}

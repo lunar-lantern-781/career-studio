@@ -2,8 +2,8 @@
 """Which exception rows in ux-budgets.json now pass the budget (so the exception can be dropped), from ux-metrics.json. Run from the project root."""
 import json, sys
 B = json.load(open(".squadwright/ux-budgets.json"))
-M = json.load(open(".squadwright/sprints/sprint-04/ux-metrics.json"))
-OLD = json.load(open(".squadwright/sprints/sprint-03/ux-metrics.json"))
+M = json.load(open(".squadwright/sprints/sprint-04b/ux-metrics.json"))
+OLD = json.load(open(".squadwright/sprints/sprint-04/ux-metrics.json"))
 bud = {"clicks": B["max_clicks_core_task"], "scrolls": B["max_scrolls_core_task"], "max_fields_in_step": B["max_fields_per_step"], "primary_actions": B["max_primary_actions_per_screen"], "words_above_fold": B["max_words_above_fold"]}
 find = lambda d, n: next((x for x in d["journeys"] + d["screens"] if x["name"] == n), None)
 rows = []

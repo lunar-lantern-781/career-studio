@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using CareerStudio.Modules.Identity.Managers;
 using CareerStudio.Modules.Inbox.DataObjects;
 using CareerStudio.Modules.Inbox.Managers;
 using Microsoft.Extensions.Options;
@@ -35,6 +36,23 @@ public static class MailEndpoints
         // Tailors the resume, writes the reply and leaves it in the person's Gmail as a draft. Several AI runs: the tighter limit.
         g.MapPost("/leads/{id:guid}/prepare", async (Guid id, MailPrepManager svc, CancellationToken ct) => Results.Ok(await svc.PrepareAsync(id, ct)))
             .RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        // The same preparation in the background, for the page that cannot wait a minute: answers at once, then the page asks how it is going. Never sends.
+        g.MapPost("/leads/{id:guid}/prepare-start", async (Guid id, MailManager svc, ICurrentUser user, PrepareRunner runner, CancellationToken ct) =>
+        {
+            var finished = runner.Finished(user.UserId, id); // before the email is read, so what is read is at least as new as the run
+            var lead = await svc.LeadAsync(id, ct);
+            var preparedAt = await svc.PreparedAtAsync(lead, ct);
+            if (finished && preparedAt is null) runner.ForgetFinished(user.UserId, id);
+            return Results.Accepted($"/api/v1/mail/leads/{id}/prepare-status", runner.Start(user.UserId, id, lead.PositionId, preparedAt));
+        }).RequireRateLimiting(ProfileEndpoints.ImportRateLimitPolicy);
+        g.MapGet("/leads/{id:guid}/prepare-status", async (Guid id, MailManager svc, ICurrentUser user, PrepareRunner runner, CancellationToken ct) =>
+        {
+            var finished = runner.Finished(user.UserId, id);
+            var lead = await svc.LeadAsync(id, ct);
+            var preparedAt = await svc.PreparedAtAsync(lead, ct);
+            if (finished && preparedAt is null) runner.ForgetFinished(user.UserId, id);
+            return Results.Ok(runner.Status(user.UserId, id, lead.PositionId, preparedAt));
+        });
         g.MapPost("/leads/{id:guid}/dismiss", async (Guid id, MailManager svc, CancellationToken ct) => Results.Ok(await svc.DismissAsync(id, true, ct)));
         g.MapPost("/leads/{id:guid}/restore", async (Guid id, MailManager svc, CancellationToken ct) => Results.Ok(await svc.DismissAsync(id, false, ct)));
         return api;

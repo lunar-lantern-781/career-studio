@@ -4,14 +4,14 @@ import Link from "next/link";
 import { hasAccount, needsAccount } from "@/lib/account";
 import { AccountMenu } from "./AccountMenu";
 import { BackLink } from "./BackLink";
-import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { visitPath } from "@/lib/navTrail";
 import { useNeedsCount } from "@/lib/needs";
 import { Icon, LogoMark, type IconName } from "./icons";
 import { ConfirmEmailBanner } from "./ConfirmEmailBanner";
 import { AccountNeeded } from "./AccountNeeded";
-import { useSession } from "./Session";
+import { useSession, useSessionFailed } from "./Session";
 import { SettingsMenu } from "./SettingsMenu";
 
 /**
@@ -47,8 +47,38 @@ function Logo({ current }: { current: boolean }) {
   );
 }
 
+/**
+ * A page under Me sits inside the Me layout, which already has the shell (so the shell and the index stay put between pages). A page's own
+ * AppShell then only tells that shell whether to draw the back arrow, and draws its children.
+ */
+const ShellContext = createContext<{ setBack: (back: boolean) => void } | null>(null);
+
+/** How long a press waits for the answer before the link works as a normal link. */
+const WAIT_MS = 3000;
+
+/**
+ * A place pressed before the server has said who is there, and the address the person was on. Kept outside the component: the page may swap one
+ * shell for another when the answer arrives. Any other navigation, or leaving, drops it (see Shell).
+ */
+let waitingFor: { id: Place["id"]; from: string } | null = null;
+/** Shells on screen now: a press is dropped when the last one goes (a swap of one for another is not leaving). */
+let shells = 0;
+
 /** `back={false}`: the page draws its own back control (the profile editor, whose way back is to the profile view). */
 export function AppShell({ children, back = true }: { children: ReactNode; back?: boolean }) {
+  const parent = useContext(ShellContext);
+  const setParentBack = parent?.setBack;
+  useEffect(() => {
+    if (!setParentBack) return;
+    setParentBack(back);
+    return () => setParentBack(true);
+  }, [setParentBack, back]);
+  if (parent) return <>{children}</>;
+  return <Shell back={back}>{children}</Shell>;
+}
+
+function Shell({ children, back }: { children: ReactNode; back: boolean }) {
+  const [childBack, setChildBack] = useState(true);
   const pathname = usePathname();
   const session = useSession();
   // Every page in the shell is a step in the trail the back arrows read (in memory only; see lib/navTrail).
@@ -66,10 +96,58 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
     ...p,
     href: p.id === "jobs" && !signedIn ? "/jobs/search" : p.id === "prepare" && known && !account ? "/prepare/learn" : p.href,
   }));
+  // A place pressed before the server has said who is there: where it leads depends on that (a visitor's Jobs is the preview, not My jobs), so
+  // the press waits for the answer and then goes to the right address, rather than guessing and landing a visitor on sign-in.
+  const router = useRouter();
+  const failed = useSessionFailed();
+  // The answer is not coming (it failed) or is slow: after a few seconds the places are normal links, and a press that was waiting goes through.
+  const [tired, setTired] = useState(false);
+  useEffect(() => {
+    if (known) return;
+    const timer = window.setTimeout(() => setTired(true), WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [known]);
+  const ready = known || failed || tired;
+  const [, wake] = useState(0);
+  useEffect(() => {
+    if (!ready || waitingFor === null) return;
+    const waiting = waitingFor;
+    waitingFor = null;
+    // Another page was opened meanwhile: the press is not wanted any more.
+    if (waiting.from !== pathname) return;
+    const to = places.find((p) => p.id === waiting.id)?.href;
+    if (to) router.push(to);
+  }, [ready, places, router, pathname]);
+  // Any other navigation (a link anywhere, Back) or leaving drops the press that is waiting.
+  useEffect(() => {
+    if (waitingFor && waitingFor.from !== pathname) waitingFor = null;
+  }, [pathname]);
+  useEffect(() => {
+    shells++;
+    const drop = () => {
+      waitingFor = null;
+    };
+    window.addEventListener("popstate", drop);
+    return () => {
+      window.removeEventListener("popstate", drop);
+      shells--;
+      // A page swapping one shell for another mounts the new one in the same moment; only when none is left is the press dropped.
+      window.setTimeout(() => {
+        if (shells === 0) waitingFor = null;
+      }, 0);
+    };
+  }, []);
   const current = (p: Place) => (pathname === p.under || pathname.startsWith(`${p.under}/`) ? ("page" as const) : undefined);
 
   return (
-      <div className="shell">
+      <div
+        className="shell"
+        onClickCapture={(e) => {
+          // A press on anything else that leads somewhere (Today, the logo, a link in the page) drops the one that is waiting.
+          const link = (e.target as HTMLElement).closest("a");
+          if (link && waitingFor && link.dataset.place !== waitingFor.id) waitingFor = null;
+        }}
+      >
         <a className="skip-link" href="#main">
           Skip to main content
         </a>
@@ -84,7 +162,14 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
                   {/* The count is drawn by the style from data-count, so it is not part of the link's text; the name says it in words. */}
                   <Link
                     href={p.href}
+                    onClick={(e) => {
+                      if (ready || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || p.id === "today") return;
+                      e.preventDefault();
+                      waitingFor = { id: p.id, from: pathname };
+                      wake((n) => n + 1);
+                    }}
                     aria-current={current(p)}
+                    data-place={p.id}
                     data-count={p.id === "today" && needs !== null && needs > 0 ? (needs > 9 ? "9+" : String(needs)) : undefined}
                     aria-label={p.id === "today" && needs !== null && needs > 0 ? `Today, ${needs} ${needs === 1 ? "needs" : "need"} you` : undefined}
                   >
@@ -103,9 +188,10 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
         <main id="main" className="shell-main" tabIndex={-1}>
           <ConfirmEmailBanner />
           {/* The four places have no arrow; the pages below Me lead back to it, and Network, opened from a job, goes back to that job. */}
-          {back && ME_PAGES.includes(pathname) && <BackLink href="/me" to="Me" origin={pathname === "/me/people" ? "detail" : "none"} />}
+          {/* On a wide screen the Me index beside the page replaces the arrow to Me (it is hidden by the style). */}
+          {back && childBack && ME_PAGES.includes(pathname) && <BackLink href="/me" to="Me" origin={pathname === "/me/people" ? "detail" : "none"} />}
           {pathname === "/me/resumes/new" && <BackLink href="/me/resumes" to="Resumes" origin="none" />}
-          {gated ? <AccountNeeded /> : children}
+          {gated ? <AccountNeeded /> : <ShellContext.Provider value={{ setBack: setChildBack }}>{children}</ShellContext.Provider>}
         </main>
       </div>
   );

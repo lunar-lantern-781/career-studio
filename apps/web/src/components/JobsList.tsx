@@ -36,11 +36,16 @@ import { setTrailHash } from "@/lib/navTrail";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
 import { JobEmails } from "./JobEmails";
+import { FindJobs } from "./FindJobs";
+import { JobsAll } from "./JobsAll";
 import { Tabs } from "./Tabs";
 import { JobExperiences } from "./JobExperiences";
 import { useSession } from "./Session";
 import { Says } from "./Says";
 
+const AI_NOTE = "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and your own current company are not. The job's company name is sent.";
+const BASIC_NOTE = "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere.";
+const detailsOf = (s: LoadState) => (s.kind === "ready" ? new Map(s.items.map((p) => [p.id, p])) : undefined);
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; items: PositionSummary[]; aiEnabled: boolean };
 
 const EMPTY: PositionForm = { title: "", clientName: "", description: "", keywords: "", notes: "" };
@@ -143,6 +148,10 @@ export function JobsList() {
   // away. The address says when it is open (#tailor), so a link, a reload or Back opens it again.
   const [panel, setPanel] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const searchOpener = useRef<HTMLButtonElement>(null);
+  // The sheet has two parts, side by side as tabs: paste a job to tailor a resume to, or search for openings.
+  const [sheetTab, setSheetTab] = useState<"paste" | "search">("paste");
+  const lastOpener = useRef<"paste" | "search">("paste");
   const panelHeading = useRef<HTMLHeadingElement>(null);
   // History and "From your email" (the job requirements found in the person's email, ADR 0039) are two tabs of this page; the address says which (#email).
   const [tab, setTab] = useState<"history" | "email">("history");
@@ -162,19 +171,22 @@ export function JobsList() {
     window.addEventListener("hashchange", fromAddress);
     return () => window.removeEventListener("hashchange", fromAddress);
   }, []);
-  const openPanel = (focus = true) => {
+  const openPanel = (focus = true, which: "paste" | "search" = "paste") => {
     setTab("history");
     setTrailHash("/jobs", "");
+    setSheetTab(which);
+    lastOpener.current = which;
     setPanel(true);
-    window.history.replaceState(null, "", "#tailor");
-    if (focus) queueMicrotask(() => panelHeading.current?.focus());
+    window.history.replaceState(null, "", which === "search" ? "#search" : "#tailor");
+    if (focus) queueMicrotask(() => (which === "search" ? sheetSearchHeading.current : panelHeading.current)?.focus());
   };
+  const sheetSearchHeading = useRef<HTMLHeadingElement>(null);
   const closePanel = () => {
     // While a job is being worked on the panel shows the progress: it stays until that is done.
     if (saving) return;
     setPanel(false);
     window.history.replaceState(null, "", window.location.pathname);
-    queueMicrotask(() => opener.current?.focus());
+    queueMicrotask(() => (lastOpener.current === "search" ? searchOpener.current : opener.current)?.focus());
   };
   // With nothing in the history yet, the form is what there is to do: it opens by itself.
   const empty = state.kind === "ready" && state.items.length === 0;
@@ -187,6 +199,11 @@ export function JobsList() {
   }, [guestUsed]);
   useEffect(() => {
     if (window.location.hash === "#tailor") setPanel(true);
+    if (window.location.hash === "#search") {
+      setSheetTab("search");
+      lastOpener.current = "search";
+      setPanel(true);
+    }
     // Arriving from "Tailor my resume for this job" on Find jobs: the listing fills in the form.
     const listing = takeHandoff();
     if (listing) {
@@ -334,23 +351,88 @@ export function JobsList() {
       </span>
     );
 
+  // A visitor who has made nothing yet and has the form open sees only the form (the empty list beside it is words and no help).
+  const visitorFormOnly = guest && panel && state.kind === "ready" && state.items.length === 0;
+  const resumeBlock = (
+    <>
+            {noBase && (
+        <div className="notice" role="status">
+          <div>
+            <strong>Upload your resume to tailor it</strong>
+            <p>
+              You have not given a resume yet, so there is nothing to tailor from. Upload one below for this job. To use the same one for every job, add it once on
+              your <Link href="/me/profile">Profile</Link>.
+            </p>
+          </div>
+        </div>
+      )}
+      <fieldset className="choice-group" hidden={mustUpload}>
+        <legend>Resume to tailor</legend>
+        <label className="choice">
+          <input type="radio" name="resume-choice" checked={resumeChoice === "base"} onChange={() => { setResumeChoice("base"); setResumeError(null); }} />
+          <span>My base resume</span>
+        </label>
+        <label className="choice">
+          <input type="radio" name="resume-choice" checked={resumeChoice === "upload"} onChange={() => setResumeChoice("upload")} />
+          <span>A resume I upload for this job</span>
+        </label>
+      </fieldset>
+      {resumeChoice === "upload" && (
+        <div className="field">
+          <label htmlFor="position-resume">{mustUpload ? "Your resume" : "Resume file"}</label>
+          <input
+            id="position-resume"
+            type="file"
+            accept={JOB_RESUME_LIMITS.accepted.join(",")}
+            aria-invalid={resumeError ? true : undefined}
+            aria-describedby={resumeError ? "position-resume-error" : "position-resume-hint"}
+            onChange={(e) => {
+              setResumeFile(e.target.files?.[0] ?? null);
+              setResumeError(null);
+            }}
+          />
+          {!resumeError && (
+            <span id="position-resume-hint" className="hint">
+              Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI.{" "}
+              {!mustUpload && "It is used for this job only; your base resume is not changed."}
+            </span>
+          )}
+          {!resumeError && mustUpload && (
+            <details className="why-word hint">
+              <summary>Which file is best?</summary>
+              <span>Word is best: a Word file keeps its own look in the Word download when every change can be placed in it, otherwise a clean, ATS-friendly layout is used.</span>
+            </details>
+          )}
+          {resumeError && (
+            <span id="position-resume-error" className="field-msg error">
+              <span className="tag">Error:</span> {resumeError}
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <AppShell>
-      <div className="page-head">
+      <div className={`page-head${panel ? " is-behind-sheet" : ""}`}>
         <div>
           <h1>My jobs</h1>
           <p className="muted">{guest
-              ? "Paste a job you want to apply for and get a copy of your resume tailored to it."
-              : "The jobs you are applying for. To look for new openings, use Find jobs."}</p>
+              ? "Paste a job and get your resume tailored to it."
+              : "Jobs you are applying for. For new openings, use Search jobs."}</p>
         </div>
         <div className="head-actions">
           {!guestUsed && (
-            <button ref={opener} type="button" className={tab === "email" ? "btn" : "btn btn-primary"} aria-expanded={panel} aria-controls="jobs-panel" onClick={() => (panel ? closePanel() : openPanel())}>
+            <button ref={opener} type="button" className={tab === "email" || panel ? "btn" : "btn btn-primary"} aria-expanded={panel} aria-controls="jobs-panel" onClick={() => (panel ? closePanel() : openPanel())}>
               Tailor a resume
             </button>
           )}
           {!guest && (
             <>
+            <button ref={searchOpener} type="button" className="btn" aria-expanded={panel && sheetTab === "search"} aria-controls="jobs-panel" onClick={() => (panel && sheetTab === "search" ? closePanel() : openPanel(true, "search"))} data-testid="open-search-sheet">
+              Search jobs
+            </button>
             <Link href="/prepare" className="btn">
               Prepare for an interview
             </Link>
@@ -360,10 +442,11 @@ export function JobsList() {
       </div>
 
       {!guest && (
+        <div className="jobs-tabs-page" data-behind-sheet={panel ? "true" : undefined}>
         <Tabs
           label="My jobs"
           tabs={[
-            { id: "history", label: "History" },
+            { id: "history", label: "My jobs" },
             { id: "email", label: "From your email", note: newMail > 0 ? `${newMail} new` : undefined },
             // Search is its own page (Jobs > Search); choosing it goes there.
             { id: "search", label: "Search" },
@@ -373,6 +456,7 @@ export function JobsList() {
           tabPrefix="jobs-tab"
           panelPrefix="jobs-tabpanel"
         />
+        </div>
       )}
       {!guest && <div role="tabpanel" id="jobs-tabpanel-search" aria-labelledby="jobs-tab-search" hidden />}
       {!guest && (
@@ -381,8 +465,8 @@ export function JobsList() {
         </div>
       )}
       <div className="jobs-tabpanel" role={guest ? undefined : "tabpanel"} id="jobs-tabpanel-history" aria-labelledby={guest ? undefined : "jobs-tab-history"} hidden={!guest && tab !== "history"}>
-      <div className="jobs-layout" data-open={panel ? "true" : undefined}>
-        <div className="profile jobs-history">
+      <div className="jobs-layout" data-open={panel && !visitorFormOnly ? "true" : undefined}>
+        <div className="profile jobs-history" hidden={visitorFormOnly}>
           {guestUsed && (
             <div className="guest-used">
               <div className="notice" role="status">
@@ -406,12 +490,12 @@ export function JobsList() {
           )}
         <section className="card" aria-labelledby="positions-heading">
           <h2 id="positions-heading">Jobs you have added</h2>
-          {state.kind === "loading" && (
+          {guest && state.kind === "loading" && (
             <div role="status" aria-busy="true" aria-label="Loading positions">
               <div className="skeleton" />
             </div>
           )}
-          {state.kind === "error" && (
+          {guest && state.kind === "error" && (
             <div className="notice error" role="alert">
               <div>
                 <strong>Your positions could not be loaded.</strong>
@@ -424,13 +508,16 @@ export function JobsList() {
               </div>
             </div>
           )}
-          {state.kind === "ready" && (
+          {guest && state.kind === "ready" && (
+            <p className="hint">
+              {state.aiEnabled
+                ? "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and your own current company are not. The job's company name is sent."
+                : "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere."}
+            </p>
+          )}
+          {!guest && <JobsAll onSearch={() => openPanel(true, "search")} details={detailsOf(state)} note={state.kind === "ready" ? (state.aiEnabled ? AI_NOTE : BASIC_NOTE) : undefined} />}
+          {guest && state.kind === "ready" && (
             <>
-              <p className="hint">
-                {state.aiEnabled
-                  ? "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and your own current company are not. The job's company name is sent."
-                  : "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere."}
-              </p>
               {state.items.length === 0 ? (
                 <div className="empty">
                   <h3>No positions yet</h3>
@@ -496,7 +583,35 @@ export function JobsList() {
               closePanel();
             }
           }}>
-        <section className="card" aria-labelledby="add-position-heading">
+        {!guest && <div className="jobs-sheet-tabs">
+          <Tabs
+            label="Add a job"
+            tabs={[
+              { id: "paste", label: "Paste a job" },
+              { id: "search", label: "Search" },
+            ]}
+            value={sheetTab}
+            onChange={(id) => {
+              setSheetTab(id as "paste" | "search");
+              lastOpener.current = id as "paste" | "search";
+              window.history.replaceState(null, "", id === "search" ? "#search" : "#tailor");
+            }}
+            tabPrefix="sheet-tab"
+            panelPrefix="sheet-panel"
+          />
+        </div>}
+        {sheetTab === "search" && panel && (
+          <section className="card sheet-search" id="sheet-panel-search" role="tabpanel" aria-labelledby="sheet-tab-search">
+            <div className="jobs-panel-head">
+              <h2 ref={sheetSearchHeading} tabIndex={-1}>Search for jobs</h2>
+              <button type="button" className="btn btn-sm jobs-panel-close" onClick={closePanel}>
+                <span aria-hidden="true">✕</span> Back to jobs
+              </button>
+            </div>
+            <FindJobs embedded />
+          </section>
+        )}
+        <section className="card" id="sheet-panel-paste" role="tabpanel" aria-labelledby="sheet-tab-paste" hidden={sheetTab !== "paste"}>
           <div className="jobs-panel-head">
             <h2 id="add-position-heading" ref={panelHeading} tabIndex={-1}>Tailor a resume to a job</h2>
             <button type="button" className="btn btn-sm jobs-panel-close" onClick={closePanel} disabled={saving}>
@@ -505,14 +620,14 @@ export function JobsList() {
           </div>
           <p className="muted">
             {guest
-              ? `Paste the job and upload your resume. The more exactly the job is described, the closer the resume can match it. ${guestJobs === 1 ? "This first one is free and needs" : `Your first ${countWord(guestJobs)} are free and need`} no account. Download ${guestJobs === 1 ? "it" : "each"} within ${keptFor(session?.guestKeepHours)}: without an account ${guestJobs === 1 ? "it is" : "they are"} not kept longer.`
-              : "Paste the job and choose your resume. The more exactly the job is described, the closer the resume can match it. Your base resume is never changed."}
+              ? `${fromListing ? "" : "Paste the job and upload your resume. "}${guestJobs === 1 ? "This first one is free and needs" : `Your first ${countWord(guestJobs)} are free and need`} no account. Download ${guestJobs === 1 ? "it" : "each"} within ${keptFor(session?.guestKeepHours)}: then ${guestJobs === 1 ? "it is" : "they are"} deleted.`
+              : "Paste the job and choose your resume. The fuller the job text, the closer the match. Your base resume is never changed."}
           </p>
           {fromListing && !saving && (
             <div className="notice success" role="status">
               <div>
                 <strong>The job is filled in from the listing</strong>
-                <p>Check the title, company and description, then choose how to tailor your resume.</p>
+                {!guest && <p>Check the title, company and description, then choose how to tailor your resume.</p>}
               </div>
             </div>
           )}
@@ -553,6 +668,8 @@ export function JobsList() {
             </div>
           )}
           <form ref={formRef} className="stack" onSubmit={submit} noValidate hidden={saving || guestUsed}>
+            {/* A visitor who came from a listing has the job filled in: the one thing left is the resume, so it comes first. */}
+            {guest && fromListing && resumeBlock}
             <div className="field-row two">
               <div className="field">
                 <label htmlFor="position-title">Job title</label>
@@ -588,7 +705,7 @@ export function JobsList() {
               <textarea
                 id="position-description"
                 className="textarea"
-                rows={9}
+                rows={guest && fromListing ? 4 : 9}
                 value={form.description}
                 onChange={(e) => set("description", e.target.value)}
                 {...field("description")}
@@ -601,61 +718,14 @@ export function JobsList() {
               )}
               {error("description")}
             </div>
-            {noBase && (
-              <div className="notice" role="status">
-                <div>
-                  <strong>Upload your resume to tailor it</strong>
-                  <p>
-                    You have not given a resume yet, so there is nothing to tailor from. Upload one below for this job. To use the same one for every job, add it once on
-                    your <Link href="/me/profile">Profile</Link>.
-                  </p>
-                </div>
-              </div>
-            )}
-            <fieldset className="choice-group" hidden={mustUpload}>
-              <legend>Resume to tailor</legend>
-              <label className="choice">
-                <input type="radio" name="resume-choice" checked={resumeChoice === "base"} onChange={() => { setResumeChoice("base"); setResumeError(null); }} />
-                <span>My base resume</span>
-              </label>
-              <label className="choice">
-                <input type="radio" name="resume-choice" checked={resumeChoice === "upload"} onChange={() => setResumeChoice("upload")} />
-                <span>A resume I upload for this job</span>
-              </label>
-            </fieldset>
-            {resumeChoice === "upload" && (
-              <div className="field">
-                <label htmlFor="position-resume">{mustUpload ? "Your resume" : "Resume file"}</label>
-                <input
-                  id="position-resume"
-                  type="file"
-                  accept={JOB_RESUME_LIMITS.accepted.join(",")}
-                  aria-invalid={resumeError ? true : undefined}
-                  aria-describedby={resumeError ? "position-resume-error" : "position-resume-hint"}
-                  onChange={(e) => {
-                    setResumeFile(e.target.files?.[0] ?? null);
-                    setResumeError(null);
-                  }}
-                />
-                {!resumeError && (
-                  <span id="position-resume-hint" className="hint">
-                    Word (.docx) or PDF, up to 5 MB. It is read by the AI reader, so its text is sent to OpenAI.{" "}
-                    {mustUpload ? "Word is best: a Word file keeps its own look in the Word download when every change can be placed in it, otherwise a clean, ATS-friendly layout is used." : "It is used for this job only; your base resume is not changed."}
-                  </span>
-                )}
-                {resumeError && (
-                  <span id="position-resume-error" className="field-msg error">
-                    <span className="tag">Error:</span> {resumeError}
-                  </span>
-                )}
-              </div>
-            )}
+            {!(guest && fromListing) && resumeBlock}
             <details className="options" open={optionsOpen} onToggle={(e) => setOptionsOpen(e.currentTarget.open)}>
               <summary>
                 Options
                 <span className="hint"> keywords, focus, company lookup, added experience, length</span>
               </summary>
-              <div className="stack">
+              {/* Mounted when opened: a closed disclosure is not a field the person has to look at (or that a screen reader or the UX count should list). */}
+              {optionsOpen && <div className="stack">
             <div className="field">
               <label htmlFor="position-keywords">
                 Keywords the resume must cover <span className="optional">(optional)</span>
@@ -728,7 +798,7 @@ export function JobsList() {
               announce={setStep}
               save={async (next) => setExperiences(next)}
             />
-              </div>
+              </div>}
             </details>
             {formError && (
               <div className="notice error" role="alert">
@@ -752,8 +822,16 @@ export function JobsList() {
               </div>
             )}
             <p id="tailor-how" className="hint">
-              <strong>Tailor my resume</strong> works out the changes for this job and shows them to you. Rewording is ticked for you. Anything
-              that would say something new about you waits for your yes or no, and the file is made once you have answered.
+              {guest ? (
+                <>
+                  <strong>Tailor my resume</strong> shows you every change before the file is made.
+                </>
+              ) : (
+                <>
+                  <strong>Tailor my resume</strong> works out the changes for this job and shows them to you. Rewording is ticked for you. Anything
+                  that would say something new about you waits for your yes or no, and the file is made once you have answered.
+                </>
+              )}
             </p>
             {!guest && <AiRunsLeft />}
             <div className="form-end tailor-actions">

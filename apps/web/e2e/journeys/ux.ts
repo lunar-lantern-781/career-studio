@@ -5,9 +5,9 @@ import { type Locator, type Page, test } from "@playwright/test";
 import * as fs from "node:fs";
 
 export const headers = { "X-CareerStudio-Client": "web" };
-export const SHOTS = "../../.squadwright/sprints/sprint-04/shots";
+export const SHOTS = process.env.UX_SHOTS ?? "../../.squadwright/sprints/sprint-04b/shots";
 export const MODE = process.env.UX_MODE === "dark" ? "dark" : "light";
-const RAW = MODE === "dark" ? "../../.squadwright/tmp/ux4/raw-dark" : "../../.squadwright/tmp/ux4/raw";
+const RAW = process.env.UX_RAW ?? (MODE === "dark" ? "../../.squadwright/tmp/ux4b/raw-dark" : "../../.squadwright/tmp/ux4b/raw");
 
 export type ScreenRec = {
   name: string;
@@ -15,6 +15,8 @@ export type ScreenRec = {
   primary_action_above_fold: boolean;
   words_above_fold: number;
   fields: number;
+  /** Informational: fields not inside a closed <details> (the written rules do not say whether those count; `fields` counts them, the gate uses `fields`). */
+  fields_visible?: number;
   primary_label: string;
   /** What the screen's main next action (or first field) was taken to be, when the journey names it. */
   main_action?: string;
@@ -46,14 +48,15 @@ const measure = () => {
     return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
   };
   const root = document.querySelector("main") ?? document.body;
-  const prim = [...root.querySelectorAll(".btn-primary")].filter((e) => visible(e) && !e.closest("nav,footer,header.sidebar"));
+  const prim = [...root.querySelectorAll(".btn-primary,.btn-ink")].filter((e) => visible(e) && !e.closest("nav,footer,header.sidebar"));
   const fields = [...root.querySelectorAll("input,select,textarea")].filter(
     (e) => visible(e) && (e as HTMLInputElement).type !== "hidden",
   ).length;
+  const fieldsVisible = [...root.querySelectorAll("input,select,textarea")].filter((e) => visible(e) && (e as HTMLInputElement).type !== "hidden" && !e.closest("details:not([open])")).length;
   const first = prim[0] ?? [...root.querySelectorAll("input:not([type=hidden]),select,textarea")].find(visible);
   const r = first?.getBoundingClientRect();
   const aboveFold = !!r && r.top >= 0 && r.bottom <= vh;
-  return { words, primary: prim.length, aboveFold, fields, label: (first?.textContent || (first as HTMLInputElement | undefined)?.name || "").trim().slice(0, 50) };
+  return { words, primary: prim.length, aboveFold, fields, fieldsVisible, label: (first?.textContent || (first as HTMLInputElement | undefined)?.name || "").trim().slice(0, 50) };
 };
 
 export class Rec {
@@ -125,7 +128,7 @@ export class Rec {
         return !!top && (top === e || e.contains(top) || top.contains(e));
       }).catch(() => false);
     };
-    const rec: ScreenRec = { name, primary_actions: m.primary, primary_action_above_fold: main ? await inView(main) : m.aboveFold, words_above_fold: m.words, fields: m.fields, primary_label: m.label };
+    const rec: ScreenRec = { name, primary_actions: m.primary, primary_action_above_fold: main ? await inView(main) : m.aboveFold, words_above_fold: m.words, fields: m.fields, fields_visible: m.fieldsVisible, primary_label: m.label };
     if (main) rec.main_action = (await main.first().evaluate((e) => (e.textContent || (e as HTMLInputElement).name || (e.getAttribute("aria-label") ?? "")).trim().slice(0, 50)).catch(() => "")) || "(field)";
     if (submit) rec.submit_above_fold = await inView(submit);
     this.screens.push(rec);
@@ -221,11 +224,22 @@ export async function standInTailoring(page: Page) {
 
 /** Reading an uploaded resume needs the AI reader (blanked here): answered as if it had worked. */
 export async function standInResumeReader(page: Page) {
+  const chosen = new Set<string>();
+  const baseResume = { id: "00000000-0000-7000-8000-00000000b001", name: "Avery Example – uploaded resume", forThisJob: true };
   await page.route("**/api/v1/positions/*/base-resume", async (r) => {
     if (r.request().method() !== "POST") return r.fallback();
-    const id = new URL(r.request().url()).pathname.split("/")[4];
+    const id = new URL(r.request().url()).pathname.split("/")[4]!;
+    chosen.add(id);
     const pos = await (await page.request.get(`/api/v1/positions/${id}`)).json();
-    await r.fulfill({ json: { ...pos, baseResume: { id: "00000000-0000-7000-8000-00000000b001", name: "Avery Example – uploaded resume", forThisJob: true } } });
+    await r.fulfill({ json: { ...pos, baseResume } });
+  });
+  // The job's page then shows the resume that was read, as it does once the real reader has kept one (the set-up folds away).
+  await page.route(/\/api\/v1\/positions\/[0-9a-f-]{36}$/, async (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    const id = new URL(r.request().url()).pathname.split("/")[4]!;
+    if (!chosen.has(id)) return r.fallback();
+    const response = await r.fetch();
+    await r.fulfill({ response, json: { ...(await response.json()), baseResume } });
   });
 }
 

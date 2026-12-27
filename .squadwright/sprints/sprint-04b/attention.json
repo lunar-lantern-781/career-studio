@@ -1,0 +1,494 @@
+{
+  "measured_by": "attention-analyst",
+  "source": "Final sprint-04b screenshots and ux-metrics.json of 2026-12-24 11:57 (app not run by the analyst). primary_actions and words_above_fold are the tester's on every row; there are no overrides. The earlier override on the three search-results rows is withdrawn: Search is outlined while results show (tailor-from-listing-desktop-2, listing-tailor-desktop-1, today-quick-actions-desktop-4). decisions, interruptions and score are the analyst's.",
+  "screens": [
+    {
+      "name": "Start page",
+      "primary_actions": 2,
+      "words_above_fold": 92,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Find jobs (preview)",
+      "primary_actions": 1,
+      "words_above_fold": 113,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Jobs found (preview)",
+      "primary_actions": 0,
+      "words_above_fold": 105,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Listing opened (preview)",
+      "primary_actions": 1,
+      "words_above_fold": 113,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Tailor form (pre-filled)",
+      "primary_actions": 1,
+      "words_above_fold": 106,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Tailor form with the resume chosen",
+      "primary_actions": 1,
+      "words_above_fold": 106,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Tailoring review",
+      "primary_actions": 1,
+      "words_above_fold": 110,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Tailored resume made",
+      "primary_actions": 1,
+      "words_above_fold": 112,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Home (signed in)",
+      "primary_actions": 1,
+      "words_above_fold": 119,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Today with its tool row",
+      "primary_actions": 1,
+      "words_above_fold": 87,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Today, mail checked in place",
+      "primary_actions": 1,
+      "words_above_fold": 96,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Today (the top item to its job page)",
+      "primary_actions": 1,
+      "words_above_fold": 74,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Today (start)",
+      "primary_actions": 1,
+      "words_above_fold": 86,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Tailor start (from Today)",
+      "primary_actions": 1,
+      "words_above_fold": 79,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "My jobs with the Tailor panel open (observed, not counted)",
+      "primary_actions": 1,
+      "words_above_fold": 79,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Find jobs results",
+      "primary_actions": 1,
+      "words_above_fold": 118,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Find jobs results (listing card with its buttons)",
+      "primary_actions": 1,
+      "words_above_fold": 118,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Search jobs (from Today)",
+      "primary_actions": 1,
+      "words_above_fold": 118,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "My jobs (history)",
+      "primary_actions": 1,
+      "words_above_fold": 111,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Jobs list, a row",
+      "primary_actions": 1,
+      "words_above_fold": 112,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Jobs list, row marked Applied",
+      "primary_actions": 1,
+      "words_above_fold": 112,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Jobs list, row deleted (Undo offered)",
+      "primary_actions": 1,
+      "words_above_fold": 102,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job emails (one new lead)",
+      "primary_actions": 1,
+      "words_above_fold": 104,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Listing page",
+      "primary_actions": 1,
+      "words_above_fold": 111,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page (stage track and next step)",
+      "primary_actions": 1,
+      "words_above_fold": 104,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page: Next steps row",
+      "primary_actions": 1,
+      "words_above_fold": 93,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page, marked Applied",
+      "primary_actions": 1,
+      "words_above_fold": 109,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page with the proposed changes",
+      "primary_actions": 1,
+      "words_above_fold": 108,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page, tailored resume made",
+      "primary_actions": 1,
+      "words_above_fold": 110,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Recruiters tab",
+      "primary_actions": 1,
+      "words_above_fold": 97,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Note tab",
+      "primary_actions": 1,
+      "words_above_fold": 115,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Job page: Interview prep tab",
+      "primary_actions": 1,
+      "words_above_fold": 98,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Your preparation",
+      "primary_actions": 1,
+      "words_above_fold": 98,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page, Reply view (reply, draft, resume to download)",
+      "primary_actions": 1,
+      "words_above_fold": 100,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Reply tab",
+      "primary_actions": 1,
+      "words_above_fold": 100,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Reply tab, sending off",
+      "primary_actions": 1,
+      "words_above_fold": 98,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Reply copied, sending off",
+      "primary_actions": 1,
+      "words_above_fold": 102,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Reply tab, sending on",
+      "primary_actions": 1,
+      "words_above_fold": 103,
+      "decisions": 5,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Send confirm",
+      "primary_actions": 1,
+      "words_above_fold": 102,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Demanding"
+    },
+    {
+      "name": "Reply sent",
+      "primary_actions": 1,
+      "words_above_fold": 90,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Job page, Apply on",
+      "primary_actions": 1,
+      "words_above_fold": 112,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Did you apply? (return prompt)",
+      "primary_actions": 1,
+      "words_above_fold": 89,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Account menu open",
+      "primary_actions": 1,
+      "words_above_fold": 0,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Me (the list)",
+      "primary_actions": 0,
+      "words_above_fold": 22,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "People (Me > People)",
+      "primary_actions": 0,
+      "words_above_fold": 65,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Network (Contacts)",
+      "primary_actions": 0,
+      "words_above_fold": 65,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Find recruiters",
+      "primary_actions": 1,
+      "words_above_fold": 64,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Recruiter results",
+      "primary_actions": 1,
+      "words_above_fold": 112,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Contact open",
+      "primary_actions": 1,
+      "words_above_fold": 99,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Message written",
+      "primary_actions": 1,
+      "words_above_fold": 96,
+      "decisions": 3,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Profile (view)",
+      "primary_actions": 1,
+      "words_above_fold": 58,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Fill review (what the resume holds)",
+      "primary_actions": 1,
+      "words_above_fold": 125,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Fill done",
+      "primary_actions": 1,
+      "words_above_fold": 113,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Add job form",
+      "primary_actions": 1,
+      "words_above_fold": 55,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Add project form",
+      "primary_actions": 1,
+      "words_above_fold": 45,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Experience list with the new job",
+      "primary_actions": 1,
+      "words_above_fold": 44,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Projects list with the new project",
+      "primary_actions": 1,
+      "words_above_fold": 40,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Effortless"
+    },
+    {
+      "name": "Settings > Email: Connect",
+      "primary_actions": 0,
+      "words_above_fold": 114,
+      "decisions": 2,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Settings > Email: Automatic & morning email",
+      "primary_actions": 1,
+      "words_above_fold": 120,
+      "decisions": 4,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Add job form, filled",
+      "primary_actions": 1,
+      "words_above_fold": 55,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    },
+    {
+      "name": "Add project form, filled",
+      "primary_actions": 1,
+      "words_above_fold": 45,
+      "decisions": 1,
+      "interruptions": 0,
+      "score": "Fine"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import { AUDIENCE_WORDS, COURSES, type Audience } from "@/lib/learn/course";
 import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
 import { HomeJobEmails } from "./HomeJobEmails";
+import { HomeTools } from "./HomeTools";
 import { HomeNewJobs, useLatestJobs } from "./HomeNewJobs";
 import type { JobType } from "@/lib/jobSearch";
 import { Icon } from "./icons";
@@ -111,6 +112,16 @@ export function HomePage() {
     return () => controller.abort();
   }, [reloadToken]);
 
+  // After a mail check in place: the new emails are listed under New for you.
+  const refreshLeads = () => {
+    api
+      .listJobLeads()
+      .then((r) => setLeads(r.data.items))
+      .catch(() => {
+        // The check itself said what it found; the list refreshes on the next visit.
+      });
+  };
+
   // A name typed in capitals on a resume is greeted in ordinary case.
   const given = state.kind === "ready" ? state.name?.trim().split(/\s+/)[0] : null;
   const first = given && given.length > 1 && given === given.toUpperCase() ? given[0] + given.slice(1).toLowerCase() : given;
@@ -132,7 +143,7 @@ export function HomePage() {
   const steps = [
     { title: "Say what you do", what: "Your role and skills, so that jobs, courses and interview preparation fit you.", done: ready?.described ?? false, href: "/me/profile", action: "Open your profile", edit: "Edit" },
     { title: "Add your resume", what: "Upload the resume every tailored copy will be made from. The one you upload is never changed.", done: ready ? ready.base !== null : false, href: "/me/profile", action: "Upload your resume", edit: "Replace" },
-    { title: "Add your first job", what: "Paste a job description, or tailor to one of the jobs below.", done: jobs.length > 0, href: "/jobs#tailor", action: "Add your first job", edit: "Add another" },
+    { title: "Add your first job", what: "Paste a job description, or tailor to a job below.", done: jobs.length > 0, href: "/jobs#tailor", action: "Add your first job", edit: "Add another" },
   ];
   const nowAt = steps.findIndex((s) => !s.done);
   const settingUp = ready !== null && nowAt >= 0;
@@ -293,6 +304,8 @@ export function HomePage() {
                   {needsCount > 0 ? <strong>{needsCount === 1 ? "One thing needs you" : `${needsCount} things need you`}</strong> : nothingKnown ? <strong>Nothing waits for you today</strong> : <strong>{remindersState === "failed" ? "Follow-ups could not be checked" : "Checking what needs you"}</strong>}
                   {newTotal > 0 ? `, and ${newTotal} new ${newTotal === 1 ? "job" : "jobs"} came in.` : "."}
                 </p>
+                {/* Nothing needs the person and nothing is new: Search jobs is the page's one filled button. */}
+                <HomeTools searchFilled={needs.length === 0 && nothingKnown && newTotal === 0} onChecked={refreshLeads} />
               </div>
               <div className="hm-stages-wrap">
                 <nav className="hm-stages" aria-label="Your applications">
@@ -363,11 +376,6 @@ export function HomePage() {
                   nothingKnown ? (
                     <div className="hm-empty">
                       <p className="muted">Nothing waits for you today. A good moment to look for a new job.</p>
-                      {newTotal === 0 && (
-                        <Link className="btn btn-primary" href="/jobs/search">
-                          Find jobs
-                        </Link>
-                      )}
                     </div>
                   ) : null
                 ) : (

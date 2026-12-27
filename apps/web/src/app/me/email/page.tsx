@@ -11,7 +11,7 @@ export default function EmailPage() {
       <div className="page-head">
         <div>
           <h1>Email</h1>
-          <p className="muted">Connect Gmail, choose what is prepared from it, and the morning email.</p>
+          <p className="muted page-sub">Gmail, automatic replies and the morning email.</p>
         </div>
       </div>
       <MailSettings />

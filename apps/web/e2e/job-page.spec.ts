@@ -117,10 +117,11 @@ test.describe("One job page", () => {
     await page.goto(PATH.job(id));
     const reply = page.getByRole("region", { name: "Reply to Dana Lee" });
     await expect(reply.getByTestId("reply-source")).toContainText("Are you available for a call this week?");
-    await expect(step(page)).toHaveText("Write the reply");
+    await expect(step(page)).toHaveText("Tailor & draft reply"); // changed on purpose (Sprint 04b story 3): one action tailors and drafts the reply
     await expect(primaries(page)).toHaveCount(1);
     await expect(reply.getByRole("button", { name: "Write reply" })).not.toHaveClass(/btn-primary/);
-    await step(page).click();
+    // Changed on purpose (Sprint 04b story 3): the next step now tailors and drafts in one action (own test in jobs-list.spec.ts); the Reply tab still writes just the reply.
+    await reply.getByRole("button", { name: "Write reply" }).click();
     await expect(reply.getByLabel("Subject")).toHaveValue("Re: Backend Engineer at Fabrikam");
     expect(sent.recruiterEmail).toContain("From: Dana Lee <dana@fabrikam.example>");
     expect(sent.recruiterEmail).toContain("What is your expected rate?");

@@ -26,13 +26,6 @@
     },
     {
       "name": "1. New visitor: jobs for a role, free try, tailored resume",
-      "metric": "scrolls",
-      "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "1. New visitor: jobs for a role, free try, tailored resume",
       "metric": "max_fields_in_step",
       "max": 8,
       "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
@@ -57,13 +50,6 @@
       "metric": "clicks",
       "max": 9,
       "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "5. Account holder: Network, find, save a recruiter, write",
-      "metric": "scrolls",
-      "max": 4,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
       "expires_sprint": "sprint-05"
     },
     {
@@ -116,233 +102,9 @@
       "expires_sprint": "sprint-05"
     },
     {
-      "name": "Find jobs (preview)",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Jobs found (preview)",
-      "metric": "primary_actions",
-      "max": 3,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Jobs found (preview)",
-      "metric": "words_above_fold",
-      "max": 130,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Listing opened (preview)",
-      "metric": "primary_actions",
-      "max": 4,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Listing opened (preview)",
-      "metric": "words_above_fold",
-      "max": 174,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailor form (pre-filled)",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailor form (pre-filled)",
-      "metric": "words_above_fold",
-      "max": 203,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailor form with the resume chosen",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailor form with the resume chosen",
-      "metric": "words_above_fold",
-      "max": 203,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailoring review",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailoring review",
-      "metric": "words_above_fold",
-      "max": 149,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailored resume made",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailored resume made",
-      "metric": "words_above_fold",
-      "max": 145,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Home (signed in)",
-      "metric": "words_above_fold",
-      "max": 121,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Find jobs results (listing card with its buttons)",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailor form (pre-filled from a listing, account)",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Tailor form (pre-filled from a listing, account)",
-      "metric": "words_above_fold",
-      "max": 218,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Find jobs results",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Your preparation",
-      "metric": "words_above_fold",
-      "max": 149,
-      "decision": "decisions.md 2026-12-15 Sprint 03 gate: renew untargeted rows",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "My jobs (history)",
-      "metric": "words_above_fold",
-      "max": 132,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "My jobs with the Tailor panel open (observed, not counted)",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "My jobs with the Tailor panel open (observed, not counted)",
-      "metric": "words_above_fold",
-      "max": 251,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Job page: Next steps row",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Recruiters tab",
-      "metric": "words_above_fold",
-      "max": 136,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Reply tab",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Reply tab",
-      "metric": "words_above_fold",
-      "max": 160,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Message written",
-      "metric": "words_above_fold",
-      "max": 131,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Profile (view)",
-      "metric": "words_above_fold",
-      "max": 169,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
       "name": "Fill review (what the resume holds)",
       "metric": "words_above_fold",
       "max": 167,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Fill done",
-      "metric": "words_above_fold",
-      "max": 165,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Fill review, a changed entry (field by field)",
-      "metric": "words_above_fold",
-      "max": 126,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Job page: Interview prep tab",
-      "metric": "primary_actions",
-      "max": 2,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Job emails (one new lead)",
-      "metric": "primary_actions",
-      "max": 2,
       "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
       "expires_sprint": "sprint-05"
     },
@@ -361,80 +123,31 @@
       "expires_sprint": "sprint-05"
     },
     {
-      "name": "Job page: Interview prep tab",
-      "metric": "words_above_fold",
-      "max": 147,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Job page with the proposed changes",
-      "metric": "words_above_fold",
-      "max": 148,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Job page, tailored resume made",
-      "metric": "words_above_fold",
-      "max": 124,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Settings > Email: Connect",
-      "metric": "words_above_fold",
-      "max": 131,
-      "decision": "decisions.md 2026-12-16 Sprint 03 finish: remaining rows to sprint-05",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Settings > Email: Automatic & morning email",
-      "metric": "words_above_fold",
-      "max": 176,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
-      "expires_sprint": "sprint-05"
-    },
-    {
       "name": "10. Account holder: Find jobs, open the listing, Tailor, job page",
       "metric": "clicks",
       "max": 4,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
+      "decision": "decisions.md 2026-12-26 Sprint 04b gate: accepted until sprint-05",
       "expires_sprint": "sprint-05"
     },
     {
-      "name": "Find jobs results (listing card with its buttons)",
-      "metric": "words_above_fold",
-      "max": 121,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
+      "name": "14. Account holder: send a reply from the job page (sending on)",
+      "metric": "clicks",
+      "max": 4,
+      "decision": "decisions.md 2026-12-26 Sprint 04b gate: accepted until sprint-05",
       "expires_sprint": "sprint-05"
     },
     {
-      "name": "Find jobs results",
-      "metric": "words_above_fold",
-      "max": 121,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
+      "name": "14b. Account holder: reply with sending off, as shipped (copy the reply)",
+      "metric": "max_fields_in_step",
+      "max": 6,
+      "decision": "decisions.md 2026-12-26 Sprint 04b gate: accepted until sprint-05",
       "expires_sprint": "sprint-05"
     },
     {
-      "name": "Note tab",
-      "metric": "words_above_fold",
-      "max": 133,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Recruiter results",
-      "metric": "words_above_fold",
-      "max": 136,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
-      "expires_sprint": "sprint-05"
-    },
-    {
-      "name": "Listing page",
-      "metric": "words_above_fold",
-      "max": 124,
-      "decision": "decisions.md 2026-12-17 Sprint 04 gate: accepted until 04b",
+      "name": "16. Account holder: the return prompt, Did you apply, Yes",
+      "metric": "clicks",
+      "max": 4,
+      "decision": "decisions.md 2026-12-26 Sprint 04b gate: accepted until sprint-05",
       "expires_sprint": "sprint-05"
     }
   ],

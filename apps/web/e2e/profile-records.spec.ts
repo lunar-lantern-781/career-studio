@@ -1078,7 +1078,9 @@ test.describe("Full profile", () => {
       await expect(page.getByText("Resumes start from what is here.")).toBeVisible();
       await expect(page.getByRole("banner").or(page.locator(".page-head")).getByRole("link", { name: "Your resumes" })).toHaveCount(0);
       const panel = await page.getByRole("tabpanel", { name: "About you" }).boundingBox();
-      expect(panel!.y).toBeLessThan(300);
+      // (Changed on purpose, Sprint 04b last UX round: the seven tabs no longer slide out of view on a phone, they wrap onto two 44px rows instead of one clipped
+      // row, so the panel starts at y = 320 (measured) instead of under 300. Held to 330 so it does not creep.)
+      expect(panel!.y).toBeLessThan(330);
       await tab(page, "Resume").click();
       await expect(page.getByRole("link", { name: "Your resumes" })).toHaveAttribute("href", PATH.resumes);
       await expect(page.getByRole("link", { name: "Your portfolio" })).toHaveAttribute("href", PATH.portfolio);

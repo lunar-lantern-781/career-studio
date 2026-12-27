@@ -71,4 +71,15 @@ public class DraftMimeTests
         Assert.Equal(["1", "2", "3", "6", "8"], safe);
         Assert.Empty(MailPrepManager.SafeChanges([C("4", "add_bullet"), C("7", "remove_bullet", forNew: true)]));
     }
+
+    [Fact]
+    public void The_address_is_read_with_a_mail_address_parser_so_a_display_name_that_looks_like_an_address_is_only_a_name()
+    {
+        Assert.Equal("evil@attacker.example", DraftMime.Address("\"<dana@fabrikam.example>\" <evil@attacker.example>"));
+        Assert.Equal(["a@fabrikam.example", "b@attacker.example"], DraftMime.Addresses("A <a@fabrikam.example>, b@attacker.example"));
+        Assert.Null(DraftMime.Address("a@fabrikam.example, b@attacker.example")); // several: none is taken
+        Assert.Empty(DraftMime.Addresses("a@fabrikam.example, not an address"));
+        Assert.Empty(DraftMime.Addresses("d\u0430na@fabrikam.example")); // a Cyrillic letter in the name
+        Assert.Empty(DraftMime.Addresses(null));
+    }
 }

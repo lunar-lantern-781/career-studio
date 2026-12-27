@@ -80,7 +80,7 @@ export function FindJobListing() {
   if (load.kind !== "found") {
     return (
       <AppShell>
-        <BackLink href="/jobs/search" to="Find jobs" />
+        <BackLink href="/jobs/search" to="Search jobs" />
         {load.kind === "loading" ? (
           <div role="status" aria-busy="true" aria-label="Loading the listing">
             <div className="skeleton" />
@@ -98,7 +98,7 @@ export function FindJobListing() {
             <h1>This listing is not here any more</h1>
             <p className="muted">Listings are kept for a short time. Search again to see the latest ones.</p>
             <Link className="btn btn-primary" href="/jobs/search">
-              Back to Find jobs
+              Back to Search jobs
             </Link>
           </div>
         )}
@@ -183,7 +183,7 @@ export function FindJobListing() {
 
   return (
     <AppShell>
-      <BackLink href="/jobs/search" to="Find jobs" />
+      <BackLink href="/jobs/search" to="Search jobs" />
       <TrailTitle title={job.title} />
       <header className="job-top">
         <div className="job-title">
@@ -226,9 +226,8 @@ export function FindJobListing() {
           {preparing ? "Keeping the job…" : kept?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
         </button>
         {job.applyUrl && (
-          <a className="btn btn-sm btn-quiet" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow">
+          <a className="btn btn-sm btn-quiet" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label={`${job.fromEmployer ? "Apply on the employer’s site" : "Apply"} (opens in a new tab)`}>
             {job.fromEmployer ? "Apply on the employer’s site" : "Apply"}
-            <span className="sr-only"> (opens in a new tab)</span>
           </a>
         )}
       </div>

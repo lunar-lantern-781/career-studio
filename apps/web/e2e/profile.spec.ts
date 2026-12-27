@@ -90,7 +90,7 @@ test.describe("Profile", () => {
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0);
     // The profile is reached from the person's own menu.
     await page.getByRole("button", { name: "Your account" }).click();
-    await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Profile", exact: true }).click();
     await expect(page).toHaveURL(AT.profile);
     // A new profile is in parts, and starts on the resume, which can fill in the rest.
     await expect(editForm(page).getByRole("tab")).toHaveText(["About you", "Target role", "Experience", "Projects", "Education & certifications", /^Skills\s*0$/, "Resume"]);
@@ -145,7 +145,8 @@ test.describe("Profile", () => {
     await expect(tech.getByRole("button", { name: "Git in demand", exact: true })).toBeVisible();
 
     // One part at a time: on this tab, only the suggestions.
-    expect(await page.getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Suggested skills"]);
+    // (The Me index beside the page has its own two group headings; the page itself is what is counted.)
+    expect(await page.locator(".me-content").getByRole("heading", { level: 2 }).allTextContents()).toEqual(["Suggested skills"]);
 
     // Only the first suggestions are shown until expanded.
     const before = await tech.getByRole("button", { pressed: false }).count();
@@ -1043,7 +1044,11 @@ test.describe("Profile", () => {
     await page.goto(PATH.profile);
     // (Changed on purpose, Sprint 04: the profile is under Me, so its arrow leads to Me, not to Home.)
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+    // (Sprint 04b: on a wide screen the Me index replaces the arrow to Me; a phone keeps the arrow.)
+    await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
+    await page.setViewportSize({ width: 1360, height: 900 });
     await editButton(page).click();
     await expect(page.getByRole("heading", { level: 1, name: "Edit profile" })).toBeVisible();
     // Editing: the arrow is the way back to the view, not to Home.
@@ -1070,6 +1075,9 @@ test.describe("Profile", () => {
     await page.goto(PATH.profile);
     await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Back to your profile" })).toHaveCount(0);
+    // (Sprint 04b: on a wide screen the Me index replaces the arrow to Me; a phone keeps the arrow.)
+    await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("link", { name: `Back to ${BACK.me}` })).toHaveAttribute("href", PATH.me);
     await page.context().request.post("/api/v1/auth/delete-account", { headers: { "X-CareerStudio-Client": "web" }, data: { password: account.password } }).catch(() => undefined);
   });

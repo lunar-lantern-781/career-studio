@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Reads the raw journey numbers (.squadwright/tmp/ux4/raw) and writes ux-metrics.json (the gate's shape).
+"""Reads the raw journey numbers (.squadwright/tmp/ux4b/raw) and writes ux-metrics.json (the gate's shape).
 Run from the project root: python3 .squadwright/baseline/journeys/aggregate.py"""
 import glob, json, os
 
-RAW = ".squadwright/tmp/ux4/raw"
-OUT = ".squadwright/sprints/sprint-04/ux-metrics.json"
-ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network", "profile-fill-from-resume", "profile-add-experience", "profile-add-project", "email-job", "listing-tailor", "settings-email", "today-to-applied"]
+RAW = ".squadwright/tmp/ux4b/raw"
+OUT = ".squadwright/sprints/sprint-04b/ux-metrics.json"
+ORDER = ["new-visitor", "tailor-from-listing", "interview-prep", "my-jobs", "network", "profile-fill-from-resume", "profile-add-experience", "profile-add-project", "email-job", "listing-tailor", "settings-email", "today-to-applied", "today-quick-actions", "send-reply-on", "send-reply-off", "jobs-row-status-delete", "return-prompt", "me-people"]
 TITLE = {
     "new-visitor": "1. New visitor: jobs for a role, free try, tailored resume",
     "tailor-from-listing": "2. Account holder: Find jobs, tailor to a listing",
@@ -19,6 +19,12 @@ TITLE = {
     "listing-tailor": "10. Account holder: Find jobs, open the listing, Tailor, job page",
     "settings-email": "11. Account holder: Me, Email settings, Connect and Automatic",
     "today-to-applied": "12. Account holder: Today, open the top item, mark it Applied",
+    "today-quick-actions": "13. Account holder: Today, quick actions (Check my email, Tailor a resume, Search jobs)",
+    "send-reply-on": "14. Account holder: send a reply from the job page (sending on)",
+    "send-reply-off": "14b. Account holder: reply with sending off, as shipped (copy the reply)",
+    "jobs-row-status-delete": "15. Account holder: Jobs row, set the status and delete",
+    "return-prompt": "16. Account holder: the return prompt, Did you apply, Yes",
+    "me-people": "17. Account holder: Me, People",
 }
 
 runs = {}
@@ -45,6 +51,7 @@ for j in ORDER:
         "time_to_value_s": ttv, "a11y_critical": len(crit),
         "dead_ends": sum(1 for x in both if x["failed_at"]),
         "working": f"machine {machine:.1f}s + 2s x {n_screens} screens + 0.3s x {keys} keystrokes + 1s x {clicks} clicks = {ttv}s",
+        "max_fields_visible_only": max((s.get("fields_visible", s["fields"]) for x in both for s in counted(x)), default=0),
         "scrolls_desktop": v["desktop"]["at_first_value"]["scrolls"],
         "clicks_whole_journey": max(x["clicks"] for x in both),
     })
@@ -59,5 +66,5 @@ for j in ORDER:
                 m["words_above_fold"] = max(m["words_above_fold"], s["words_above_fold"])
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({"sprint": "sprint-04", "measured_by": "ux-test-engineer", "journeys": journeys, "screens": list(screens.values())}, open(OUT, "w"), indent=2)
+json.dump({"sprint": "sprint-04b", "measured_by": "ux-test-engineer", "journeys": journeys, "screens": list(screens.values())}, open(OUT, "w"), indent=2)
 print("wrote", OUT)

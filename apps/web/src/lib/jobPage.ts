@@ -64,7 +64,7 @@ export function pipelineOf(stage: string, tailoredResume: boolean): PipelineStag
 
 export interface CardAction {
   /** What the page does for it; a link has `href`. */
-  id: "tailor" | "review" | "write-reply" | "apply" | "draft" | "prep" | "practise" | "follow-up" | "download" | "applied-elsewhere" | "reopen";
+  id: "tailor" | "review" | "write-reply" | "prepare-email" | "apply" | "draft" | "prep" | "practise" | "follow-up" | "download" | "applied-elsewhere" | "reopen";
   label: string;
   href?: string;
   /** Opens another site in a new tab. */
@@ -99,6 +99,8 @@ export function nextCard(i: {
   hasPrep: boolean | undefined;
   /** When the person said they applied. */
   appliedAt: string | null;
+  /** The reply of an email job: sending is on (Send is on the Reply tab), off (it is sent from Gmail), or it was sent from here. */
+  send?: "on" | "off" | "sent" | "unknown" | null;
   now: Date;
 }): NextCard {
   const download: CardAction[] = i.tailoredResumeId ? [{ id: "download", label: "Download resume", href: `/api/v1/resumes/${i.tailoredResumeId}/download?format=docx` }] : [];
@@ -114,20 +116,23 @@ export function nextCard(i: {
       const since = i.appliedAt ? new Date(i.appliedAt).getTime() : NaN;
       const due = !Number.isNaN(since) && i.now.getTime() - since >= FOLLOW_UP_DAYS * 86_400_000;
       return due
-        ? { why: `It is ${FOLLOW_UP_DAYS} days or more since you said you applied: a short follow-up is the usual next step.`, primary: { id: "follow-up", label: "Write a follow-up" }, quiet: [prep, ...download] }
-        : { why: "You said you applied. Use the wait to get ready for the interview.", primary: prep, quiet: download };
+        ? { why: `It is ${FOLLOW_UP_DAYS} days or more since this was marked as applied: a short follow-up is the usual next step.`, primary: { id: "follow-up", label: "Write a follow-up" }, quiet: [prep, ...download] }
+        : { why: i.send === "sent" ? "Reply sent from your Gmail. Use the wait to get ready for the interview." : "You said you applied. Use the wait to get ready for the interview.", primary: prep, quiet: download };
     }
     case "tailored": {
       const applied: CardAction = { id: "applied-elsewhere", label: "I applied another way" };
+      if (i.fromEmail && i.send === "sent") return { why: "Reply sent from your Gmail. Use the wait to get ready for the interview.", primary: prep, quiet: download };
+      // A send whose outcome is not known (unconfirmed or held): no draft to open and nothing to send, or a second email may go.
+      if (i.fromEmail && i.send === "unknown") return { why: "We do not know if your reply was sent. Check Sent in Gmail.", primary: null, quiet: download };
       if (i.fromEmail && i.hasDraft)
-        return { why: "Your reply is ready as a draft in your Gmail, with your resume. Nothing is sent from here.", primary: { id: "draft", label: "Open the draft in Gmail", href: GMAIL_DRAFTS_URL, external: true }, quiet: [...download, applied] };
+        return { why: i.send === "on" ? "Your reply is ready, with your resume. Send it from the Reply tab, or open the draft in Gmail." : "Your reply is ready as a draft in your Gmail, with your resume. You send it from Gmail.", primary: { id: "draft", label: "Open the draft in Gmail", href: GMAIL_DRAFTS_URL, external: true }, quiet: [...download, applied] };
       if (i.applyUrl)
         return { why: `Your resume for this job is ready. Their form opens in a new tab on ${i.site ?? "their site"}; nothing is applied for you.`, primary: { id: "apply", label: `Apply on ${i.site ?? "their site"}`, href: i.applyUrl, external: true }, quiet: [...download, applied] };
       return { why: "Your resume for this job is ready. Apply where the job was posted; nothing is applied for you.", primary: prep, quiet: [...download, applied] };
     }
     default: {
-      if (i.fromEmail && i.hasReply === false) return { why: "The recruiter's email is here. Write the reply; nothing is sent from here.", primary: { id: "write-reply", label: "Write the reply" }, quiet: [] };
-      if (i.proposalWaiting) return { why: "Changes are proposed for this job. Each is listed before anything is made.", primary: { id: "review", label: "Review changes" }, quiet: [] };
+      if (i.fromEmail && i.hasReply === false) return { why: "The recruiter's email is here. One step tailors your resume and drafts the reply; nothing is sent until you press Send.", primary: { id: "prepare-email", label: "Tailor & draft reply" }, quiet: [] };
+      if (i.proposalWaiting) return { why: "Changes are proposed. Each is shown before anything is made.", primary: { id: "review", label: "Review changes" }, quiet: [] };
       return { why: "You choose each change before anything is made. Nothing is sent or applied.", primary: { id: "tailor", label: "Tailor my resume" }, quiet: [] };
     }
   }
@@ -150,5 +155,5 @@ export function sourceEmailText(e: SourceEmail): string {
   return `From: ${from}\nSubject: ${e.subject}\n\n${e.body.trim()}`;
 }
 
-/** Where Gmail keeps drafts. The app only ever leaves a draft there; it never sends. */
+/** Where Gmail keeps drafts. The app leaves a draft there; it sends only a reply the person previews and presses Send on. */
 export const GMAIL_DRAFTS_URL = "https://mail.google.com/mail/u/0/#drafts";

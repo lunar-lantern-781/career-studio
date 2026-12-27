@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import {
@@ -35,15 +35,21 @@ export function ContactsPanel({ contacts, jobs, selected, onSelect, onChanged, o
   onChanged: (contact: SavedContact) => void;
   onRemoved: (id: string) => void;
 }) {
-  const [adding, setAdding] = useState(contacts.length === 0);
+  // The form has eight fields: it opens when it is asked for, also while the list is empty.
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const chosen = contacts.find((c) => c.id === selected) ?? null;
+  // Choosing a contact (or one being chosen for the person, as after saving a recruiter) puts the Add form away.
+  useEffect(() => {
+    if (selected) setAdding(false);
+  }, [selected]);
 
   return (
     <div className="net-split" data-chosen={chosen && !adding ? "true" : undefined}>
       <section className="card net-list" aria-labelledby="net-list-heading">
         <div className="net-list-head">
           <h2 id="net-list-heading">Your contacts</h2>
-          <button type="button" className="btn btn-sm" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
+          <button ref={addButton} type="button" className="btn btn-sm" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
             Add someone
           </button>
         </div>
@@ -53,7 +59,11 @@ export function ContactsPanel({ contacts, jobs, selected, onSelect, onChanged, o
           <ul aria-label="Your contacts">
             {contacts.map((c) => (
               <li key={c.id}>
-                <button type="button" className="net-row" aria-current={c.id === selected ? "true" : undefined} onClick={() => onSelect(c.id)}>
+                <button type="button" className="net-row" aria-current={c.id === selected ? "true" : undefined} onClick={() => {
+                    // Also when this contact is already the chosen one: pressing it always shows it.
+                    setAdding(false);
+                    onSelect(c.id);
+                  }}>
                   <Avatar name={c.name} tone={CONTACT_TONE[c.stage]} round />
                   <strong>{c.name}</strong>
                   <span className="muted">{[c.title, c.company].filter(Boolean).join(" · ") || kindLabel(c.kind)}</span>
@@ -74,13 +84,18 @@ export function ContactsPanel({ contacts, jobs, selected, onSelect, onChanged, o
               onSelect(c.id);
               setAdding(false);
             }}
-            onCancel={contacts.length > 0 ? () => setAdding(false) : undefined}
+            onCancel={() => {
+              setAdding(false);
+              addButton.current?.focus(); // the Cancel button is gone: the focus goes back to where the form was opened
+            }}
           />
         ) : chosen ? (
           <ContactDetail key={chosen.id} contact={chosen} jobs={jobs} onChanged={onChanged} onRemoved={onRemoved} />
         ) : (
           <section className="card">
-            <p className="muted">Choose someone from the list to see what you have sent them and write the next message.</p>
+            <p className="muted">
+              {contacts.length === 0 ? "What you have sent someone, and the next message to them, will be here." : "Choose someone from the list to see what you have sent them and write the next message."}
+            </p>
           </section>
         )}
       </div>
@@ -185,6 +200,9 @@ function ContactDetail({ contact, jobs, onChanged, onRemoved }: { contact: Saved
   const [linkJob, setLinkJob] = useState("");
   const [due, setDue] = useState(() => new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
   const [reminder, setReminder] = useState("Follow up");
+  // Only the last message is shown (the pane stays short); the earlier ones are one press away, and all of them are under Messages.
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [freshId, setFreshId] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -337,6 +355,7 @@ function ContactDetail({ contact, jobs, onChanged, onRemoved }: { contact: Saved
         <div className="stack">
           <Composer contact={contact} jobs={jobs} onWritten={(m) => {
             setMessages((list) => [m, ...(list ?? [])]);
+            setFreshId(m.id);
             void refresh();
           }} />
           <div role="group" aria-labelledby="net-history-heading">
@@ -346,14 +365,21 @@ function ContactDetail({ contact, jobs, onChanged, onRemoved }: { contact: Saved
             ) : messages.length === 0 ? (
               <p className="muted">None yet.</p>
             ) : (
-              messages.map((m) => (
-                <OutreachCard key={m.id} message={m} contact={contact}
-                  onChange={(next) => {
-                    setMessages((list) => (list ?? []).map((x) => (x.id === next.id ? next : x)));
-                    void refresh();
-                  }}
-                  onDelete={(id) => void api.deleteOutreach(id).then(() => setMessages((list) => (list ?? []).filter((x) => x.id !== id)))} />
-              ))
+              <>
+                {(showEarlier ? messages : messages.slice(0, 1)).map((m, i) => (
+                  <OutreachCard key={m.id} message={m} contact={contact} sticky={i === 0} fresh={m.id === freshId}
+                    onChange={(next) => {
+                      setMessages((list) => (list ?? []).map((x) => (x.id === next.id ? next : x)));
+                      void refresh();
+                    }}
+                    onDelete={(id) => void api.deleteOutreach(id).then(() => setMessages((list) => (list ?? []).filter((x) => x.id !== id)))} />
+                ))}
+                {messages.length > 1 && (
+                  <button type="button" className="btn btn-sm btn-quiet" aria-expanded={showEarlier} onClick={() => setShowEarlier((v) => !v)}>
+                    {showEarlier ? "Show only the last message" : `Show ${messages.length - 1} earlier ${messages.length === 2 ? "message" : "messages"}`}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>

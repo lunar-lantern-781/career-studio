@@ -118,7 +118,7 @@ export function InterviewPrepHub() {
             (state.items.length === 0 ? (
               <div className="empty">
                 <h3>No preparations yet</h3>
-                <p className="muted">Paste a job description under New preparation, or choose “Prepare for the interview” on a listing in Find jobs.</p>
+                <p className="muted">Paste a job description under New preparation, or choose “Prepare for the interview” on a listing in Search jobs.</p>
                 <button type="button" className="btn" onClick={() => choose("new", true)}>
                   New preparation
                 </button>

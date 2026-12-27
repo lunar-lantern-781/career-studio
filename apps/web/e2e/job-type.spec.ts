@@ -136,6 +136,8 @@ test.describe("Kind of job", () => {
         await page.goto(PATH.findJobs);
         // (Changed on purpose, Sprint 04 story 4: on a phone the kind of job is one select, not five buttons.)
         const phone = size.width < 761;
+        // (Changed on purpose, Sprint 04b last UX round: on a phone the kind select sits inside "Sort and filter", one tap away.)
+        if (phone) await page.getByTestId("find-refine").getByText("Sort and filter").click();
         await expect(phone ? page.getByRole("combobox", { name: "Kind of job" }) : kinds(page)).toBeVisible();
         await expect(page.getByRole("main").locator(".btn-primary:visible").first()).toBeVisible();
         await expectNoA11yViolations(page);

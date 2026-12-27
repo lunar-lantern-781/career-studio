@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Me in full, option A · Career Studio</title>
+<script>
+(() => { const q = new URLSearchParams(location.search), h = document.documentElement;
+  if (q.has("screen")) { h.classList.add("is-screen"); h.dataset.screen = q.get("screen") || "me"; }
+  if (q.has("dark")) h.dataset.mode = "dark";
+  if (!q.has("screen")) addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("iframe[data-src]").forEach(f => f.src = f.dataset.src + (q.has("dark") ? "&dark" : ""));
+    document.querySelector('.toggles a[data-k="' + (q.has("dark") ? "dark" : "light") + '"]')?.setAttribute("aria-current", "true");
+  });
+})();
+</script>
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; src: url("../../../apps/web/src/fonts/PlusJakartaSans-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+:root {
+  --font: "Plus Jakarta Sans", "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --t-xs: 12.5px; --t-sm: 14px; --t-base: 15.5px; --t-md: 17px; --t-lg: 21px;
+  --r-sm: 10px; --r-in: 14px; --r: 16px; --r-lg: 24px; --r-xl: 32px; --r-pill: 999px;
+  --ease: cubic-bezier(.3,.7,.2,1); --dur: 160ms;
+  --bg: #FBF7F2; --surface: #FFFFFF; --surface-2: #F6F0E8; --surface-3: #EFE7DC; --line: #ECE2D6; --line-strong: #D6C7B6;
+  --text: #2B2420; --text-2: #5C5048; --text-3: #6E6158;
+  --primary: #C4472D; --primary-fg: #FFFFFF; --ink: #2B2420; --ink-fg: #FFF8F1; --focus: #1F5FBF;
+  --peach: #FFE4D4; --peach-ink: #8A3518; --peach-line: #F7C7AC;
+  --mint: #DAF1E3; --mint-ink: #1C5E3F; --sky: #DCEAFB; --sky-ink: #1E4C82; --butter: #FFEFC2; --butter-ink: #6A4E06; --butter-line: #F2D684;
+  --shadow-1: 0 1px 2px rgba(74,48,24,.06), 0 2px 6px -2px rgba(74,48,24,.06);
+  --shadow-3: 0 2px 4px rgba(74,48,24,.05), 0 24px 48px -20px rgba(74,48,24,.30);
+  color-scheme: light;
+}
+html[data-mode=dark] {
+  --bg: #191513; --surface: #231E1A; --surface-2: #2B2520; --surface-3: #342D27; --line: #3A322B; --line-strong: #52473D;
+  --text: #F5EDE5; --text-2: #D2C4B7; --text-3: #B4A496;
+  --primary: #F2876A; --primary-fg: #2A1209; --ink: #F5EDE5; --ink-fg: #1E1915; --focus: #8DB8F5;
+  --peach: #3E2518; --peach-ink: #FFC3A6; --peach-line: #6A3B25;
+  --mint: #1A3528; --mint-ink: #A3E2BF; --sky: #1B2C42; --sky-ink: #AACBF4; --butter: #372D12; --butter-ink: #F3D684; --butter-line: #5E4D1E;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.3); --shadow-3: 0 2px 4px rgba(0,0,0,.3), 0 24px 48px -20px rgba(0,0,0,.7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); font-size: var(--t-base); font-weight: 450; line-height: 1.55; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; text-align: left; }
+a { color: inherit; }
+ul { list-style: none; }
+.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* presentation vs screen */
+html:not(.is-screen) .app, html:not(.is-screen) .tbar, html:not(.is-screen) .bbar { display: none; }
+html.is-screen .present { display: none; }
+.present { padding: 40px 48px 64px; background: #EDE6DC; min-height: 100vh; color: #2B2420; }
+.present h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.present .lede { max-width: 72ch; margin-top: 10px; color: #5C5048; font-size: var(--t-md); }
+.present .why { display: grid; grid-template-columns: repeat(3, minmax(0, 320px)); gap: 24px; margin: 24px 0 8px; }
+.present .why p { font-size: var(--t-sm); color: #5C5048; }
+.present .why b { display: block; color: #2B2420; margin-bottom: 2px; }
+.present .metrics { margin-top: 18px; font-size: var(--t-sm); color: #5C5048; max-width: 100ch; }
+.present .toggles { display: flex; gap: 8px; margin: 18px 0 24px; font-size: var(--t-sm); }
+.present .toggles a { padding: 6px 14px; border-radius: 999px; border: 1px solid #D6C7B6; text-decoration: none; font-weight: 650; background: #FBF7F2; }
+.present .toggles a[aria-current] { background: #2B2420; color: #FFF8F1; border-color: #2B2420; }
+.frames { display: flex; flex-wrap: wrap; gap: 32px 40px; align-items: flex-start; }
+.frames + .frames { margin-top: 40px; }
+.frames figcaption { margin-top: 10px; font-size: var(--t-sm); font-weight: 650; color: #5C5048; }
+.fr { display: block; border: 0; background: #fff; }
+.fr-phone { width: 390px; height: 844px; border-radius: 36px; box-shadow: 0 2px 4px rgba(74,48,24,.08), 0 30px 60px -30px rgba(74,48,24,.45); }
+.fr-desk-wrap { width: 720px; height: 450px; overflow: hidden; border-radius: 10px; box-shadow: 0 2px 4px rgba(74,48,24,.08), 0 30px 60px -30px rgba(74,48,24,.45); }
+.fr-desk { width: 1440px; height: 900px; transform: scale(.5); transform-origin: 0 0; }
+
+/* ---------- shell ---------- */
+.app { padding: 14px 16px 120px; }
+.tbar { display: none; }
+.bbar { position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 26px; background: var(--surface); box-shadow: var(--shadow-3); }
+.bbar a { position: relative; display: grid; justify-items: center; gap: 2px; min-height: 56px; padding: 7px 0 6px; border-radius: 20px; font-size: var(--t-xs); font-weight: 650; color: var(--text-2); text-decoration: none; }
+.bbar a[aria-current] { background: var(--peach); color: var(--peach-ink); }
+.bbar .ic { width: 22px; height: 22px; }
+.bbar .n { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 19px; padding: 0 5px; border-radius: 999px; background: var(--butter); color: var(--butter-ink); font-size: 11.5px; font-weight: 800; line-height: 19px; }
+
+/* ---------- shared pieces ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--r-pill); font-weight: 700; font-size: var(--t-sm); text-decoration: none; white-space: nowrap; }
+.btn-primary { min-height: 48px; padding: 0 24px; background: var(--primary); color: var(--primary-fg); font-size: var(--t-base); box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 10px 20px -10px rgba(196,71,45,.6); }
+.btn-line { border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); }
+.btn .ic { width: 18px; height: 18px; }
+.cnt { display: inline-block; padding: 0 8px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 800; line-height: 20px; }
+.cnt.due { background: var(--butter); color: var(--butter-ink); }
+.tag { display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 999px; font-size: var(--t-xs); font-weight: 700; white-space: nowrap; }
+.t-sky { background: var(--sky); color: var(--sky-ink); } .t-mint { background: var(--mint); color: var(--mint-ink); } .t-butter { background: var(--butter); color: var(--butter-ink); } .t-peach { background: var(--peach); color: var(--peach-ink); } .t-plain { background: var(--surface-3); color: var(--text-2); }
+.co { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; font-size: 13px; font-weight: 800; flex: none; }
+.back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px 0 10px; margin: 0 0 6px -6px; border-radius: 999px; font-size: var(--t-sm); font-weight: 700; color: var(--text-2); text-decoration: none; }
+.ph h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.ph .sub { margin-top: 4px; color: var(--text-2); font-size: var(--t-sm); }
+.ph .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.parts { display: flex; gap: 4px; margin: 18px -16px 0; padding: 0 16px 2px; overflow-x: auto; scrollbar-width: none; }
+.parts button { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; font-size: var(--t-sm); font-weight: 700; color: var(--text-2); border: 1px solid transparent; }
+.parts button[aria-selected=true] { background: var(--surface); border-color: var(--line-strong); color: var(--text); box-shadow: var(--shadow-1); }
+.card { margin-top: 14px; padding: 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.card h2 { font-size: var(--t-md); font-weight: 750; letter-spacing: -0.01em; }
+.facts { display: grid; gap: 12px; margin-top: 12px; }
+.facts dt { color: var(--text-2); font-size: var(--t-xs); font-weight: 650; }
+.facts dd { font-size: var(--t-base); }
+.facts a { text-underline-offset: 3px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ph-only { } .desk-only { display: none !important; }
+
+/* People */
+.ov { margin-top: 4px; color: var(--text-2); font-size: var(--t-sm); }
+.ov b { color: var(--text); font-weight: 700; }
+.duecard { margin-top: 14px; padding: 16px; border-radius: 20px; background: var(--peach); color: var(--peach-ink); }
+.duecard .who { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; }
+.duecard .co { background: var(--surface); color: var(--peach-ink); }
+.duecard b { display: block; color: var(--text); font-size: var(--t-base); }
+html[data-mode=dark] .duecard b { color: var(--ink); }
+.duecard p { font-size: var(--t-sm); }
+.duecard .btn-primary { margin: 12px 0 0 56px; }
+.clist { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.clist li + li { border-top: 1px solid var(--line); }
+.clist a { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 2px 12px; align-items: center; min-height: 68px; padding: 10px 14px; text-decoration: none; }
+.clist .co { grid-row: span 2; }
+.clist b { font-size: var(--t-base); font-weight: 700; line-height: 1.3; }
+.clist small { grid-column: 2 / -1; color: var(--text-2); font-size: var(--t-sm); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clist .tag { grid-column: 3; grid-row: 1; }
+.clist a[aria-current] { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--primary); }
+.grp { margin: 16px 4px 0; color: var(--text-2); font-size: var(--t-sm); font-weight: 700; }
+.cd { display: none; }
+.cd-head { display: flex; align-items: center; gap: 14px; }
+.cd-head .co { width: 56px; height: 56px; border-radius: 18px; font-size: 16px; }
+.cd-head h2 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.cd-head p { color: var(--text-2); font-size: var(--t-sm); }
+.cd-head .btn { margin-left: auto; }
+.cd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 32px; margin-top: 20px; }
+.cd .stand { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-in); background: var(--surface); font-weight: 650; font-size: var(--t-sm); }
+.cd .stand .ic { margin-left: auto; transform: rotate(90deg); width: 16px; height: 16px; }
+.cd .rem { grid-row: span 2; align-self: start; }
+.cd .rem { padding: 14px 16px; border-radius: 18px; background: var(--peach); color: var(--peach-ink); font-size: var(--t-sm); }
+.cd .rem strong { display: block; color: var(--text); font-size: var(--t-base); }
+html[data-mode=dark] .cd .rem strong { color: var(--ink); }
+.cd .rem .btn-primary { margin-top: 12px; }
+.cd h3 { color: var(--text-2); font-size: var(--t-xs); font-weight: 700; margin-bottom: 6px; }
+.cd .msg { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); font-size: var(--t-sm); }
+.cd .msg small { display: block; color: var(--text-2); font-size: var(--t-xs); font-weight: 650; }
+.seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.seg button { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; min-height: 44px; border-radius: 999px; font-size: var(--t-sm); font-weight: 700; color: var(--text-2); }
+.seg button[aria-selected=true] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+
+.people .ph { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.people .ph .acts { margin-top: 0; flex-wrap: nowrap; }
+.add { width: 44px; padding: 0; }
+.add span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (min-width: 761px) { .add { width: auto; padding: 0 18px; } .add span { position: static; width: auto; height: auto; clip: auto; } }
+/* phone: one screen at a time */
+html[data-screen=me] .pane { display: none; }
+html:not([data-screen=me]) .index { display: none; }
+html[data-screen=profile] .people, html[data-screen=people] .profile { display: none; }
+
+@media (min-width: 761px) {
+  .bbar { display: none; }
+  .tbar { display: flex; align-items: center; gap: 6px; height: 60px; padding: 0 48px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: 14px; font-weight: 800; font-size: 17px; letter-spacing: .04em; }
+  .brand i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--peach); color: var(--peach-ink); font-style: normal; }
+  .tbar a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; text-decoration: none; font-weight: 650; font-size: var(--t-sm); color: var(--text-2); }
+  .tbar a[aria-current] { background: var(--peach); color: var(--peach-ink); }
+  .tbar .n { padding: 0 7px; border-radius: 999px; background: var(--butter); color: var(--butter-ink); font-size: 12px; font-weight: 800; }
+  .tbar .me { margin-left: auto; padding: 0 14px 0 4px; }
+  .tbar .me i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: var(--surface); color: var(--peach-ink); font-style: normal; font-size: 12px; font-weight: 800; }
+  .app { padding: 28px 48px 48px; }
+  html[data-screen] .pane, html[data-screen] .index { display: block; }
+  html[data-screen=me] .people { display: none; }
+  .back { display: none; }
+  .ph-only { display: none !important; } .desk-only { display: block; }
+  .ph { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  .ph h1 { font-size: 34px; }
+  .ph .acts { margin-top: 0; flex-direction: row-reverse; }
+  .parts { margin: 20px 0 0; padding: 0; }
+  .card { padding: 22px 24px; }
+  .facts { grid-template-columns: 1fr 1fr; gap: 16px 32px; }
+  .facts .wide { grid-column: 1 / -1; }
+  .duecard { display: none; }
+  .split { display: grid; grid-template-columns: 340px minmax(0,1fr); gap: 24px; align-items: start; margin-top: 16px; }
+  .split .clist { margin-top: 0; }
+  .cd { display: block; padding: 24px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+}
+
+.index .who { display: none; }
+.idx h2 { margin: 18px 6px 8px; color: var(--text-2); font-size: var(--t-sm); font-weight: 700; }
+.idx ul { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.idx li + li { border-top: 1px solid var(--line); }
+.idx a, .idx .out { display: grid; grid-template-columns: 40px minmax(0,1fr) auto auto; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 8px 12px; text-decoration: none; }
+.idx .ii { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); color: var(--primary); }
+.idx .lb b { display: block; font-weight: 700; line-height: 1.3; }
+.idx .lb small { display: block; color: var(--text-2); font-size: var(--t-sm); line-height: 1.3; }
+.idx .chev { width: 18px; height: 18px; color: var(--text-3); }
+.idx .out { margin-top: 12px; min-height: 52px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); font-weight: 700; color: var(--text-2); grid-template-columns: 40px 1fr; }
+.idx .out .ii { background: none; color: var(--text-2); }
+.idx-head h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+.idx-head p { color: var(--text-2); font-size: var(--t-sm); }
+@media (min-width: 761px) {
+  .me { display: grid; grid-template-columns: 232px minmax(0,1fr); gap: 40px; align-items: start; }
+  .index { position: sticky; top: 28px; }
+  .idx-head h1 { font-size: 15.5px; font-weight: 750; letter-spacing: 0; }
+  .idx-head p { font-size: var(--t-xs); overflow-wrap: anywhere; }
+  .idx h2 { margin: 18px 10px 4px; font-size: var(--t-xs); }
+  .idx ul { border: 0; background: none; border-radius: 0; }
+  .idx li + li { border: 0; }
+  .idx a, .idx .out { grid-template-columns: 22px 1fr auto; min-height: 44px; padding: 0 10px; gap: 10px; border-radius: 12px; font-size: var(--t-sm); }
+  .idx .ii { width: auto; height: auto; background: none; color: var(--text-2); }
+  .idx .lb small, .idx .chev { display: none; }
+  .idx a[aria-current] { background: var(--peach); color: var(--peach-ink); }
+  .idx a[aria-current] .ii { color: var(--peach-ink); }
+  .idx .out { margin-top: 18px; border: 0; background: none; border-top: 1px solid var(--line); border-radius: 0; padding-top: 6px; }
+}</style></head>
+<body>
+<div class="present">
+<h1>A. Side index: Me works like a settings app</h1><p class="lede">The bar's Me opens Me. On a wide screen the index sits on the left and Profile opens beside it, so Profile is 0 clicks and People 1. On a phone Me is the list, and each row is one tap. Every page keeps its address (/me/profile, /me/people, /me/email…).</p>
+<div class="why"><p><b>Index</b>Seven rows in two groups (Your things, Settings) and Sign out at the foot, exactly today's items. Hints show on the phone only.</p><p><b>People</b>Today's four tabs stay: Contacts, Find recruiters, Messages, Reminders. Contacts is a list with the chosen contact beside it.</p><p><b>Cost</b>Smallest change: one shared layout around the pages that exist. The desktop account dropdown becomes a plain Me link.</p></div>
+<p class="metrics"><b>Clicks.</b> From the bar's Me: Profile 1 on a phone, 0 on desktop (it opens there). People 1. Email, Appearance, Account 1. Sign out 1. <a href="compare.html">Compare the options</a></p>
+<nav class="toggles" aria-label="Show"><a data-k="light" href="option-a.html">Light</a><a data-k="dark" href="option-a.html?dark">Dark</a></nav>
+<div class="frames"><figure><iframe class="fr fr-phone" title="Me (what the bar's Me opens), phone" data-src="option-a.html?screen=me"></iframe><figcaption>Me (what the bar's Me opens) · phone 390 × 844</figcaption></figure><figure><iframe class="fr fr-phone" title="Profile, phone" data-src="option-a.html?screen=profile"></iframe><figcaption>Profile · phone 390 × 844</figcaption></figure><figure><iframe class="fr fr-phone" title="People, phone" data-src="option-a.html?screen=people"></iframe><figcaption>People · phone 390 × 844</figcaption></figure></div>
+<div class="frames"><figure><div class="fr-desk-wrap"><iframe class="fr fr-desk" title="Me (what the bar's Me opens), desktop" data-src="option-a.html?screen=me"></iframe></div><figcaption>Me (what the bar's Me opens) · desktop 1440 × 900 at 50%</figcaption></figure><figure><div class="fr-desk-wrap"><iframe class="fr fr-desk" title="Profile, desktop" data-src="option-a.html?screen=profile"></iframe></div><figcaption>Profile · desktop 1440 × 900 at 50%</figcaption></figure><figure><div class="fr-desk-wrap"><iframe class="fr fr-desk" title="People, desktop" data-src="option-a.html?screen=people"></iframe></div><figcaption>People · desktop 1440 × 900 at 50%</figcaption></figure></div>
+</div>
+<header class="tbar"><span class="brand"><i><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.4 12.6l4 4 9.2-9.6"/></svg></i>CAREER STUDIO</span>
+<a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12.2" r="4.3"/><path d="M12 3.1v2.3M12 18.8v2.2M3.2 12.1h2.3M18.6 12.3h2.2M5.7 5.8l1.6 1.6M16.8 16.9l1.5 1.5M5.8 18.3l1.6-1.6M16.7 7.4l1.6-1.6"/></svg>Today <span class="n">3</span></a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.1 8.6c0-1 .6-1.7 1.6-1.7h12.6c1 0 1.7.7 1.7 1.7v9.1c0 1-.7 1.6-1.7 1.6H5.7c-1 0-1.6-.6-1.6-1.6z"/><path d="M9 6.8V5.7c0-.8.5-1.3 1.3-1.3h3.4c.8 0 1.3.5 1.3 1.3v1.1M4.3 12.3c5.1 1.9 10.4 1.9 15.4 0"/></svg>Jobs</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.6c4.6-1.4 9.4-1.4 14 0 .8 2.9.8 5.8 0 8.6-2.8.8-5.6 1.1-8.4.8l-4.3 3.5.4-3.9c-.7-.2-1.3-.3-1.7-.5-.8-2.8-.8-5.6 0-8.5z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>Prepare</a>
+<a href="#" class="me" aria-current="page"><i aria-hidden="true">AL</i>Me</a></header>
+<main class="app" id="main"><div class="me"><div class="for-me"><nav class="index idx" aria-label="Me"><div class="idx-head"><h1>Me</h1><p><span class="ph-only">Signed in as </span>avery.lin@example.com</p></div>
+<h2>Your things</h2><ul><li><a href="#" aria-current="page" data-primary-me><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.4 20.4c1.4-3.9 4.3-5.8 7.6-5.8s6.3 1.9 7.7 5.8"/></svg></span><span class="lb"><b>Profile</b><small>Jobs, projects, education, skills</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.8h7.2l4 4V19c0 .7-.6 1.3-1.3 1.3H7c-.7 0-1.3-.6-1.3-1.3V5.1c0-.7.6-1.3 1.3-1.3z"/><path d="M14 4v4h4M8.8 12.4h6.4M8.8 15.8h4.4"/></svg></span><span class="lb"><b>Resumes</b><small>Kept resumes and tailored copies</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.6" r="3.3"/><path d="M3.4 19.4c.9-3.3 3-5 5.6-5s4.7 1.7 5.6 5"/><path d="M15.2 5.6c1.6.1 2.9 1.4 2.9 3.1 0 1.6-1.2 2.9-2.8 3.1M17.2 14.6c1.8.6 3 2.2 3.5 4.6"/></svg></span><span class="lb"><b>People</b><small>Contacts, recruiters, messages</small></span><span class="cnt due">2</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M3.9 12h16.2M12 3.8c2.3 2.3 3.4 5 3.4 8.2s-1.1 5.9-3.4 8.2c-2.3-2.3-3.4-5-3.4-8.2S9.7 6.1 12 3.8z"/></svg></span><span class="lb"><b>Portfolio</b><small>Your public page</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li></ul>
+<h2>Settings</h2><ul><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 7.2c0-1 .7-1.7 1.7-1.7h13c1 0 1.7.7 1.7 1.7v9.6c0 1-.7 1.7-1.7 1.7h-13c-1 0-1.7-.7-1.7-1.7z"/><path d="M4.4 6.8c2.6 2.3 5 4 7.6 5.6 2.6-1.6 5-3.3 7.6-5.6"/></svg></span><span class="lb"><b>Email</b><small>Gmail connected</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.1"/><path d="M12 3.9v16.2c4.4 0 8.1-3.6 8.1-8.1S16.4 3.9 12 3.9z" fill="currentColor"/></svg></span><span class="lb"><b>Appearance</b><small>Light, Persimmon</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.3" cy="14.6" r="4.1"/><path d="M11.3 11.7l7.6-7.5M16.2 6.8l2.3 2.3M14 9l1.9 1.9"/></svg></span><span class="lb"><b>Account</b><small>Password, AI allowance</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li></ul>
+<button class="out"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.2 4.6H7c-1 0-1.7.7-1.7 1.7v11.4c0 1 .7 1.7 1.7 1.7h7.2"/><path d="M10.4 12h9.4M16.6 8.6l3.3 3.4-3.3 3.4"/></svg></span>Sign out</button></nav></div><div class="for-profile"><nav class="index idx" aria-label="Me"><div class="idx-head"><h1>Me</h1><p><span class="ph-only">Signed in as </span>avery.lin@example.com</p></div>
+<h2>Your things</h2><ul><li><a href="#" aria-current="page" data-primary-me><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.4 20.4c1.4-3.9 4.3-5.8 7.6-5.8s6.3 1.9 7.7 5.8"/></svg></span><span class="lb"><b>Profile</b><small>Jobs, projects, education, skills</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.8h7.2l4 4V19c0 .7-.6 1.3-1.3 1.3H7c-.7 0-1.3-.6-1.3-1.3V5.1c0-.7.6-1.3 1.3-1.3z"/><path d="M14 4v4h4M8.8 12.4h6.4M8.8 15.8h4.4"/></svg></span><span class="lb"><b>Resumes</b><small>Kept resumes and tailored copies</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.6" r="3.3"/><path d="M3.4 19.4c.9-3.3 3-5 5.6-5s4.7 1.7 5.6 5"/><path d="M15.2 5.6c1.6.1 2.9 1.4 2.9 3.1 0 1.6-1.2 2.9-2.8 3.1M17.2 14.6c1.8.6 3 2.2 3.5 4.6"/></svg></span><span class="lb"><b>People</b><small>Contacts, recruiters, messages</small></span><span class="cnt due">2</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M3.9 12h16.2M12 3.8c2.3 2.3 3.4 5 3.4 8.2s-1.1 5.9-3.4 8.2c-2.3-2.3-3.4-5-3.4-8.2S9.7 6.1 12 3.8z"/></svg></span><span class="lb"><b>Portfolio</b><small>Your public page</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li></ul>
+<h2>Settings</h2><ul><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 7.2c0-1 .7-1.7 1.7-1.7h13c1 0 1.7.7 1.7 1.7v9.6c0 1-.7 1.7-1.7 1.7h-13c-1 0-1.7-.7-1.7-1.7z"/><path d="M4.4 6.8c2.6 2.3 5 4 7.6 5.6 2.6-1.6 5-3.3 7.6-5.6"/></svg></span><span class="lb"><b>Email</b><small>Gmail connected</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.1"/><path d="M12 3.9v16.2c4.4 0 8.1-3.6 8.1-8.1S16.4 3.9 12 3.9z" fill="currentColor"/></svg></span><span class="lb"><b>Appearance</b><small>Light, Persimmon</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.3" cy="14.6" r="4.1"/><path d="M11.3 11.7l7.6-7.5M16.2 6.8l2.3 2.3M14 9l1.9 1.9"/></svg></span><span class="lb"><b>Account</b><small>Password, AI allowance</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li></ul>
+<button class="out"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.2 4.6H7c-1 0-1.7.7-1.7 1.7v11.4c0 1 .7 1.7 1.7 1.7h7.2"/><path d="M10.4 12h9.4M16.6 8.6l3.3 3.4-3.3 3.4"/></svg></span>Sign out</button></nav></div><div class="for-people"><nav class="index idx" aria-label="Me"><div class="idx-head"><h1>Me</h1><p><span class="ph-only">Signed in as </span>avery.lin@example.com</p></div>
+<h2>Your things</h2><ul><li><a href="#" data-primary-me><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.4 20.4c1.4-3.9 4.3-5.8 7.6-5.8s6.3 1.9 7.7 5.8"/></svg></span><span class="lb"><b>Profile</b><small>Jobs, projects, education, skills</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.8h7.2l4 4V19c0 .7-.6 1.3-1.3 1.3H7c-.7 0-1.3-.6-1.3-1.3V5.1c0-.7.6-1.3 1.3-1.3z"/><path d="M14 4v4h4M8.8 12.4h6.4M8.8 15.8h4.4"/></svg></span><span class="lb"><b>Resumes</b><small>Kept resumes and tailored copies</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#" aria-current="page"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.6" r="3.3"/><path d="M3.4 19.4c.9-3.3 3-5 5.6-5s4.7 1.7 5.6 5"/><path d="M15.2 5.6c1.6.1 2.9 1.4 2.9 3.1 0 1.6-1.2 2.9-2.8 3.1M17.2 14.6c1.8.6 3 2.2 3.5 4.6"/></svg></span><span class="lb"><b>People</b><small>Contacts, recruiters, messages</small></span><span class="cnt due">2</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M3.9 12h16.2M12 3.8c2.3 2.3 3.4 5 3.4 8.2s-1.1 5.9-3.4 8.2c-2.3-2.3-3.4-5-3.4-8.2S9.7 6.1 12 3.8z"/></svg></span><span class="lb"><b>Portfolio</b><small>Your public page</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li></ul>
+<h2>Settings</h2><ul><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.8 7.2c0-1 .7-1.7 1.7-1.7h13c1 0 1.7.7 1.7 1.7v9.6c0 1-.7 1.7-1.7 1.7h-13c-1 0-1.7-.7-1.7-1.7z"/><path d="M4.4 6.8c2.6 2.3 5 4 7.6 5.6 2.6-1.6 5-3.3 7.6-5.6"/></svg></span><span class="lb"><b>Email</b><small>Gmail connected</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.1"/><path d="M12 3.9v16.2c4.4 0 8.1-3.6 8.1-8.1S16.4 3.9 12 3.9z" fill="currentColor"/></svg></span><span class="lb"><b>Appearance</b><small>Light, Persimmon</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li><li><a href="#"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.3" cy="14.6" r="4.1"/><path d="M11.3 11.7l7.6-7.5M16.2 6.8l2.3 2.3M14 9l1.9 1.9"/></svg></span><span class="lb"><b>Account</b><small>Password, AI allowance</small></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></a></li></ul>
+<button class="out"><span class="ii"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.2 4.6H7c-1 0-1.7.7-1.7 1.7v11.4c0 1 .7 1.7 1.7 1.7h7.2"/><path d="M10.4 12h9.4M16.6 8.6l3.3 3.4-3.3 3.4"/></svg></span>Sign out</button></nav></div><div class="pane"><section class="profile" aria-labelledby="pf-h"><a class="back" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 12.2c-4.9.3-9.6.2-14.4 0M10.3 6.3c-1.9 2-3.6 3.9-5.3 5.9 1.7 1.9 3.4 3.8 5.3 5.6"/></svg>Me</a>
+<header class="ph"><div><h1 id="pf-h">Profile</h1><p class="sub">Resumes start from what is here.</p></div>
+<div class="acts"><button class="btn btn-primary" data-primary>Edit profile</button><button class="btn btn-line">Fill from my resume</button></div></header>
+<div class="parts" role="tablist" aria-label="Profile parts"><button role="tab" aria-selected="true">About you</button><button role="tab" aria-selected="false">Target role</button><button role="tab" aria-selected="false">Experience <span class="cnt">4</span></button><button role="tab" aria-selected="false">Projects <span class="cnt">3</span></button><button role="tab" aria-selected="false">Education &amp; certifications</button><button role="tab" aria-selected="false">Skills <span class="cnt">24</span></button><button role="tab" aria-selected="false">Resume</button></div>
+<div class="card"><h2>About you</h2><dl class="facts">
+<div><dt>Name</dt><dd>Avery Lin</dd></div>
+<div><dt>Headline</dt><dd>Data engineer, 7 years in streaming pipelines</dd></div>
+<div><dt>Based in</dt><dd>Chicago, IL · open to remote</dd></div>
+<div><dt>Email</dt><dd>avery.lin@example.com</dd></div>
+<div class="wide"><dt>Links</dt><dd class="links"><a href="#">github.com/averylin-example</a><a href="#">avery.example.com</a></dd></div>
+</dl></div></section><section class="people" aria-labelledby="pp-h"><a class="back" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 12.2c-4.9.3-9.6.2-14.4 0M10.3 6.3c-1.9 2-3.6 3.9-5.3 5.9 1.7 1.9 3.4 3.8 5.3 5.6"/></svg>Me</a><header class="ph"><div><h1 id="pp-h">People</h1><p class="ov">18 AI messages left this month</p></div><div class="acts"><button class="btn btn-line add" aria-label="Add someone"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.2v13.6M5.2 12h13.6"/></svg><span>Add someone</span></button></div></header>
+<div class="parts" role="tablist" aria-label="People"><button role="tab" aria-selected="true">Contacts <span class="cnt">5</span></button><button role="tab" aria-selected="false">Find recruiters</button><button role="tab" aria-selected="false">Messages</button><button role="tab" aria-selected="false">Reminders <span class="cnt due">2</span></button></div>
+<div class="duecard"><div class="who"><span class="co" aria-hidden="true">PR</span><div><b>Follow up with Priya Raman</b><p>Contoso · sent 12 Dec, no answer yet</p></div></div><a class="btn btn-primary" href="#" data-primary>Write a message</a></div><div class="split"><ul class="clist" aria-label="Your contacts"><li><a href="#" aria-current="true"><span class="co t-peach" aria-hidden="true">PR</span><b>Priya Raman</b><small>Talent partner · Contoso</small><span class="tag t-butter">Due today</span></a></li><li><a href="#"><span class="co t-butter" aria-hidden="true">LH</span><b>Lena Hart</b><small>Agency recruiter · Tailspin Toys</small><span class="tag t-butter">Due today</span></a></li><li><a href="#"><span class="co t-sky" aria-hidden="true">MO</span><b>Marcus Ochoa</b><small>Eng. manager · Northwind Traders</small><span class="tag t-mint">Replied</span></a></li><li><a href="#"><span class="co t-mint" aria-hidden="true">DW</span><b>Dana Whitfield</b><small>Recruiter · Woodgrove Bank</small><span class="tag t-plain">Waiting</span></a></li><li><a href="#"><span class="co t-sky" aria-hidden="true">JB</span><b>Jonas Berg</b><small>Head of data · Fabrikam</small><span class="tag t-plain">Saved</span></a></li></ul><article class="cd" aria-labelledby="cd-h"><div class="cd-head"><span class="co t-peach" aria-hidden="true">PR</span><div><h2 id="cd-h">Priya Raman</h2><p>Talent partner at Contoso</p></div><a class="btn btn-line" href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.2 13.8c1.4 1.4 3.4 1.3 4.7 0l3-3c1.3-1.3 1.3-3.4 0-4.7s-3.4-1.3-4.7 0l-1 1M13.8 10.2c-1.4-1.4-3.4-1.3-4.7 0l-3 3c-1.3 1.3-1.3 3.4 0 4.7s3.4 1.3 4.7 0l1-1"/></svg>Their profile</a></div>
+<div class="cd-grid"><div><h3>Where it stands</h3><div class="stand">Waiting for their answer <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 5.8c2.1 2 4.2 4.1 6 6.2-1.8 2.1-3.9 4.2-6 6.2"/></svg></div></div>
+<div class="rem"><strong>Follow up today</strong>Senior data engineer role<br><a class="btn btn-primary" href="#" data-primary>Write a message</a></div>
+<div><h3>Messages</h3><p class="msg"><small>Sent 12 Dec</small>Thanks for Tuesday’s call…</p></div>
+<div><h3>Jobs</h3><p class="msg">Senior data engineer · Contoso</p></div></div></article></div></section></div></div></main>
+<nav class="bbar" aria-label="Places"><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12.2" r="4.3"/><path d="M12 3.1v2.3M12 18.8v2.2M3.2 12.1h2.3M18.6 12.3h2.2M5.7 5.8l1.6 1.6M16.8 16.9l1.5 1.5M5.8 18.3l1.6-1.6M16.7 7.4l1.6-1.6"/></svg>Today<span class="n">3</span></a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.1 8.6c0-1 .6-1.7 1.6-1.7h12.6c1 0 1.7.7 1.7 1.7v9.1c0 1-.7 1.6-1.7 1.6H5.7c-1 0-1.6-.6-1.6-1.6z"/><path d="M9 6.8V5.7c0-.8.5-1.3 1.3-1.3h3.4c.8 0 1.3.5 1.3 1.3v1.1M4.3 12.3c5.1 1.9 10.4 1.9 15.4 0"/></svg>Jobs</a><a href="#"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.6c4.6-1.4 9.4-1.4 14 0 .8 2.9.8 5.8 0 8.6-2.8.8-5.6 1.1-8.4.8l-4.3 3.5.4-3.9c-.7-.2-1.3-.3-1.7-.5-.8-2.8-.8-5.6 0-8.5z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></svg>Prepare</a><a href="#" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="3.9"/><path d="M4.4 20.4c1.4-3.9 4.3-5.8 7.6-5.8s6.3 1.9 7.7 5.8"/></svg>Me</a></nav>
+<script>(() => { const s = document.documentElement.dataset.screen; if (!s) return; document.querySelectorAll(".me > [class^=for-]").forEach(d => { if (d.className !== "for-" + s) d.remove(); else d.replaceWith(...d.childNodes); }); })();</script>
+</body></html>

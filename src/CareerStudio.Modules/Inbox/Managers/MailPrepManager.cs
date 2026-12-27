@@ -15,6 +15,17 @@ using Microsoft.Extensions.Logging;
 
 namespace CareerStudio.Modules.Inbox.Managers;
 
+/// <summary>The steps of preparing a reply, in order, as they are reported while it runs.</summary>
+public static class PrepareSteps
+{
+    public const string Job = "job";
+    public const string Match = "match";
+    public const string Tailoring = "tailoring";
+    public const string Reply = "reply";
+    public const string Draft = "draft";
+    public static readonly IReadOnlyList<string> All = [Job, Match, Tailoring, Reply, Draft];
+}
+
 /// <summary>
 /// Preparing a reply to a job requirement found in email (ADR 0039, addendum): the requirement becomes one of
 /// the person's jobs, their resume is tailored to it, a reply is written, and the reply is left in their own
@@ -42,14 +53,16 @@ public sealed class MailPrepManager(
     public static List<string> SafeChanges(IReadOnlyList<TailoringChangeDto> changes) =>
         changes.Where(c => c.Type is not (ChangeTypes.AddBullet or ChangeTypes.SuggestSkill) && !(c.Type == ChangeTypes.RemoveBullet && c.ForNewPoints)).Select(c => c.Id).ToList();
 
-    public async Task<JobLeadDto> PrepareAsync(Guid leadId, CancellationToken ct)
+    public async Task<JobLeadDto> PrepareAsync(Guid leadId, CancellationToken ct, IProgress<string>? progress = null)
     {
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to have replies prepared for you: it is free.");
         var notes = new List<string>();
 
+        progress?.Report(PrepareSteps.Job);
         // 1. It becomes one of the person's jobs (or already is).
         var positionId = (await mail.AddAsync(leadId, ct)).PositionId!.Value;
 
+        progress?.Report(PrepareSteps.Match);
         // 2. How the job compares with the profile, so the reply can say where the fit is. Not having it is not fatal.
         var position = await positions.GetAsync(positionId, ct);
         if (position.Analysis is null)
@@ -58,6 +71,7 @@ public sealed class MailPrepManager(
             catch (AppException e) { logger.LogInformation("A requirement was prepared without a match: {Code}", e.Code); }
         }
 
+        progress?.Report(PrepareSteps.Tailoring);
         // 3. The resume, tailored with the changes that need no answer. The rest waits for the person.
         var latest = await tailoring.LatestAsync(positionId, ct);
         if (latest?.TailoredResume is null)
@@ -86,6 +100,7 @@ public sealed class MailPrepManager(
             }
         }
 
+        progress?.Report(PrepareSteps.Reply);
         // 4. The reply, written from the recruiter's email and the person's own facts.
         var lead = await db.Set<JobLead>().FirstAsync(l => l.Id == leadId && l.UserId == currentUser.UserId, ct);
         var theirEmail = lead.Description.Length > ReplyAgent.MaxRecruiterEmail ? lead.Description[..ReplyAgent.MaxRecruiterEmail] : lead.Description;
@@ -93,6 +108,7 @@ public sealed class MailPrepManager(
         if (reply.ToFill.Count > 0) notes.Add($"Fill in before sending: {string.Join("; ", reply.ToFill)}. These are marked in [square brackets] in the reply.");
         notes.AddRange(reply.Warnings);
 
+        progress?.Report(PrepareSteps.Draft);
         // 5. The draft, in the person's own Gmail. If it cannot be made, the reply is still on the job's Reply tab.
         var settings = await intake.SettingsAsync(currentUser.UserId, ct);
         lead.DraftId = null;

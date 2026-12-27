@@ -23,8 +23,8 @@ export function PublishedCard({ contact, positionId, onSaved }: { contact: Publi
         </p>
         <p className="hint">
           Published on{" "}
-          <a href={contact.sourceUrl} target="_blank" rel="noopener noreferrer nofollow">
-            the job posting<span className="sr-only"> for {name} (opens in a new tab)</span>
+          <a href={contact.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label={`the job posting for ${name} (opens in a new tab)`}>
+            the job posting
           </a>{" "}
           · found {relativeDay(contact.firstSeenAt)} · still there {relativeDay(contact.lastVerifiedAt)}
           {contact.email && (
@@ -38,13 +38,13 @@ export function PublishedCard({ contact, positionId, onSaved }: { contact: Publi
       {contact.savedId ? (
         <span className="badge">Saved</span>
       ) : (
-        <button type="button" className="btn btn-sm" disabled={busy}
+        <button type="button" className="btn btn-sm" disabled={busy} aria-label={`Save ${name}`}
           onClick={() => {
             setBusy(true);
             setProblem(null);
             void api.saveContact({ contactId: contact.id, positionId }).then((r) => onSaved(r.data)).catch((e: unknown) => setProblem(describeError(e))).finally(() => setBusy(false));
           }}>
-          Save<span className="sr-only"> {name}</span>
+          Save
         </button>
       )}
       {problem && (

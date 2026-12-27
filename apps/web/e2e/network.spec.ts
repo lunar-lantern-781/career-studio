@@ -20,10 +20,15 @@ test.describe("Network", () => {
       await page.goto(PATH.today);
       await openPlace(page, "people");
       await expect(page).toHaveURL(AT.people);
-      await expect(page.getByRole("heading", { level: 1, name: "Network" })).toBeVisible();
-      await expect(page.getByRole("tablist", { name: "Network" }).getByRole("tab")).toHaveText([/^Contacts/, "Find recruiters", "Messages", "Reminders"]);
-      // With no one yet, the form to add someone is open; what is typed is checked where it is.
+      // (Changed on purpose, Sprint 04b story 4: the page is called People, as Me's index calls it.)
+      await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+      await expect(page.getByRole("tablist", { name: "People" }).getByRole("tab")).toHaveText([/^Contacts/, "Find recruiters", "Messages", "Reminders"]);
+      // With no one yet, the page says what to do and the form waits for its button (changed on purpose, Sprint 04b: eight fields were open before
+      // anyone asked for them); what is typed is checked where it is.
       const add = page.getByRole("region", { name: "Add someone" });
+      await expect(page.getByText("No one yet.")).toBeVisible();
+      await expect(add).toHaveCount(0);
+      await page.getByRole("button", { name: "Add someone" }).click();
       await add.getByLabel("Email").fill("not an address");
       await add.getByRole("button", { name: "Add" }).click();
       await expect(add.getByText("Give the person's name.")).toBeVisible();

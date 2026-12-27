@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { expectNoA11yViolations, pageReady } from "./helpers";
-import { PATH, AT, BACK, bar, barLink, backLink } from "./routes";
+import { PATH, AT, BACK, bar, barLink, backLink, meIndex, accountMenu } from "./routes";
 
 // Seven jobs across the stages: 1 saved and not tailored, 2 saved and tailored, 3 applied, 4 interviewing without
 // notes, 5 interviewing with notes, 6 offer, 7 closed.
@@ -68,11 +68,21 @@ test.describe("Home and navigation", () => {
 
     // The four places have no back arrow; every page one step below Me has one, back to Me.
     await expect(page.getByRole("link", { name: /^Back to / })).toHaveCount(0);
-    for (const path of [PATH.profile, PATH.people, PATH.resumes, PATH.portfolio, PATH.settingsEmail, PATH.appearance, PATH.settings]) {
+    // (Changed on purpose, Sprint 04b: on a wide screen the Me index beside the page replaces the arrow, so there the arrow is hidden and the
+    // index marks the page; the arrow back to Me is as strict as ever on a phone.)
+    const pages = [[PATH.profile, "Profile"], [PATH.people, "People"], [PATH.resumes, "Resumes"], [PATH.portfolio, "Portfolio"], [PATH.settingsEmail, "Email settings"], [PATH.appearance, "Appearance"], [PATH.settings, "Account"]] as const;
+    for (const [path, name] of pages) {
+      await page.goto(path);
+      await expect(backLink(page, BACK.me)).toBeHidden();
+      await expect(meIndex(page).getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [path] of pages) {
       await page.goto(path);
       await backLink(page, BACK.me).click();
       await expect(page).toHaveURL(AT.me);
     }
+    await page.setViewportSize({ width: 1360, height: 900 });
     // (The logo leads to Today from anywhere too: kept as a check of its own, below.)
     await page.goto(PATH.today);
     // There is no "Home" among the places: the logo goes there, as a site's logo does.
@@ -90,25 +100,57 @@ test.describe("Home and navigation", () => {
     await expect(home).toHaveAttribute("aria-current", "page");
     expect(await home.evaluate((el) => { const c = getComputedStyle(el); return [c.textDecorationLine, c.borderTopStyle, c.backgroundColor, c.cursor]; })).toEqual(["none", "none", "rgba(0, 0, 0, 0)", "pointer"]);
     await expect(page.getByRole("button", { name: "Settings" })).toHaveCount(0); // the theme switch is Me > Appearance now
-    // The person's own menu, under the icon at the right of the bar: who is signed in, their profile, and the way out.
+    // The person's own menu, under the icon at the right of the bar: who is signed in, what Me holds (the names of Me's index), and the way out.
     const side = page.getByRole("banner");
     const account = side.getByRole("button", { name: "Your account" });
     await expect(account).toHaveAttribute("aria-expanded", "false");
     await expect(side.getByRole("button", { name: "Sign out" })).toHaveCount(0); // not until it is opened
     await account.click();
+    await expect(page).toHaveURL(AT.today); // pressing the icon never navigates
+    await expect(account).toHaveAttribute("aria-expanded", "true");
     await expect(side.getByText("Signed in as")).toBeVisible();
     await expect(side.getByText(/^[^@\s]+@[^@\s]+$/)).toBeVisible();
-    await expect(side.getByRole("link", { name: "My profile" })).toHaveAttribute("href", PATH.profile);
+    const menu = accountMenu(page);
+    await expect(menu.getByRole("link")).toHaveText(["Profile", "Resumes", "People", "Portfolio", "Job emails", "Email settings", "Appearance", "Account", "All of Me"]);
+    await expect(menu.getByRole("link", { name: "Profile", exact: true })).toHaveAttribute("href", PATH.profile);
     // Resumes are one click away from the same menu (owner's request, Sprint 01).
-    await expect(side.getByRole("link", { name: "My resumes" })).toHaveAttribute("href", PATH.resumes);
-    await expect(side.getByRole("link", { name: "People" })).toHaveAttribute("href", PATH.people);
-    await expect(side.getByRole("link", { name: "All of Me" })).toHaveAttribute("href", PATH.me);
+    await expect(menu.getByRole("link", { name: "Resumes", exact: true })).toHaveAttribute("href", PATH.resumes);
+    await expect(menu.getByRole("link", { name: "People", exact: true })).toHaveAttribute("href", PATH.people);
+    await expect(menu.getByRole("link", { name: "Portfolio", exact: true })).toHaveAttribute("href", PATH.portfolio);
+    await expect(menu.getByRole("link", { name: "Job emails", exact: true })).toHaveAttribute("href", "/jobs#email");
+    await expect(menu.getByRole("link", { name: "Email settings", exact: true })).toHaveAttribute("href", PATH.settingsEmail);
+    await expect(menu.getByRole("link", { name: "Appearance", exact: true })).toHaveAttribute("href", PATH.appearance);
+    await expect(menu.getByRole("link", { name: "Account", exact: true })).toHaveAttribute("href", PATH.settings);
+    await expect(menu.getByRole("link", { name: "All of Me" })).toHaveAttribute("href", PATH.me);
     await expect(side.getByRole("button", { name: "Sign out" })).toBeVisible();
-    await expectNoA11yViolations(page);
+    await expectNoA11yViolations(page); // the menu is open
+    // It stays inside the window.
+    const panel = (await menu.boundingBox())!;
+    expect(panel.x).toBeGreaterThanOrEqual(0);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(1360);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(900);
     // Escape closes it and gives the keyboard back to the button.
     await page.keyboard.press("Escape");
     await expect(account).toBeFocused();
-    await expect(side.getByRole("link", { name: "My profile" })).toHaveCount(0);
+    await expect(account).toHaveAttribute("aria-expanded", "false");
+    await expect(side.getByRole("link", { name: "Profile", exact: true })).toHaveCount(0);
+    // A press outside closes it too, and the page does not change.
+    await account.click();
+    await expect(menu).toBeVisible();
+    await page.getByRole("heading", { level: 1 }).click();
+    await expect(menu).toHaveCount(0);
+    await expect(page).toHaveURL(AT.today);
+    // Keyboard: the button opens it, a link in it is reached and chosen, and the menu closes on that page, which shows the current item.
+    await account.focus();
+    await page.keyboard.press("Enter");
+    await menu.getByRole("link", { name: "People", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(AT.people);
+    await expect(menu).toHaveCount(0);
+    await account.click();
+    await expect(menu.getByRole("link", { name: "People", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
+    await page.goto(PATH.today);
     // (Changed with the new Home: the four tiles repeated the top navigation and are gone; so is the base resume card, which
     // is on Profile and Resumes.)
     await expect(page.getByRole("navigation", { name: "Where to go" })).toHaveCount(0);
@@ -161,7 +203,7 @@ test.describe("Home and navigation", () => {
     await expect(found.nth(0)).toContainText("Fabrikam · Austin, TX · Posted today");
     await expect(found.nth(0)).toContainText("Names your skills: C#, Azure");
     await expect(found.nth(1)).toContainText("Fabrikam · Remote");
-    await expect(fresh.getByRole("link", { name: "See all 9 in Find jobs" })).toHaveAttribute("href", PATH.findJobs);
+    await expect(fresh.getByRole("link", { name: "See all 9 in Search jobs" })).toHaveAttribute("href", PATH.findJobs);
     await expect(fresh.getByRole("button", { name: "Check today's jobs" })).toHaveCount(0);
     await expect(filled).toHaveCount(1); // still the one: other buttons here are plain while something waits for the person
     if (process.env.LOOK_SHOTS) {
@@ -199,7 +241,7 @@ test.describe("Home and navigation", () => {
     for (const link of await nav.getByRole("link").all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     // Me is the fourth place; the person's menu is for a wide screen, and Me has the way out.
     await expect(barLink(page, "me")).toBeVisible();
-    await expect(side.getByRole("button", { name: "Your account" })).toHaveCount(0);
+    await expect(side.getByRole("button", { name: "Your account" })).toBeHidden();
     await barLink(page, "me").click();
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
     await page.goBack();

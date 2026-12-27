@@ -301,7 +301,7 @@ export function TailoringReview({ tailoring, selected, answered = [], onToggle, 
             <span className="rv-count">{count(wording)}</span>
             <Bulk changes={wording} what="wording changes" />
           </div>
-          <p className="rv-note">The same facts, reworded or reordered for this job. Open one to compare it with what your resume says now.</p>
+          <p className="rv-note">The same facts, reworded for this job. Open one to compare.</p>
           {groups.wording.map((group) => (
             <div className="rv-group" key={group.where}>
               <div className="rv-subhead">

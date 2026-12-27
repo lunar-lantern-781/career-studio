@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export type TabItem = { id: string; label: ReactNode; note?: ReactNode; disabled?: boolean };
 
@@ -54,26 +54,58 @@ export function Tabs({ label, tabs, value, onChange, tabPrefix, panelPrefix, tab
   const list = useRef<HTMLDivElement>(null);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   const [more, setMore] = useState({ start: false, end: false });
+  // A strip that does not fit wraps onto a second row, so every tab can be seen: nothing is cut off with only a fade to say there is more.
+  const [overflowed, setOverflowed] = useState(false);
 
   const measure = useCallback(() => {
     const el = list.current;
     if (!el) return;
+    if (!wrap && el.scrollWidth > el.clientWidth + 2) setOverflowed(true);
     const start = el.scrollLeft > 2;
     const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
     setMore((m) => (m.start === start && m.end === end ? m : { start, end }));
-  }, []);
+  }, [wrap]);
+
+  // Unwrapped to try a new width: measured before the screen is drawn, so a strip that still does not fit never shows as cut off.
+  // Just wrapped: measured too, so the "more this way" fade goes, as nothing is out of view any more.
+  useLayoutEffect(() => {
+    measure();
+  }, [overflowed, measure]);
 
   useEffect(() => {
     measure();
-    window.addEventListener("resize", measure);
+    // Only a new width can change what fits. A phone's address bar changes the height alone, many times: the strip keeps its rows then.
+    let width = window.innerWidth;
+    const resized = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      setOverflowed(false); // measured again by the layout effect above
+      measure(); // for a strip that was not wrapped, which draws nothing new
+    };
+    window.addEventListener("resize", resized);
     // A label that grows (a count arriving) can push the strip past its width without any resize of the window.
-    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    // Measured again only when a width changed: a strip that wraps changes its height, and measuring on that would undo the wrap.
+    const widths = new Map<Element, number>();
+    const watch =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            let changed = false;
+            for (const e of entries) {
+              const w = Math.round(e.contentRect.width);
+              if (widths.get(e.target) !== w) {
+                widths.set(e.target, w);
+                changed = true;
+              }
+            }
+            if (changed) measure();
+          });
     if (list.current) {
       watch?.observe(list.current);
       for (const child of Array.from(list.current.children)) watch?.observe(child);
     }
     return () => {
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", resized);
       watch?.disconnect();
     };
   }, [measure, tabs.length]);
@@ -93,7 +125,7 @@ export function Tabs({ label, tabs, value, onChange, tabPrefix, panelPrefix, tab
   const onKeyDown = useTabKeys(tabs, value, onChange, (id) => buttons.current[id]?.focus());
 
   return (
-    <div className={["tabs-strip", wrap ? "is-wrap" : "", className ?? ""].filter(Boolean).join(" ")} data-more-start={more.start} data-more-end={more.end}>
+    <div className={["tabs-strip", wrap || overflowed ? "is-wrap" : "", className ?? ""].filter(Boolean).join(" ")} data-more-start={more.start} data-more-end={more.end}>
       <div ref={list} role="tablist" aria-label={label} onKeyDown={onKeyDown} onScroll={measure}>
         {tabs.map((t) => (
           <button

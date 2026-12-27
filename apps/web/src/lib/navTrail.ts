@@ -60,7 +60,7 @@ export function labelFor(path: string): string | null {
   const fixed: Record<string, string> = {
     "/today": "Today",
     "/jobs": "Jobs",
-    "/jobs/search": "Find jobs",
+    "/jobs/search": "Search jobs",
     "/me": "Me",
     "/me/people": "People",
     "/me/resumes": "Resumes",

@@ -69,7 +69,7 @@ test.describe("Job sources", () => {
     await page.reload();
     await expect(tabs.getByRole("tab", { name: "Job sources" })).toHaveAttribute("aria-selected", "true");
     const section = page.getByRole("region", { name: "Job sources: employers’ own boards" });
-    await expect(section.getByText("Not shown in Find jobs yet")).toBeVisible();
+    await expect(section.getByText("Not shown in Search jobs yet")).toBeVisible();
     await expect(section.getByRole("button", { name: "Read the boards now" })).toBeDisabled();
 
     // The proposed boards arrive switched off: nothing is read until the owner says which.

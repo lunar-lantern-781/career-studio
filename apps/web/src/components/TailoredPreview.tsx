@@ -216,6 +216,10 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
 
   return (
     <div className="tp" ref={root}>
+      {/* The main action first: Download (it saves any change first) is in view on a phone as soon as the resume is made. */}
+      <div className="tp-download">
+        <DownloadControl resumeId={resumeId} announce={announce} before={save} revision={revision} plain />
+      </div>
       <div className="tp-bar">
         <div>
           <h3 id="tp-heading">Check it before you download</h3>
@@ -255,9 +259,6 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
         </div>
       )}
 
-      <div className="tp-download">
-        <DownloadControl resumeId={resumeId} announce={announce} before={save} revision={revision} plain />
-      </div>
 
 
       <Segmented

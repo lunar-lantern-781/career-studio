@@ -48,3 +48,12 @@ public sealed class UnreadableFileException(string message) : AppException(422, 
 
 /// <summary>A sign-in or account request that was refused: wrong credentials (401), locked (429), closed (403).</summary>
 public sealed class AccountException(int status, string code, string message) : AppException(status, code, message);
+
+/// <summary>Too many sends: the API answers 429 with a Retry-After header of <see cref="RetryAfterSeconds"/>.</summary>
+public sealed class SendLimitException(int retryAfterSeconds, string message) : AppException(429, "send_limit_reached", message)
+{
+    public int RetryAfterSeconds { get; } = retryAfterSeconds;
+}
+
+/// <summary>A failure on the far side of something the person asked for (502): the message says what to do next.</summary>
+public sealed class UpstreamFailedException(string code, string message) : AppException(502, code, message);

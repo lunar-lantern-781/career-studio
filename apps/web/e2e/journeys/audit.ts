@@ -5,8 +5,8 @@ import * as fs from "node:fs";
 import { headers, proposal } from "./ux";
 
 export { headers };
-const SHOTS = "../../.squadwright/sprints/sprint-04/shots/audit";
-const OUT = "../../.squadwright/tmp/ux4";
+const SHOTS = "../../.squadwright/sprints/sprint-04b/shots/audit";
+const OUT = "../../.squadwright/tmp/ux4b";
 
 export type Mark = { flow: string; step: string; url: string; h1: string; backs: { label: string; href: string | null }[]; clicks: number; keys: number; pages: number; note?: string };
 
@@ -164,4 +164,22 @@ export async function standInEmailJobPage(page: Page, id: string) {
   });
   await page.route(`**/api/v1/positions/${id}/reply`, (route) => (route.request().method() === "GET" ? route.fulfill(json({ recruiterEmail: null, reply, sourceEmail: email })) : route.fallback()));
   await page.route(`**/api/v1/positions/${id}/tailoring`, (route) => (route.request().method() === "GET" ? route.fulfill(json({ tailoring: { id: "00000000-0000-7000-8000-00000000f100", status: "applied", method: "basic", model: null, createdAt: new Date().toISOString(), changes: [], droppedCount: 0, tailoredResume: { id: "00000000-0000-7000-8000-00000000f001", name: "Avery Example, tailored for Fabrikam" }, warnings: [] }, aiEnabled: false })) : route.fallback()));
+}
+
+/**
+ * Sprint 04b: the send-preview and the send of a reply, stood in for with the same shapes as e2e/send-reply.spec.ts. With sending on the preview says
+ * canSend and the send is answered "sent" by a fake sender (nothing can reach Gmail); with sending off the preview carries the blocker `sending_off`, as
+ * the host answers when sending is not switched on. Every POST to /reply/send is recorded.
+ */
+export async function standInSend(page: Page, id: string, sendingOn: boolean, over: object = {}) {
+  const posts: unknown[] = [];
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const preview = { to: "dana@fabrikam.example", from: "avery@example.test", subject: "Re: Platform Engineer at Fabrikam", body: "Hello Dana,\n\nThank you. I am available this week.\n\nBest regards,\nAvery", attachmentName: "Avery-Example-Fabrikam.docx", warnings: [], replyToCheck: null, canSend: true, blocker: null, blockerMessage: null, previewToken: "tok-ux", unresolved: null, replySent: null, earlierSends: [], draftMayRemain: false };
+  await page.route(`**/api/v1/positions/${id}/reply/send-preview`, (route) => route.fulfill(json(sendingOn ? { ...preview, ...over } : { ...preview, canSend: false, blocker: "sending_off", blockerMessage: "Sending is not switched on.", previewToken: null })));
+  await page.route(`**/api/v1/positions/${id}/reply/send`, (route) => {
+    const b = route.request().postDataJSON() as { clientKey: string };
+    posts.push(b);
+    return route.fulfill(json({ status: "sent", to: preview.to, subject: preview.subject, attachmentName: preview.attachmentName, sentAt: new Date().toISOString(), clientKey: b.clientKey }));
+  });
+  return posts;
 }

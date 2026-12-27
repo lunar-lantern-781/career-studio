@@ -89,6 +89,8 @@ export function ResumeView() {
   if (editing && etag)
     return (
       <AppShell>
+        {/* The editor keeps the full width (no Me index beside it): the arrow leads back to Resumes. */}
+        <BackLink href="/me/resumes" to="Resumes" origin="none" />
         <div className="page-head">
           <div>
             <h1>Edit resume</h1>

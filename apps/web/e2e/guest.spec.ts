@@ -304,7 +304,7 @@ test.describe("A free try without an account", () => {
     await expect(nav.getByRole("link")).toHaveText(["Today", "Jobs", "Prepare"]); // (Sprint 04: the four places; a visitor has no Me)
     await barLink(page, "jobs").click(); // for a visitor, Jobs is the search preview
     await expect(page).toHaveURL(AT.findJobs);
-    await expect(page.getByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Search jobs" })).toBeVisible();
     const preview = page.getByRole("region", { name: "Look at real jobs, no account needed" });
     await preview.getByRole("button", { name: "Show me jobs" }).click();
     await expect(preview.getByRole("alert")).toHaveText("Type a job title or a skill first.");
