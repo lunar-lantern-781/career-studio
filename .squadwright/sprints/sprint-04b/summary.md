@@ -9,6 +9,8 @@
 - UX gate: 309 checks, 3 over, accepted by the owner until Sprint 05 (`decisions.md`, 2026-12-26).
 - Code review and security review: release yes, with sending off.
 
+**Checks on the version combined with main (2026-12-26):** browser 537 passed; Vitest 461 passed, 116 skipped as before; server 728 unit and 352 integration passed; types clean.
+
 **Data:** two add-only migrations, `AddReplySends` and `AddReplySendReview`.
 
 **Open**
