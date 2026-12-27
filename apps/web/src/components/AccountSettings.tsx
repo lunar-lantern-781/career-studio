@@ -197,7 +197,7 @@ export function AccountSettings() {
         <h3>Delete this account</h3>
         <p className="muted">
           Removes your profile, every resume and its versions, your jobs with their tailoring and replies, your lesson progress and anything
-          found in your email, for good. It cannot be undone.
+          found in your email, and the records of replies sent from here, for good. It cannot be undone.
         </p>
         <div>
           <button
@@ -219,7 +219,7 @@ export function AccountSettings() {
           <div className="dialog-body">
             <p>
               Everything kept for <strong>{session.email}</strong> will be removed for good: your profile, resumes, jobs, lesson progress and
-              anything found in your email. This cannot be undone. Download any resume you want to keep first.
+              anything found in your email, and the records of replies sent from here. This cannot be undone. Download any resume you want to keep first.
             </p>
             <div className="field">
               <label htmlFor="account-delete-password">Your password, to confirm</label>

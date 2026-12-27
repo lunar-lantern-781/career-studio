@@ -77,4 +77,147 @@
 .find-kinds .find-tab-count {
   margin-left: var(--s-1);
 }
+
+/* Send the reply (Sprint 04b, story 2): the recipient as text, one confirm line, 44px targets on a phone. */
+.reply-send {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+}
+.reply-to-fixed {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.reply-to-label {
+  color: var(--text-2);
+  font-weight: 650;
+  margin-right: var(--s-2);
+}
+.reply-send-actions,
+.reply-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.reply-confirm {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.reply-confirm p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.reply-sent {
+  display: grid;
+  gap: var(--s-2);
+  margin-top: var(--s-3);
+}
+.reply-sent p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .reply-send .btn {
+    min-height: 44px;
+  }
+}
+
+/* The one Jobs list (Sprint 04b, story 3): filters, rows, the red dot, Undo line, progress, load more. 44px targets on a phone. */
+.jobs-all {
+  display: grid;
+  gap: var(--s-3);
+}
+.job-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.jobs-all .chip {
+  min-height: 32px;
+}
+.job-count {
+  color: var(--text-2);
+  font-weight: 650;
+}
+.job-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--s-2);
+  border-radius: var(--r-pill);
+  background: var(--danger);
+  vertical-align: baseline;
+}
+.job-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.job-said {
+  display: grid;
+  gap: var(--s-2);
+}
+.job-said:empty {
+  display: none;
+}
+.job-said p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.job-progress {
+  grid-column: 1 / -1;
+  flex-basis: 100%;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.jobs-layout .resume-row > .job-progress {
+  grid-column: 2;
+}
+.job-progress p {
+  margin: 0;
+}
+.job-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.job-more p {
+  margin: 0;
+}
+.jobs-sheet-tabs {
+  margin-bottom: var(--s-3);
+}
+.sheet-search {
+  display: grid;
+  align-content: start;
+}
+.sheet-search > :not(.jobs-panel-head) {
+  margin-inline: var(--s-4);
+}
+@media (max-width: 760px) {
+  .jobs-all .chip,
+  .jobs-all .btn,
+  .jobs-all .input.stage-select,
+  .jobs-all .job-open,
+  .jobs-all .row-main {
+    min-height: 44px;
+  }
+  .jobs-all .chip {
+    padding-inline: var(--s-4);
+  }
+}
 }

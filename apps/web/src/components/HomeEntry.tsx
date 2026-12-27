@@ -160,19 +160,16 @@ function Landing() {
         {/* How it works, straight after the promise: three steps, in the order they happen. */}
         <section className="landing-steps" aria-label="How it works">
           <div className="card">
-            <span className="landing-step-number" aria-hidden="true">1</span>
             <Icon name="paste" size={26} className="dh-step-icon" />
             <h2>1. Paste the job</h2>
             <p className="muted">The title and the full description, as the employer wrote them.</p>
           </div>
           <div className="card">
-            <span className="landing-step-number" aria-hidden="true">2</span>
             <Icon name="upload" size={26} className="dh-step-icon" />
             <h2>2. Upload your resume</h2>
             <p className="muted">A Word document or a PDF. Word is best: a Word file can keep its own look, and otherwise a clean, ATS-friendly layout is used.</p>
           </div>
           <div className="card">
-            <span className="landing-step-number" aria-hidden="true">3</span>
             <Icon name="download" size={26} className="dh-step-icon" />
             <h2>3. Download it tailored</h2>
             <p className="muted">Reworded and reordered for that job. Every change is shown to you.</p>
@@ -204,7 +201,7 @@ function Landing() {
             <Link href="/jobs/search" className="card landing-look-card">
               <strong>See real jobs for your role</strong>
               <span className="muted">Type a job title or a skill and see the newest listings from the public job sites. You can also get a start on preparing for an interview.</span>
-              <span className="link-go">Open Find jobs</span>
+              <span className="link-go">Open Search jobs</span>
             </Link>
             <Link href="/prepare/learn" className="card landing-look-card">
               <strong>Read a lesson</strong>

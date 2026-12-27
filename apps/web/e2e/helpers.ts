@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { crc32, inflateRawSync } from "node:zlib";
 
 export const unique = (label: string) => `${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -26,11 +26,14 @@ export async function pageReady(page: Page) {
 }
 
 /** WCAG 2.x A/AA automated checks. Fails on any violation. */
-export async function expectNoA11yViolations(page: Page) {
+export async function expectNoA11yViolations(page: Page, opts: { exclude?: string } = {}) {
   // Where the pointer last rested would start hover transitions (and tints) under the measurement: move it away, and
   // take movement out of the page, before anything is measured.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.mouse.move(0, 0);
+  // While a page is replaced by the next, the document can have no title for a moment (found with visitor-try.spec "a failed AI call", under load:
+  // axe's document-title). A page that never gets one still fails here, and axe still checks the title rule below.
+  await expect(page).toHaveTitle(/\S/);
   // Entrance animations fade content in; measure contrast only once they have finished.
   await page.evaluate(() =>
     Promise.all(
@@ -40,7 +43,16 @@ export async function expectNoA11yViolations(page: Page) {
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const scan = () => {
+    const axe = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]);
+    return (opts.exclude ? axe.exclude(opts.exclude) : axe).analyze();
+  };
+  let results = await scan();
+  // A page that replaces another has no <title> for a moment: wait for one and look again. A page that never gets a title still fails.
+  if (results.violations.some((v) => v.id === "document-title")) {
+    await expect(page).toHaveTitle(/\S/);
+    results = await scan();
+  }
   const summary = results.violations.map((v) => `${v.id}: ${v.help} → ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
   expect(summary).toEqual([]);
 }
@@ -166,4 +178,99 @@ export async function seedBaseResume(request: APIRequestContext) {
   };
   const r = await request.post("/api/v1/profile/base-resume", { headers: { "X-CareerStudio-Client": "web" }, data: { content } });
   expect(r.ok(), `base resume: ${r.status()}`).toBeTruthy();
+}
+
+// ---- Fold and word budgets (Sprint 04b, story 4) ----
+export const PHONE = { width: 390, height: 844 } as const;
+export const DESKTOP = { width: 1440, height: 900 } as const;
+/** The most words a screen shows above the fold (the UX budget; the bar and the page title count). */
+export const WORD_BUDGET = 120;
+
+/** Waits for entrance animations to end, so what is measured is where things settle. */
+export async function settled(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+}
+
+/** The words visible in the first screen, counted as the UX gate counts them (hidden, closed-disclosure and off-screen text is not counted). */
+export async function wordsAboveFold(page: Page, parts?: string[]): Promise<number> {
+  await settled(page);
+  const found = await page.evaluate(() => {
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    let words = 0;
+    const segments: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(el.tagName)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+      if (el.closest("[hidden],[aria-hidden='true'],details:not([open]) > :not(summary)")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.top >= vh || r.bottom <= 0 || r.left >= vw || r.right <= 0) continue;
+      const count = (n.textContent ?? "").trim().split(/\s+/).filter(Boolean).length;
+      words += count;
+      segments.push(`${count}: ${(n.textContent ?? "").trim().slice(0, 50)}`);
+    }
+    return { words, segments };
+  });
+  parts?.push(...found.segments);
+  return found.words;
+}
+
+/** Whether the control is fully inside the first screen and not covered (on a phone the bar along the bottom can sit over it). */
+export async function inFirstScreen(page: Page, target: Locator): Promise<boolean> {
+  // Any one of the matches counts (a result has its action in two places; the page may already be scrolled to the one that is shown).
+  return target.evaluateAll((all) =>
+    all.some((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth) return false;
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!top && (top === e || e.contains(top) || top.contains(e));
+    }),
+  );
+}
+
+/** The screen's main action is in the first screen, and the screen is within the word budget. `what` names the screen in a failure. */
+export async function expectFoldAndWords(page: Page, what: string, main: Locator, budget = WORD_BUDGET) {
+  await expect(main.first(), `${what}: the main action is shown`).toBeVisible();
+  await settled(page);
+  const words = await wordsAboveFold(page);
+  const viewport = page.viewportSize();
+  if (process.env.MEASURE_LOG) (await import("node:fs")).appendFileSync(process.env.MEASURE_LOG, `${what} @${viewport?.width}x${viewport?.height}: ${words} words\n`);
+  const soft = process.env.SOFT ? expect.soft : expect;
+  soft(await inFirstScreen(page, main), `${what}: main action above the fold at ${viewport?.width}x${viewport?.height}`).toBe(true);
+  // The gate counts words at 390x844 only; a wide screen shows more of the page, so it is held to the fold, not to the count.
+  if ((viewport?.width ?? 0) < 800) soft(words, `${what}: words above the fold at ${viewport?.width}x${viewport?.height}`).toBeLessThanOrEqual(budget);
+}
+
+/** The visible input, select and textarea fields in the page's main area. */
+export async function fieldCount(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const root = document.querySelector("main") ?? document.body;
+    return [...root.querySelectorAll("input,select,textarea")].filter((e) => {
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && (e as HTMLInputElement).type !== "hidden";
+    }).length;
+  });
+}
+
+/** Every visible link, button and field in `scope` is at least 44 by 44 CSS pixels (phone targets). Inline text links are left out. */
+export async function expectTargets44(scope: Locator, what: string) {
+  const small = await scope.evaluate((root) =>
+    [...root.querySelectorAll("button,input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea,a.btn,[role=tab]")]
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        const cs = getComputedStyle(e);
+        return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+      })
+      .map((e) => ({ e, r: e.getBoundingClientRect() }))
+      .filter(({ r }) => r.height < 43.5 || r.width < 43.5)
+      .map(({ e, r }) => `${e.tagName.toLowerCase()} "${(e.textContent || (e as HTMLInputElement).name || e.id).trim().slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`),
+  );
+  expect(small, `${what}: targets under 44px`).toEqual([]);
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, api, describeError, type JobPreview, type JobPreviewDetail } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
-import { leaveHandoff } from "@/lib/jobSearch";
+import { PEEK, leaveHandoff, peek } from "@/lib/jobSearch";
 import { Says } from "./Says";
 import { useSession } from "./Session";
 
@@ -29,7 +29,17 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
   const [opening, setOpening] = useState<string | null>(null);
   const [openProblem, setOpenProblem] = useState<{ id: string; text: string } | null>(null);
   const [opensLeft, setOpensLeft] = useState(0);
+  const [wholeFor, setWholeFor] = useState<string | null>(null);
   const typed = query.trim();
+  // A listing that was just opened brings its actions into the first screen (its description can be long): the card goes to the top
+  // when the main action would otherwise be below the fold or under the bar along the bottom of a phone.
+  useEffect(() => {
+    if (!shown) return;
+    const card = document.getElementById(`landing-job-${shown}`)?.closest("li");
+    const action = card?.querySelector<HTMLElement>(".reply-actions .btn-primary");
+    if (!card || !action) return;
+    if (action.getBoundingClientRect().bottom > window.innerHeight - 110) card.scrollIntoView({ block: "start" });
+  }, [shown, details]);
   const canTry = session?.guest === true || session?.guestsAllowed === true || session?.signedIn === true;
 
   const search = async () => {
@@ -118,7 +128,7 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
             }}
           />
         </div>
-        <button type="button" className="btn btn-primary" onClick={search} disabled={busy} aria-busy={busy}>
+        <button type="button" className={jobs ? "btn" : "btn btn-primary"} onClick={search} disabled={busy} aria-busy={busy}>
           {busy ? "Searching…" : "Show me jobs"}
         </button>
       </div>
@@ -138,7 +148,7 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
           <p className="hint">
             Showing {items.length} of {jobs.data.total} posted in the past week for “{jobs.for}”.{" "}
             {opensLeft > 0
-              ? `Choose any ${countWord(opensLeft)} to open in full${anyOpened ? " as well" : ""}: the description, where it was posted, and a resume tailored to it.`
+              ? `Choose any ${countWord(opensLeft)} to open in full${anyOpened ? " as well" : ""}.`
               : "You have opened the jobs a free try includes. Create an account to open the rest: it is free."}
           </p>
         )}
@@ -196,9 +206,6 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
                   <div id={`landing-job-${job.id}`} className="landing-job-more" hidden={!open}>
                     {detail && open && (
                       <>
-                        <div className="landing-job-text" tabIndex={0} role="group" aria-label={`Description of ${detail.title}`}>
-                          {detail.description}
-                        </div>
                         <div className="reply-actions">
                           <button type="button" className="btn btn-primary" onClick={() => tailor(detail)}>
                             Tailor my resume to this job
@@ -210,10 +217,18 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
                           )}
                           {detail.applyUrl && (
                             <a className="btn" href={detail.applyUrl} target="_blank" rel="noopener noreferrer nofollow">
-                              See the original posting<span className="sr-only"> for {detail.title} (opens in a new tab)</span>
+                              See the original posting<span className="sr-only"> (opens in a new tab)</span>
                             </a>
                           )}
                         </div>
+                        <div className="landing-job-text" tabIndex={0} role="group" aria-label={`Description of ${detail.title}`}>
+                          {wholeFor === job.id ? detail.description : peek(detail.description)}
+                        </div>
+                        {wholeFor !== job.id && detail.description.length > PEEK && (
+                          <button type="button" className="btn btn-sm btn-quiet" onClick={() => setWholeFor(job.id)}>
+                            Read the whole description
+                          </button>
+                        )}
                       </>
                     )}
                   </div>
@@ -224,10 +239,10 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
           <div className="notice">
             <div>
               <strong>With a free account</strong>
-              <p>See all {jobs.data.total}, ordered by how well each fits your skills, open any of them, and get a resume tailored to it.</p>
+              <p>See all {jobs.data.total}, best fit first, and open any.</p>
             </div>
             <div className="actions">
-              <Link className="btn btn-sm btn-primary" href="/signup">
+              <Link className="btn btn-sm" href="/signup">
                 Create an account
               </Link>
               <Link className="btn btn-sm" href="/signin">
@@ -237,7 +252,7 @@ export function JobsPreview({ query, onPrepare }: { query: string; onPrepare?: (
           </div>
         </>
       )}
-      {!jobs && !problem && <p className="hint">A short preview of real listings. A free try has two searches a day, and opens two of the jobs in full.</p>}
+      {!jobs && !problem && <p className="hint">A free try has two searches a day, and opens two jobs in full.</p>}
     </>
   );
 }

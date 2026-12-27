@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { freshSaved, tailorFromListing } from "@/lib/tailorListing";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
 import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, type JobType, JOB_TYPES, postingOf } from "@/lib/jobSearch";
@@ -43,7 +43,8 @@ const EMPTY: JobSearchForm = { keywords: "", skills: "", location: "", remote: f
  * for each listing a way straight into tailoring a resume for it. Listings come from a service outside the
  * app and are shown as plain text.
  */
-export function FindJobs() {
+/** `embedded` is the search inside the Jobs sheet: no page shell and no page heading (the sheet has its own). */
+export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
   const router = useRouter();
   const [form, setForm] = useState<JobSearchForm>(EMPTY);
   const [problems, setProblems] = useState<SearchProblems>({});
@@ -103,7 +104,8 @@ export function FindJobs() {
       if (!r.data.configured) return setState({ kind: "unavailable" });
       setLeft(r.data.searchesLeftToday);
       setState({ kind: "results", found: r.data });
-      setSaid(r.data.items.length === 0 ? "No jobs found." : `${r.data.items.length} ${r.data.items.length === 1 ? "job" : "jobs"} found.`);
+      // With jobs found, focus moves to the "N jobs" heading, which says the same; the status speaks only when there is nothing to focus.
+      setSaid(r.data.items.length === 0 ? "No jobs found." : "");
       focusResults.current = focus;
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -242,15 +244,98 @@ export function FindJobs() {
   const shown = results ? sortListings(results.items.filter((job) => inTab(job, tab)), order) : [];
   const busy = state.kind === "searching" || state.kind === "starting";
 
-  return (
-    <AppShell>
-      <JobsNav />
-      <div className="page-head">
-        <div>
-          <h1>Find jobs</h1>
-          <p className="muted">The latest listings from the public job sites, compared with the skills in your profile. Pick one and tailor your resume to it.</p>
-        </div>
+  // The sort, the kind and the source: in the results on a wide screen, behind one "Sort and filter" on a phone (every one of them is still there).
+  const sortEl =
+    results && results.skillsCompared > 0 && results.items.length > 1 ? (
+      <div className="find-sort">
+        <label htmlFor="find-sort">Sort by</label>
+        <select id="find-sort" className="input" value={order} onChange={(e) => setOrder(e.target.value as ListingOrder)}>
+          <option value="recent">Most recent</option>
+          <option value="skills">Best match for my skills</option>
+        </select>
       </div>
+    ) : null;
+  const countEl = results ? (
+    <p className="hint find-count">
+      {results.fromKept && results.fetchedAt ? `Fetched ${postedAgo(results.fetchedAt)}. ` : ""}
+      {left !== null && `${left} new ${left === 1 ? "search" : "searches"} left today.`}
+    </p>
+  ) : null;
+  const kindsEl = results ? (
+    <div className="find-kinds">
+      <p className="small-h" aria-hidden="true">
+        Kind of job
+      </p>
+      {phone ? (
+        <select className="input find-kind-select" aria-label="Kind of job" value={kind} onChange={(e) => chooseKind(e.target.value as JobType)}>
+          {JOB_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+              {results.typeCounts ? ` (${results.typeCounts[t.value] ?? 0})` : ""}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Segmented
+          label="Kind of job"
+          options={JOB_TYPES.map((t) => ({
+            id: t.value,
+            label: (
+              <>
+                {t.label}
+                {results.typeCounts && <span className="find-tab-count"> {results.typeCounts[t.value] ?? 0}</span>}
+              </>
+            ),
+          }))}
+          value={kind}
+          onChange={(id) => chooseKind(id as JobType)}
+        />
+      )}
+    </div>
+  ) : null;
+  const tabsEl =
+    results && results.items.length > 0 && counts ? (
+      <div className="find-tabs">
+        <p className="small-h" aria-hidden="true">
+          Show jobs from
+        </p>
+        <Segmented
+          label="Show jobs from"
+          options={JOB_TABS.map((t) => ({
+            id: t.value,
+            label: (
+              <>
+                {t.label} <span className="find-tab-count">{counts[t.value]}</span>
+              </>
+            ),
+          }))}
+          value={tab}
+          onChange={(id) => setTab(id as JobTab)}
+        />
+      </div>
+    ) : null;
+
+  // What is on, in words, while "Sort and filter" is closed: a filtered or re-sorted list is not read as the whole one.
+  const on = [
+    // Only the controls that are drawn: a setting whose control is not there is not in force, so the label does not name it.
+    kindsEl && kind !== "all" ? JOB_TYPES.find((t) => t.value === kind)?.label : null,
+    tabsEl && tab !== "all" ? JOB_TABS.find((t) => t.value === tab)?.label : null,
+    sortEl && order !== "recent" ? "Best match for my skills" : null,
+  ].filter(Boolean);
+  const refineLabel = on.length > 0 ? `Sort and filter: ${on.join(", ")}` : "Sort and filter";
+
+  const Shell = embedded ? Fragment : AppShell;
+  return (
+    <Shell>
+      {!embedded && <JobsNav />}
+      {!embedded && (
+        <div className="page-head">
+          <div>
+            <h1>Search jobs</h1>
+            <p className="muted">Tailor your resume to a listing.</p>
+          </div>
+        </div>
+      )}
 
       {state.kind === "unavailable" ? (
         <div className="notice">
@@ -264,21 +349,21 @@ export function FindJobs() {
       ) : (
         <>
           {folded && (
-            <div className="card find-summary">
+            <div className="card find-summary" role="group" aria-label="Your search">
               <p>
-                <span className="sr-only">Your search: </span>
                 {[form.keywords.trim() || "Any job", form.remote ? "Remote" : form.location.trim() || null, POSTED.find((p) => p.value === form.posted)?.label.replace("Past ", "")].filter(Boolean).join(" · ")}
               </p>
               <button
                 type="button"
                 className="btn btn-sm"
                 aria-expanded={false}
+                aria-label="Change the search"
                 onClick={() => {
                   setChanging(true);
                   setTimeout(() => keywordsRef.current?.focus(), 0);
                 }}
               >
-                Change<span className="sr-only"> the search</span>
+                Change
               </button>
             </div>
           )}
@@ -371,7 +456,8 @@ export function FindJobs() {
               <input type="checkbox" checked={form.remote} onChange={(e) => setForm((f) => ({ ...f, remote: e.target.checked }))} />
               <span>Remote only</span>
             </label>
-            <button type="submit" className="btn btn-ink" disabled={busy} aria-busy={busy}>
+            {/* Filled until there are results: then the first job's button is the one filled, and Search is outlined. */}
+            <button type="submit" className={`btn${results && results.items.length > 0 ? "" : " btn-ink"}`} disabled={busy} aria-busy={busy}>
               {busy ? "Searching…" : "Search"}
             </button>
           </form>
@@ -415,19 +501,8 @@ export function FindJobs() {
                 <h2 id="find-results" ref={resultsRef} tabIndex={-1}>
                   {results.items.length === 0 ? "No jobs found" : `${results.items.length} ${results.items.length === 1 ? "job" : "jobs"}${results.page > 1 ? `, page ${results.page}` : ""}`}
                 </h2>
-                {results.skillsCompared > 0 && results.items.length > 1 && (
-                  <div className="find-sort">
-                    <label htmlFor="find-sort">Sort by</label>
-                    <select id="find-sort" className="input" value={order} onChange={(e) => setOrder(e.target.value as ListingOrder)}>
-                      <option value="recent">Most recent</option>
-                      <option value="skills">Best match for my skills</option>
-                    </select>
-                  </div>
-                )}
-                <p className="hint find-count">
-                  {results.fromKept && results.fetchedAt ? `Fetched ${postedAgo(results.fetchedAt)}. ` : ""}
-                  {left !== null && `${left} new ${left === 1 ? "search" : "searches"} left today.`}
-                </p>
+                {!phone && sortEl}
+                {!phone && countEl}
               </div>
               {(() => {
                 // An employer's job stays open for weeks, so a search for the past day shows few of them. Say how
@@ -463,56 +538,19 @@ export function FindJobs() {
                   </div>
                 );
               })()}
-              <div className="find-kinds">
-                <p className="small-h" aria-hidden="true">
-                  Kind of job
-                </p>
-                {phone ? (
-                  <select className="input find-kind-select" aria-label="Kind of job" value={kind} onChange={(e) => chooseKind(e.target.value as JobType)}>
-                    {JOB_TYPES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                        {results.typeCounts ? ` (${results.typeCounts[t.value] ?? 0})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                <Segmented
-                  label="Kind of job"
-                  options={JOB_TYPES.map((t) => ({
-                    id: t.value,
-                    label: (
-                      <>
-                        {t.label}
-                        {results.typeCounts && <span className="find-tab-count"> {results.typeCounts[t.value] ?? 0}</span>}
-                      </>
-                    ),
-                  }))}
-                  value={kind}
-                  onChange={(id) => chooseKind(id as JobType)}
-                />
-                )}
-              </div>
-              {results.items.length > 0 && counts && (
-                <div className="find-tabs">
-                  <p className="small-h" aria-hidden="true">
-                    Show jobs from
-                  </p>
-
-                  <Segmented
-                    label="Show jobs from"
-                    options={JOB_TABS.map((t) => ({
-                      id: t.value,
-                      label: (
-                        <>
-                          {t.label} <span className="find-tab-count">{counts[t.value]}</span>
-                        </>
-                      ),
-                    }))}
-                    value={tab}
-                    onChange={(id) => setTab(id as JobTab)}
-                  />
-                </div>
+              {phone ? (
+                <details className="find-refine" data-testid="find-refine">
+                  <summary>{refineLabel}</summary>
+                  {sortEl}
+                  {kindsEl}
+                  {tabsEl}
+                  {countEl}
+                </details>
+              ) : (
+                <>
+                  {kindsEl}
+                  {tabsEl}
+                </>
               )}
               {results.items.length > 0 && shown.length === 0 && (
                 <p className="muted" role="status">
@@ -563,7 +601,7 @@ export function FindJobs() {
                             <div className="find-skill-row">
                               <span className="find-skills-label" id={`find-skills-${index}`}>
                                 Names {job.matchedSkills.length} of your skills
-                                {job.matchedTopStrengths > 0 && `, ${job.matchedTopStrengths} of them ${job.matchedTopStrengths === 1 ? "a top strength" : "top strengths"}`}
+                                {job.matchedTopStrengths > 0 && `, ${job.matchedTopStrengths} top ${job.matchedTopStrengths === 1 ? "strength" : "strengths"}`}
                               </span>
                               <SkillChips skills={job.matchedSkills} shown={SKILLS_SHOWN} labelledBy={`find-skills-${index}`} />
                             </div>
@@ -571,21 +609,20 @@ export function FindJobs() {
                             <p className="hint">Names none of the skills in your profile.</p>
                           ))}
                         <div className="reply-actions">
-                          <button type="button" className="btn btn-sm btn-quiet find-toggle" aria-expanded={openJobs.includes(job.id)} aria-controls={`find-desc-${job.id}`} onClick={() => toggleJob(job.id)}>
-                            Job description<span className="sr-only"> for {job.title}</span>
+                          <button type="button" className="btn btn-sm btn-quiet find-toggle" aria-label={`Job description for ${job.title}`} aria-expanded={openJobs.includes(job.id)} aria-controls={`find-desc-${job.id}`} onClick={() => toggleJob(job.id)}>
+                            Job description
                             <span aria-hidden="true">{openJobs.includes(job.id) ? "▴" : "▾"}</span>
                           </button>
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => void tailor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
-                            {preparing === job.id ? "Making the changes…" : "Tailor my resume"}<span className="sr-only"> for {job.title}</span>
+                          {/* One filled button on the screen: the first listing's; the others are plain. */}
+                          <button type="button" className={`btn btn-sm${index === 0 ? " btn-primary" : ""}`} onClick={() => void tailor(job)} disabled={preparing !== null} aria-busy={preparing === job.id} aria-label={`${preparing === job.id ? "Making the changes…" : "Tailor my resume"} for ${job.title}`}>
+                            {preparing === job.id ? "Making the changes…" : "Tailor my resume"}
                           </button>
-                          <button type="button" className="btn btn-sm" onClick={() => void prepareFor(job)} disabled={preparing !== null} aria-busy={preparing === job.id}>
+                          <button type="button" className="btn btn-sm" onClick={() => void prepareFor(job)} disabled={preparing !== null} aria-busy={preparing === job.id} aria-label={`${preparing === job.id ? "Keeping the job…" : savedJobFor(job, saved)?.hasPrep ? "See my interview preparation" : "Prepare for the interview"} for ${job.title}`}>
                             {preparing === job.id ? "Keeping the job…" : savedJobFor(job, saved)?.hasPrep ? "See my interview preparation" : "Prepare for the interview"}
-                            <span className="sr-only"> for {job.title}</span>
                           </button>
                           {job.applyUrl && (
-                            <a className="btn btn-sm" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" onClick={() => setApplied({ id: job.id, state: "asked" })}>
+                            <a className="btn btn-sm" href={job.applyUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label={`${job.fromEmployer ? "Apply on the employer’s site" : "Apply"} for ${job.title} (opens in a new tab)`} onClick={() => setApplied({ id: job.id, state: "asked" })}>
                               {job.fromEmployer ? "Apply on the employer’s site" : "Apply"}
-                              <span className="sr-only"> for {job.title} (opens in a new tab)</span>
                             </a>
                           )}
                         </div>
@@ -664,6 +701,6 @@ export function FindJobs() {
           )}
         </>
       )}
-    </AppShell>
+    </Shell>
   );
 }

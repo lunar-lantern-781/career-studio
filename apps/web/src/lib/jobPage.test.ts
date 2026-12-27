@@ -12,7 +12,7 @@ describe("nextCard: one filled button for each stage", () => {
     expect(nextCard({ ...base, proposalWaiting: true }).primary?.label).toBe("Review changes");
   });
   it("a job from an email with no reply yet starts with the reply", () => {
-    expect(nextCard({ ...base, fromEmail: true, hasReply: false }).primary).toMatchObject({ id: "write-reply" });
+    expect(nextCard({ ...base, fromEmail: true, hasReply: false }).primary).toMatchObject({ id: "prepare-email", label: "Tailor & draft reply" });
     expect(nextCard({ ...base, fromEmail: true, hasReply: true }).primary?.id).toBe("tailor");
   });
   it("a tailored job applies on their site (a link that opens elsewhere) or opens the Gmail draft", () => {
@@ -22,6 +22,39 @@ describe("nextCard: one filled button for each stage", () => {
     const d = nextCard({ ...base, pipeline: "tailored", fromEmail: true, hasDraft: true });
     expect(d.primary).toMatchObject({ id: "draft", label: "Open the draft in Gmail", external: true });
     expect(nextCard({ ...base, pipeline: "tailored", applyUrl: null }).primary?.id).toBe("prep");
+  });
+  it("the Gmail draft card says what its button does: it never says to press Send while the button opens Gmail", () => {
+    const base2 = { ...base, pipeline: "tailored" as const, fromEmail: true, hasDraft: true };
+    for (const send of ["on", "off", null] as const) {
+      const c = nextCard({ ...base2, send });
+      expect(c.primary).toMatchObject({ label: "Open the draft in Gmail", external: true });
+      expect(c.why).not.toMatch(/press Send/);
+    }
+    expect(nextCard({ ...base2, send: "on" }).why).toMatch(/Send it from the Reply tab, or open the draft in Gmail/);
+    expect(nextCard({ ...base2, send: "off" }).why).toMatch(/You send it from Gmail/);
+  });
+  it("every send state of a Gmail-draft job: ready, off, sent, unknown; unknown never offers a draft or says to send", () => {
+    const b2 = { ...base, pipeline: "tailored" as const, fromEmail: true, hasDraft: true };
+    const unknown = nextCard({ ...b2, send: "unknown" });
+    expect(unknown.why).toBe("We do not know if your reply was sent. Check Sent in Gmail.");
+    expect(unknown.primary).toBeNull();
+    expect(unknown.quiet.map((q) => q.id)).not.toContain("draft");
+    expect(nextCard({ ...b2, send: "sent" }).why).toMatch(/^Reply sent from your Gmail/);
+    expect(nextCard({ ...b2, send: "on" }).primary?.id).toBe("draft");
+    expect(nextCard({ ...b2, send: "off" }).primary?.id).toBe("draft");
+    expect(nextCard({ ...b2, send: null }).primary?.id).toBe("draft");
+  });
+  it("the follow-up sentence is true whether the person said they applied or a send moved the stage", () => {
+    const c = nextCard({ ...base, pipeline: "applied", appliedAt: "2026-01-01T00:00:00Z", send: "sent", now: new Date("2026-02-01T00:00:00Z") });
+    expect(c.why).not.toMatch(/you said you applied/i);
+    expect(c.primary?.id).toBe("follow-up");
+  });
+  it("a reply that was sent from here is said so, not 'You said you applied'", () => {
+    for (const pipeline of ["applied", "tailored"] as const) {
+      const c = nextCard({ ...base, pipeline, fromEmail: true, hasDraft: true, send: "sent", appliedAt: new Date().toISOString() });
+      expect(c.why).toMatch(/^Reply sent from your Gmail/);
+      expect(c.why).not.toMatch(/You said you applied/);
+    }
   });
   it("an applied job follows up once a week has gone, else prepares", () => {
     expect(nextCard({ ...base, pipeline: "applied", appliedAt: "2026-12-16T10:00:00Z" }).primary?.id).toBe("prep");

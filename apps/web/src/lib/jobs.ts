@@ -181,6 +181,8 @@ export interface SourceEmail {
   /** The email's text, cleaned. */
   body: string;
   hasDraft: boolean;
+  /** A draft left in Gmail earlier may still be there after a send; the app never deletes it. */
+  draftMayRemain?: boolean;
   preparedAt: string | null;
 }
 

@@ -24,6 +24,9 @@ public static class PositionEndpoints
             .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
         api.MapGet("/job-search/dismissed", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.DismissedAsync(ct) }));
         // What needs the person and what is new, in numbers (the bar's count and the page agree). endOfDay: where the person's day ends, as an ISO time.
+        // The one list of the person's jobs, every source in one query: ?filter=all|search|email|saved|closed&kind=direct|vendor|government&dismissed=true&page=1&pageSize=50.
+        api.MapGet("/jobs", async (string? filter, string? kind, bool? dismissed, int? page, int? pageSize, JobListManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.ListAsync(filter, kind, dismissed == true, page, pageSize, ct)));
         api.MapGet("/today", async (DateTime? endOfDay, TodayManager svc, CancellationToken ct) => Results.Ok(await svc.GetAsync(endOfDay, ct)));
         api.MapGet("/job-search/latest", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.LatestAsync(ct)));
         // A preview of interview preparation for a visitor (a free try session): from a job description, or a role, skill or topic.
@@ -210,6 +213,14 @@ public static class PositionEndpoints
         // Where the person's application stands. Their own record.
         // "You said you sent it": the person's word that they sent the stored reply, with its date. Nothing is sent from here.
         g.MapPut("/{id:guid}/reply/sent", async (Guid id, SetReplySentRequest? body, ReplyManager svc, CancellationToken ct) => Results.Ok(await svc.SetSentAsync(id, body, ct)));
+
+        // Sending the reply on the person's click (decision of 2026-12-17): the preview, then one send. There is no recipient in the request.
+        g.MapGet("/{id:guid}/reply/send-preview", async (Guid id, CareerStudio.Modules.Inbox.Managers.ReplySendManager svc, CancellationToken ct) => Results.Ok(await svc.PreviewAsync(id, ct)));
+        g.MapPost("/{id:guid}/reply/send", async (Guid id, System.Text.Json.JsonElement body, CareerStudio.Modules.Inbox.Managers.ReplySendManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.SendAsync(id, body, ct)));
+        // The person's own word about a send that was not confirmed ("it was sent" / "it was not sent"). Sends nothing.
+        g.MapPost("/{id:guid}/reply/send-resolve", async (Guid id, System.Text.Json.JsonElement body, CareerStudio.Modules.Inbox.Managers.ReplySendManager svc, CancellationToken ct) =>
+            Results.Ok(await svc.ResolveAsync(id, body, ct)));
 
         g.MapPut("/{id:guid}/stage", async (Guid id, SetStageRequest? body, PositionManager svc, CancellationToken ct) => Results.Ok(await svc.SetStageAsync(id, body, ct)));
         g.MapPut("/{id:guid}/page-target", async (Guid id, SetPageTargetRequest body, JobResumeManager svc, CancellationToken ct) =>

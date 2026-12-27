@@ -17,7 +17,21 @@ const latest = (items: unknown[]) => ({ configured: true, canSearch: true, items
 const todayBody = (needs: number, listings = 0, emails = 0) => ({ needsYou: { total: needs, interviews: 0, followUps: 0, toTailor: needs, repliesToWrite: 0 }, newJobs: { total: listings + emails, listings, emails } });
 
 /** A signed-in account that has said what it does, has a resume and a job: the page is Today, not the set-up. */
-async function ready(page: Page, o: { jobs: unknown[]; leads?: unknown[]; listings?: unknown[]; today: ReturnType<typeof todayBody> }) {
+async function ready(page: Page, o: { jobs: unknown[]; leads?: unknown[]; listings?: unknown[]; today: ReturnType<typeof todayBody>; gmail?: "connected" | "off"; check?: "ok" | "fail" }) {
+  // The mail status (the tool row's Check my email / Connect Gmail) and the check itself, stood in for.
+  const mailCalls: string[] = [];
+  let failNext = o.check === "fail";
+  await page.route("**/api/v1/mail", (route) =>
+    route.fulfill({ json: { forwardAddress: null, forwardConfirm: null, gmail: { available: true, connected: (o.gmail ?? "connected") === "connected", address: "avery@example.com", checkedAt: new Date(Date.now() - 20 * 60_000).toISOString(), problem: null, canDraft: true }, digest: { on: false, hour: 8, timeZone: "UTC" }, canEmail: false, newCount: 0, readByAi: false } }),
+  );
+  await page.route("**/api/v1/mail/check", (route) => {
+    mailCalls.push(route.request().method());
+    if (failNext) {
+      failNext = false;
+      return route.fulfill({ status: 503, json: { title: "Gmail did not answer." } });
+    }
+    return route.fulfill({ json: { checked: 3, found: 1 } });
+  });
   await page.route("**/api/v1/profile", async (route) => {
     const real = await route.fetch();
     const body = (await real.json()) as Record<string, unknown>;
@@ -44,7 +58,7 @@ async function ready(page: Page, o: { jobs: unknown[]; leads?: unknown[]; listin
     calls.push({ method: route.request().method(), path: new URL(route.request().url()).pathname });
     return route.fulfill({ json: listing("l1", "x") });
   });
-  return calls;
+  return Object.assign(calls, { mailCalls });
 }
 
 test.describe("Today", () => {
@@ -96,16 +110,96 @@ test.describe("Today", () => {
     expect(calls.filter((c) => c.method === "POST").map((c) => c.path.split("/").pop())).toEqual(["add"]);
   });
 
-  test("with nothing waiting and nothing new there is one empty state and its one action, Find jobs", async ({ page }) => {
+  test("with nothing waiting and nothing new there is one empty state and its one action, the filled Search jobs", async ({ page }) => {
     await ready(page, { jobs: [job(3, "applied")], today: todayBody(0) });
     await page.goto(PATH.today);
     await expect(page.getByText("Nothing waits for you today", { exact: false }).first()).toBeVisible();
     const filled = page.getByRole("main").locator(".btn-primary");
     await expect(filled).toHaveCount(1);
-    await expect(filled).toHaveText("Find jobs");
+    // Search jobs is that one filled button: there is no separate Find jobs.
+    await expect(filled).toHaveText("Search jobs");
     await expect(filled).toHaveAttribute("href", PATH.findJobs);
+    await expect(page.getByRole("link", { name: "Find jobs", exact: true })).toHaveCount(0);
     await expectNoA11yViolations(page);
   });
+
+  test("the three tools are in the first screen, outlined, with 44px targets (phone and desktop)", async ({ page }) => {
+    for (const size of [{ width: 390, height: 844 }, { width: 1360, height: 900 }]) {
+      await page.setViewportSize(size);
+      await ready(page, { jobs: [job(1, "saved")], leads: [lead(1)], today: todayBody(1, 0, 1) });
+      await page.goto(PATH.today);
+      const tools = page.getByRole("group", { name: "Start something" });
+      for (const id of ["tool-tailor", "tool-search", "tool-email"]) {
+        const tool = tools.getByTestId(id);
+        await expect(tool).toBeInViewport({ ratio: 1 });
+        const box = (await tool.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      await expect(tools.getByTestId("tool-tailor")).toHaveText("Tailor a resume");
+      await expect(tools.getByTestId("tool-tailor")).toHaveAttribute("href", "/jobs#tailor");
+      await expect(tools.getByTestId("tool-search")).toHaveAttribute("href", PATH.findJobs);
+      await expect(tools.getByTestId("tool-email")).toContainText("Check my email");
+      await expect(tools.getByTestId("tool-email")).toContainText("20 min ago");
+      // Outlined: the one filled button is still the top need's.
+      await expect(page.getByRole("main").locator(".btn-primary")).toHaveCount(1);
+      await expect(tools.locator(".btn-primary")).toHaveCount(0);
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    }
+  });
+
+  test("when Gmail is not connected the slot says Connect Gmail and goes to Me > Email", async ({ page }) => {
+    await ready(page, { jobs: [job(1, "saved")], today: todayBody(1), gmail: "off" });
+    await page.goto(PATH.today);
+    const tool = page.getByTestId("tool-email");
+    await expect(tool).toContainText("Connect Gmail");
+    await expect(page.getByText("Check my email")).toHaveCount(0);
+    await expect(tool).toHaveAttribute("href", /\/me\/email$/);
+    await expectNoA11yViolations(page);
+    await tool.click();
+    await expect(page).toHaveURL(/\/me\/email/);
+  });
+
+  test("Check my email runs the check in place; a failure says why and Retry runs it again", async ({ page }) => {
+    const calls = await ready(page, { jobs: [job(1, "saved")], today: todayBody(1), check: "fail" });
+    await page.goto(PATH.today);
+    await page.getByTestId("tool-email").click();
+    const status = page.getByRole("group", { name: "Start something" }).locator("xpath=following-sibling::*[@role='status']");
+    await expect(status.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByTestId("tool-email")).toContainText("Not checked");
+    await expectNoA11yViolations(page);
+    await status.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByTestId("tool-email")).toContainText("Checked just now");
+    await expect(status).toContainText("1 new job email found");
+    await expect(page).toHaveURL(new RegExp(`${PATH.today}$`));
+    expect(calls.mailCalls).toEqual(["POST", "POST"]);
+    await expect(page.getByRole("main").locator(".btn-primary")).toHaveCount(1);
+  });
+
+  test("Tailor a resume and Search jobs open the tailor start and the search", async ({ page }) => {
+    await ready(page, { jobs: [job(1, "saved")], today: todayBody(1) });
+    await page.goto(PATH.today);
+    await page.getByTestId("tool-tailor").click();
+    await expect(page).toHaveURL(/\/jobs#tailor$/);
+    await page.goBack();
+    await page.getByTestId("tool-search").click();
+    await expect(page).toHaveURL(new RegExp(`${PATH.findJobs}$`));
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    for (const [name, size] of [["desktop", { width: 1360, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+      test(`axe: Today with the tool row filled on an empty Today, ${scheme}, ${name}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme });
+        await page.setViewportSize(size);
+        await ready(page, { jobs: [job(3, "applied")], today: todayBody(0) });
+        await page.goto(PATH.today);
+        await expect(page.getByTestId("tool-search")).toHaveClass(/btn-primary/);
+        await expect(page.getByRole("main").locator(".btn-primary")).toHaveCount(1);
+        await expect(page.getByTestId("tool-search")).toBeInViewport({ ratio: 1 });
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/today-tools-empty-${scheme}-${name}.png` });
+        await expectNoA11yViolations(page);
+      });
+    }
+  }
 
   for (const scheme of ["light", "dark"] as const) {
     for (const [name, size] of [["desktop", { width: 1360, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
@@ -146,9 +240,12 @@ test.describe("Phone cuts above the fold", () => {
     const summary = page.locator(".find-summary");
     await expect(summary).toContainText("Backend Engineer · Chicago, IL · 24 hours");
     await expect(page.getByLabel("Job title")).toBeHidden();
-    // The first result's own action is in the first screen, and so is the count of searches.
+    // The first result's own action is in the first screen. (Changed on purpose, Sprint 04b last UX round: sort, kind of job and the count of
+    // searches are folded into one "Sort and filter" control so the first listing's buttons fit the first screen; opening it shows all of them.)
     await expect(page.getByRole("button", { name: /^Tailor my resume/ }).first()).toBeInViewport();
-    await expect(page.getByText("14 new searches left today.")).toBeInViewport();
+    await expect(page.getByRole("combobox", { name: "Kind of job" })).toBeHidden();
+    await page.getByTestId("find-refine").getByText("Sort and filter").click();
+    await expect(page.getByText("14 new searches left today.")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Kind of job" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Kind of job" })).toHaveCount(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/search-folded-phone.png` });

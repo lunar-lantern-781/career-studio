@@ -200,7 +200,8 @@ public sealed class MailManager(
                 PreparedAt = l.PreparedAt, DraftId = l.DraftId, PrepNotesJson = l.PrepNotesJson })
             .ToListAsync(ct);
         var named = await intake.NamedAsync(currentUser.UserId, leads, ct);
-        return leads.Select(l => ToDto(l, named[l.Id])).ToList();
+        var sent = await SentLeadsAsync(leads.Where(l => l.DraftId is not null).Select(l => l.Id).ToList(), ct);
+        return leads.Select(l => ToDto(l, named[l.Id], sent.Contains(l.Id))).ToList();
     }
 
     public async Task<JobLeadDto> LeadAsync(Guid id, CancellationToken ct)
@@ -208,8 +209,20 @@ public sealed class MailManager(
         RequireAccount();
         var lead = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
         var named = await intake.NamedAsync(currentUser.UserId, [lead], ct);
-        return ToDto(lead, named[lead.Id]) with { Description = lead.Description };
+        return ToDto(lead, named[lead.Id], (await SentLeadsAsync([lead.Id], ct)).Contains(lead.Id)) with { Description = lead.Description };
     }
+
+    /// <summary>
+    /// When the reply of this job email was prepared, but only while the job it was made for still exists and has its reply: after the job is
+    /// deleted the email counts as not prepared (a new preparation makes a new job and a new reply).
+    /// </summary>
+    public async Task<DateTime?> PreparedAtAsync(JobLeadDto lead, CancellationToken ct) =>
+        lead.PreparedAt is not null && lead.PositionId is { } id && await db.Positions.AsNoTracking().AnyAsync(p => p.Id == id && p.UserId == currentUser.UserId && p.ReplyJson != null, ct)
+            ? lead.PreparedAt : null;
+
+    /// <summary>Which of these job emails had a reply sent from the app: their draft is no longer waiting (it may still be in Gmail).</summary>
+    private async Task<HashSet<Guid>> SentLeadsAsync(List<Guid> leadIds, CancellationToken ct) => leadIds.Count == 0 ? []
+        : (await db.Set<ReplySend>().AsNoTracking().Where(s => s.UserId == currentUser.UserId && s.Status == SendStatus.Sent && leadIds.Contains(s.LeadId)).Select(s => s.LeadId).Distinct().ToListAsync(ct)).ToHashSet();
 
     /// <summary>Makes the requirement one of the person's jobs: its title, company and text become the job. Asking twice gives the same job.</summary>
     public async Task<JobLeadDto> AddAsync(Guid id, CancellationToken ct)
@@ -246,15 +259,44 @@ public sealed class MailManager(
             try { await gmail.RevokeAsync(vault.Open(kept), ct); }
             catch (CryptographicException) { }
         }
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await Mine.ExecuteDeleteAsync(ct);
+        await ForgetSendsAsync(ct);
         db.Set<MailSettings>().Remove(s);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
-    private static JobLeadDto ToDto(JobLead l, (IReadOnlyList<string> Skills, int TopStrengths) named) =>
+    /// <summary>
+    /// The send records go with the rest of the person's email data: the audit rows and the send records are deleted. The one exception is
+    /// what the 5-an-hour and 20-a-day limits and an unconfirmed send still need for the next 24 hours: the records of that window stay, with the
+    /// address, subject, attachment, Gmail id, job email, job and key blanked (only the person, the time and the outcome remain), and are
+    /// removed by the daily cleanup 24 hours after the send. Otherwise deleting would reset the limits or clear an unconfirmed hold.
+    /// </summary>
+    private async Task ForgetSendsAsync(CancellationToken ct)
+    {
+        var me = currentUser.UserId;
+        // The same lock a send takes when it saves its outcome: a send finishing now sees the rows as they are after this, and writes no address back.
+        await SendLock.AcquireAsync(db, me, ct);
+        await db.Set<ReplySendAudit>().Where(a => a.UserId == me).ExecuteDeleteAsync(ct);
+        var windowStart = clock.GetUtcNow().UtcDateTime.AddHours(-ReplySendAudit.AnonymisedKeepHours);
+        await db.Set<ReplySend>().Where(r => r.UserId == me && r.CreatedAt <= windowStart).ExecuteDeleteAsync(ct);
+        var keep = await db.Set<ReplySend>().Where(r => r.UserId == me).ToListAsync(ct);
+        foreach (var r in keep)
+        {
+            r.Anonymised = true;
+            // A send that never reported back is, from now on, unknown: nothing can finish it.
+            if (r.Status == SendStatus.Sending) r.Status = SendStatus.Unknown;
+            (r.LeadId, r.PositionId, r.AttachmentId, r.GmailMessageId) = (Guid.Empty, Guid.Empty, null, null);
+            (r.ToAddress, r.Subject, r.AttachmentName, r.ContentHash) = ("", "", "", "");
+            r.ClientKey = Guid.NewGuid().ToString("N");
+        }
+    }
+
+    private static JobLeadDto ToDto(JobLead l, (IReadOnlyList<string> Skills, int TopStrengths) named, bool replySent = false) =>
         new(l.Id, l.Source, l.FromName, l.FromAddress, l.Subject, Utc(l.ReceivedAt), l.Title, l.Company, l.Location, l.Terms, l.Status, l.PositionId, l.Method, named.Skills)
         {
-            TopStrengthsNamed = named.TopStrengths, PreparedAt = l.PreparedAt is { } at ? Utc(at) : null, HasDraft = l.DraftId is not null, PrepNotes = MailPrepManager.Notes(l.PrepNotesJson),
+            TopStrengthsNamed = named.TopStrengths, PreparedAt = l.PreparedAt is { } at ? Utc(at) : null, HasDraft = l.DraftId is not null && !replySent, DraftMayRemain = l.DraftId is not null && replySent, PrepNotes = MailPrepManager.Notes(l.PrepNotesJson),
         };
 
     private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);

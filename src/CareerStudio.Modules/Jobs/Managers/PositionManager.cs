@@ -82,9 +82,11 @@ public sealed class PositionManager(
         }
         var tailored = await db.PositionTailorings.AsNoTracking().AnyAsync(t => t.PositionId == id && t.ResultResumeId != null
             && db.Resumes.Any(r => r.Id == t.ResultResumeId && r.UserId == currentUser.UserId), ct);
+        var sent = await PositionSourceEmail.SentAsync(db, currentUser.UserId, id, PositionSourceEmail.VersionOf(position.ReplyJson), ct);
         return ToDto(position, analysis is null ? null : ToDto(analysis, [])) with
         {
             BaseResume = baseResume, SourceEmail = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, id, ct),
+            ReplySent = sent.Current, EarlierSends = sent.Earlier,
             Track = new StageDatesDto(position.Stage, PositionStages.Pipeline(position.Stage, tailored), Utc(position.StageChangedAt), Utc(position.AppliedAt), Utc(position.InterviewAt), Utc(position.OfferAt), Utc(position.ClosedAt), Utc(position.ReplySentAt)),
         };
     }
@@ -225,6 +227,8 @@ public sealed class PositionManager(
         var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
         var resumeIds = withResumes ? (await ResumeLinksAsync(ct)).Links.Where(l => l.PositionId == id).Select(l => l.ResumeId).Distinct().ToList() : [];
         db.Positions.Remove(position);
+        // The opened search result behind a deleted job goes with it: left behind, it would come back in the Jobs list as "opened".
+        db.Set<JobListingSnapshot>().RemoveRange(await db.Set<JobListingSnapshot>().Where(s => s.UserId == currentUser.UserId && s.PositionId == id).ToListAsync(ct));
         await db.SaveChangesAsync(ct);
         foreach (var resumeId in resumeIds)
         {

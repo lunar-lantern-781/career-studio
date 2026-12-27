@@ -1,15 +1,27 @@
-## Problems, ranked by effort cost (screenshots in `shots/`)
+## Final round: what was checked (phone 390x844 unless noted; raw in `.squadwright/tmp/ux4b/checks-final.json`)
 
-| # | Problem | Evidence | Effort it costs | Fix |
-|---|---|---|---|---|
-| 1 | **Phone: the sticky "Create and preview" bar sits under the bottom bar.** On the proposed-changes screen only "2 of 2 selected" and half of "Propose again" show; the one filled button is covered. | `tailor-from-listing-mobile-3-tailoring-review.png`, `listing-tailor-mobile-3-job-page-with-the-proposed-changes.png`; fold check false at 390x844 (new check: the button must also not be covered) | The person must scroll to find the main action of the key flow | Lift the apply bar above the bar (bottom offset = bar height) |
-| 2 | **Phone: Find jobs results still show no action above the fold.** The filter block ("Sort by", "Kind of job", source chips) sits above the first card, so Tailor / Prepare start under the bar. Cut 4 collapsed the search to one line but added the sort and kind rows. | `tailor-from-listing-mobile-2-find-jobs-results-listing-card-with-its-buttons-.png` | A scroll on every search | Put sort and kind behind the "Change" link, or show them after the first card |
-| 3 | **After "Create and preview" the page shows two filled buttons** ("Apply on LinkedIn" in the next-step card and "Download Word" in the Resume tab); Sprint 03 had one. The card is meant to draw plain when the tab has its own filled button. | `listing-tailor-desktop-4-job-page-tailored-resume-made.png` (2 filled in the run; gate row `primary_actions`) | Choosing between two filled buttons | Draw the card's button plain while the Resume tab shows Download Word, or the reverse |
-| 4 | **Clicks went up for Network and Profile journeys** because they now start from Me: Network 9 (was 8), Fill from my resume 5 (was 4), add an experience 6 (was 5), add a project 5 (was 4). Sprint 03 counted Profile as one click; it is two (Me, then the page). | journeys 5 to 8 | 1 click each | Keep a Profile link in the bar's Me menu top level on desktop (it is) and a "Profile" shortcut on Today; consider a Me menu on the phone's Me button |
-| 5 | **Email settings are three clicks on desktop** (Me menu, All of Me, Email). The menu's "Job emails" goes to the My jobs tab, not to the Gmail settings. | journey 11 (4 clicks desktop, 3 phone) | 1 to 2 clicks | Add "Email settings" to the Me menu, or a link from the tab's "Gmail not connected" line |
-| 6 | **Visitor preview is unchanged and fails on the phone:** Listing opened (4 filled buttons), Tailor form (pre-filled), and the visitor's Tailoring review have the main action below the fold or covered. | journey 1 | Scrolls in the first-minute path | Out of this sprint's stories; carry |
-| 7 | **Words above the fold, phone, over 120:** Listing page (125), Note tab (133), Recruiter results (136), the Tailor panel (235), Settings > Email Automatic (176, was 157 in Sprint 03), Jobs found preview (130). | screens table | Reading time | Trim one explainer each; Settings > Email Automatic needs the most |
-| 8 | **Profile (view) on the phone opens with the tab strip scrolled to Resume**, so the Experience tab is off screen; the page's own action (Fill from my resume) is in view. Reading the fold as "the Experience tab" is a measurement choice; the strip needs a swipe to reach the first tabs. | `profile-add-project-mobile-1-profile-view-.png` | A swipe | Scroll the strip to the active tab only when it is not the first |
-| 9 | Message written (people pages) is still below the fold on desktop (long thread above the action). | network journey | A scroll | Sticky action |
+| Check | Result |
+|---|---|
+| Reply tab, running, failed (with link), "Did you apply?", unconfirmed send | All inside the screen above the bottom bar (top 771) and not covered; unconfirmed send asks "Was it sent?" and offers no second Send. Pass. |
+| Tab strips at 360, 390, 430, heights 844, 700, 844, 600, 844 | 87 frames each; the Profile strip stayed at 2 rows (96 px) with 0 changes at all three widths. No cut labels, no sideways scroll. Pass (was 4 flips in 4 changes). |
+| Sort and filter label, sheet focus return | Label matched the controls; focus returned to the opener 3 of 3. Pass. |
+| Desktop "My jobs (history)", 5 runs | Main action above the fold 5 of 5, no failures. |
+| Visitor's last screen without the "made-up id" stand-in | Used the real-tailoring stand-in (keeps ids consistent): the preview shows the resume (Avery Example, Skills, Experience) and Download Word is in view, 105 words on the phone. The earlier "could not be shown" was the stand-in, not the app. The real AI path is not testable here (AI blanked on the test host); a real visitor-made resume was not produced. |
+| Me opens | CLS 0.0001 desktop, 0 phone; no empty pane. The heading text changes Me to Profile once (desktop, about 250 ms) and drifts 8 px over 300 ms (animation). |
+| Keyboard | Send is 3 Tab presses from the top; Escape closes the confirm and returns focus to Send; Enter after 700 ms sends once; the account menu passes. |
+| Overflow sweep | No sideways overflow on any screen at either size. |
 
-What got better: Reply tab is one filled button, one tap above the fold and 118 words on the phone (was 150 and below the fold); Recruiters (People) is 100 words; Interview prep tab 102 words and one filled button; the next-step row has exactly one filled button; Home 117 words; My jobs 118 words; Profile view 56 words, Fill review 92, Fill done 85; Recruiter results and Contact open are above the fold on the phone. Dark theme: no failed step and no critical or serious axe violation in any of the 25 runs.
+## Corrections suggested by the analyst
+| # | Decision | Why |
+|---|---|---|
+| 1 | Accepted: removed the "tab Reply" press from journey 14 (14b already had no more than the same step; its press was the same line, now an assertion that Reply is selected). | Probed in the browser: from Today, Jobs, the email job's row, the page opens with Reply selected, desktop and phone, sending on and off. |
+| 2 | Not accepted, kept the higher number: 14b stays at 6 fields. | `ux-budgets.json` has no rule that excludes fields inside a closed section (only "first field the user must fill" for the fold). Visible-only would be 4; it is recorded as `max_fields_visible_only` in the metrics for information only. |
+| 3 | Accepted: `.btn-ink` counted as filled on every screen (also the "filled" helper used to find the main action). | The class is a filled button. Result: no screen changed its count except the ones below. |
+
+## Problems still open, ranked by effort
+| # | Problem | Evidence | Fix |
+|---|---|---|---|
+| 1 | Journey 10 clicks 4 (budget 3), row 5 | gate preview | Owner decision |
+| 2 | Journeys 14 (4 clicks), 16 (4 clicks) and 14b (6 fields) over the default budgets, no exceptions | gate preview | Exceptions, or merge a step |
+| 3 | Back from a listing resets the chosen sort | checks | Keep the sort in the address |
+| 4 | Dark: selected tab pill has low contrast | pictures | Stronger selected state |

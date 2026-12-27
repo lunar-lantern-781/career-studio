@@ -246,10 +246,15 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   });
 
-  test("the history shows when each job was added and its versions, and a job can be deleted with its resumes", async ({ page }) => {
+  test("the history shows when each job was added and its versions, and a job can be deleted (with Undo)", async ({ page }) => {
     const job = (n: number, extra: Record<string, unknown>) => ({ id: `00000000-0000-7000-8000-0000000000a${n}`, title: `History role ${n}`, clientName: n === 1 ? "Contoso Bank" : null, createdAt: "2026-11-28T09:15:00", analysis: n === 1 ? { matchScore: 84 } : null, ...extra });
     let items = [job(1, { tailoredCount: 2, lastTailoredAt: "2026-11-29T16:40:00", resumeCount: 3 }), job(2, { tailoredCount: 0, lastTailoredAt: null, resumeCount: 0 })];
     await page.route("**/api/v1/positions", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items, aiEnabled: false }) }));
+    // Changed on purpose (Sprint 04b story 3): the page lists from GET /jobs (one list), so it is stood in for beside the positions read that carries the versions and match.
+    const row = (p: (typeof items)[number]) => ({ key: `position:${p.id}`, kind: "position", positionId: p.id, leadId: null, listingId: null, title: p.title, company: p.clientName, location: null, source: "pasted", sourceLabel: null, stage: "saved", pipeline: "saved", isNew: false, dismissed: false, kindOfJob: null, at: p.createdAt + "Z", hasTailored: ((p as { tailoredCount?: number }).tailoredCount ?? 0) > 0, hasReply: false });
+    await page.route(/\/api\/v1\/jobs(\?.*)?$/, (route) =>
+      route.fulfill({ json: { items: items.map(row), total: items.length, page: 1, pageSize: 50, hasMore: false, counts: { all: items.length, search: 0, email: 0, saved: items.length, closed: 0 } } }),
+    );
     const deletes: string[] = [];
     await page.route("**/api/v1/positions/*", (route) => {
       if (route.request().method() !== "DELETE") return route.continue();
@@ -263,33 +268,29 @@ test.describe("Jobs", () => {
     const rows = page.getByRole("list", { name: "Your positions" }).getByRole("listitem");
     await expect(rows).toHaveText([/Contoso Bank.*Added Nov 28, 9:15 AM.*2 versions, last Nov 29, 4:40 PM.*84% match/, /Added Nov 28, 9:15 AM.*Not tailored yet.*Not analyzed/]);
 
-    // Deleting asks first, and says what goes with the job. Cancel changes nothing.
+    // Changed on purpose (Sprint 04b story 3): Delete no longer asks in a dialog; it says what it did and offers Undo, and the server delete is sent
+    // after the Undo window. Undo sends nothing, and the row comes back where it was.
     await rows.nth(0).getByRole("button", { name: /^Delete/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete this job?" });
-    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
-    await expect(dialog.getByRole("checkbox", { name: "Also delete the 3 resumes made for this job" })).toBeChecked();
-    await expect(dialog.getByText("Your base resume is never deleted here.")).toBeVisible();
+    await expect(page.getByText("“History role 1” was deleted.")).toBeVisible();
+    await expect(rows).toHaveCount(1);
     await expectNoA11yViolations(page);
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await page.getByTestId("job-undo").click();
     await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("History role 1");
     expect(deletes).toEqual([]);
 
-    // A job with no resumes has nothing more to ask about.
+    // Without Undo the delete is sent once the window is over (a job with no resumes has no second choice).
     await rows.nth(1).getByRole("button", { name: /^Delete/ }).click();
-    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-    await dialog.getByRole("button", { name: "Delete job", exact: true }).click();
-    await expect(rows).toHaveCount(1);
     await expect(page.getByText("“History role 2” was deleted.")).toBeVisible();
-
-    // The resumes can be kept by unticking; here they go with the job.
+    await expect.poll(() => deletes, { timeout: 12_000 }).toEqual(["00000000-0000-7000-8000-0000000000a2"]);
+    await expect(rows).toHaveCount(1);
     await rows.nth(0).getByRole("button", { name: /^Delete/ }).click();
-    await dialog.getByRole("checkbox").uncheck();
-    await expect(dialog.getByRole("button", { name: "Delete job", exact: true })).toBeVisible();
-    await dialog.getByRole("checkbox").check();
-    await dialog.getByRole("button", { name: "Delete job and resumes" }).click();
+    // The resumes are kept unless asked: the first job has 3, so the line says so, and "Delete the resumes too" makes the delete carry them (as the old tick did).
+    await expect(page.getByText("“History role 1” was deleted. Its 3 resumes are kept.")).toBeVisible();
+    await page.getByTestId("job-delete-resumes").click();
     await expect(page.getByText("“History role 1” was deleted with its 3 resumes.")).toBeVisible();
-    await expect(page.getByText("No positions yet")).toBeVisible();
-    expect(deletes).toEqual(["00000000-0000-7000-8000-0000000000a2", "00000000-0000-7000-8000-0000000000a1?resumes=true"]);
+    await expect.poll(() => deletes, { timeout: 12_000 }).toEqual(["00000000-0000-7000-8000-0000000000a2", "00000000-0000-7000-8000-0000000000a1?resumes=true"]);
+    await expect(page.getByText("No jobs yet")).toBeVisible();
   });
 
   test("a reply to the recruiter is written from the pasted email, shows what to fill in, and opens in Gmail", async ({ page, request }) => {
@@ -1231,15 +1232,17 @@ test.describe("Jobs", () => {
     });
   });
 
-  test("a row in My jobs opens the job from anywhere on it; its Delete button only asks to delete", async ({ page, request }) => {
+  test("a row in My jobs opens the job from anywhere on it; its Delete button only deletes, with Undo", async ({ page, request }) => {
     const title = unique("Whole row");
     const id = await createPosition(request, title);
     await page.goto(PATH.jobs);
     const row = page.getByRole("listitem").filter({ hasText: title });
     await row.getByRole("button", { name: new RegExp(`^Delete ${title}`) }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    // Changed on purpose (Sprint 04b story 3): no dialog; the row goes and Undo is offered (the server delete waits out the window). Undo brings it back.
+    await expect(page.getByTestId("job-undo")).toBeVisible();
     await expect(page).toHaveURL(AT.jobs);
-    await page.keyboard.press("Escape");
+    await page.getByTestId("job-undo").click();
+    await expect(row).toBeVisible();
     await row.click({ position: { x: 4, y: 4 } });
     await expect(page).toHaveURL(new RegExp(`/jobs/${id}$`));
   });

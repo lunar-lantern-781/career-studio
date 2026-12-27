@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { headers, rec, test } from "./ux";
-import { PATH } from "../routes";
+import { PATH, barLink, meLink } from "../routes";
 import { toMe } from "./nav";
 
 // Journey 5: Network -> Find recruiters (search answered by a stand-in) -> save a recruiter -> write a message.
@@ -29,9 +29,9 @@ test("network", async ({ page, request }) => {
   try {
     await r.run(async () => {
       await page.goto(PATH.today);
-      await r.screen("Home (signed in)", page.getByRole("button", { name: "Your account" }).or(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Me\b/ })).first());
+      await r.screen("Home (signed in)", meLink(page).or(barLink(page, "me")).first());
       await toMe(r, page, PATH.people, "People");
-      await expect(page.getByRole("heading", { level: 1, name: "Network" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
       await r.screen("Network (Contacts)", page.getByRole("tab", { name: "Find recruiters" }));
       await r.click(page.getByRole("tab", { name: "Find recruiters" }), "tab Find recruiters");
       const find = page.getByRole("tabpanel", { name: "Find recruiters" });
@@ -45,10 +45,7 @@ test("network", async ({ page, request }) => {
       await r.click(results.nth(0).getByRole("button", { name: "Save Dana Lee" }), "Save Dana Lee");
       await expect(results.nth(0).getByText("Saved")).toBeVisible();
       await r.click(page.getByRole("tab", { name: /^Contacts/ }), "tab Contacts");
-      await r.screen("Contacts after saving (contact not selected; Add someone form open)", page.getByRole("list", { name: "Your contacts" }).getByRole("button", { name: /Dana Lee/ }));
-      await r.click(page.getByRole("list", { name: "Your contacts" }).getByRole("button", { name: /Dana Lee/ }), "pick Dana Lee in the list");
-      // The "Add someone" form stays open on top of the chosen contact (it opened because there were no contacts at first).
-      await r.click(page.getByRole("region", { name: "Add someone" }).getByRole("button", { name: "Cancel" }), "Cancel the Add someone form to see the contact");
+      // Sprint 04b: the contact just saved is the one the Contacts tab opens on, and the Add someone form is put away, so there is no picking and no Cancel.
       const card = page.getByRole("region", { name: "Dana Lee" });
       await expect(card).toBeVisible();
       const compose = card.getByRole("group", { name: "Write a message to Dana Lee" });
@@ -56,7 +53,8 @@ test("network", async ({ page, request }) => {
       await r.click(compose.getByRole("button", { name: "Write it" }), "Write it");
       await expect(card.getByRole("article").first()).toBeVisible();
       r.firstValue();
-      await r.screen("Message written", card.getByRole("article").first());
+      // The main action of a written message is its Copy button, kept in view at the foot of the screen.
+      await r.screen("Message written", card.getByRole("article").first().getByRole("button", { name: "Copy" }));
     });
   } finally {
     await clear();

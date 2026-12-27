@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/LegalPage";
 import { Placeholder } from "@/components/Placeholder";
 import { SUPPORT_EMAIL } from "@/lib/copy";
-import { DELETION_DAYS, BACKUP_DAYS, LAST_UPDATED, LINK_EXPIRY_DAYS } from "@/lib/legal";
+import { DELETION_DAYS, BACKUP_DAYS, LAST_UPDATED, SENDING_NOT_ON_YET } from "@/lib/legal";
 
 export const metadata: Metadata = { title: "Privacy" };
 
@@ -13,7 +13,7 @@ export default function Page() {
         <h2 id="p-collect">What we collect</h2>
         <p>
           Your email address and password (the password is stored hashed, never as typed) when you create an account; the resumes, job descriptions,
-          profile, notes and lesson progress you provide; and the counts needed to run the service, such as how many AI runs and job searches an account
+          profile, notes and lesson progress you provide; your network contacts and messages, portfolio and standing answers; and, if you use the email features, job emails and your Gmail connection; and the counts needed to run the service, such as how many AI runs and job searches an account
           has used today. One cookie keeps you signed in. We use no advertising or analytics trackers.
         </p>
         <p>
@@ -48,7 +48,7 @@ export default function Page() {
           <li>
             <strong>Writing a reply:</strong> the job as above; your current title, resume summary, positions (title, employer, dates), top skills, the points
             under your latest positions, which job requirements your profile covers, and the standing answers you entered (work authorization, availability,
-            location); and the recruiter&apos;s email if you pasted it. Your own name and contact details are not sent.
+            location); and the recruiter&apos;s email, whether you pasted it or the job came from it. Your own name and contact details are not sent.
           </li>
           <li>
             <strong>Preparing for an interview:</strong> the job (title, company name if given, description), and your current title, target role, seniority,
@@ -72,31 +72,39 @@ export default function Page() {
         </p>
       </section>
 
+      <section aria-labelledby="p-other">
+        <h2 id="p-other">Other services</h2>
+        <p>
+          Some features use other services, where they are switched on: searching for jobs sends your search words, location and filters to JSearch through RapidAPI; running code in a lesson sends that code to Judge0 through RapidAPI. Emails from Career Studio to you are delivered by ZeptoMail, which receives your address and the message.
+        </p>
+      </section>
+
       <section aria-labelledby="p-keep">
         <h2 id="p-keep">What we keep</h2>
         <p>
           A resume file you upload on your profile is kept only if you save it as your base resume. A file you upload for one job is saved with your
           resumes. A kept Word or PDF file is used to show it back to you, to download it unchanged, and (for Word) to keep its formatting in tailored
-          copies where every change can be placed in it. Tailored resumes you create are kept in your account until you delete them. Files made for
-          download are available for a limited time: links expire after <Placeholder>{LINK_EXPIRY_DAYS}</Placeholder>.
+          copies where every change can be placed in it. Tailored resumes you create are kept in your account until you delete them. Files you download are made when you ask for them and are not kept.
         </p>
         <p>The resume, profile and jobs are stored in our database without extra encryption. Gmail connections are stored encrypted.</p>
       </section>
 
       <section aria-labelledby="p-email">
         <h2 id="p-email">Email features</h2>
-        <p>You can use job emails in two ways. Neither can send email from your account.</p>
+        <p>You can use job emails in two ways. Career Studio sends email from your account only when you preview one reply and press Send on it. It never sends anything else, never sends on its own, and never applies for jobs for you.</p>
+        <p>{SENDING_NOT_ON_YET}</p>
         <ul>
           <li>
             <strong>Forwarding:</strong> you get a private address. Career Studio sees only the emails you forward to it, never the rest of your mailbox.
-            An email that is a job requirement is kept (who sent it, the subject and the text) until you delete it. Any other forwarded email is read once to
+            An email that is a job requirement is kept (who sent it, the subject and the text) until you choose &ldquo;Delete everything kept about my email&rdquo; or delete your account. Any other forwarded email, except the code and link from Gmail&apos;s forwarding confirmation, is read once to
             decide and dropped.
           </li>
           <li>
             <strong>Connecting Gmail:</strong> Google asks you to allow two permissions. One is read-only access to your Gmail (gmail.readonly), used to look
-            at new inbox emails: up to 25 each time, leaving out Promotions and social mail unless you switch Promotions on. The other is Google&apos;s
-            compose permission (gmail.compose), which Google words as &ldquo;manage drafts and send emails&rdquo;. Career Studio uses it only to leave a prepared
-            reply in your Gmail as a draft. It has no way to send, change or delete mail: you send from Gmail yourself.
+            at new inbox emails: up to 25 each time, leaving out Promotions and social mail, and up to 25 more from Promotions if you switch it on. The other is Google&apos;s
+            compose permission (gmail.compose), which Google words as &ldquo;manage drafts and send emails&rdquo;. Career Studio uses it to leave a prepared
+            reply, or a network message when you ask for it, in your Gmail as a draft and, once sending is switched on, to send that one reply when you preview it and press Send (and confirm the address). It then sends one reply at a time,
+            with your tailored resume attached, and has no way to change or delete mail.
           </li>
         </ul>
         <p>
@@ -104,23 +112,33 @@ export default function Page() {
           <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener noreferrer">
             Google API Services User Data Policy
           </a>
-          , including the Limited Use requirements. Gmail data is used only to find job emails and leave reply drafts for you. It is not used for
+          , including the Limited Use requirements. Gmail data is used only to find job emails, to prepare your resume and reply for them (with OpenAI, as described above), to leave drafts of replies, and of network messages when you ask, in your Gmail, and, where sending is switched on, to send the one reply you preview and press Send on. It is not used for
           advertising, not sold, not used to train AI models, and not read by people unless you ask us for help with it, it is needed for security, or the
           law requires it.
         </p>
         <p>
-          To disconnect, open Job emails and choose Disconnect: the permission is given up with Google. Choosing &ldquo;Delete everything kept about my
-          email&rdquo; also deletes every requirement found, switches off the morning email and replaces your forwarding address, so the old one stops
-          working. You can also remove access in your Google account&apos;s security settings.
+          When you send a reply from here, we keep a record of it: who it went to, the subject, the name of the resume that was attached, when it was
+          sent, whether it was sent, Gmail&apos;s id for the message, and which job and job email it was for. Tries that failed are recorded too.
+          Deleting the job or disconnecting Gmail does not remove the record. The message text is not in the record; only a one-way code made from the
+          text is kept, so that a repeated press is recognised. Records are kept for 12 months and then deleted, and they are deleted at once if you
+          delete your account. Backups age out after <Placeholder>{BACKUP_DAYS}</Placeholder>.
+        </p>
+        <p>
+          To disconnect, open Me, then Email, and choose Disconnect: the permission is given up with Google. Choosing &ldquo;Delete everything kept about
+          my email&rdquo; also deletes every requirement found and every record of a reply sent from here, switches off the morning email and replaces
+          your forwarding address, so the old one stops working. Of the send records, any from the last day are blanked at once (the address, subject,
+          resume name, Gmail id and job are removed) and deleted within about a day. Until then we keep only your account, the time and the result,
+          to hold the limits on sending and to hold sending back if one was not confirmed. Jobs you already added stay, with the email text and reply saved
+          in them; delete a job to remove those. You can also remove access in your Google account&apos;s security settings.
         </p>
       </section>
 
       <section aria-labelledby="p-choices">
         <h2 id="p-choices">Your choices</h2>
         <p>
-          You can delete your account and its data at any time from Settings (it asks for your password), or by emailing{" "}
-          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Deleting from Settings removes your profile, resumes with their files, jobs, analyses,
-          tailoring, replies, lesson progress, job emails and daily counts from the live service at once. Copies in database backups age out after{" "}
+          You can delete your account and its data at any time from Me, then Account (it asks for your password), or by emailing{" "}
+          <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Deleting from Account removes your profile, resumes with their files, jobs, analyses,
+          tailoring, replies, records of replies sent, network contacts and messages, portfolio, Gmail connection, lesson progress, job emails and daily counts from the live service at once. Copies in database backups age out after{" "}
           <Placeholder>{BACKUP_DAYS}</Placeholder>. Requests by email are done within <Placeholder>{DELETION_DAYS}</Placeholder>.
         </p>
       </section>
@@ -128,7 +146,7 @@ export default function Page() {
       <section aria-labelledby="p-never">
         <h2 id="p-never">What we never do</h2>
         <p>
-          We do not sell your data. Career Studio never applies for a job or emails a recruiter for you. It does not add experience, skills or points to
+          We do not sell your data. Career Studio never applies for a job for you, and never emails a recruiter on its own: the only email it ever sends from your account is the one reply you preview and press Send on. It does not add experience, skills or points to
           your resume that you have not confirmed.
         </p>
       </section>

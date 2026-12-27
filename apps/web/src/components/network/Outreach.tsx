@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
 import { OUTREACH, outreachLabel, type Outreach, type OutreachKind, type SavedContact } from "@/lib/network";
@@ -77,8 +77,12 @@ export function Composer({ contact, jobs, positionId, onWritten }: {
 }
 
 /** One message: to copy, to put in Gmail as a draft, and to mark as sent or answered. */
-export function OutreachCard({ message, contact, onChange, onDelete }: {
+export function OutreachCard({ message, contact, onChange, onDelete, sticky = false, fresh = false }: {
   message: Outreach;
+  /** The actions stay at the foot of the screen while the message is in view (the chosen contact's newest one). */
+  sticky?: boolean;
+  /** Just written: it is brought into view. */
+  fresh?: boolean;
   contact: Pick<SavedContact, "email" | "profileUrl" | "linkedInSearch"> | null;
   onChange: (message: Outreach) => void;
   onDelete?: (id: string) => void;
@@ -87,6 +91,10 @@ export function OutreachCard({ message, contact, onChange, onDelete }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   const [note, setNote] = useState(message.responseNote ?? "");
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (fresh) card.current?.scrollIntoView({ block: "nearest" });
+  }, [fresh]);
   const email = message.kind !== "connection";
   const full = message.subject ? `Subject: ${message.subject}\n\n${message.body}` : message.body;
 
@@ -114,7 +122,7 @@ export function OutreachCard({ message, contact, onChange, onDelete }: {
   const mailto = contact?.email ? `mailto:${encodeURIComponent(contact.email)}?subject=${encodeURIComponent(message.subject ?? "")}&body=${encodeURIComponent(message.body)}` : null;
 
   return (
-    <article className="net-message" aria-labelledby={`msg-${message.id}`}>
+    <article ref={card} className="net-message" aria-labelledby={`msg-${message.id}`}>
       <header>
         <h4 id={`msg-${message.id}`}>
           {outreachLabel(message.kind)}
@@ -145,7 +153,7 @@ export function OutreachCard({ message, contact, onChange, onDelete }: {
           </div>
         </div>
       ))}
-      <div className="net-actions">
+      <div className={`net-actions${sticky ? " is-sticky" : ""}`}>
         <button type="button" className="btn btn-sm" onClick={() => void copy()}>
           Copy
         </button>

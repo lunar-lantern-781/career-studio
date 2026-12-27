@@ -86,19 +86,27 @@ export const bar = (page: Page) => page.getByRole("navigation", { name: "Primary
 /** One place's link in the main bar. (Desktop: Me is the person's own menu at the right, not a link in the bar.) */
 export const barLink = (page: Page, place: BarPlace) => bar(page).getByRole("link", { name: new RegExp(`^${PLACES[place]}\\b`) });
 
+/** The person's own link at the right of the bar on a wide screen (on a phone Me is the fourth place of the bar: `barLink(page, "me")`). */
+export const meLink = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Your account" });
+/** The account menu that opens under that button (a wide screen); it never navigates. */
+export const accountMenu = (page: Page) => page.getByRole("banner").locator(".account-panel");
+/** The index of Me (beside the page on a wide screen, the page itself on a phone). */
+export const meIndex = (page: Page) => page.getByRole("navigation", { name: "Me" });
+
 /** What a back arrow says when it leads to a place or a page (the words after "Back to "). */
-export const BACK = { today: "Today", jobs: "Jobs", findJobs: "Find jobs", prepare: "Prepare", me: "Me", people: "People", resumes: "Resumes", profile: "Profile" } as const;
+export const BACK = { today: "Today", jobs: "Jobs", findJobs: "Search jobs", prepare: "Prepare", me: "Me", people: "People", resumes: "Resumes", profile: "Profile" } as const;
 export const backLink = (page: Page, to: string) => page.getByRole("link", { name: `Back to ${to}` });
 
 /**
  * Things a person goes to by intent. Each is the clicks a person makes from wherever the bar is: a place in the bar, then a part of it.
- * Desktop (the specs' size) is assumed: Me is reached through its own menu, which lists the same things as the Me page.
+ * Desktop (the specs' size) is assumed: Me is the person's own link at the right of the bar, and it opens Me with its index beside the page
+ * (Sprint 04b, story 4: it used to open a menu of the same things).
  */
 export type Intent = "today" | "myJobs" | "findJobs" | "prepare" | "learn" | "people" | "profile" | "resumes" | "portfolio";
 export async function openPlace(page: Page, intent: Intent) {
   const viaMe = async (name: string) => {
-    await page.getByRole("button", { name: "Your account" }).click();
-    await page.getByRole("link", { name }).click();
+    await meLink(page).click();
+    await accountMenu(page).getByRole("link", { name, exact: true }).click();
   };
   switch (intent) {
     case "today":
@@ -116,9 +124,9 @@ export async function openPlace(page: Page, intent: Intent) {
     case "people":
       return viaMe("People");
     case "profile":
-      return viaMe("My profile");
+      return viaMe("Profile");
     case "resumes":
-      return viaMe("My resumes");
+      return viaMe("Resumes");
     case "portfolio":
       return viaMe("Portfolio");
   }
@@ -138,19 +146,19 @@ export function placeLink(page: Page, intent: Intent | "me") {
     case "prepare":
       return barLink(page, "prepare");
     case "me":
-      return page.getByRole("button", { name: "Your account" });
+      return meLink(page);
     case "findJobs":
       return page.getByRole("tab", { name: "Search" });
     case "learn":
       return page.getByRole("navigation", { name: "Prepare" }).getByRole("link", { name: "Learn" });
     case "people":
-      return page.getByRole("link", { name: "People", exact: true });
+      return meIndex(page).getByRole("link", { name: "People", exact: true });
     case "profile":
-      return page.getByRole("link", { name: "My profile" });
+      return meIndex(page).getByRole("link", { name: "Profile", exact: true });
     case "resumes":
-      return page.getByRole("link", { name: "My resumes" });
+      return meIndex(page).getByRole("link", { name: "Resumes", exact: true });
     case "portfolio":
-      return page.getByRole("link", { name: "Portfolio", exact: true });
+      return meIndex(page).getByRole("link", { name: "Portfolio", exact: true });
   }
 }
 

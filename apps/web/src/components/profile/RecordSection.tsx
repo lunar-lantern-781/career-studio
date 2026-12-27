@@ -26,6 +26,10 @@ export interface RecordsContext {
   /** Opens "Fill from my resume" (shown only when a base resume exists). */
   fill: (() => void) | null;
   formOpen: (key: string, open: boolean) => void;
+  /** The page asks a tab to open its Add form (the header's "Add an experience"); `n` changes with each ask. */
+  addRequest?: { part: string; n: number } | null;
+  /** The tab has answered the ask `n`, so it is not asked again when another tab or view mounts it. */
+  addHandled?: (n: number) => void;
   /** Opens another tab of the profile (the fill result links to the tabs it names). */
   openTab: (tab: "experience" | "projects" | "education") => void;
 }
@@ -133,6 +137,23 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
     setRemoved(null);
     setMode({ kind: "form", id: null, form, initial: JSON.stringify(form) });
   };
+  // The page's "Add an experience" asks this tab to open its Add form. A form already open is never thrown away: one with typing in it (or
+  // an Add form) is brought into focus instead. The ask is answered once (also when this section only mounted because of it), then cleared.
+  const answerAdd = useRef<() => void>(() => undefined);
+  answerAdd.current = () => {
+    if (mode.kind === "form" && (dirty || mode.id === null)) {
+      headingRef.current?.focus();
+      return;
+    }
+    openAdd();
+  };
+  const asked = ctx.addRequest;
+  const { addHandled } = ctx;
+  useEffect(() => {
+    if (!asked || asked.part !== p.name) return;
+    answerAdd.current();
+    addHandled?.(asked.n);
+  }, [asked, p.name, addHandled]);
   const openEdit = (item: T) => {
     const form = p.fromItem(item);
     setRemoved(null);

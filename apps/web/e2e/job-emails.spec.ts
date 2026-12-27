@@ -148,7 +148,7 @@ test.describe("From your email, a tab of My jobs", () => {
     await expect(page.getByRole("tab", { name: /^From your email/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("list", { name: "New job requirements" }).getByRole("listitem")).toHaveCount(1);
     // The History tab is one click away, and the address follows the tab.
-    await page.getByRole("tab", { name: "History" }).click();
+    await page.getByRole("tab", { name: "My jobs" }).click();
     await expect(page).toHaveURL(AT.jobs);
     await expect(page.getByRole("heading", { level: 2, name: "Jobs you have added" })).toBeVisible();
     // Google sends the person back to the old address with a word: that is said where Gmail is connected.
@@ -265,7 +265,7 @@ test.describe("From your email, a tab of My jobs", () => {
     await settingsEmail(page);
     await subTab(page, "Automatic");
     const auto = page.getByRole("region", { name: "Prepare replies automatically" });
-    await expect(auto).toContainText("You read it and send it yourself: Career Studio never sends.");
+    await expect(auto).toContainText("Career Studio sends only a reply you press Send on, and never applies for jobs.");
     await expect(auto.getByRole("checkbox", { name: "Prepare a reply automatically" })).not.toBeChecked();
     await auto.getByRole("checkbox", { name: "Prepare a reply automatically" }).check();
     await auto.getByLabel("When it names at least").selectOption({ label: "2 of my top strengths" });
@@ -344,7 +344,11 @@ test.describe("Settings > Email", () => {
 
     // Gmail: what is allowed is said first. The page only ever goes to Google's own sign-in address.
     const gmail = page.getByRole("region", { name: "Connect Gmail" });
-    await expect(gmail.getByText("It never sends, changes or deletes anything: you send from Gmail yourself.", { exact: false })).toBeVisible();
+    // (Changed on purpose, final wording check W3: the sentence no longer says a draft is always left. Earlier: last review round: while sending is off the visible line says so; the approved sentence is kept word for word under "What this means".)
+    await expect(gmail.getByText("Sending from Career Studio is not switched on yet. Until it is, you send replies yourself: from the draft left in your Gmail, or by copying the reply.", { exact: false })).toBeVisible();
+    // Sprint 04b (short Email copy): Google's wording is one press away, under "What this means".
+    await gmail.getByText("What this means", { exact: true }).click();
+    await expect(gmail.getByText("It sends only the one reply you preview and press Send on, and never applies for jobs.", { exact: false })).toBeVisible();
     await expect(gmail.getByText("manage drafts and send emails", { exact: false })).toBeVisible();
     await page.route("**/api/v1/mail/gmail/connect", (route) => route.fulfill({ json: { url: "https://accounts.google.com.evil.example/auth" } }));
     await gmail.getByRole("button", { name: "Connect Gmail" }).click();
@@ -400,11 +404,11 @@ test.describe("Settings > Email", () => {
     // What is kept is said plainly, and all of it can be deleted, after being asked.
     await subTab(page, "Connect");
     const privacy = page.getByRole("region", { name: "What is kept, and deleting it" });
-    await expect(privacy).toContainText("Not kept: every other email.");
-    await expect(privacy).toContainText("It is not sent the sender's address, or anything from your profile.");
+    await expect(privacy).toContainText("Not kept: every other email, except the code and link from Gmail's forwarding confirmation.");
+    await expect(privacy).toContainText("The sender's address is not added, but the text can contain addresses and phone numbers. Nothing from your profile is sent.");
     await privacy.getByRole("button", { name: "Delete everything kept about my email" }).click();
     const dialog = page.getByRole("dialog", { name: "Delete everything kept about your email?" });
-    await expect(dialog).toContainText("Jobs you already added to My jobs stay.");
+    await expect(dialog).toContainText("Jobs you already added to My jobs stay, with the email text and reply saved in them.");
     await expectNoA11yViolations(page);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await privacy.getByRole("button", { name: "Delete everything kept about my email" }).click();

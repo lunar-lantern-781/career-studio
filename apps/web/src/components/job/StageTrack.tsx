@@ -83,7 +83,7 @@ export function StageTrack({
       <p className="sr-only" role="status" data-testid="track-why">
         {why}
       </p>
-      {!saved && <p className="track-note">Not in your list yet. It is kept as soon as you tailor, reply, apply or save it.</p>}
+      {!saved && <p className="track-note">Not in your list yet. Tailor, reply, apply or save to keep it.</p>}
       {pipeline === "closed" && <p className="track-note">Not going ahead with this job.</p>}
       {asking && (
         <form

@@ -92,3 +92,31 @@ Facts: Scoutzo; Dallas, TX; deletion by email within 30 days; Texas law. Publish
 Gate: 219 checks, 22 over budget, 0 stale (ux-gate.txt). Owner chose "Accept until 04b and ship".
 - Numeric rows (13) are exceptions in ux-budgets.json at the measured values, expiring sprint-05 (04b is the sprint before it).
 - Above-the-fold rows (9, cannot be excepted) accepted by the owner here: Listing opened (preview), Tailor form (pre-filled), Tailoring review (visitor, phone), Find jobs results (both rows), My jobs with the Tailor panel open, Message written, Profile (view), Job page Reply view. Fixed in 04b (visitor flow, search sheet, one Jobs list, Me in full).
+
+## 2026-12-19 — Sprint 04b: Today quick actions layout and plan
+- Layout: A, the tool row (three outlined tools under the greeting: Tailor a resume, Search jobs, Check my email; "Connect Gmail" when not connected; Search becomes the filled button when nothing needs the person). Mockups: design/today-quick/.
+- Plan: start 04b as written (backlog.md, 5 stories in the owner's order). If it runs long, the return prompt and email one-action move to Sprint 05; the send story does not.
+- Before the send story ships: the privacy page and the Google verification's stated use ("drafts only") are updated.
+
+## 2026-12-23 — Sprint 04b: Me in full layout, and privacy wording for Send
+- **Me layout: A, side index** (owner pick, recommended). Today's Me items become a settings-style index beside the content on desktop and a list on the phone; Profile and People 1 click from the bar's Me; no routes renamed; Google's `/me/email?gmail=` return untouched. Options in `.squadwright/design/me-full/`. Follow-ups from the designer: phone People tabs must not hide "Reminders" off-screen; the resume editor keeps full width with a back arrow; the desktop account dropdown becomes a direct Me link (specs updated with reasons); the contact pane shows only the last message to stay within 120 words.
+- **Privacy and Me > Email wording approved** (owner): "Career Studio sends email from your account only when you preview one reply and press Send on it. It never sends anything else, never sends on its own, and never applies for jobs for you." It ships in the same release as Send. The owner still updates the Google verification text (draft in `sprints/sprint-04b/google-verification-wording.md`).
+- **Jobs list delete** (architect): 2 clicks with a 6 s Undo; the real DELETE waits for the window (also sent on leaving the page); "Delete the resumes too" keeps the old option. No server change.
+
+## 2026-12-23 — Sprint 04b review fixes (architect defaults, told to the owner)
+- **Unconfirmed send blocks the email:** no version of a reply to that job email can be sent until the person says whether the first one went.
+- **Gmail draft after a send:** kept, never deleted by the app; the page stops pointing to it as waiting and says the old draft can be discarded.
+- **Send records on deletion:** `ReplySends` and `ReplySendAudit` rows are deleted with the account and with "Delete everything kept about my email" (matches the published promise). A 12-month cleanup is built now.
+- **Privacy page text about the send record** needs the owner's approval before release.
+- **Send stays off in production** (`Mail:SendEnabled=false`, architect, 2026-12-23) until the owner has done one real test send, approved the privacy text and updated the Google wording. Turning it on is a separate step the owner approves.
+- **Account icon opens a menu, not a page** (owner, 2026-12-23): on a wide screen the icon at the right of the bar opens a small menu in place. This replaces the "direct Me link" part of layout A; the side index inside Me stays. Budget note: Profile and People are 2 presses through the menu (open, choose) on a wide screen.
+
+## 2026-12-23 — Privacy page text approved (owner)
+- The owner approved the new privacy page text as shown in `sprints/sprint-04b/privacy-old-new.html`, to go live with Sprint 04b, sending off. File `apps/web/src/app/privacy/page.tsx` at approval: sha256 47ac8e300381… Any later change to its wording needs approval again. Not reviewed by a lawyer.
+- Committing, pushing and going live are still to be asked separately.
+
+## 2026-12-26 — Sprint 04b gate: accept four small limits until Sprint 05, and ship with sending off
+Gate before this decision: 309 checks, 3 over budget, 0 stale. The owner said yes to both questions.
+- **Accepted until Sprint 05:** journey 10 (find, open, tailor) 4 clicks against 3; journey 14 (send a reply, not live) 4 clicks against 3, the extra one is the confirmation; journey 14b (copy a reply) 6 fields against 5; journey 16 ("Did you apply?") 4 clicks against 3.
+- **Release approved:** commit, combine with the Hacker News job source on main, retest, push to the private repository, merge to main and go live, only if every test passes. Sending stays off (`Mail:SendEnabled=false`).
+- **Told to the owner before the yes:** matching wording on Me > Email and the delete-account screen; three slightly looser tests (profile-records panel start 330 instead of 300, "searches left" not required in the first screen, job type is reached through "Sort and filter"); the accessibility scan's optional `exclude` in `e2e/helpers.ts`, used only for the stage track in one scrolled scan; no real AI test of the visitor resume yet; no lawyer review.

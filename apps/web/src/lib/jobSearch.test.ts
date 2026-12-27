@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { employmentLabel, keepListing, keptListing, leaveHandoff, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
+import { PEEK, peek, employmentLabel, keepListing, keptListing, leaveHandoff, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
 
 const job: JobListing = {
   id: "1", title: "Senior Backend Engineer", company: "Contoso Mutual", location: "Chicago, IL, US", remote: true,
@@ -180,5 +180,25 @@ describe("keepListing and keptListing", () => {
     expect(keptListing("other", s)).toBeNull();
     s.setItem("careerstudio.job-listing", "{oops");
     expect(keptListing("x1", s)).toBeNull();
+  });
+});
+
+describe("peek (the first lines of an opened free-try listing)", () => {
+  it("returns a short description whole", () => {
+    expect(peek("Build services in C#.")).toBe("Build services in C#.");
+    expect(peek("x".repeat(PEEK))).toBe("x".repeat(PEEK));
+  });
+
+  it("cuts a long one at a word and marks the cut", () => {
+    const text = "We are looking for a Senior Backend Engineer to build REST APIs with C# and ASP.NET Core, work with SQL Server and Docker, and mentor engineers on a payments team at Contoso Bank, a large mutual insurer in Chicago.";
+    const out = peek(text);
+    expect(out.endsWith("…")).toBe(true);
+    expect(out.length).toBeLessThanOrEqual(PEEK + 1);
+    expect(text.startsWith(out.slice(0, -1))).toBe(true);
+    expect(text[out.length - 1]).toBe(" "); // cut between words
+  });
+
+  it("cuts a long text with no spaces at the limit", () => {
+    expect(peek("x".repeat(PEEK + 50))).toBe(`${"x".repeat(PEEK)}…`);
   });
 });

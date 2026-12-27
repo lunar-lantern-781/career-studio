@@ -137,7 +137,7 @@ test.describe("Email links (signed in)", () => {
     const banner = page.getByRole("region", { name: "Confirm your email address" });
     await expect(banner).toContainText("We sent a link to avery@example.test");
     // The page's own history arrives a moment later: checked once it is there.
-    await expect(page.getByRole("list", { name: "Your positions" }).or(page.getByText("No positions yet"))).toBeVisible();
+    await expect(page.getByRole("list", { name: "Your positions" }).or(page.getByText("No jobs yet"))).toBeVisible(); // changed on purpose (Sprint 04b story 3): the empty list now says "No jobs yet"
     await expectNoA11yViolations(page);
 
     await banner.getByRole("button", { name: "Send the link again" }).click();

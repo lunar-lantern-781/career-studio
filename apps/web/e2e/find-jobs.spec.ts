@@ -73,7 +73,7 @@ test.describe("Find jobs", () => {
     await expect(link).toHaveAttribute("target", "_blank");
 
     // What a listing says is shown as text, never run or drawn as markup; one without a link offers none.
-    await expect(first.getByRole("list", { name: "Names 2 of your skills, 1 of them a top strength" }).getByRole("listitem")).toHaveText(["C#", "ASP.NET Core"]);
+    await expect(first.getByRole("list", { name: "Names 2 of your skills, 1 top strength" }).getByRole("listitem")).toHaveText(["C#", "ASP.NET Core"]);
     const second = page.getByRole("listitem").filter({ hasText: "Platform Engineer" });
     await expect(second.getByText("Names none of the skills in your profile.")).toBeVisible();
     // Most recent on top to begin with; the other order is the best match for the skills.
@@ -342,7 +342,7 @@ test.describe("Find jobs", () => {
     // An id that is not there: the not-found state with the way back.
     await page.goto(PATH.listing("nope"));
     await expect(page.getByRole("heading", { name: "This listing is not here any more" })).toBeVisible();
-    await page.getByRole("link", { name: "Back to Find jobs" }).first().click();
+    await page.getByRole("link", { name: "Back to Search jobs" }).first().click();
     await expect(page).toHaveURL(AT.findJobs);
   });
 
@@ -408,7 +408,7 @@ test.describe("Find jobs without an account", () => {
     expect((await page.request.post("/api/v1/auth/guest", { headers: { "X-CareerStudio-Client": "web" } })).status()).toBe(204);
     await page.goto(PATH.findJobs);
     // Not turned away: the same preview as on the start page, and what an account adds.
-    await expect(page.getByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Search jobs" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Look at real jobs, no account needed" }).getByRole("button", { name: "Show me jobs" })).toBeVisible();
     await expect(page.getByRole("region", { name: "What an account adds" })).toBeVisible();
     // The full search itself is refused by the server, whatever the page shows.

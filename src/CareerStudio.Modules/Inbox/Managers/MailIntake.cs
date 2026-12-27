@@ -28,6 +28,13 @@ public sealed class MailOptions
     /// </summary>
     public string TokenKey { get; set; } = "";
     /// <summary>
+    /// Whether this copy may send a reply through Gmail. Off everywhere (<c>appsettings.Production.json</c> too) until the owner switches
+    /// it on, so a copy with real Gmail keys cannot send by accident.
+    /// </summary>
+    public bool SendEnabled { get; set; }
+    /// <summary>True when the hourly cleanup of old send records runs.</summary>
+    public bool CleanupSchedule { get; set; } = true;
+    /// <summary>
     /// When true (it is, on a server), a Gmail permission is never sealed without <see cref="TokenKey"/>: the
     /// ordinary keys are kept in the same database as the permissions, so sealing with them would protect nothing
     /// from someone holding a copy of it. Connecting Gmail is then refused until the key is given.
@@ -198,10 +205,12 @@ public sealed partial class MailIntake(
         if (!byAi) read = RequirementRules.Read(email);
         if (read is null) return null;
 
+        // The header as written (one line, cut to what is stored): reading it is done where it is used, so several addresses or one that cannot be read can be told to the person.
+        static string? ReplyToKept(string? value) => TextSanitizer.SingleLine(value) is { Length: > 0 } v ? (v.Length <= 320 ? v : v[..320]) : null;
         string? Kept(string? value, int max) => TextSanitizer.SingleLine(value) is { Length: > 0 } v && v.Length <= max ? v : null;
         var lead = new JobLead
         {
-            GmailThreadId = Kept(email.ThreadId, 64), MessageIdHeader = Kept(email.MessageIdHeader, 500), ReplyTo = DraftMime.Address(email.ReplyTo),
+            GmailThreadId = Kept(email.ThreadId, 64), MessageIdHeader = Kept(email.MessageIdHeader, 500), ReplyTo = ReplyToKept(email.ReplyTo),
             Id = Guid.CreateVersion7(), UserId = settings.UserId, Source = source, MessageKey = email.MessageKey,
             FromName = email.FromName, FromAddress = email.FromAddress, Subject = email.Subject, ReceivedAt = email.ReceivedAt,
             Title = read.Title, Company = read.Company, Location = read.Location, Terms = read.Terms, Description = read.Description, Method = read.Method,

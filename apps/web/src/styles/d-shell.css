@@ -93,11 +93,8 @@
 }
 
 @media (min-width: 761px) {
+  /* One frame for the bar on every place: the widest page is 1360px, and the logo stays where it is when a narrower page opens. */
   .sidebar {
-    padding: 0 max(var(--s-5), calc((100vw - 1200px) / 2));
-  }
-  /* Wide list screens (Find jobs, My jobs, job page, Network) use 1360px: the bar lines up with them. */
-  .shell:has(.find-form, .jobs-layout, .net-split, .job-quick) .sidebar {
     padding: 0 max(var(--s-5), calc((100vw - 1360px) / 2));
   }
   .shell-nav a {

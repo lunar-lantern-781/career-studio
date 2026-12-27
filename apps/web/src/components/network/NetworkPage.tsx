@@ -64,6 +64,8 @@ export function NetworkPage() {
     if (focus) refs.current[next]?.focus();
   };
   const changed = (c: SavedContact) => {
+    // A contact that is new (saved from Find recruiters) is the one the Contacts tab opens on.
+    if (!(contacts ?? []).some((x) => x.id === c.id)) setSelected(c.id);
     setContacts((list) => (list ?? []).some((x) => x.id === c.id) ? (list ?? []).map((x) => (x.id === c.id ? c : x)) : [c, ...(list ?? [])]);
     api.networkOverview().then((r) => setOverview(r.data)).catch(() => undefined);
   };
@@ -72,9 +74,9 @@ export function NetworkPage() {
     <AppShell>
       <div className="page-head">
         <div>
-          <h1>Network</h1>
+          <h1>People</h1>
           <p className="muted">
-            Find recruiters, keep them, and write to them. You send every message yourself.
+            Recruiters and contacts you keep. You send every message yourself.
           </p>
         </div>
         {overview && (
@@ -86,7 +88,7 @@ export function NetworkPage() {
       </div>
 
       <Tabs
-        label="Network"
+        label="People"
         tabs={TABS.map((t) => ({
           id: t.id,
           label: t.label,
@@ -97,6 +99,7 @@ export function NetworkPage() {
         tabRef={(id, el) => {
           refs.current[id as Tab] = el;
         }}
+        wrap
         tabPrefix="net-tab"
         panelPrefix="net-panel"
       />

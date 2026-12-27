@@ -71,6 +71,10 @@ public sealed record PositionDto(Guid Id, string Title, string? ClientName, stri
     public string Stage { get; init; } = PositionStages.Saved;
     /// <summary>The stage as the track shows it (a saved job with a tailored resume is tailored), and the dates the person gave.</summary>
     public StageDatesDto? Track { get; init; }
+    /// <summary>Set when the reply was sent from the app (time, recipient, attachment name); null otherwise.</summary>
+    public Inbox.DataObjects.ReplySentDto? ReplySent { get; init; }
+    /// <summary>Sends of earlier versions of the reply, newest first (at most 5).</summary>
+    public IReadOnlyList<Inbox.DataObjects.ReplySentDto> EarlierSends { get; init; } = [];
     /// <summary>The resume tailoring for this position starts from, or null when there is none yet.</summary>
     public PositionBaseResumeDto? BaseResume { get; init; }
     /// <summary>The number of pages chosen for the tailored resume, or null for "the same as the resume it is tailored from".</summary>
@@ -84,6 +88,10 @@ public sealed record PositionReplyDto(string? RecruiterEmail, ReplyDto? Reply)
 {
     /// <summary>When the person said they sent this reply; null until they do.</summary>
     public DateTime? SentAt { get; init; }
+    /// <summary>Set when the reply was sent from the app (time, recipient, attachment name); null otherwise.</summary>
+    public Inbox.DataObjects.ReplySentDto? ReplySent { get; init; }
+    /// <summary>Sends of earlier versions of the reply, newest first (at most 5).</summary>
+    public IReadOnlyList<Inbox.DataObjects.ReplySentDto> EarlierSends { get; init; } = [];
     /// <summary>The email this job came from (Job emails), so the Reply tab needs no pasting; null for a job that did not come from email.</summary>
     public PositionSourceEmailDto? SourceEmail { get; init; }
 }
@@ -91,10 +99,14 @@ public sealed record PositionReplyDto(string? RecruiterEmail, ReplyDto? Reply)
 /// <summary>The email a job was created from. Only the owner of the job ever sees it. Nothing here is invented: it is what the email said.</summary>
 /// <param name="ReplyTo">Where the sender asked replies to go, when that is not where it came from.</param>
 /// <param name="Body">The email's text, cleaned (what became the job description).</param>
-/// <param name="HasDraft">A draft of the reply is waiting in the person's own Gmail. Nothing is ever sent.</param>
+/// <param name="HasDraft">A draft of the reply is waiting in the person's own Gmail (false once a reply was sent from the app).</param>
 /// <param name="PreparedAt">When a reply was last prepared from it; null if none has been.</param>
 public sealed record PositionSourceEmailDto(Guid LeadId, string FromName, string FromAddress, string? ReplyTo, string Subject, DateTime ReceivedAt,
-    string Body, bool HasDraft, DateTime? PreparedAt);
+    string Body, bool HasDraft, DateTime? PreparedAt)
+{
+    /// <summary>A reply was sent from the app, so <see cref="HasDraft"/> is false, but a draft made earlier may still be in Gmail: the app never deletes it.</summary>
+    public bool DraftMayRemain { get; init; }
+}
 
 /// <param name="To">The recruiter's address found in their email, if one was.</param>
 /// <param name="ToFill">Gaps left in square brackets for the person to fill in before sending.</param>

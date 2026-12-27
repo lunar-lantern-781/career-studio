@@ -46,8 +46,8 @@ export function FindJobsEntry() {
     <AppShell>
       <div className="page-head">
         <div>
-          <h1>Find jobs</h1>
-          <p className="muted">Look at real openings and get ready for the interview. Without an account you see a short preview of each.</p>
+          <h1>Search jobs</h1>
+          <p className="muted">A short preview of real openings and of interview preparation. No account needed.</p>
         </div>
       </div>
       <div className="card find-what">
@@ -55,7 +55,7 @@ export function FindJobsEntry() {
           <label htmlFor="find-query">Job title or skill</label>
           <input id="find-query" className="input" value={query} maxLength={80} autoComplete="off" placeholder="For example: project manager" onChange={(e) => setQuery(e.target.value)} />
         </div>
-        <p className="hint">Used for both: the jobs to look at, and what to prepare you for.</p>
+        <p className="hint">Used for the jobs and for the preparation.</p>
       </div>
 
       <Tabs
@@ -112,7 +112,7 @@ export function FindJobsEntry() {
           <li>One click from a listing to a resume tailored for it, and to interview preparation.</li>
         </ul>
         <div className="reply-actions">
-          <Link className="btn btn-primary" href="/signup">
+          <Link className="btn" href="/signup">
             Create an account
           </Link>
           <Link className="btn" href="/signin">

@@ -8,6 +8,10 @@ import { api } from "@/lib/api";
 import { clearTrail } from "@/lib/navTrail";
 
 const SessionContext = createContext<Session | null>(null);
+const SessionFailedContext = createContext(false);
+
+/** The call that asks who is using the app failed (offline, or the server is down): it is not asked again until the page is reloaded. */
+export const useSessionFailed = () => useContext(SessionFailedContext);
 
 /**
  * Who is using the app, or null while that is being asked (or could not be). It may be someone signed in to
@@ -24,6 +28,7 @@ export const useSession = () => useContext(SessionContext);
 export function SessionGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [session, setSession] = useState<Session | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -31,7 +36,8 @@ export function SessionGate({ children }: { children: ReactNode }) {
       .getSession(controller.signal)
       .then((r) => setSession(r.data))
       .catch(() => {
-        // Offline or the server is down: each page says so itself.
+        // Offline or the server is down: each page says so itself. The places in the bar stop waiting for an answer that is not coming.
+        if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
   }, []);
@@ -41,7 +47,11 @@ export function SessionGate({ children }: { children: ReactNode }) {
       window.location.replace(signInUrl(window.location.pathname + window.location.search + window.location.hash));
   }, [session, pathname]);
 
-  return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={session}>
+      <SessionFailedContext.Provider value={failed}>{children}</SessionFailedContext.Provider>
+    </SessionContext.Provider>
+  );
 }
 
 export async function signOutAndLeave() {

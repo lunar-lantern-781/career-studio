@@ -1,3 +1,4 @@
+using System.Net.Mail;
 using System.Text;
 using System.Text.RegularExpressions;
 using CareerStudio.Modules.Inbox.ExternalServices;
@@ -37,14 +38,27 @@ public static partial class DraftMime
         return Encoding.ASCII.GetBytes(body.ToString());
     }
 
-    /// <summary>The address inside "Name &lt;a@b&gt;" or a bare one; null for anything that is not a single plain address.</summary>
-    public static string? Address(string? value)
+    /// <summary>The address in "Name &lt;a@b&gt;" or a bare one; null for anything that is not exactly one plain address (several, or unreadable).</summary>
+    public static string? Address(string? value) => Addresses(value) is [var one] ? one : null;
+
+    /// <summary>
+    /// Every address in a header value, read with the framework's mail address parser (so a display name that looks like an address is a
+    /// name, not the address). Empty when any part cannot be read or does not look like a plain address.
+    /// </summary>
+    public static IReadOnlyList<string> Addresses(string? value)
     {
+        // A line break or a NUL inside the value is never part of an address: nothing is taken from it.
+        if (value is null || value.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) return [];
         var text = OneLine(value);
-        var inside = Angle().Match(text);
-        if (inside.Success) text = inside.Groups[1].Value;
-        text = text.Trim();
-        return Plain().IsMatch(text) ? text : null;
+        if (text.Length == 0) return [];
+        try
+        {
+            var found = new MailAddressCollection();
+            found.Add(text);
+            var list = found.Select(a => a.Address.Trim()).ToList();
+            return list.Count > 0 && list.All(a => Plain().IsMatch(a)) ? list : [];
+        }
+        catch (FormatException) { return []; }
     }
 
     // A Message-ID as it appears in a header: "<something@somewhere>", and nothing else.
@@ -79,7 +93,6 @@ public static partial class DraftMime
     private static string Lines(byte[] bytes) => Convert.ToBase64String(bytes, Base64FormattingOptions.InsertLineBreaks);
 
     [GeneratedRegex(@"[\r\n\t\0]+")] private static partial Regex Breaks();
-    [GeneratedRegex(@"<\s*([^<>\s]+)\s*>")] private static partial Regex Angle();
     [GeneratedRegex(@"^[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9.\-]{1,255}\.[A-Za-z]{2,}$")] private static partial Regex Plain();
     [GeneratedRegex(@"^<[^<>\s]{1,480}>$")] private static partial Regex Id();
     [GeneratedRegex(@"[^A-Za-z0-9 ._\-()]")] private static partial Regex Unsafe();

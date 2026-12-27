@@ -57,7 +57,12 @@ Thin endpoint lambdas (one manager call); strategies by adding classes (`IJobSou
   (`FakeAgentModel`, `FakeJobSearch`, `FakeBoards`, `FakeGmail`, `FakeEmailSender`, `FakeCodeRunner`, ...).
 - Local and test runs work with every key blank (feature shows as off). Keep that for every new integration.
 - Inbound hooks check a shared secret with constant-time compare (`MailEndpoints.cs:67-75`).
-- Never send email or apply on a person's behalf: Gmail is drafts only. No scraping restricted platforms.
+- Email goes out only through `IMailSender`, and only for the one reply a person previewed and pressed Send on (decision of 2026-12-17;
+  `ReplySendManager`). Never send on a schedule, in bulk or without that click, and never apply for jobs on a person's behalf. The
+  recipient comes from the stored job email, never from a request; the person's own word ("it was sent") is the only way to settle an
+  unconfirmed send; the app never deletes a Gmail draft. `Mail:SendEnabled` is off unless a deployment sets it. No scraping restricted platforms.
+- A record of sending (`ReplySends`, `ReplySendAudit`) holds no message text, is kept 12 months, and is deleted with the account and with
+  "Delete everything kept about my email" (except a blanked 24-hour record the limits need). Details: `sprints/sprint-04b/build-notes-backend.md`.
 - Any paid service goes through the $10/month budget and a decision gate.
 
 ## 7. Conventions (observed)

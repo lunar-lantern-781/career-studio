@@ -68,6 +68,7 @@
 }
 .mail-settings {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
 }
 .mail-settings-intro {
@@ -80,6 +81,7 @@
 }
 .mail-connect {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
 }
 .mail-connect .mail-col {
@@ -100,6 +102,20 @@
 }
 .mail-settings .mail-sources {
   margin-bottom: 0;
+}
+/* Two columns only where two fit: beside the Me index or on a phone, a 320px minimum would push the card past the screen. */
+.mail-settings .mail-sources {
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.mail-settings .mail-sources .card,
+.mail-settings .mail-sources ~ section.card,
+.mail-settings .mail-digest {
+  grid-template-columns: minmax(0, 1fr);
+}
+.mail-settings .btn-danger {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
 }
 .mail-settings .mail-promo {
   margin: var(--s-2) 0;

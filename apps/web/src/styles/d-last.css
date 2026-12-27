@@ -1,0 +1,221 @@
+@layer legacy, base, shell, screens;
+@layer screens {
+/* Sprint 04b, last UX round: the phone's first screens, tighter. Same places, tabs and layout. */
+
+/* Find jobs results: the sort, the kind and the source fold into one control on a phone. */
+.find-refine {
+  margin-bottom: var(--s-3);
+}
+.find-refine > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  font-weight: 650;
+  cursor: pointer;
+}
+.find-refine[open] > summary {
+  margin-bottom: var(--s-3);
+}
+@media (max-width: 760px) {
+  .find-summary {
+    padding: var(--s-2) var(--s-3);
+    margin-bottom: var(--s-2);
+  }
+  .find-summary p {
+    font-size: var(--t-sm);
+  }
+  .find-results-head {
+    margin-bottom: var(--s-2);
+  }
+}
+
+/* The Reply tab on a phone: the title block, the next-step card and the stage track take less room, so the reply's action is in the first screen. */
+@media (max-width: 760px) {
+  .job-top[data-tab="reply"] .job-tags,
+  .job-top[data-tab="reply"] .job-meta {
+    display: none;
+  }
+  /* The button above it says what to do: the sentence waits (the page holds its words to what is read first). */
+  /* A listing's page (not a saved job): the card's small label waits; the card is named for screen readers by its aria-label. */
+  .job-top:not([data-tab]) .next .lbl {
+    display: none;
+  }
+  .not-analyzed-hint {
+    display: none;
+  }
+  .job-top[data-tab="reply"] .job-title-row h1 {
+    font-size: 22px;
+  }
+  .job-top[data-tab="reply"] > .next {
+    margin-top: var(--s-2);
+    padding: var(--s-2) var(--s-3) var(--s-2);
+  }
+  /* On the reply tab the button says what the step is; the sentence and the label above it are the second thing read, so they wait until the reply is dealt with. */
+  .job-top[data-tab="reply"] .next .lbl,
+  .job-top[data-tab="reply"] .next .why-sentence {
+    display: none;
+  }
+  .job-top[data-tab="reply"] .next .after {
+    margin-top: 0;
+  }
+}
+
+/* On a phone the Tailor form is a full-screen sheet: the page behind it (its tabs and its list) is not drawn, so it is not read or counted either. */
+@media (max-width: 999px) {
+  .jobs-tabs-page[data-behind-sheet] {
+    display: none;
+  }
+  .jobs-layout[data-open] > .jobs-history {
+    display: none;
+  }
+}
+
+/* Tab strips on a phone: tighter, so most fit on one row; one that still does not fit wraps (see Tabs.tsx) and no label is cut off. */
+@media (max-width: 760px) {
+  .tabs-strip {
+    margin-bottom: var(--s-3);
+  }
+  .tabs-strip [role="tab"] {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  .tabs-strip > [role="tablist"] {
+    gap: 0;
+    padding: 3px;
+  }
+}
+
+/* A contact on a phone: the stage beside its label, and the two choices for the message side by side, so "Write it" is in the first screen. */
+@media (max-width: 760px) {
+  .net-contact-head > .field {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+  }
+  .net-contact-head > .field label {
+    margin: 0;
+  }
+  .net-compose-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s-2);
+  }
+  .net-compose-fields > .btn {
+    grid-column: 1 / -1;
+  }
+  .net-compose {
+    padding: var(--s-3);
+  }
+}
+
+/* A job's row: Delete is quiet (the only way back is Undo, so it is not drawn louder than the status), and the status lines up with the text above it. */
+.jobs-layout .row-actions .job-delete {
+  margin-left: auto;
+}
+.jobs-layout .row-actions .stage-pick,
+.jobs-layout .row-actions .stage-pick-row {
+  margin: 0;
+  padding: 0;
+  gap: 0;
+}
+@media (max-width: 760px) {
+  .jobs-layout .resume-row > .row-actions {
+    grid-column: 2;
+    justify-self: stretch;
+    margin-inline: 0;
+  }
+}
+
+/* The sticky "Create and preview" bar is solid: the cards behind it do not show through. */
+.apply-bar.sticky {
+  background: var(--surface);
+  backdrop-filter: none;
+}
+
+/* Me on a wide screen: the index keeps its size while the session arrives, and the pane keeps its room while Profile opens. */
+.me-wait {
+  display: none;
+}
+.me-out-hold {
+  visibility: hidden;
+}
+@media (min-width: 761px) {
+  .me-wait {
+    display: block;
+    min-height: 360px;
+    border-radius: var(--r-lg);
+  }
+  .me-nav-title {
+    /* The title is a heading on /me and a paragraph below it; both are the same size, so the index does not change height when Profile opens. */
+    font-size: var(--t-lg);
+    line-height: 1.3;
+  }
+  .me-who {
+    min-height: 2lh;
+  }
+}
+
+/* The visitor's look at real jobs stays inside the screen: its parts may shrink below the width of their longest line. */
+.card.landing-try {
+  min-width: 0;
+  max-width: 100%;
+}
+.landing-try > *,
+.landing-hits,
+.landing-hits li,
+.landing-job,
+.landing-job-head {
+  min-width: 0;
+  max-width: 100%;
+}
+.landing-job,
+.landing-job * {
+  overflow-wrap: anywhere;
+}
+
+/* Behind the Tailor sheet the page's title stays (the page keeps its one heading); its intro and buttons are not drawn, so they are not read or counted. */
+@media (max-width: 999px) {
+  .page-head.is-behind-sheet {
+    display: block;
+  }
+  .page-head.is-behind-sheet > :not(:has(h1)):not(h1),
+  .page-head.is-behind-sheet h1 ~ * {
+    display: none;
+  }
+}
+
+/* Me pages on a phone: the frame is one column, drawn as a plain block, so the round back arrow (a float) only makes the title's lines step aside.
+   As a grid it sat beside the arrow for its whole height and every page below Me was 58px narrower than the screen. */
+@media (max-width: 760px) {
+  .me-frame {
+    display: block;
+  }
+}
+
+/* The confirm line on a phone: it takes the place of the Send row (so its own Send and Cancel are in the first screen), and its Send is lower than
+   the first Send was, never under the finger that pressed it. The question, the reply-to line and the gap warning are all still there. */
+@media (max-width: 760px) {
+  .reply-send:has(.reply-confirm) .reply-send-actions {
+    display: none;
+  }
+  .reply-send {
+    gap: var(--s-2);
+    margin-top: var(--s-2);
+  }
+  .reply-attached {
+    margin-bottom: 0;
+  }
+}
+
+/* Email settings on a phone: the title says where this is; its one-line description waits (the tabs name the two parts). */
+@media (max-width: 760px) {
+  .page-head .page-sub {
+    display: none;
+  }
+}
+}

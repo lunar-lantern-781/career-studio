@@ -31,6 +31,11 @@ public sealed class CareerStudioDbContext(DbContextOptions<CareerStudioDbContext
     public DbSet<PositionTailoring> PositionTailorings => Set<PositionTailoring>();
 
     // Each module keeps its table mapping next to its data objects (…/DataObjects/*Configuration).
-    protected override void OnModelCreating(ModelBuilder b) =>
+    protected override void OnModelCreating(ModelBuilder b)
+    {
         b.ApplyConfigurationsFromAssembly(typeof(CareerStudioDbContext).Assembly);
+        // SQL Server's JSON_VALUE, so the Jobs list reads a few short values of a stored listing without reading the listing. A function, not a table or a column: no migration.
+        b.HasDbFunction(typeof(Jobs.Managers.JsonText).GetMethod(nameof(Jobs.Managers.JsonText.Value), [typeof(string), typeof(string)])!).HasName("JSON_VALUE").IsBuiltIn();
+        b.HasDbFunction(typeof(Jobs.Managers.JsonText).GetMethod(nameof(Jobs.Managers.JsonText.IsJson), [typeof(string)])!).HasName("ISJSON").IsBuiltIn();
+    }
 }

@@ -29,6 +29,10 @@ export interface PositionReply {
   sourceEmail?: SourceEmail | null;
   /** When the person said they sent this reply; null until they do. */
   sentAt?: string | null;
+  /** Sent from the app on the person's click; null until then. */
+  replySent?: import("./replySend").ReplySent | null;
+  /** Sent for earlier versions of the reply, newest first. */
+  earlierSends?: import("./replySend").ReplySent[];
 }
 
 export const REPLY_LIMITS = { detail: 200, recruiterEmail: 8000, subject: 200, body: 4000 } as const;

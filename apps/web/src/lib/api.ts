@@ -18,6 +18,8 @@ import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
 import type { JobLatest, JobSearch, JobSearchDefaults, JobType } from "./jobSearch";
 import type { JobLead, MailStatus } from "./mail";
+import type { ReplySendPreview, ReplySendResult } from "./replySend";
+import type { JobFilter, JobList, KindOfJob, PrepareStatus } from "./jobsList";
 import type { ClientBrief, JobAnalysis, JobExperience, ListingTailor, ListingView, Position, PositionSummary, Tailoring, TailoringAdjust, Today, toCreateBody } from "./jobs";
 import type { ApplyImport, ImportOptions, ProfileDto, RecordSection, RelatedSkill, ResumeImport, RoleMatch, RoleSkills, toSaveBody } from "./profile";
 
@@ -67,6 +69,8 @@ export class ApiError extends Error {
     readonly errors: Record<string, string[]> = {},
     readonly issues: Issue[] = [],
     readonly traceId?: string,
+    /** Seconds to wait, from a Retry-After header. */
+    public retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -94,6 +98,8 @@ interface RequestOptions {
   ifMatch?: string | null;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Lets the request finish after the page is left (a delete that was waiting out its Undo). */
+  keepalive?: boolean;
 }
 
 const BASE = "/api/v1";
@@ -122,6 +128,7 @@ export async function request<T>(method: string, path: string, options: RequestO
       headers,
       body: options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: options.signal,
+      keepalive: options.keepalive,
       cache: "no-store",
     });
   } catch (e) {
@@ -140,7 +147,10 @@ export async function request<T>(method: string, path: string, options: RequestO
     if (response.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
       window.location.assign(signInUrl(window.location.pathname + window.location.search + window.location.hash));
     }
-    throw parseProblem(response.status, body);
+    const problem = parseProblem(response.status, body);
+    const wait = Number(response.headers.get("retry-after"));
+    if (Number.isFinite(wait) && wait > 0) problem.retryAfter = wait;
+    throw problem;
   }
 
   const data = response.status === 204 || !isJson ? (undefined as T) : ((await response.json()) as T);
@@ -560,6 +570,18 @@ export const api = {
   writeReply(positionId: string, recruiterEmail: string) {
     return request<Reply>("POST", `/positions/${positionId}/reply`, { body: { recruiterEmail } });
   },
+  /** What would be sent for a job-email reply: the recipient (read-only), the attachment, warnings, and whether Send is possible. */
+  getReplySendPreview(positionId: string, signal?: AbortSignal) {
+    return request<ReplySendPreview>("GET", `/positions/${positionId}/reply/send-preview`, { signal });
+  },
+  /** Sends the reply, once, on the person's press. The recipient is never in the body: the server derives it. */
+  sendReply(positionId: string, body: { subject: string; body: string; clientKey: string; previewToken: string }) {
+    return request<ReplySendResult>("POST", `/positions/${positionId}/reply/send`, { body });
+  },
+  /** The person's own word about a send Gmail did not confirm: it was sent, or it was not. Sends nothing. Returns the new preview. */
+  resolveReplySend(positionId: string, body: { sendId: string; outcome: "sent" | "not_sent" }) {
+    return request<ReplySendPreview>("POST", `/positions/${positionId}/reply/send-resolve`, { body });
+  },
   /** The interview preparation kept for a job, if one has been made. */
   getInterviewPrep(positionId: string, signal?: AbortSignal) {
     return request<{ prep: InterviewPrep | null }>("GET", `/positions/${positionId}/prep`, { signal });
@@ -682,7 +704,7 @@ export const api = {
   setStage(positionId: string, stage: string, on?: string | null) {
     return request<Position>("PUT", `/positions/${positionId}/stage`, { body: on ? { stage, on } : { stage } });
   },
-  /** "You said you sent it": the person's word that they sent the stored reply, with a date (now if none). Nothing is sent from here. */
+  /** "You said you sent it": the person's word that they sent the stored reply, with a date (now if none). Nothing is sent by this call. */
   setReplySent(positionId: string, sent: boolean, on?: string | null) {
     return request<PositionReply>("PUT", `/positions/${positionId}/reply/sent`, { body: on ? { sent, on } : { sent } });
   },
@@ -804,8 +826,25 @@ export const api = {
     return request<Position>("DELETE", `/positions/${positionId}/base-resume`);
   },
   /** Deletes the job. With `withResumes`, the resumes made for it (tailored for it, or uploaded for it) are deleted too. */
-  deletePosition(id: string, withResumes = false) {
-    return request<void>("DELETE", `/positions/${id}${withResumes ? "?resumes=true" : ""}`);
+  deletePosition(id: string, withResumes = false, keepalive = false) {
+    return request<void>("DELETE", `/positions/${id}${withResumes ? "?resumes=true" : ""}`, { keepalive });
+  },
+  /** The one list on Jobs: jobs, job emails not yet added, and opened search results not kept. */
+  getJobs(params: { filter?: JobFilter; kind?: KindOfJob | null; page?: number; pageSize?: number }, signal?: AbortSignal) {
+    const q = new URLSearchParams();
+    if (params.filter && params.filter !== "all") q.set("filter", params.filter);
+    if (params.kind) q.set("kind", params.kind);
+    if (params.page && params.page > 1) q.set("page", String(params.page));
+    if (params.pageSize) q.set("pageSize", String(params.pageSize));
+    const qs = q.toString();
+    return request<JobList>("GET", `/jobs${qs ? `?${qs}` : ""}`, { signal });
+  },
+  /** Tailor and draft a reply for a job email, in the background. Never sends. Returns the status at once. */
+  startPrepareLead(leadId: string) {
+    return request<PrepareStatus>("POST", `/mail/leads/${leadId}/prepare-start`);
+  },
+  prepareLeadStatus(leadId: string, signal?: AbortSignal) {
+    return request<PrepareStatus>("GET", `/mail/leads/${leadId}/prepare-status`, { signal });
   },
   /** Compares the position with the profile. With an AI key configured this runs the agent and can take a while. */
   /** Looks the position's client up on the web. Sends only the client name and job title. */

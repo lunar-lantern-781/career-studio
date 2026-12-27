@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 import { headers, rec, test } from "./ux";
-import { PATH } from "../routes";
+import { PATH, barLink, meLink } from "../routes";
 import { toMe } from "./nav";
 
 // New in Sprint 02: the profile's record tabs. A fresh account (one saved base resume, an empty profile) per test:
@@ -23,6 +23,11 @@ async function fresh(browser: import("@playwright/test").Browser, viewport: { wi
     ],
   };
   expect((await context.request.post("/api/v1/profile/base-resume", { headers, data: { content } })).status()).toBe(200);
+  // Sprint 04b: Profile opens as the saved-profile view (Edit profile, Fill from my resume, Add an experience at its top) once a profile has been saved, as
+  // it has for a person who has been through the first-run set-up; an account that never saved one is shown the edit form on its Resume tab instead.
+  const prof = await context.request.get("/api/v1/profile", { headers });
+  const put = await context.request.put("/api/v1/profile", { headers: { ...headers, "If-Match": prof.headers()["etag"] ?? "" }, data: { fullName: "Avery Example", currentTitle: "Lead Engineer", targetRole: "Senior Backend Engineer", skills: [], links: { linkedin: "", github: "", portfolio: "", website: "" } } });
+  expect(put.ok(), await put.text()).toBeTruthy();
   const page = await context.newPage();
   return { page, context, account };
 }
@@ -36,12 +41,11 @@ test("profile-fill-from-resume", async ({ browser, baseURL }, info) => {
   try {
     await r.run(async () => {
       await page.goto(PATH.today);
-      await r.screen("Home (signed in)", page.getByRole("button", { name: "Your account" }).or(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: /^Me\b/ })).first());
+      await r.screen("Home (signed in)", meLink(page).or(barLink(page, "me")).first());
       await toMe(r, page, PATH.profile, "Profile");
-      await r.screen("Profile (view)", tab(page, "Experience"));
-      await r.click(tab(page, "Experience"), "tab Experience");
-      await r.screen("Experience tab, empty", page.getByTestId("experience-fill"));
-      await r.click(page.getByTestId("experience-fill"), "Fill from my resume");
+      await r.screen("Profile (view)", page.getByRole("button", { name: "Edit profile" }));
+      // Sprint 04b: Fill from my resume is at the top of Profile (it used to be under the Experience tab).
+      await r.click(page.getByTestId("profile-fill"), "Fill from my resume");
       await expect(page.getByTestId("records-review")).toBeVisible();
       await r.screen("Fill review (what the resume holds)", page.getByTestId("fill-apply"));
       await r.click(page.getByTestId("fill-apply"), "Add what was found");
@@ -60,9 +64,9 @@ test("profile-add-experience", async ({ browser, baseURL }, info) => {
     await r.run(async () => {
       await page.goto(PATH.today);
       await toMe(r, page, PATH.profile, "Profile");
-      await r.screen("Profile (view)", tab(page, "Experience"));
-      await r.click(tab(page, "Experience"), "tab Experience");
-      await r.click(page.getByTestId("add-experience"), "Add experience");
+      await r.screen("Profile (view)", page.getByRole("button", { name: "Edit profile" }));
+      // Sprint 04b: Add an experience is at the top of Profile, and opens the form on the Experience tab.
+      await r.click(page.getByTestId("profile-add-experience"), "Add an experience");
       const f = page.getByTestId("experience-form");
       await expect(f).toBeVisible();
       await r.screen("Add job form", f.getByLabel("Employer"), page.getByTestId("experience-save"));

@@ -114,8 +114,8 @@ export function JobSources() {
           {!data.shown && (
             <div className="notice" role="note">
               <div>
-                <strong>Not shown in Find jobs yet</strong>
-                <p>You can add boards and read them now. Their jobs appear in Find jobs once the server setting JobInventory:Enabled is turned on.</p>
+                <strong>Not shown in Search jobs yet</strong>
+                <p>You can add boards and read them now. Their jobs appear in Search jobs once the server setting JobInventory:Enabled is turned on.</p>
               </div>
             </div>
           )}

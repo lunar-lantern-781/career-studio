@@ -49,6 +49,7 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
                 problem.Status = app.Status;
                 problem.Detail = app.Message;
                 problem.Extensions["code"] = app.Code;
+                if (app is SendLimitException limit) context.Response.Headers.RetryAfter = limit.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (app is ValidationFailedException validation) problem.Extensions["errors"] = validation.Errors;
                 if (app is ExportBlockedException blocked) problem.Extensions["issues"] = blocked.Issues;
                 break;

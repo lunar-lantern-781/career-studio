@@ -133,7 +133,7 @@ public sealed class AccountManager(
     }
 
     /// <summary>A free try's work is not kept: once its time is up the temporary user and everything under it goes.</summary>
-    private async Task RemoveOldGuestsAsync(CancellationToken ct)
+    public async Task RemoveOldGuestsAsync(CancellationToken ct)
     {
         try
         {
@@ -141,6 +141,8 @@ public sealed class AccountManager(
             var old = db.Users.Where(u => u.AuthProviderId.StartsWith("guest:") && u.CreatedAt < before).Select(u => u.Id);
             await db.ExportJobs.Where(j => old.Contains(j.UserId)).ExecuteDeleteAsync(ct);
             await RemoveProfileRecordsAsync(db.Profiles.Where(p => old.Contains(p.UserId)).Select(p => p.Id), ct);
+            // A free try cannot send, but the audit has no foreign key: never leave rows of a user that is gone.
+            await db.Set<Inbox.DataObjects.ReplySendAudit>().Where(a => old.Contains(a.UserId)).ExecuteDeleteAsync(ct);
             var removed = await db.Users.Where(u => u.AuthProviderId.StartsWith("guest:") && u.CreatedAt < before).ExecuteDeleteAsync(ct);
             var oldDay = DateOnly.FromDateTime(Now.AddDays(-2));
             await db.Set<GuestVisit>().Where(v => v.Day < oldDay).ExecuteDeleteAsync(ct);
@@ -324,6 +326,8 @@ public sealed class AccountManager(
         await RemoveProfileRecordsAsync(db.Profiles.Where(p => p.UserId == id).Select(p => p.Id), ct);
         await db.Set<Jobs.DataObjects.JobSearchUse>().Where(u => u.Scope == scope).ExecuteDeleteAsync(ct);
         await db.Set<Learning.DataObjects.CodeRunUse>().Where(u => u.Scope == scope).ExecuteDeleteAsync(ct);
+        // The send audit has no foreign key (it is insert-only in normal operation); deleting the account is one of its exceptions. The send records go with the user row.
+        await db.Set<Inbox.DataObjects.ReplySendAudit>().Where(a => a.UserId == id).ExecuteDeleteAsync(ct);
         // Everything else belongs to the user row and goes with it.
         await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync(ct);
         await tx.CommitAsync(ct);

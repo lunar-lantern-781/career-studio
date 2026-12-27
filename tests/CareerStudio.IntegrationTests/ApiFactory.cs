@@ -30,6 +30,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     protected virtual Dictionary<string, string?> ExtraSettings => [];
 
+    /// <summary>Stands in for the real mail sender in every test host: records what would have been sent, and reaches nothing.</summary>
+    public FakeMailSender MailSender { get; } = new();
+
     /// <summary>False for the tests of real sign-in, which must not have the header shortcut available.</summary>
     protected virtual bool HeaderSignIn => true;
 
@@ -55,9 +58,12 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Ai:DailyRunsTotal", "0");
         // Boards are read when a test asks, never on the schedule, and without waits between tries.
         builder.UseSetting("JobInventory:Schedule", "false");
+        // Old send records are removed when a test asks, not on the clock.
+        builder.UseSetting("Mail:CleanupSchedule", "false");
         builder.UseSetting("JobInventory:RetryBaseMilliseconds", "0");
         builder.UseSetting("JobInventory:HostGapMilliseconds", "0");
         foreach (var (k, v) in ExtraSettings) builder.UseSetting(k, v);
+        builder.ConfigureTestServices(services => services.AddSingleton<CareerStudio.Modules.Inbox.ExternalServices.IMailSender>(MailSender));
         if (HeaderSignIn) builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(TestAuthHandler.SchemeName)

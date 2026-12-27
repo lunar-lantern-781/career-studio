@@ -185,6 +185,8 @@ export function TailoringPanel({
     if (focusHeading.current && tailoring) {
       focusHeading.current = false;
       headingRef.current?.focus();
+      // A created resume: the section is brought to the top of the screen, so its Download is in view (on a phone the job's next step and tabs are above it).
+      if (tailoring.status === "applied" && tailoring.tailoredResume) headingRef.current?.scrollIntoView({ block: "start" });
     }
   }, [tailoring]);
 
@@ -453,7 +455,7 @@ export function TailoringPanel({
             <p className="hint">
               {tailoring.method === "ai" ? `Proposed by the AI agent${tailoring.model ? ` (${tailoring.model})` : ""}` : "Basic tailoring (skill order only)"} ·{" "}
               {relativeDay(tailoring.createdAt)}.{" "}
-              {proposed && tailoring.changes.length > 0 && "Tick what you want to use, and answer each new point. Nothing changes until you create the tailored resume."}
+              {proposed && tailoring.changes.length > 0 && "Tick what to use and answer each new point. Nothing changes until you create it."}
             </p>
           )}
 
