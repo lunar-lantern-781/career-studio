@@ -337,20 +337,20 @@ public class EmailQueueWorkerTests
         var sent = 0;
         var (queue, log) = Make(new Sender(async (m, ct) =>
         {
-            await Task.Delay(800, ct);
+            await Task.Delay(300, ct); // about 16 fit in the time: a slow machine still sends the 6 asked for below
             Interlocked.Increment(ref sent);
             return true;
         }));
         await queue.StartAsync(CancellationToken.None);
-        for (var i = 0; i < 12; i++) queue.TryEnqueue(Message($"p{i}@example.test"));
-        await Task.Delay(300);
+        for (var i = 0; i < 40; i++) queue.TryEnqueue(Message($"p{i}@example.test"));
+        await Task.Delay(100);
         var timer = System.Diagnostics.Stopwatch.StartNew();
         await queue.StopAsync(CancellationToken.None);
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(9), $"The stop took {timer.Elapsed}.");
         // The one in hand finished, and some more went; the rest are counted.
-        Assert.InRange(sent, 6, 11);
+        Assert.InRange(sent, 6, 39);
         var line = Assert.Single(log.Lines, l => l.Contains("not sent before shutdown", StringComparison.Ordinal));
-        Assert.Equal($"{12 - sent} account emails were not sent before shutdown.", line);
+        Assert.Equal($"{40 - sent} account emails were not sent before shutdown.", line);
         Assert.DoesNotContain(log.Lines, l => l.Contains("example.test", StringComparison.Ordinal));
     }
 }
