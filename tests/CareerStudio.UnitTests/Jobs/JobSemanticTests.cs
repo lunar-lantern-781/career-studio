@@ -335,15 +335,17 @@ public class EmailQueueWorkerTests
     public async Task On_a_stop_the_one_in_hand_and_those_waiting_get_a_few_seconds_and_the_number_not_sent_is_logged_without_addresses()
     {
         var sent = 0;
+        var inHand = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var (queue, log) = Make(new Sender(async (m, ct) =>
         {
+            inHand.TrySetResult();
             await Task.Delay(300, ct); // about 16 fit in the time: a slow machine still sends the 6 asked for below
             Interlocked.Increment(ref sent);
             return true;
         }));
         await queue.StartAsync(CancellationToken.None);
         for (var i = 0; i < 40; i++) queue.TryEnqueue(Message($"p{i}@example.test"));
-        await Task.Delay(100);
+        await inHand.Task.WaitAsync(TimeSpan.FromSeconds(30)); // the stop comes while the first is being sent, however long the start took
         var timer = System.Diagnostics.Stopwatch.StartNew();
         await queue.StopAsync(CancellationToken.None);
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(9), $"The stop took {timer.Elapsed}.");
