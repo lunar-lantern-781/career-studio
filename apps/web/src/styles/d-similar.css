@@ -1,0 +1,122 @@
+@layer legacy, base, shell, screens;
+@layer screens {
+/* Sprint 05, story 4: "Jobs like this one". A side card beside the job on a computer, a Similar tab on a phone (owner-approved layout B). */
+.sim-h {
+  margin: 0 0 var(--s-3);
+  font-size: var(--t-lg);
+  letter-spacing: var(--track-heading);
+}
+.sim-card h2 {
+  margin-bottom: var(--s-2);
+}
+.sim-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.sim-list {
+  margin: 0 calc(-1 * var(--s-3));
+  padding: 0;
+  list-style: none;
+}
+.sim-list li {
+  padding: 10px var(--s-3);
+  border-radius: var(--r-md);
+}
+.sim-list li + li {
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.sim-list h3 {
+  margin: 0;
+  font-size: var(--t-sm);
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.sim-list p {
+  margin: 2px 0 0;
+  color: var(--text-2);
+  font-size: var(--t-xs);
+  overflow-wrap: anywhere;
+}
+.sim-card > .btn {
+  margin-top: var(--s-2);
+}
+.sim-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+}
+.sim-empty h3 {
+  margin: 0;
+  font-size: var(--t-base);
+}
+.sim-empty p {
+  margin: 0 0 var(--s-2);
+  max-width: 48ch;
+  overflow-wrap: anywhere;
+}
+.sim-empty .btn {
+  height: auto;
+  min-height: 40px;
+  padding-block: 8px;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sim-wait {
+  margin: 0 0 var(--s-3);
+}
+.sim-card .skeleton + .skeleton,
+.sim-tab .skeleton + .skeleton {
+  margin-top: var(--s-2);
+}
+.sim-tab .find-job h3 {
+  overflow-wrap: anywhere;
+}
+/* A long pay on the listing page (found at 320px while measuring this story) wraps inside the page instead of pushing it sideways. */
+.listing-facts .pay-pill,
+.sim-tab .pay-pill {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 959px) {
+  .sim-list li {
+    padding-block: 12px;
+  }
+  .sim-list h3 {
+    font-size: var(--t-base);
+  }
+  .sim-list p {
+    font-size: var(--t-sm);
+  }
+  .sim-empty .btn,
+  .sim-card .btn {
+    min-height: 44px;
+  }
+}
+/* On a phone the job pages' tabs and quiet buttons are 44px targets (they were 40 and 36). Six tabs still fit one row from 320px;
+   a strip that does not fit wraps (Tabs.tsx). */
+@media (max-width: 760px) {
+  .job-actions-row {
+    row-gap: 0;
+  }
+  .job-actions-row .btn {
+    min-height: 44px;
+  }
+  .job-cols .tabs-strip [role="tab"] {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+/* The smallest phones: six tabs would be 13px too wide for 320px (the mockup's strip wraps there too), so the labels and their padding shrink a little. */
+@media (max-width: 359px) {
+  .job-cols .tabs-strip [role="tab"] {
+    padding: 0 3px;
+    font-size: var(--t-xs);
+  }
+}
+}

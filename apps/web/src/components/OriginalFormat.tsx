@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { fetchSourceFile, fileKindOf, sourceFileStatus, type SourceFile } from "@/lib/download";
 import { PreviewToggle } from "./DocumentPreview";
+import { problemOf } from "@/lib/formErrors";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; file: SourceFile | null };
 
@@ -56,7 +57,7 @@ export function OriginalFormat({ resumeId, announce }: { resumeId: string; annou
       announce(message);
     } catch (e) {
       // A refused file comes back as a field error; its message says why, the general one does not.
-      const reason = (e instanceof ApiError && Object.values(e.errors)[0]?.[0]) || describeError(e);
+      const reason = problemOf(e);
       setError(reason);
       announce(`The file was not kept. ${reason}`);
     } finally {

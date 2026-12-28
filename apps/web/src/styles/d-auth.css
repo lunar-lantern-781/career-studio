@@ -1,0 +1,452 @@
+/* Sign-in pages (Sprint 05, story 5): the horizon header, the card that slides between screens, and the small moments (shake, tick).
+   Every colour is a theme token; the hill fills (--hz-*) are mixed from the accent in globals.css, in the light set and in both dark sets.
+   Motion is only ever added under prefers-reduced-motion: no-preference. */
+
+@layer legacy, base, shell, screens;
+@layer screens {
+/* ==================================================================================================
+   The horizon. The shapes are drawn by lib/horizon.ts; this only paints them.
+   ================================================================================================== */
+.auth-hero {
+  position: relative;
+  height: 220px;
+  overflow: hidden;
+  background: var(--hz-sky);
+  /* Named, so that during a screen change the live horizon stays in view while the card moves. */
+  view-transition-name: auth-horizon;
+}
+.auth-hero .hz {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* The server sends the empty frame; the first drawing fades in. */
+  opacity: 0;
+}
+.auth-hero .hz[data-ready="true"] {
+  opacity: 1;
+}
+.hz-sky {
+  fill: var(--hz-sky);
+}
+.hz-sun {
+  fill: var(--hz-sun);
+}
+.hz-l1 {
+  fill: var(--hz-1);
+}
+.hz-l2 {
+  fill: var(--hz-2);
+}
+.hz-l3 {
+  fill: var(--hz-3);
+}
+.hz-l4 {
+  fill: var(--hz-4);
+}
+.hz-front {
+  fill: var(--hz-front);
+}
+.hz-contour {
+  fill: none;
+  stroke: var(--hz-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.auth-hero .logo {
+  position: absolute;
+  top: 18px;
+  left: var(--s-4);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-right: 6px;
+  border-radius: var(--r-md);
+}
+.auth-hero .logo-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+.auth-hero .logo-mark svg {
+  width: 26px;
+  height: 26px;
+}
+.auth-hero .logo .brand {
+  display: block;
+  font-size: var(--t-md);
+  letter-spacing: 0.04em;
+}
+.auth-hero .logo:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ==================================================================================================
+   The page under it. A phone: the form sits on the page. Wide: the form is a card that rides up into the horizon.
+   ================================================================================================== */
+.has-hero {
+  position: relative;
+}
+.has-hero .shell-main {
+  padding: var(--s-2) var(--s-5) 104px;
+}
+.has-hero .shell-main .auth-page {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+.shell-main .auth-card {
+  gap: 14px;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.auth-card h1 {
+  font-size: var(--t-xl);
+  line-height: 1.12;
+  font-weight: 750;
+  letter-spacing: var(--track-display);
+  text-wrap: balance;
+}
+.auth-card h1:focus {
+  outline: none;
+}
+.auth-card h1:focus-visible,
+.auth-done p:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.auth-card > .muted:first-of-type,
+.auth-card > p.muted {
+  color: var(--text-2);
+  max-width: 46ch;
+  text-wrap: pretty;
+}
+.auth-card .signup-names {
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 400px) {
+  .auth-card .signup-names {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* A phone with a problem to read: the horizon gives up some height, so the main button stays clear of the bar along the bottom. */
+@media (max-width: 760px) {
+  .shell:has(.auth-card .notice:is(.error, .warning)) .auth-hero {
+    height: 140px;
+  }
+}
+
+@media (min-width: 761px) {
+  .auth-hero {
+    height: 300px;
+  }
+  .auth-hero .logo {
+    top: 22px;
+    left: max(var(--s-5), calc((100% - 1360px) / 2));
+  }
+  /* The places and the theme control stay in the bar: it floats at the right of the horizon, on a pill so that nothing behind it matters. */
+  .has-hero .sidebar {
+    position: absolute;
+    inset: 0 max(var(--s-5), calc((100% - 1360px) / 2)) auto auto;
+    width: auto;
+    height: var(--bar);
+    margin-top: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .has-hero .shell-nav {
+    flex: 0 0 auto;
+  }
+  .has-hero .shell-nav ul {
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+  }
+  .has-hero .shell-main {
+    padding: 0 var(--s-5) 60px;
+  }
+  .shell-main .auth-card {
+    position: relative;
+    width: min(460px, 100%);
+    margin: -132px auto var(--s-8);
+    padding: var(--s-6);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-3);
+  }
+  .shell-main .auth-card.signup-card {
+    width: min(560px, 100%);
+  }
+}
+
+/* ==================================================================================================
+   Form parts on these pages: 48px inputs and buttons, 44px targets.
+   ================================================================================================== */
+.auth-card .field {
+  gap: var(--s-1);
+  min-width: 0;
+}
+.auth-card .field > label {
+  font-size: var(--t-sm);
+  font-weight: 650;
+}
+.auth-card .input {
+  min-height: 48px;
+}
+.auth-card .input[type="file"] {
+  padding: 10px 12px;
+  font-size: var(--t-sm);
+}
+.input-wrap {
+  position: relative;
+}
+.input-wrap > .ic {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  translate: 0 -50%;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.input-wrap:focus-within > .ic {
+  color: var(--focus);
+}
+.input-wrap .input {
+  padding-left: 44px;
+}
+.auth-card .choice {
+  min-height: 44px;
+}
+.auth-card .auth-row {
+  gap: 0 16px;
+  margin-top: 2px;
+}
+.auth-card .auth-row a,
+.auth-card .auth-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 650;
+}
+.auth-card .auth-switch {
+  margin-top: 6px;
+  padding-top: 6px;
+  font-size: var(--t-sm);
+}
+.auth-card .btn {
+  min-height: 48px;
+}
+.auth-card .btn-primary {
+  width: 100%;
+  margin-top: 4px;
+}
+.auth-card > .btn,
+.auth-card > a.btn {
+  align-self: stretch;
+}
+.auth-done {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.auth-done p {
+  min-width: 0;
+}
+.auth-tick {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+.auth-tick path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The press, without movement for someone who asked for less. */
+.auth-card .btn:active:not(:disabled) {
+  box-shadow: none;
+  filter: brightness(0.94);
+}
+
+/* ==================================================================================================
+   Motion. Nothing here applies under prefers-reduced-motion: reduce.
+   ================================================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  .auth-hero {
+    transition: background-color 400ms var(--ease);
+  }
+  .auth-hero .hz {
+    transition: opacity 240ms var(--ease);
+  }
+  .auth-hero .hz * {
+    transition:
+      fill 400ms var(--ease),
+      stroke 400ms var(--ease);
+  }
+  .auth-card .btn {
+    transition:
+      transform 120ms var(--ease),
+      box-shadow 160ms var(--ease),
+      background-color 160ms,
+      border-color 160ms;
+  }
+  .auth-card .btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .auth-card .btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+    filter: none;
+    transition-duration: 60ms;
+  }
+  .auth-card .notice,
+  .auth-card .field-msg {
+    animation: auth-rise 220ms var(--ease) both;
+  }
+  .auth-shake {
+    animation: auth-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  .auth-tick {
+    animation: auth-pop 360ms var(--ease-pop) 120ms both;
+  }
+  .auth-tick path {
+    stroke-dasharray: 24;
+    animation: auth-draw 480ms var(--ease) 260ms both;
+  }
+
+  /* Screen change: the card of the old screen leaves, the card of the new one arrives, and the size follows. Forward is to the left;
+     back (links marked auth-back: Sign in from Sign up, Forgot password from Sign in) is the other way. */
+  :root:has(.auth-hero)::view-transition-old(root) {
+    display: none;
+  }
+  :root:has(.auth-hero)::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-old(auth-horizon) {
+    display: none;
+  }
+  ::view-transition-new(auth-horizon) {
+    animation: none;
+  }
+  ::view-transition-group(.auth-fwd),
+  ::view-transition-group(.auth-back) {
+    animation-duration: 420ms;
+    animation-timing-function: var(--ease);
+  }
+  ::view-transition-old(.auth-fwd),
+  ::view-transition-new(.auth-fwd),
+  ::view-transition-old(.auth-back),
+  ::view-transition-new(.auth-back) {
+    mix-blend-mode: normal;
+    height: auto;
+    object-fit: none;
+    object-position: top;
+  }
+  ::view-transition-old(.auth-fwd) {
+    animation: auth-out 140ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+  ::view-transition-new(.auth-fwd) {
+    animation: auth-in 360ms var(--ease) 110ms both;
+  }
+  ::view-transition-old(.auth-back) {
+    animation: auth-out-back 140ms cubic-bezier(0.4, 0, 1, 1) both;
+  }
+  ::view-transition-new(.auth-back) {
+    animation: auth-in-back 360ms var(--ease) 110ms both;
+  }
+  /* A browser without view transitions: the new card simply slides in. */
+  @supports not (view-transition-name: none) {
+    .shell-main .auth-card {
+      animation: auth-in 380ms var(--ease) both;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@keyframes auth-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-7px);
+  }
+  36% {
+    transform: translateX(6px);
+  }
+  54% {
+    transform: translateX(-4px);
+  }
+  72% {
+    transform: translateX(2px);
+  }
+}
+@keyframes auth-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes auth-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+@keyframes auth-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes auth-out {
+  to {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+@keyframes auth-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}
+@keyframes auth-out-back {
+  to {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+@keyframes auth-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+  }
+}
+}

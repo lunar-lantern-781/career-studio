@@ -138,7 +138,7 @@ builder.Services.AddRateLimiter(o =>
     o.OnRejected = async (ctx, _) =>
     {
         ctx.HttpContext.Response.Headers.RetryAfter = "60";
-        await ProblemCodes.WriteAsync(ctx.HttpContext, 429, "rate_limited", "Too many requests. Try again shortly.");
+        await ProblemCodes.WriteAsync(ctx.HttpContext, 429, "rate_limited", "You are doing that too often. Wait a minute, then try again.");
     };
 });
 

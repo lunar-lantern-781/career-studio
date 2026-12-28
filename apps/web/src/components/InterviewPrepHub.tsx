@@ -8,6 +8,7 @@ import { api, describeError } from "@/lib/api";
 import { dayAndTime } from "@/lib/library";
 import { STAGE_LABELS, stageOf, type PositionForm, type PositionSummary } from "@/lib/jobs";
 import { AppShell } from "./AppShell";
+import { PageWaiting } from "./PageLoading";
 import { PrepareNav } from "./PlaceNav";
 import { EMPTY_PREPARE, PrepareNew } from "./PrepareNew";
 import { useSession } from "./Session";
@@ -59,7 +60,7 @@ export function InterviewPrepHub() {
     return () => controller.abort();
   }, [ready, reloadToken]);
 
-  if (!ready) return <AppShell>{null}</AppShell>;
+  if (!ready) return <AppShell><PageWaiting label="Loading interview prep" /></AppShell>;
 
   const choose = (next: Tab, focus = false) => {
     setTab(next);

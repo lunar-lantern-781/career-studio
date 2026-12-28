@@ -432,7 +432,7 @@ public static partial class TailoringRules
             var text = summary ? TextSanitizer.MultiLine(raw) : TextSanitizer.SingleLine(raw);
             var max = summary ? ContentLimits.MaxMultilineLength : ContentLimits.MaxBulletLength;
             if (text.Length == 0) { errors[path] = ["Write some text, or use the suggested wording."]; continue; }
-            if (text.Length > max) { errors[path] = [$"Keep this to {max:N0} characters or fewer."]; continue; }
+            if (text.Length > max) { errors[path] = [$"Keep this to {max:N0} characters. It is now {text.Length:N0}."]; continue; }
             if (text != change.After) result[i] = change with { After = text, Suggested = change.After };
         }
         return errors.Count > 0 ? (null, errors) : (result, null);

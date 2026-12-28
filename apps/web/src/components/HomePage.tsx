@@ -12,7 +12,7 @@ import type { JobLead } from "@/lib/mail";
 import { audienceOf, coursesFor } from "@/lib/learn/audience";
 import { lessonPath, lessonsIn } from "@/lib/learn/catalog";
 import { AUDIENCE_WORDS, COURSES, type Audience } from "@/lib/learn/course";
-import { AppShell } from "./AppShell";
+import { PageLoading } from "./PageLoading";
 import { Avatar } from "./Avatar";
 import { HomeJobEmails } from "./HomeJobEmails";
 import { HomeTools } from "./HomeTools";
@@ -174,7 +174,7 @@ export function HomePage() {
   const newTabShown = newShown || newEmails.length > 0;
 
   const learnLine = course && nextLesson && (
-    <section className="hm-later" aria-label="Learn next">
+    <section className="hm-later is-row" aria-label="Learn next">
       <span>
         Later, if you like: <strong>{course.title}</strong>
         {audience && course.audience.includes(audience) ? <span className="hm-tag is-plain">For {AUDIENCE_WORDS[audience]}</span> : null}
@@ -185,7 +185,7 @@ export function HomePage() {
       <span className="hint">
         {finished} of {lessons.length} in this course
       </span>
-      <Link href={lessonPath(nextLesson)} className="link-go">
+      <Link href={lessonPath(nextLesson)} className="link-go row-main">
         {progress[nextLesson.slug] ? "Continue the lesson" : "Start the lesson"}
       </Link>
     </section>
@@ -204,8 +204,7 @@ export function HomePage() {
   );
 
   return (
-    <AppShell>
-      <div className="hm">
+    <div className="hm">
         {/* The page always has its heading, so it reads the same while it loads and when loading fails. */}
         {!ready && (
           <header className="hm-greet">
@@ -213,9 +212,7 @@ export function HomePage() {
           </header>
         )}
         {state.kind === "loading" && (
-          <div role="status" aria-busy="true" aria-label="Loading your resume and jobs">
-            <div className="skeleton" />
-          </div>
+          <PageLoading label="Loading your resume and jobs" shape="columns" />
         )}
         {state.kind === "error" && (
           <div className="notice error" role="alert">
@@ -244,12 +241,12 @@ export function HomePage() {
             </header>
             <HomeJobEmails />
             <section className="hm-setup" aria-labelledby="home-next-heading">
-              <div className="hm-next">
+              <div className="hm-next is-row">
                 <p className="hm-stepof">Step {nowAt + 1} of {steps.length}</p>
                 <h2 id="home-next-heading">{steps[nowAt]!.title}</h2>
                 <p>{steps[nowAt]!.what}</p>
                 <div className="hm-actions">
-                  <Link className="btn btn-primary btn-lg" href={steps[nowAt]!.href}>
+                  <Link className="btn btn-primary btn-lg row-main" href={steps[nowAt]!.href}>
                     {nowAt === 1 && <Icon name="upload" />}
                     {steps[nowAt]!.action}
                   </Link>
@@ -269,17 +266,27 @@ export function HomePage() {
                 </div>
                 <ol className="hm-list">
                   {steps.map((s, i) => (
-                    <li key={s.title} className={s.done ? "is-done" : i === nowAt ? "is-now" : undefined} aria-current={i === nowAt ? "step" : undefined}>
+                    <li key={s.title} className={`is-row${s.done ? " is-done" : i === nowAt ? " is-now" : ""}`} aria-current={i === nowAt ? "step" : undefined}>
                       <span className="hm-dot" aria-hidden="true">
                         {s.done ? <Icon name="check" size={16} /> : i + 1}
                       </span>
+                      {/* One link for each step, over the whole row: "Edit" on a finished one, the step itself on the others. */}
                       <strong>
-                        {s.title}
-                        <span className="sr-only">{s.done ? " (done)" : i === nowAt ? " (next)" : " (to do)"}</span>
+                        {s.done ? (
+                          <>
+                            {s.title}
+                            <span className="sr-only"> (done)</span>
+                          </>
+                        ) : (
+                          <Link className="row-main" href={s.href}>
+                            {s.title}
+                            <span className="sr-only">{i === nowAt ? " (next)" : " (to do)"}</span>
+                          </Link>
+                        )}
                       </strong>
                       <span className="hm-what">{s.done ? s.what.split(".")[0] + "." : i === nowAt ? "You are here" : s.what}</span>
                       {s.done && (
-                        <Link className="hm-side" href={s.href}>
+                        <Link className="hm-side row-main" href={s.href}>
                           {s.edit}
                           <span className="sr-only"> {s.title.toLowerCase()}</span>
                         </Link>
@@ -420,7 +427,6 @@ export function HomePage() {
             {learnLine}
           </>
         )}
-      </div>
-    </AppShell>
+    </div>
   );
 }

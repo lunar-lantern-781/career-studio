@@ -190,13 +190,10 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
 
       <section aria-label={view === "active" ? "Resumes" : "Archived resumes"} aria-busy={state.kind === "loading"}>
         {state.kind === "loading" && (
-          <div role="status">
-            <span className="sr-only">Loading resumes…</span>
-            <div className="resume-list lib-list" aria-hidden="true">
-              <div className="skeleton" />
-              <div className="skeleton" />
-              <div className="skeleton" />
-            </div>
+          <div className="resume-list lib-list" role="status" aria-busy="true" aria-label="Loading resumes">
+            <div className="skeleton" />
+            <div className="skeleton" />
+            <div className="skeleton" />
           </div>
         )}
 
@@ -328,7 +325,7 @@ export function ResumeLibrary({ createOpen }: { createOpen: boolean }) {
         }}
         onStale={() => {
           setRenaming(null);
-          setToast({ text: "That resume changed elsewhere. The list has been refreshed — try again.", error: true });
+          setToast({ text: "That resume changed elsewhere. The list has been refreshed. Try again.", error: true });
           reload();
         }}
       />

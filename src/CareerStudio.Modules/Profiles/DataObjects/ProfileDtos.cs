@@ -49,6 +49,9 @@ public sealed record SaveProfileSkill(
 /// <summary><c>Seniority</c> is set when the search dropped a level word (e.g. "senior") to find the role.</summary>
 public sealed record RoleMatchDto(string Code, string Title, string? MatchedTitle, string? Seniority);
 
+/// <summary>One suggestion for a text box (university, degree, field of study). Detail is quiet extra text, such as the country.</summary>
+public sealed record SuggestionDto(string Name, string? Detail);
+
 public sealed record RoleSkillDto(string Name, string Kind, string? Group, bool Hot, bool InDemand);
 
 public sealed record RoleSkillsDto(string Code, string Title, string Source, IReadOnlyList<RoleSkillDto> Skills);

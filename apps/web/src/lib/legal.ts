@@ -10,7 +10,7 @@ export const LEGAL_PLACE = "Dallas, TX";
 export const LINK_EXPIRY_DAYS = "30 days"; // FileSystemArtifactStore.ArtifactRetentionDays
 export const DELETION_DAYS = "30 days";
 export const BACKUP_DAYS = "14 days"; // docs/hosting-at-home.md: the last 14 days of nightly backups are kept
-export const LAST_UPDATED = "December 23, 2026";
+export const LAST_UPDATED = "December 28, 2026";
 export const GOVERNING_LAW = "the laws of the State of Texas";
 
 /**

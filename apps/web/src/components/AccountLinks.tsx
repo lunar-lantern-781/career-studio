@@ -5,15 +5,17 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, tokenFromHash } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
+import { useAuthSent } from "./AuthFrame";
+import { AuthPanel, SentTick, WithIcon } from "./AuthPanel";
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <AppShell>
       <div className="auth-page">
-      <div className="auth-card card">
-        <h1>{title}</h1>
+      <AuthPanel>
+        <h1 tabIndex={-1}>{title}</h1>
         {children}
-      </div>
+      </AuthPanel>
     </div>
     </AppShell>
   );
@@ -34,6 +36,8 @@ export function ForgotPassword() {
   useEffect(() => {
     if (sentTo) doneRef.current?.focus();
   }, [sentTo]);
+  // The link is sent: the sun rises.
+  useAuthSent(sentTo !== null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -60,9 +64,12 @@ export function ForgotPassword() {
     <Card title="Forgot your password?">
       {sentTo ? (
         <>
-          <p ref={doneRef} tabIndex={-1}>
-            If <strong>{sentTo}</strong> has an account, we have sent it a link to set a new password. It works for 60 minutes.
-          </p>
+          <div className="auth-done">
+            <SentTick />
+            <p ref={doneRef} tabIndex={-1}>
+              If <strong>{sentTo}</strong> has an account, we have sent it a link to set a new password. It works for 60 minutes.
+            </p>
+          </div>
           <p className="muted">Nothing arrived? Check your spam folder, and that this is the address you signed up with.</p>
         </>
       ) : (
@@ -78,6 +85,7 @@ export function ForgotPassword() {
           )}
           <div className="field">
             <label htmlFor="forgot-email">Email address</label>
+            <WithIcon icon="mail">
             <input
               ref={inputRef}
               id="forgot-email"
@@ -93,6 +101,7 @@ export function ForgotPassword() {
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "forgot-email-error" : undefined}
             />
+            </WithIcon>
             {error && (
               <span id="forgot-email-error" className="field-msg error">
                 <span className="tag">Error:</span> {error}
@@ -145,6 +154,7 @@ export function ResetPassword() {
   useEffect(() => {
     if (done) doneRef.current?.focus();
   }, [done]);
+  useAuthSent(done);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -270,6 +280,7 @@ export function ResetPassword() {
 export function VerifyEmail() {
   const [state, setState] = useState<"checking" | "done" | "bad" | { problem: string }>("checking");
   const started = useRef(false);
+  useAuthSent(state === "done");
 
   useEffect(() => {
     if (started.current) return; // the link is single-use: never spend it twice

@@ -111,8 +111,8 @@ public sealed class PortfolioManager(
     public async Task<PublicPortfolioDto> PublicAsync(string? slug, CancellationToken ct)
     {
         var name = (slug ?? "").Trim().ToLowerInvariant();
-        if (PortfolioRules.SlugProblem(name) is not null) throw new NotFoundException("Portfolio");
-        var row = await db.Set<Portfolio>().AsNoTracking().FirstOrDefaultAsync(p => p.Slug == name && p.Published, ct) ?? throw new NotFoundException("Portfolio");
+        if (PortfolioRules.SlugProblem(name) is not null) throw new NotFoundException("That portfolio");
+        var row = await db.Set<Portfolio>().AsNoTracking().FirstOrDefaultAsync(p => p.Slug == name && p.Published, ct) ?? throw new NotFoundException("That portfolio");
         return new PublicPortfolioDto(row.Slug, row.Design, row.Searchable, PortfolioRules.ForPublic(Read(row.ContentJson)), DateTime.SpecifyKind(row.UpdatedAt, DateTimeKind.Utc));
     }
 

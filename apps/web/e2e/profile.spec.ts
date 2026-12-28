@@ -389,9 +389,13 @@ test.describe("Profile", () => {
     await page.getByLabel("Name of Rust").fill("go");
     await saveButton(page).click();
 
-    await expect(page.getByText("Not saved: 2 problems to fix.")).toBeVisible();
-    await expect(page.getByText("Enter whole years from 0 to 60.")).toBeVisible();
-    await expect(page.getByText("“go” is listed more than once.")).toBeVisible();
+    // (Sprint 05, story 7: the notice lists each problem as a link and takes focus; the link leads to the box.)
+    const notice = page.getByTestId("profile-form-errors");
+    await expect(notice).toContainText("Your profile is not saved yet. 2 things to fix:");
+    await expect(notice.getByRole("listitem")).toHaveText(["Years with Go: Enter whole years from 0 to 60.", "Skill go: “go” is listed more than once."]);
+    await expect(page.locator("#main").getByText("Enter whole years from 0 to 60.").first()).toBeVisible();
+    await expect(notice).toBeFocused();
+    await notice.getByRole("link", { name: "Years with Go" }).click();
     await expect(page.getByLabel("Years of experience with Go", { exact: true })).toBeFocused();
     expect(puts).toBe(0);
     await expectNoA11yViolations(page);

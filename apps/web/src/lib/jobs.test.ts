@@ -147,8 +147,18 @@ describe("toCreateBody / mapPositionErrors", () => {
   it("maps server errors to fields and keeps the rest", () => {
     expect(mapPositionErrors({ title: ["Bad title."], description: ["Too long."], keywords: ["Too many."], something: ["Else."] })).toEqual({
       errors: { title: "Bad title.", description: "Too long.", keywords: "Too many." },
-      other: ["Else."],
+      other: ["Something: Else."],
     });
+  });
+  it("names an unmapped field and never shows an internal one", () => {
+    expect(mapPositionErrors({ clientKey: ["A key of 8 to 64 letters is needed."], resumeFile: ["Choose a Word or PDF file."] }).other).toEqual([
+      "Resume file: Choose a Word or PDF file.",
+    ]);
+  });
+  it("says how many characters the description has and needs", () => {
+    expect(validatePosition({ title: "A", clientName: "", description: "Too short.", keywords: "", notes: "" }).description).toBe(
+      "Paste the job description: at least 50 characters, about three sentences. It has 10 now.",
+    );
   });
 });
 

@@ -81,6 +81,21 @@ public sealed class PrepareRunner(IServiceScopeFactory scopes, TimeProvider cloc
         lock (_gate) if (Finished(userId, leadId)) _runs.TryRemove((userId, leadId), out _);
     }
 
+    /// <summary>
+    /// How the run is going, after starting it when <paramref name="start"/> is true. <paramref name="read"/> gives the email's job and when its reply was prepared.
+    /// A run can end just after the email was read: then it is over, but what was read has no job yet, so the email is read once more. "Done" always comes with its job.
+    /// </summary>
+    public async Task<PrepareStatusDto> CurrentAsync(Guid userId, Guid leadId, bool start, Func<Task<(Guid? PositionId, DateTime? PreparedAt)>> read)
+    {
+        var finished = Finished(userId, leadId); // before the email is read, so what is read is at least as new as the run
+        var (positionId, preparedAt) = await read();
+        if (finished && preparedAt is null) ForgetFinished(userId, leadId);
+        var status = start ? Start(userId, leadId, positionId, preparedAt) : Status(userId, leadId, positionId, preparedAt);
+        if (status.State is not ("done" or "failed") || status.PositionId is not null) return status;
+        (positionId, preparedAt) = await read();
+        return Status(userId, leadId, positionId, preparedAt);
+    }
+
     /// <summary>How the run is going; without one in memory, whether the email has a prepared reply.</summary>
     public PrepareStatusDto Status(Guid userId, Guid leadId, Guid? positionId, DateTime? preparedAt)
     {

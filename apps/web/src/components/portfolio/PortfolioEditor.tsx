@@ -24,6 +24,8 @@ import { Tabs } from "../Tabs";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
 import { PortfolioPage } from "./PortfolioPage";
+import { FormErrorNotice } from "../FormErrorNotice";
+import { fixTitle, type FormIssue } from "@/lib/formErrors";
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 type Draft = { slug: string; design: PortfolioDesign; searchable: boolean; content: PortfolioContent };
@@ -53,6 +55,16 @@ export function sectionOf(problem: string): Section | null {
   return null;
 }
 
+/** One problem line ("Link 2: ...") as a line of the notice, with the box it is about when that is known. */
+function issueOf(problem: string): FormIssue {
+  const cut = problem.indexOf(": ");
+  const label = cut < 0 ? problem : problem.slice(0, cut);
+  const nth = (/\d+/.exec(label)?.[0] ?? "1");
+  const index = Number(nth) - 1;
+  const id = /^Name\b/.test(label) ? "pf-name" : /^Page address/.test(label) ? "pf-slug" : /^Link \d+/.test(label) ? `pf-link-url-${index}` : /^Project \d+/.test(label) ? `pf-project-url-${index}` : null;
+  return { id, label, message: cut < 0 ? "Check this and try again." : problem.slice(cut + 2) };
+}
+
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 const draftOf = (p: Portfolio): Draft => ({ slug: p.slug, design: p.design, searchable: p.searchable, content: p.content });
 
@@ -78,7 +90,7 @@ export function PortfolioEditor() {
   // The boxes that hold several things (skills, highlights) keep what is typed as typed, commas and all. They
   // are filled afresh only when the content comes from somewhere else: loading, saving, or the resume.
   const [version, setVersion] = useState(0);
-  const problemsRef = useRef<HTMLDivElement>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -114,7 +126,7 @@ export function PortfolioEditor() {
       setSection(where);
       setPane("edit");
     }
-    problemsRef.current?.focus();
+    setAttempt((n) => n + 1);
   }, [problems]);
 
   if (load.kind !== "ready" || !draft || !portfolio)
@@ -307,18 +319,7 @@ export function PortfolioEditor() {
         </div>
       </section>
 
-      {problems.length > 0 && (
-        <div className="notice error" role="alert" ref={problemsRef} tabIndex={-1}>
-          <div>
-            <strong>{problems.length === 1 ? "One thing needs putting right." : `${problems.length} things need putting right.`}</strong>
-            <ul className="plain-list">
-              {problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      )}
+      <FormErrorNotice title={fixTitle("Your portfolio is not saved yet.", problems.length)} issues={problems.map(issueOf)} attempt={attempt} testId="portfolio-form-errors" />
 
       <div className="pf-layout" data-pane={pane}>
 

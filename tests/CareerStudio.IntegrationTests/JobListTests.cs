@@ -4,8 +4,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using CareerStudio.Modules.Jobs.DataObjects;
 using CareerStudio.Modules.Jobs.ExternalServices;
+using CareerStudio.Modules.Inbox.DataObjects;
 using CareerStudio.Modules.Inbox.ExternalServices;
+using CareerStudio.Modules.Inbox.Managers;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CareerStudio.IntegrationTests;
 
@@ -232,6 +235,31 @@ public class JobListTests(MailFactory factory) : IClassFixture<MailFactory>
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/positions/{second["positionId"]!.GetValue<string>()}")).StatusCode);
         Assert.Equal("idle", (await (await client.GetAsync($"{Mail}/leads/{lead}/prepare-status")).ReadJsonAsync())["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_run_that_ends_just_after_the_email_was_read_is_done_with_its_job()
+    {
+        var (client, userId) = await ConnectedAsync();
+        await client.SetBaseResumeAsync();
+        var lead = Guid.Parse(await LeadAsync(client, "A4"));
+        var runner = factory.Services.GetRequiredService<PrepareRunner>();
+        var reads = 0;
+        async Task<(Guid?, DateTime?)> ReadAsync()
+        {
+            reads++;
+            var now = await factory.WithDbAsync(db => db.Set<JobLead>().AsNoTracking().Where(l => l.Id == lead).Select(l => new { l.PositionId, l.PreparedAt }).SingleAsync());
+            if (reads > 1) return (now.PositionId, now.PreparedAt);
+            // The first time: the email is read before the work has made anything, and the answer is put together after the work has ended.
+            await client.PostAsync($"{Mail}/leads/{lead}/prepare-start", null);
+            var until = DateTime.UtcNow.AddSeconds(60);
+            while (!runner.Finished(userId, lead) && DateTime.UtcNow < until) await Task.Delay(50);
+            return (now.PositionId, now.PreparedAt);
+        }
+        var status = await runner.CurrentAsync(userId, lead, start: false, ReadAsync);
+        Assert.Equal("done", status.State);
+        Assert.NotNull(status.PositionId);
+        Assert.Equal(2, reads);
     }
 
     [Fact]

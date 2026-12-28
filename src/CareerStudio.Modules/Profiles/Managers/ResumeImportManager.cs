@@ -25,7 +25,7 @@ public sealed class ResumeImportManager(
 
     public async Task<ResumeImportDto> ReadAsync(byte[] content, CancellationToken ct)
     {
-        if (content.Length == 0) throw ValidationFailedException.For("file", "The file is empty.");
+        if (content.Length == 0) throw ValidationFailedException.For("file", "That file is empty. Choose your resume file again.");
         if (content.Length > ResumeTextReader.MaxBytes) throw new FileTooLargeException(ResumeTextReader.MaxBytes);
         var kind = ResumeTextReader.Detect(content)
             ?? throw new UnsupportedFileException("Upload a Word document (.docx) or a PDF.");

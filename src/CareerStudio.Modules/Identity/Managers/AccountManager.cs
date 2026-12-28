@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using System.Security.Cryptography;
 using CareerStudio.Modules.Identity.BusinessObjects;
 using CareerStudio.Modules.Identity.DataObjects;
@@ -61,7 +62,7 @@ public sealed class GuestOptions
 
 /// <summary>Accounts that sign in with an email address and a password (ADR 0023).</summary>
 public sealed class AccountManager(
-    CareerStudioDbContext db, IOptions<AccountOptions> options, IEmailSender email, IOptions<EmailOptions> emailOptions,
+    CareerStudioDbContext db, IOptions<AccountOptions> options, IEmailSender email, IEmailQueue queue, IOptions<EmailOptions> emailOptions,
     IOptions<GuestOptions> guestOptions, TimeProvider clock, ILogger<AccountManager> logger)
 {
     public const string AccountRequired = "account_required";
@@ -157,7 +158,14 @@ public sealed class AccountManager(
     private const string BadLink = "This link has expired or was already used. Ask for a new one.";
     private static readonly TimeSpan BetweenEmails = TimeSpan.FromMinutes(1);
 
-    private const string WrongCredentials = "The email or password is not right. After several wrong tries an account is locked for a while: if you are sure of both, wait a few minutes and try again, or set a new password.";
+    /// <summary>One text for every sign-in refusal (wrong password, no account, locked): a different one would reveal whether an account exists.</summary>
+    private string WrongCredentials => $"The email or password is not right. After several wrong tries, sign-in is paused for {_options.LockMinutes} minutes. If you are sure of both, wait and try again, or set a new password.";
+
+    /// <summary>Minutes left on a lock, rounded up, for a person who is already signed in (so nothing about accounts is given away).</summary>
+    internal static string LockedText(DateTime until, DateTime now) =>
+        $"Too many wrong passwords. Try again in {MinutesLeft(until, now)} {(MinutesLeft(until, now) == 1 ? "minute" : "minutes")}, or reset your password from Sign in.";
+
+    internal static int MinutesLeft(DateTime until, DateTime now) => Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes));
     private static readonly PasswordHasher<User> Hasher = new();
     // Checked when the address is unknown, so that an unknown address takes as long to refuse as a wrong password.
     private static readonly string DecoyHash = Hasher.HashPassword(new User(), Guid.NewGuid().ToString());
@@ -218,7 +226,7 @@ public sealed class AccountManager(
     public async Task<User> RegisterAsync(string? email, string? password, CancellationToken ct)
     {
         if (!_options.RegistrationOpen)
-            throw new AccountException(403, "registration_closed", "New accounts cannot be created here.");
+            throw new AccountException(403, "registration_closed", "New accounts are closed here. If you already have an account, sign in.");
         // Where email can be sent, an account is made from an emailed link (SignUpAsync), which proves the address
         // is the person's. This way in asks for no proof, so it is only for a copy that cannot send email.
         if (!(_options.PasswordRegistration ?? !SignupByEmail))
@@ -341,7 +349,7 @@ public sealed class AccountManager(
         if (user.Id == DatabaseInitializer.LocalUserId || user.PasswordHash is null)
             throw new AccountException(409, "no_password", "This account does not sign in with a password, so it cannot be deleted here.");
         if (user.LockedUntil is { } until && until > Now)
-            throw new AccountException(429, "account_locked", "Too many wrong passwords. Try again later.");
+            throw new AccountException(429, "account_locked", LockedText(until, Now));
         if (Hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? "") == PasswordVerificationResult.Failed)
         {
             user.FailedSignIns++;
@@ -366,7 +374,7 @@ public sealed class AccountManager(
         if (user.PasswordHash is null)
             throw new AccountException(409, "no_password", "This account does not sign in with a password.");
         if (user.LockedUntil is { } until && until > Now)
-            throw new AccountException(429, "account_locked", "Too many wrong passwords. Try again later.");
+            throw new AccountException(429, "account_locked", LockedText(until, Now));
 
         if (Hasher.VerifyHashedPassword(user, user.PasswordHash, current ?? "") == PasswordVerificationResult.Failed)
         {
@@ -407,8 +415,8 @@ public sealed class AccountManager(
     /// </summary>
     public async Task SignUpAsync(string? firstName, string? lastName, string? location, string? address, byte[]? resume, string? resumeName, CancellationToken ct)
     {
-        if (!_options.RegistrationOpen) throw new AccountException(403, "registration_closed", "New accounts cannot be created here.");
-        if (!SignupByEmail) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio.");
+        if (!_options.RegistrationOpen) throw new AccountException(403, "registration_closed", "New accounts are closed here. If you already have an account, sign in.");
+        if (!SignupByEmail) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio, so this cannot finish. Ask whoever runs it to set up email.");
 
         var (first, last, place, normalized) = ((firstName ?? "").Trim(), (lastName ?? "").Trim(), (location ?? "").Trim(), AccountRules.NormalizeEmail(address));
         var errors = new Dictionary<string, string[]>();
@@ -480,8 +488,8 @@ public sealed class AccountManager(
             return;
         }
 
-        if (await SendLinkAsync(user, AccountToken.Signup, ct, first) == Sent.No)
-            throw new AccountException(503, "email_unavailable", "The email could not be sent just now. Try again in a moment.");
+        // The answer is the same for every address, so a full queue is not told apart either: the link can be asked for again.
+        if (await SendLinkAsync(user, AccountToken.Signup, ct, first) == Sent.No) logger.LogWarning("A sign-up link was not queued; it can be asked for again.");
         logger.LogInformation("Account {UserId} started; waiting for its emailed link", user.Id);
     }
 
@@ -489,6 +497,13 @@ public sealed class AccountManager(
     public async Task ResendSignupAsync(string? address, CancellationToken ct)
     {
         var normalized = AccountRules.NormalizeEmail(address);
+        // All of it, the look-up too, is done in the background and for every address, so the time of the answer says nothing.
+        queue.TryEnqueueWork((sp, token) => sp.GetRequiredService<AccountManager>().ResendSignupNowAsync(normalized, token));
+        await Task.CompletedTask;
+    }
+
+    internal async Task ResendSignupNowAsync(string normalized, CancellationToken ct)
+    {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalized, ct);
         if (user is null || !IsPending(user)) return;
         var first = await db.Set<Signup>().Where(s => s.UserId == user.Id).Select(s => s.FirstName).FirstOrDefaultAsync(ct);
@@ -562,7 +577,7 @@ public sealed class AccountManager(
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw new UnauthorizedAccessException();
         if (IsGuest(user)) throw new AccountException(403, AccountRequired, "Create an account first.");
         if (user.EmailVerifiedAt is not null) return true;
-        if (!email.IsConfigured) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio.");
+        if (!email.IsConfigured) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio, so this cannot finish. Ask whoever runs it to set up email.");
         return await SendLinkAsync(user, AccountToken.Verify, ct) switch
         {
             Sent.Yes => true,
@@ -591,6 +606,18 @@ public sealed class AccountManager(
             throw new ValidationFailedException(new Dictionary<string, string[]> { ["email"] = [problem] });
         var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalized && u.PasswordHash != null, ct);
         if (user is not null) await SendLinkAsync(user, AccountToken.Reset, ct);
+        else await SameWorkAsync(ct);
+    }
+
+    /// <summary>
+    /// For an address with no account: the work an account's request does besides the email (a token made and hashed, a
+    /// look at the earlier ones), so the two take about the same time. The email itself is only queued, on both paths.
+    /// </summary>
+    private async Task SameWorkAsync(CancellationToken ct)
+    {
+        _ = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        _ = await db.Set<AccountToken>().Where(t => t.UserId == Guid.Empty && t.Purpose == AccountToken.Reset && t.UsedAt == null).ToListAsync(ct);
+        _ = await db.Set<AccountToken>().AnyAsync(t => t.UserId == Guid.Empty && t.Purpose == "notice", ct);
     }
 
     /// <summary>Sets a new password from an emailed link. Every session ends, and the address counts as confirmed.</summary>
@@ -640,7 +667,7 @@ public sealed class AccountManager(
         var message = purpose == AccountToken.Reset ? AccountEmails.Reset(user.Email, publicUrl, token)
             : purpose == AccountToken.Signup ? AccountEmails.Signup(user.Email, firstName, publicUrl, token)
             : AccountEmails.Verify(user.Email, publicUrl, token);
-        return await email.SendAsync(message, ct) ? Sent.Yes : Sent.No;
+        return queue.TryEnqueue(message) ? Sent.Yes : Sent.No;
     }
 
     private const string Notice = "notice";
@@ -662,7 +689,7 @@ public sealed class AccountManager(
             TokenHash = Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
         });
         await db.SaveChangesAsync(ct);
-        await email.SendAsync(AccountEmails.AlreadyHaveAccount(user.Email, emailOptions.Value.PublicUrl), ct);
+        queue.TryEnqueue(AccountEmails.AlreadyHaveAccount(user.Email, emailOptions.Value.PublicUrl));
     }
 
     private enum Sent { Yes, No, TooSoon }

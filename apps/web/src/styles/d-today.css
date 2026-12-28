@@ -21,6 +21,15 @@
   grid-row: auto;
   margin-top: var(--s-3);
 }
+.hm-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .hm-x {
   display: inline-grid;
   place-items: center;

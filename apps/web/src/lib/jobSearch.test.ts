@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PEEK, peek, employmentLabel, keepListing, keptListing, leaveHandoff, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing } from "./jobSearch";
+import { PEEK, peek, employmentLabel, keepListing, keptListing, leaveHandoff, meaningNote, postedAgo, postingOf, searchProblems, searchQuery, sortListings, tabCounts, inTab, takeHandoff, toHandoff, type JobListing, clearTabMemory, listingsAside, noteAside } from "./jobSearch";
 
 const job: JobListing = {
   id: "1", title: "Senior Backend Engineer", company: "Contoso Mutual", location: "Chicago, IL, US", remote: true,
@@ -9,7 +9,7 @@ const form = { keywords: " backend engineer ", skills: "", location: " Chicago, 
 
 describe("searchProblems", () => {
   it("asks for a title or some skills, and either will do", () => {
-    expect(searchProblems({ ...form, keywords: " " }).keywords).toBe("Enter a job title or some skills.");
+    expect(searchProblems({ ...form, keywords: " " }).keywords).toBe('Enter a job title or some skills, for example "data analyst" or "SQL".');
     expect(searchProblems(form)).toEqual({});
     expect(searchProblems({ ...form, keywords: "", skills: "C#, SQL" })).toEqual({});
   });
@@ -200,5 +200,52 @@ describe("peek (the first lines of an opened free-try listing)", () => {
 
   it("cuts a long text with no spaces at the limit", () => {
     expect(peek("x".repeat(PEEK + 50))).toBe(`${"x".repeat(PEEK)}…`);
+  });
+});
+
+describe("meaningNote", () => {
+  it("says a job found by meaning is a similar role, in words only, and says nothing for any other", () => {
+    expect(meaningNote({ foundByMeaning: true })).toBe("Similar role");
+    expect(meaningNote({ foundByMeaning: false })).toBeNull();
+    expect(meaningNote({})).toBeNull();
+    // A job from an older answer, which has no such field, is shown as ever.
+    expect(meaningNote(job)).toBeNull();
+  });
+});
+
+describe("sortListings with similar roles", () => {
+  const exact = (id: string, postedAt: string, skills = 0): JobListing => ({ ...job, id, postedAt, matchedSkills: Array(skills).fill("Go") });
+  const similar = (id: string, postedAt: string, skills = 0): JobListing => ({ ...exact(id, postedAt, skills), foundByMeaning: true });
+
+  it("keeps exact matches first in every order and similar roles after them in the order given", () => {
+    const items = [similar("s1", "2026-12-20T00:00:00Z", 3), exact("e-old", "2026-11-01T00:00:00Z"), similar("s2", "2026-12-25T00:00:00Z", 5), exact("e-new", "2026-12-10T00:00:00Z", 1)];
+    expect(sortListings(items, "recent").map((j) => j.id)).toEqual(["e-new", "e-old", "s1", "s2"]);
+    expect(sortListings(items, "skills").map((j) => j.id)).toEqual(["e-new", "e-old", "s1", "s2"]);
+  });
+});
+
+describe("what this tab keeps of a search", () => {
+  const box = () => {
+    const m = new Map<string, string>();
+    return { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear() } as Storage;
+  };
+  it("notes a listing set aside once, takes it back with undo, and starts afresh after a new search", () => {
+    const s = box();
+    noteAside("1", false, s);
+    noteAside("1", false, s);
+    noteAside("2", false, s);
+    expect(listingsAside(s)).toEqual(["1", "2"]);
+    noteAside("1", true, s);
+    expect(listingsAside(s)).toEqual(["2"]);
+    noteAside(null, false, s);
+    expect(listingsAside(s)).toEqual([]);
+    s.setItem("careerstudio:find-jobs-aside", "{broken");
+    expect(listingsAside(s)).toEqual([]);
+  });
+  it("forgets only this app's keys", () => {
+    const s = box();
+    for (const k of ["careerstudio:find-jobs-last", "careerstudio.job-listing", "other"]) s.setItem(k, "x");
+    clearTabMemory(s);
+    expect([s.length, s.getItem("other")]).toEqual([1, "x"]);
   });
 });

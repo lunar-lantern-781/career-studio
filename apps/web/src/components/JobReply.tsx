@@ -12,6 +12,7 @@ import type { SourceEmail } from "@/lib/jobs";
 import { Says } from "./Says";
 import { ReplySend, type SentNow } from "./ReplySend";
 import { sendMode, type ReplySendPreview, type ReplySent } from "@/lib/replySend";
+import { problemOf } from "@/lib/formErrors";
 
 type LoadState = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
 const NO_DETAILS = { workAuthorization: "", availability: "", location: "" };
@@ -196,7 +197,7 @@ export function JobReply({
       invalidateNeeds(); // a reply to write is one thing less
       announce(r.data.toFill.length > 0 ? `Reply written. ${r.data.toFill.length} to fill in before sending.` : "Reply written.");
     } catch (e) {
-      const message = e instanceof ApiError && e.status === 422 ? (Object.values(e.errors).flat()[0] ?? e.message) : describeError(e);
+      const message = problemOf(e);
       setProblem(message);
       announce(`The reply could not be written. ${message}`);
     } finally {
@@ -255,7 +256,7 @@ export function JobReply({
     <section className="card reply-block" aria-labelledby="reply-heading">
       <h2 id="reply-heading">{source ? `Reply to ${who}` : "Reply to the recruiter"}</h2>
 
-      {load.kind === "loading" && <p className="hint">Loading…</p>}
+      {load.kind === "loading" && <p className="hint is-loading">Loading…</p>}
       {load.kind === "error" && (
         <div className="notice error" role="alert">
           <div>

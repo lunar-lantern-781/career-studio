@@ -238,13 +238,14 @@ export async function inFirstScreen(page: Page, target: Locator): Promise<boolea
 export async function expectFoldAndWords(page: Page, what: string, main: Locator, budget = WORD_BUDGET) {
   await expect(main.first(), `${what}: the main action is shown`).toBeVisible();
   await settled(page);
-  const words = await wordsAboveFold(page);
+  const counted: string[] = [];
+  const words = await wordsAboveFold(page, counted);
   const viewport = page.viewportSize();
   if (process.env.MEASURE_LOG) (await import("node:fs")).appendFileSync(process.env.MEASURE_LOG, `${what} @${viewport?.width}x${viewport?.height}: ${words} words\n`);
   const soft = process.env.SOFT ? expect.soft : expect;
   soft(await inFirstScreen(page, main), `${what}: main action above the fold at ${viewport?.width}x${viewport?.height}`).toBe(true);
   // The gate counts words at 390x844 only; a wide screen shows more of the page, so it is held to the fold, not to the count.
-  if ((viewport?.width ?? 0) < 800) soft(words, `${what}: words above the fold at ${viewport?.width}x${viewport?.height}`).toBeLessThanOrEqual(budget);
+  if ((viewport?.width ?? 0) < 800) soft(words, `${what}: words above the fold at ${viewport?.width}x${viewport?.height} (${counted.join(" | ")})`).toBeLessThanOrEqual(budget);
 }
 
 /** The visible input, select and textarea fields in the page's main area. */

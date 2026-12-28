@@ -112,10 +112,14 @@ export class Rec {
   async screen(name: string, main?: Locator, submit?: Locator) {
     const p = this.page;
     const t0 = Date.now();
+    const dbg = (m: string) => { if (process.env.UX_DEBUG) console.log(`DBG ${this.journey} ${name}: ${m} +${Date.now() - t0}ms`); };
+    dbg("start");
     await p.waitForLoadState("domcontentloaded");
     await p.waitForTimeout(900); // entrance animations
     await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+    dbg("animations done");
     const m = await p.evaluate(measure);
+    dbg("measured");
     const vh = p.viewportSize()!.height;
     // Above the fold = fully inside the first screen AND not covered by anything (on a phone the bar along the bottom can sit over it).
     const inView = async (l: Locator) => {
@@ -129,11 +133,15 @@ export class Rec {
       }).catch(() => false);
     };
     const rec: ScreenRec = { name, primary_actions: m.primary, primary_action_above_fold: main ? await inView(main) : m.aboveFold, words_above_fold: m.words, fields: m.fields, fields_visible: m.fieldsVisible, primary_label: m.label };
-    if (main) rec.main_action = (await main.first().evaluate((e) => (e.textContent || (e as HTMLInputElement).name || (e.getAttribute("aria-label") ?? "")).trim().slice(0, 50)).catch(() => "")) || "(field)";
+    dbg("inView done");
+    if (main) rec.main_action = (await main.first().evaluate((e) => (e.textContent || (e as HTMLInputElement).name || (e.getAttribute("aria-label") ?? "")).trim().slice(0, 50), undefined, { timeout: 3000 }).catch(() => "")) || "(field)";
     if (submit) rec.submit_above_fold = await inView(submit);
+    dbg("main_action done");
     this.screens.push(rec);
     this.steps.push(`screen: ${name}`);
+    dbg("before axe");
     const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    dbg("axe done");
     for (const v of axe.violations) {
       const tag = `${name}: ${v.id} (${v.nodes.length})`;
       if (v.impact === "critical") this.a11yCritical.add(tag);

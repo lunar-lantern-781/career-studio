@@ -47,7 +47,7 @@ public static partial class ApiMiddleware
         if (unsafeMethod && context.Request.Path.StartsWithSegments("/api")
             && !context.Request.Headers.ContainsKey(ClientHeader))
         {
-            await ProblemCodes.WriteAsync(context, 400, "csrf_header_missing", $"The {ClientHeader} header is required.");
+            await ProblemCodes.WriteAsync(context, 400, "csrf_header_missing", "Copy anything you typed, then reload the page and try again.");
             return;
         }
         await next();

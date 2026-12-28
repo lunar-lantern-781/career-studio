@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A tool, not part of the product or of any normal run (it is not in the solution): it sends public job postings in the
+    development database to OpenAI to make their numbers (ADR 0056), and compares today's search with the search by meaning.
+    Run it with the dotnet run command on this project, giving a command word (see Program.cs).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>6632a66c-c5d9-45d4-9010-2fee16dac428</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\src\CareerStudio.Modules\CareerStudio.Modules.csproj" />
+  </ItemGroup>
+</Project>

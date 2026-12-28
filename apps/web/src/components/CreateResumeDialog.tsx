@@ -144,7 +144,7 @@ export function CreateResumeDialog({ open, onClose }: { open: boolean; onClose: 
                 in Design.
               </p>
             ) : templates === null ? (
-              <p className="hint">Loading templates…</p>
+              <p className="hint is-loading">Loading templates…</p>
             ) : (
               <div className="radio-cards">
                 {options.map((t) => (

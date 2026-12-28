@@ -36,7 +36,9 @@ import {
   type ProjectForm,
 } from "@/lib/profileRecords";
 import type { CertificationDto, EducationDto, ExperienceDto, ProjectDto } from "@/lib/profile";
+import { api } from "@/lib/api";
 import { Segmented } from "../Tabs";
+import { SuggestField } from "../SuggestField";
 import { ClientField, DateRange, MonthField, MoreDetails, SelectField, SkillPicker, TextField } from "./fields";
 import { RecordSection, type RecordsContext } from "./RecordSection";
 
@@ -191,6 +193,11 @@ export function ProjectsTab({ ctx }: { ctx: RecordsContext }) {
   );
 }
 
+// Suggestions only: a failed request is "no suggestions" (SuggestField), never an error on the form.
+const searchInstitutions = (text: string, signal: AbortSignal) => api.searchInstitutions(text, signal).then((r) => r.data.items);
+const searchDegrees = (text: string, signal: AbortSignal) => api.searchDegrees(text, signal).then((r) => r.data.items);
+const searchFields = (text: string, signal: AbortSignal) => api.searchFieldsOfStudy(text, signal).then((r) => r.data.items);
+
 /** Education and certifications: two columns on a wide screen, a switch on a phone. Never stacked on one long page. */
 export function EducationTab({ ctx }: { ctx: RecordsContext }) {
   const [which, setWhich] = useState<"education" | "certifications">("education");
@@ -235,9 +242,9 @@ export function EducationTab({ ctx }: { ctx: RecordsContext }) {
           render={({ form, set, errors, idp, detailsError, isNew }) => (
             <>
               <div className="prof-fields">
-                <TextField id={`${idp}-institution`} label="Institution" value={form.institution} maxLength={RECORD_LIMITS.line} error={errors.institution} onChange={(institution) => set({ institution })} autoComplete="organization" />
-                <TextField id={`${idp}-degree`} label="Degree" optional value={form.degree} maxLength={RECORD_LIMITS.line} error={errors.degree} onChange={(degree) => set({ degree })} />
-                <TextField id={`${idp}-field`} label="Field of study" optional value={form.field} maxLength={RECORD_LIMITS.line} error={errors.field} onChange={(field) => set({ field })} />
+                <SuggestField id={`${idp}-institution`} label="Institution" noun="universities" search={searchInstitutions} value={form.institution} maxLength={RECORD_LIMITS.line} error={errors.institution} onChange={(institution) => set({ institution })} />
+                <SuggestField id={`${idp}-degree`} label="Degree" noun="qualifications" search={searchDegrees} optional value={form.degree} maxLength={RECORD_LIMITS.line} error={errors.degree} onChange={(degree) => set({ degree })} />
+                <SuggestField id={`${idp}-field`} label="Field of study" noun="fields of study" search={searchFields} optional value={form.field} maxLength={RECORD_LIMITS.line} error={errors.field} onChange={(field) => set({ field })} />
               </div>
               <MonthField id={`${idp}-graduation`} legend="Graduation" optional value={form.graduation} error={errors.graduation} onChange={(graduation) => set({ graduation })} />
               <MoreDetails summary="Details: start, honors" forceOpen={detailsError} defaultOpen={!isNew && (form.honors !== "" || form.start.year !== "")}>
@@ -247,6 +254,21 @@ export function EducationTab({ ctx }: { ctx: RecordsContext }) {
             </>
           )}
         />
+        <p className="hint attribution" data-testid="education-credit">
+          University suggestions use names from the{" "}
+          <a href="https://ror.org" target="_blank" rel="noreferrer">
+            Research Organization Registry (ROR)
+          </a>
+          , released under CC0, and country names from{" "}
+          <a href="https://www.geonames.org" target="_blank" rel="noreferrer">
+            GeoNames
+          </a>
+          , used under a{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            Creative Commons Attribution
+          </a>{" "}
+          licence. Career Studio has filtered the list.
+        </p>
       </div>
       <div className="prof-col" data-col="certifications">
         <RecordSection<CertificationDto, CertificationForm>

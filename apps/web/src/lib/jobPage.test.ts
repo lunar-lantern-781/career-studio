@@ -97,11 +97,13 @@ describe("the parts of a job's page", () => {
     expect(partFromHash("#prepare")).toBe("prep");
     expect(partFromHash("#match")).toBe("job");
     expect(partFromHash("#email")).toBe("reply");
+    expect(partFromHash("#similar")).toBe("similar");
     expect(partFromHash("#nothing")).toBeNull();
   });
   it("calls the reply a note for a job that did not come from an email", () => {
     expect(tabLabel("reply", true)).toBe("Reply");
     expect(tabLabel("reply", false)).toBe("Note");
+    expect(tabLabel("similar", false)).toBe("Similar");
   });
   it("counts used changes", () => expect(changesUsed(tailoring(["accepted", "accepted", "rejected"]))).toEqual({ used: 2, total: 3 }));
   it("says where an email job came from", () => expect(cameFromEmail({ fromName: "Dana Lee", fromAddress: "d@x.test" }, "today")).toBe("Came from email (Dana Lee, today)"));

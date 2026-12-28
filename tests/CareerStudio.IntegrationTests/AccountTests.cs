@@ -48,13 +48,18 @@ public sealed class FakeEmailSender : IEmailSender
 {
     public bool IsConfigured => true;
     public bool Fail { get; set; }
+    /// <summary>The send throws, with the address in its text, as a broken service might.</summary>
+    public bool Throw { get; set; }
+    public TimeSpan Delay { get; set; }
     public List<EmailMessage> Sent { get; } = [];
 
-    public Task<bool> SendAsync(EmailMessage message, CancellationToken ct)
+    public async Task<bool> SendAsync(EmailMessage message, CancellationToken ct)
     {
-        if (Fail) return Task.FromResult(false);
+        if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
+        if (Throw) throw new InvalidOperationException($"The service refused {message.To}.");
+        if (Fail) return false;
         lock (Sent) Sent.Add(message);
-        return Task.FromResult(true);
+        return true;
     }
 
     public EmailMessage LatestTo(string address)
@@ -71,8 +76,25 @@ public sealed class FakeEmailSender : IEmailSender
     public string TokenFor(string address) => LatestTo(address).TextBody.Split("#token=")[1].Split('\n')[0].Trim();
 }
 
+/// <summary>The email queue with the sending done at once, in the request, so a test can read what was sent. The real one has its own tests.</summary>
+public sealed class InlineEmailQueue(IEmailSender sender, IServiceProvider services) : IEmailQueue
+{
+    public bool TryEnqueue(EmailMessage message)
+    {
+        sender.SendAsync(message, CancellationToken.None).GetAwaiter().GetResult();
+        return true;
+    }
+
+    public bool TryEnqueueWork(Func<IServiceProvider, CancellationToken, Task> work)
+    {
+        using var scope = services.CreateScope();
+        work(scope.ServiceProvider, CancellationToken.None).GetAwaiter().GetResult();
+        return true;
+    }
+}
+
 /// <summary>Accounts with an email service: addresses must be confirmed, passwords can be reset, AI is on.</summary>
-public sealed class EmailAccountsFactory : AccountsFactory
+public class EmailAccountsFactory : AccountsFactory
 {
     public FakeEmailSender Email { get; } = new();
     public FakeAgentModel Model { get; } = new();
@@ -97,6 +119,7 @@ public sealed class EmailAccountsFactory : AccountsFactory
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IEmailSender>(Email);
+            services.AddSingleton<IEmailQueue>(sp => new InlineEmailQueue(Email, sp));
             services.AddSingleton<CareerStudio.Modules.Ai.ExternalServices.IAgentModel>(Model);
             services.AddSingleton<CareerStudio.Modules.Jobs.ExternalServices.IJobSearchProvider>(Jobs);
             services.AddSingleton<CareerStudio.Modules.Learning.ExternalServices.ICodeRunner>(Runner);
@@ -175,7 +198,11 @@ public sealed class HostedAccountsFactory : AccountsFactory
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         base.ConfigureWebHost(builder);
-        builder.ConfigureTestServices(services => services.AddSingleton<IEmailSender>(Email));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IEmailSender>(Email);
+            services.AddSingleton<IEmailQueue>(sp => new InlineEmailQueue(Email, sp));
+        });
     }
 }
 
@@ -488,7 +515,7 @@ public class AccountTests(AccountsFactory factory) : IClassFixture<AccountsFacto
         Assert.Equal((await (await SignInAsync(client, email, "another wrong guess")).ReadJsonAsync())["detail"]!.GetValue<string>(),
             (await unknown.ReadJsonAsync())["detail"]!.GetValue<string>());
         // The words say what may have happened, without saying that it did.
-        Assert.Contains("locked for a while", (await (await SignInAsync(client, email, AccountsFactory.Password)).ReadJsonAsync())["detail"]!.GetValue<string>());
+        Assert.Contains("sign-in is paused for 15 minutes", (await (await SignInAsync(client, email, AccountsFactory.Password)).ReadJsonAsync())["detail"]!.GetValue<string>());
 
         await factory.WithDbAsync(async db =>
         {
@@ -1178,5 +1205,145 @@ public class GuestPrepPreviewTests(GuestFactory factory) : IClassFixture<GuestFa
         var refused = await visitor.PostAsJsonAsync(Url, new { topic = "Scrum master" });
         await refused.AssertProblemAsync(HttpStatusCode.TooManyRequests, "preview_limit_reached");
         Assert.Contains("Create an account", (await refused.ReadJsonAsync())["detail"]!.GetValue<string>());
+    }
+}
+
+
+/// <summary>The real queue: a request answers at once, whatever the sender does (code review M2 and L6).</summary>
+public sealed class QueuedEmailFactory : EmailAccountsFactory
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.ConfigureTestServices(services => services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<EmailQueue>()));
+    }
+}
+
+public class EmailQueueTests(QueuedEmailFactory factory) : IClassFixture<QueuedEmailFactory>
+{
+    private const string Auth = "/api/v1/auth";
+
+    private async Task<(HttpStatusCode Status, TimeSpan Took)> ForgotAsync(HttpClient visitor, string email)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var answer = await visitor.PostAsJsonAsync($"{Auth}/forgot-password", new { email });
+        return (answer.StatusCode, timer.Elapsed);
+    }
+
+    private async Task WaitForAsync(Func<bool> done)
+    {
+        for (var i = 0; i < 300 && !done(); i++) await Task.Delay(100);
+        Assert.True(done(), "The email was not sent in thirty seconds.");
+    }
+
+    [Fact]
+    public async Task Forgot_password_answers_at_once_the_same_for_an_address_with_an_account_and_one_without_whatever_the_sender_does_and_the_email_is_sent_once()
+    {
+        var (_, email) = await factory.RegisteredAsync();
+        var visitor = factory.Browser();
+        var unknown = AccountsFactory.NewEmail();
+        try
+        {
+            // A slow sender: the answer does not wait for it.
+            await ForgotAsync(visitor, AccountsFactory.NewEmail()); // warm-up: the first request of a run is slow
+            factory.Email.Delay = TimeSpan.FromSeconds(8);
+            var known = await ForgotAsync(visitor, email);
+            var none = await ForgotAsync(visitor, unknown);
+            Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (known.Status, none.Status));
+            Assert.True(known.Took < TimeSpan.FromSeconds(5), $"An address with an account waited {known.Took}.");
+            Assert.True(none.Took < TimeSpan.FromSeconds(5), $"An address without one waited {none.Took}.");
+            await WaitForAsync(() => factory.Email.CountTo(email) == 1);
+            await Task.Delay(500);
+            Assert.Equal(1, factory.Email.CountTo(email));
+            Assert.Equal(0, factory.Email.CountTo(unknown));
+
+            // A failing and a throwing sender: the same answer, and nothing about it in the answer.
+            factory.Email.Delay = TimeSpan.Zero;
+            factory.Email.Fail = true;
+            Assert.Equal(HttpStatusCode.NoContent, (await ForgotAsync(visitor, unknown)).Status);
+            factory.Email.Fail = false;
+            factory.Email.Throw = true;
+            Assert.Equal(HttpStatusCode.NoContent, (await ForgotAsync(visitor, unknown)).Status);
+            var (_, known2) = await factory.RegisteredAsync();
+            Assert.Equal(HttpStatusCode.NoContent, (await ForgotAsync(visitor, known2)).Status);
+        }
+        finally
+        {
+            factory.Email.Delay = TimeSpan.Zero;
+            factory.Email.Fail = false;
+            factory.Email.Throw = false;
+        }
+    }
+
+    [Fact]
+    public async Task Sign_up_answers_the_same_for_a_new_address_and_one_that_has_an_account_even_when_the_sender_fails()
+    {
+        var (_, taken) = await factory.RegisteredAsync();
+        var client = factory.Browser();
+        try
+        {
+            factory.Email.Fail = true;
+            async Task<HttpStatusCode> SignUpAsync(string address)
+            {
+                using var form = new MultipartFormDataContent { { new StringContent("Avery"), "firstName" }, { new StringContent("Example"), "lastName" }, { new StringContent(address), "email" } };
+                return (await client.PostAsync($"{Auth}/sign-up", form)).StatusCode;
+            }
+            var fresh = AccountsFactory.NewEmail();
+            Assert.Equal(await SignUpAsync(taken), await SignUpAsync(fresh));
+            Assert.Equal(HttpStatusCode.NoContent, await SignUpAsync(AccountsFactory.NewEmail()));
+        }
+        finally { factory.Email.Fail = false; }
+    }
+
+    [Fact]
+    public async Task Resending_the_sign_up_link_answers_the_same_for_every_address_and_sends_once_to_one_that_was_started()
+    {
+        var client = factory.Browser();
+        var started = AccountsFactory.NewEmail();
+        using (var form = new MultipartFormDataContent { { new StringContent("Avery"), "firstName" }, { new StringContent("Example"), "lastName" }, { new StringContent(started), "email" } })
+            Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"{Auth}/sign-up", form)).StatusCode);
+        await WaitForAsync(() => factory.Email.CountTo(started) == 1);
+        var (_, confirmed) = await factory.RegisteredAsync();
+        var unknown = AccountsFactory.NewEmail();
+        // Past the minute between emails, by moving the sent time of the link back.
+        await factory.WithDbAsync(async db =>
+        {
+            await db.Set<CareerStudio.Modules.Identity.DataObjects.AccountToken>().ExecuteUpdateAsync(t => t.SetProperty(x => x.CreatedAt, x => x.CreatedAt.AddMinutes(-10)));
+            return 0;
+        });
+        var answers = new List<HttpStatusCode>();
+        foreach (var address in new[] { started, confirmed, unknown })
+            answers.Add((await client.PostAsJsonAsync($"{Auth}/sign-up/resend", new { email = address })).StatusCode);
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.NoContent, HttpStatusCode.NoContent], answers);
+        await WaitForAsync(() => factory.Email.CountTo(started) == 2);
+        await Task.Delay(500);
+        Assert.Equal(2, factory.Email.CountTo(started));
+        Assert.Equal(0, factory.Email.CountTo(unknown));
+    }
+
+    [Fact]
+    public async Task With_the_queue_full_sign_up_answers_the_same_for_a_new_address_and_one_that_has_an_account()
+    {
+        var (_, taken) = await factory.RegisteredAsync();
+        var queue = factory.Services.GetRequiredService<EmailQueue>();
+        var release = new TaskCompletionSource();
+        try
+        {
+            // The worker is held on the first, and the 200 behind it fill the queue.
+            var filled = 0;
+            while (filled < 1000 && queue.TryEnqueueWork(async (_, _) => await release.Task)) filled++;
+            Assert.InRange(filled, 1, EmailQueue.Capacity + 1); // it refused: the queue is full
+            var client = factory.Browser();
+            async Task<HttpStatusCode> SignUpAsync(string address)
+            {
+                using var form = new MultipartFormDataContent { { new StringContent("Avery"), "firstName" }, { new StringContent("Example"), "lastName" }, { new StringContent(address), "email" } };
+                return (await client.PostAsync($"{Auth}/sign-up", form)).StatusCode;
+            }
+            var fresh = await SignUpAsync(AccountsFactory.NewEmail());
+            var known = await SignUpAsync(taken);
+            Assert.Equal(HttpStatusCode.NoContent, fresh);
+            Assert.Equal(known, fresh);
+        }
+        finally { release.SetResult(); }
     }
 }

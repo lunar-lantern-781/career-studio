@@ -52,7 +52,7 @@ public sealed class LessonWriterManager(
         if (courseTitle.Length is 0 or > 80 || moduleTitle.Length is 0 or > 80) errors["module"] = ["Choose a course and a module."];
         if (kind is not (LessonWriterAgent.KindCode or LessonWriterAgent.KindSystem)) errors["kind"] = ["Choose the kind of lesson."];
         if (topic.Length < 10) errors["topic"] = ["Say what the lesson should teach, in a sentence or two."];
-        else if (topic.Length > MaxTopic) errors["topic"] = [$"Keep this to {MaxTopic} characters."];
+        else if (topic.Length > MaxTopic) errors["topic"] = [$"Keep this to {MaxTopic} characters. It is now {topic.Length}."];
         if (errors.Count > 0) throw new ValidationFailedException(errors);
 
         if (!model.IsConfigured) throw new AiUnavailableException("Lessons are written by the AI agent, which is not set up on this copy.");
@@ -117,7 +117,7 @@ public sealed class LessonWriterManager(
     public async Task<GeneratedLessonDto> PublishAsync(Guid id, CancellationToken ct)
     {
         await RequireOwnerAsync(ct);
-        var row = await db.Set<GeneratedLesson>().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Lesson");
+        var row = await db.Set<GeneratedLesson>().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("That lesson");
         if (row.Status != LessonStatus.Published)
         {
             (row.Status, row.PublishedAt) = (LessonStatus.Published, clock.GetUtcNow().UtcDateTime);
@@ -130,7 +130,7 @@ public sealed class LessonWriterManager(
     public async Task<GeneratedLessonDto> UnpublishAsync(Guid id, CancellationToken ct)
     {
         await RequireOwnerAsync(ct);
-        var row = await db.Set<GeneratedLesson>().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Lesson");
+        var row = await db.Set<GeneratedLesson>().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("That lesson");
         (row.Status, row.PublishedAt) = (LessonStatus.Draft, null);
         await db.SaveChangesAsync(ct);
         return ToDto(row);
@@ -139,7 +139,7 @@ public sealed class LessonWriterManager(
     public async Task DeleteAsync(Guid id, CancellationToken ct)
     {
         await RequireOwnerAsync(ct);
-        if (await db.Set<GeneratedLesson>().Where(l => l.Id == id).ExecuteDeleteAsync(ct) == 0) throw new NotFoundException("Lesson");
+        if (await db.Set<GeneratedLesson>().Where(l => l.Id == id).ExecuteDeleteAsync(ct) == 0) throw new NotFoundException("That lesson");
     }
 
     public static string FreeSlug(string course, string title, IReadOnlySet<string> taken)
@@ -163,7 +163,7 @@ public sealed class LessonWriterManager(
     {
         RequireAccount();
         // Not found rather than forbidden: who the owner is, and that this exists, is not something to confirm.
-        if (!await accounts.IsOwnerAsync(currentUser.UserId, ct)) throw new NotFoundException("Page");
+        if (!await accounts.IsOwnerAsync(currentUser.UserId, ct)) throw new NotFoundException("That page");
     }
 
     private static GeneratedLessonDto ToDto(GeneratedLesson l) =>

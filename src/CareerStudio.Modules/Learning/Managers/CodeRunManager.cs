@@ -41,7 +41,7 @@ public sealed class CodeRunManager(
         if (!runner.Languages.Contains(language, StringComparer.OrdinalIgnoreCase)) errors["language"] = ["That language cannot be run here."];
         if (string.IsNullOrWhiteSpace(code)) errors["code"] = ["There is no code to run."];
         else if (code.Length > MaxCode) errors["code"] = [$"That is more code than can be run here ({MaxCode:N0} characters at most)."];
-        if (stdin.Length > MaxStdin) errors["stdin"] = ["That is more input than can be given."];
+        if (stdin.Length > MaxStdin) errors["stdin"] = [$"The input is too long. Keep it to {MaxStdin:N0} characters or fewer."];
         if (errors.Count > 0) throw new ValidationFailedException(errors);
         if (!runner.IsConfigured) throw new AiUnavailableException("Running code is not set up on this copy.");
         // An address nobody has confirmed costs nothing to make, so it does not get to spend what the runs cost.

@@ -170,7 +170,7 @@ public sealed class MailManager(
     {
         await RequireConfirmedAsync(ct);
         var s = await intake.SettingsAsync(currentUser.UserId, ct);
-        if (s.GmailToken is null) throw new AccountException(409, "gmail_not_connected", "Connect Gmail first.");
+        if (s.GmailToken is null) throw new AccountException(409, "gmail_not_connected", "Gmail is not connected. Choose Connect Gmail on this page, then check again.");
         var day = DateOnly.FromDateTime(Now);
         if (s.CountDay != day) (s.CountDay, s.ReadsToday, s.ReceivedToday, s.ChecksToday) = (day, 0, 0, 0);
         if (s.ChecksToday >= options.Value.ManualChecksPerDay)
@@ -207,7 +207,7 @@ public sealed class MailManager(
     public async Task<JobLeadDto> LeadAsync(Guid id, CancellationToken ct)
     {
         RequireAccount();
-        var lead = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
+        var lead = await Mine.AsNoTracking().FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("That job email");
         var named = await intake.NamedAsync(currentUser.UserId, [lead], ct);
         return ToDto(lead, named[lead.Id], (await SentLeadsAsync([lead.Id], ct)).Contains(lead.Id)) with { Description = lead.Description };
     }
@@ -228,7 +228,7 @@ public sealed class MailManager(
     public async Task<JobLeadDto> AddAsync(Guid id, CancellationToken ct)
     {
         RequireAccount();
-        var lead = await Mine.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
+        var lead = await Mine.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("That job email");
         if (lead.PositionId is { } existing && await db.Positions.AnyAsync(p => p.Id == existing && p.UserId == currentUser.UserId, ct)) return await LeadAsync(id, ct);
         var position = await positions.CreateAsync(new CreatePositionRequest(lead.Title, lead.Company, lead.Description), ct);
         (lead.PositionId, lead.Status) = (position.Id, LeadStatus.Added);
@@ -239,7 +239,7 @@ public sealed class MailManager(
     public async Task<JobLeadDto> DismissAsync(Guid id, bool dismissed, CancellationToken ct)
     {
         RequireAccount();
-        var lead = await Mine.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("Requirement");
+        var lead = await Mine.FirstOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException("That job email");
         if (lead.Status != LeadStatus.Added) lead.Status = dismissed ? LeadStatus.Dismissed : LeadStatus.New;
         await db.SaveChangesAsync(ct);
         return await LeadAsync(id, ct);

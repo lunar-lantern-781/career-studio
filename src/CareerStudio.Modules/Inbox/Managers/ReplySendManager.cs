@@ -229,7 +229,7 @@ public sealed partial class ReplySendManager(
     public async Task<ReplySendPreviewDto> ResolveAsync(Guid positionId, JsonElement body, CancellationToken ct)
     {
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to send a reply from here.");
-        if (body.ValueKind != JsonValueKind.Object) throw new BadRequestException("invalid_body", "Say which send, and whether it was sent.");
+        if (body.ValueKind != JsonValueKind.Object) throw new BadRequestException("invalid_body", "The reply was not sent. Open the preview again, then press Send.");
         Guid? sendId = null;
         string? outcome = null;
         foreach (var p in body.EnumerateObject())
@@ -241,12 +241,12 @@ public sealed partial class ReplySendManager(
                 default: throw new BadRequestException("unexpected_field", "Only the send and what happened to it can be given.");
             }
         }
-        if (sendId is null) throw ValidationFailedException.For("sendId", "Say which send this is about.");
+        if (sendId is null) throw ValidationFailedException.For("sendId", "The reply was not sent. Open the preview again, then press Send.");
         if (outcome is not ("sent" or "not_sent")) throw ValidationFailedException.For("outcome", "Choose \"sent\" or \"not_sent\".");
-        if (!await db.Positions.AsNoTracking().AnyAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct)) throw new NotFoundException("Position");
+        if (!await db.Positions.AsNoTracking().AnyAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct)) throw new NotFoundException("That job");
         // The send belongs to the person and the job email, not to one job: if the job was deleted and the email added again, it can still be settled from the new job.
         var leadId = await db.Set<JobLead>().AsNoTracking().Where(l => l.UserId == currentUser.UserId && l.PositionId == positionId).OrderByDescending(l => l.ReceivedAt)
-            .Select(l => (Guid?)l.Id).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Job email");
+            .Select(l => (Guid?)l.Id).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("That job email");
 
         var markPosition = false;
         DateTime done;
@@ -254,7 +254,7 @@ public sealed partial class ReplySendManager(
         {
             await LockAsync(ct);
             var row = await db.Set<ReplySend>().FirstOrDefaultAsync(s => s.Id == sendId && s.UserId == currentUser.UserId && s.LeadId == leadId && !s.Anonymised, ct)
-                ?? throw new NotFoundException("Send");
+                ?? throw new NotFoundException("That send");
             var wantSent = outcome == "sent";
             if (row.ConfirmedByPerson && (wantSent ? row.Status == SendStatus.Sent : row.Status == SendStatus.Failed && row.ErrorCode == NotSentByPerson))
                 return await PreviewAsync(positionId, ct); // the same word again changes nothing
@@ -326,8 +326,8 @@ public sealed partial class ReplySendManager(
         var clean = (text ?? "").Replace("\0", "").ReplaceLineEndings("\n").Trim();
         if (clean.Length == 0) throw ValidationFailedException.For("body", "The reply has no text.");
         if (clean.Length > MaxBody) throw ValidationFailedException.For("body", $"Keep the reply to {MaxBody:N0} characters.");
-        if (key is null || !ClientKeyShape().IsMatch(key)) throw ValidationFailedException.For("clientKey", "A key of 8 to 64 letters, digits, dashes or underscores is needed.");
-        if (previewToken is null || !TokenShape().IsMatch(previewToken)) throw ValidationFailedException.For("previewToken", "Look at the preview again, then send: it has to come from the preview.");
+        if (key is null || !ClientKeyShape().IsMatch(key)) throw ValidationFailedException.For("clientKey", "The reply was not sent. Open the preview again, then press Send.");
+        if (previewToken is null || !TokenShape().IsMatch(previewToken)) throw ValidationFailedException.For("previewToken", "The reply was not sent. Open the preview again, then press Send.");
         return new Parsed(line, clean, key, previewToken, Guid.ParseExact(previewToken[..32], "N"));
     }
 
@@ -350,9 +350,9 @@ public sealed partial class ReplySendManager(
     {
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to send a reply from here.");
         // Owner only: someone else's position is "not found", as everywhere.
-        if (!await db.Positions.AsNoTracking().AnyAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct)) throw new NotFoundException("Position");
+        if (!await db.Positions.AsNoTracking().AnyAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct)) throw new NotFoundException("That job");
         var lead = await db.Set<JobLead>().AsNoTracking().Where(l => l.UserId == currentUser.UserId && l.PositionId == positionId)
-            .OrderByDescending(l => l.ReceivedAt).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Job email");
+            .OrderByDescending(l => l.ReceivedAt).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("That job email");
         var reply = (await replies.GetAsync(positionId, ct)).Reply ?? throw new StateConflictException("no_reply", "Write the reply first, then send it.");
         // Where they asked replies to go, else who sent it.
         var to = new[] { lead.ReplyTo, lead.FromAddress }.Select(DraftMime.Address).FirstOrDefault(a => a is not null);

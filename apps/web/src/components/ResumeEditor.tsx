@@ -12,7 +12,10 @@ import { LIMITS, SECTION_DEFS, formatMonthInput, parseMonthInput, type FieldDef 
 import { entryHeading } from "@/lib/resumeView";
 import { dayAndTime } from "@/lib/library";
 import type { Contact, Entry, Issue, Resume, SaveResult, Section, SectionType } from "@/lib/types";
+import { describeSaveErrors } from "@/lib/editor/saveErrors";
+import { fixTitle, oneLine, type FormIssue } from "@/lib/formErrors";
 import { ConfirmDialog } from "./Dialog";
+import { FormErrorNotice } from "./FormErrorNotice";
 import { ResumeSheet } from "./ResumeSheet";
 import { ResumeVersions } from "./ResumeVersions";
 
@@ -96,6 +99,9 @@ export function ResumeEditor({
   const [status, setStatus] = useState("");
   const [everSaved, setEverSaved] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // What stopped the last save, line by line with the box each is about; `attempt` goes up when a Save the person pressed fails.
+  const [toFix, setToFix] = useState<FormIssue[]>([]);
+  const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState<{ section: Section; entry: Entry } | null>(null);
   const [removingSection, setRemovingSection] = useState<Section | null>(null);
   const [adding, setAdding] = useState<SectionType | "">("");
@@ -124,17 +130,26 @@ export function ResumeEditor({
     const autosaver = new Autosaver<Doc, SaveResult>(initialEtag, {
       delayMs: 1500,
       save: async (snapshot, tag, signal) => {
+        // Each try starts clean: a problem that was fixed (or a different failure this time) must not stay listed as "to fix".
+        setToFix([]);
         try {
           // Sent tidied; what is in the boxes is left as typed, so nothing jumps under the cursor.
           const r = await api.saveResume(resume.id, d.cleanForSave(snapshot), tag, signal);
           return { etag: r.etag ?? tag, result: r.data };
         } catch (e) {
-          if (e instanceof ApiError && e.status === 422) setIssues(e.issues);
+          if (e instanceof ApiError && e.status === 422) {
+            setIssues(e.issues);
+            // The bar says which part of the resume, not only that "values" were wrong.
+            const lines = describeSaveErrors(snapshot, e.errors, e.issues);
+            setToFix(lines);
+            throw new Error(oneLine(lines, "Some details need a fix. Look for the fields marked in the form, then try again."));
+          }
           throw e;
         }
       },
       onSaved: (result, snapshot) => {
         setSaved(snapshot);
+        setToFix([]);
         setIssues(result.issues);
         setRevisionId(result.revisionId);
         setEverSaved(true);
@@ -255,6 +270,7 @@ export function ResumeEditor({
     }
     setBusy(true);
     setProblem(null);
+    setToFix([]);
     setStatus("Saving…");
     try {
       const r = await api.saveResume(resume.id, clean, etag);
@@ -273,8 +289,11 @@ export function ResumeEditor({
         setProblem("This resume was changed somewhere else since you opened it, so it was not saved. Copy anything you need, leave the editor and open it again.");
       else if (e instanceof ApiError && e.status === 422) {
         setIssues(e.issues);
-        const details = [...Object.values(e.errors).flat(), ...e.issues.filter((i) => i.severity === "error").map((i) => i.message)];
-        setProblem(details.length > 0 ? `Not saved. ${details.join(" ")}` : `Not saved. ${e.message}`);
+        const lines = describeSaveErrors(doc, e.errors, e.issues);
+        if (lines.length > 0) {
+          setToFix(lines);
+          setAttempt((n) => n + 1);
+        } else setProblem(`Not saved. ${e.message} Look for the fields marked in the form, then save again.`);
       } else setProblem(`Not saved. ${describeError(e)}`);
     } finally {
       setBusy(false);
@@ -451,7 +470,7 @@ export function ResumeEditor({
         : saveState.status === "error"
           ? `Not saved. ${saveState.message ?? ""}`
           : saveState.status === "conflict"
-            ? "Not saved: changed somewhere else."
+            ? "Not saved: this resume was changed somewhere else, in another tab or on another device. Copy what you typed, then reload the page."
             : unsaved
               ? "Unsaved changes…"
               : everSaved
@@ -745,6 +764,9 @@ export function ResumeEditor({
         <div className="notice error" role="alert">
           <div>{problem}</div>
         </div>
+      )}
+      {(!auto || saveState.status === "error") && (
+        <FormErrorNotice title={fixTitle("This resume is not saved yet.", toFix.length)} issues={toFix} attempt={auto ? 0 : attempt} testId="resume-form-errors" />
       )}
 
       {auto && saveState.status === "conflict" && (

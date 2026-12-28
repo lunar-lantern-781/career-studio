@@ -34,7 +34,7 @@ const ME_PAGES = ["/me/profile", "/me/people", "/me/portfolio", "/me/email", "/m
  * from anywhere, which is why there is no separate "Home" among the places. It looks like a logo, not like a
  * button or a link in a sentence; it is a link underneath, and says where it goes to a screen reader.
  */
-function Logo({ current }: { current: boolean }) {
+export function Logo({ current }: { current: boolean }) {
   return (
     <Link href="/today" className="logo" aria-current={current ? "page" : undefined}>
       <span className="logo-mark" aria-hidden="true">
@@ -65,7 +65,7 @@ let waitingFor: { id: Place["id"]; from: string } | null = null;
 let shells = 0;
 
 /** `back={false}`: the page draws its own back control (the profile editor, whose way back is to the profile view). */
-export function AppShell({ children, back = true }: { children: ReactNode; back?: boolean }) {
+export function AppShell({ children, back = true, hero }: { children: ReactNode; back?: boolean; hero?: ReactNode }) {
   const parent = useContext(ShellContext);
   const setParentBack = parent?.setBack;
   useEffect(() => {
@@ -74,10 +74,18 @@ export function AppShell({ children, back = true }: { children: ReactNode; back?
     return () => setParentBack(true);
   }, [setParentBack, back]);
   if (parent) return <>{children}</>;
-  return <Shell back={back}>{children}</Shell>;
+  return (
+    <Shell back={back} hero={hero}>
+      {children}
+    </Shell>
+  );
 }
 
-function Shell({ children, back }: { children: ReactNode; back: boolean }) {
+/**
+ * `hero`: a header drawn above the page in place of the top bar's name (the sign-in pages: the horizon, with the logo in it). The places and the
+ * theme control stay in the bar, which then floats over it on a wide screen and stays along the bottom on a phone.
+ */
+function Shell({ children, back, hero }: { children: ReactNode; back: boolean; hero?: ReactNode }) {
   const [childBack, setChildBack] = useState(true);
   const pathname = usePathname();
   const session = useSession();
@@ -141,7 +149,7 @@ function Shell({ children, back }: { children: ReactNode; back: boolean }) {
 
   return (
       <div
-        className="shell"
+        className={hero ? "shell has-hero" : "shell"}
         onClickCapture={(e) => {
           // A press on anything else that leads somewhere (Today, the logo, a link in the page) drops the one that is waiting.
           const link = (e.target as HTMLElement).closest("a");
@@ -151,9 +159,10 @@ function Shell({ children, back }: { children: ReactNode; back: boolean }) {
         <a className="skip-link" href="#main">
           Skip to main content
         </a>
+        {hero}
         <header className="sidebar">
           {/* The name leads to the start page from anywhere, as a site's name usually does. */}
-          <Logo current={pathname === "/today"} />
+          {!hero && <Logo current={pathname === "/today"} />}
           <nav className="shell-nav" aria-label="Primary">
             <ul>
               {/* On a wide screen Me is not among the places: it is the person's own menu at the right. On a phone it is the fourth. */}

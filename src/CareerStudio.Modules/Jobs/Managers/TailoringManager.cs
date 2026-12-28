@@ -43,7 +43,7 @@ public sealed class TailoringManager(
     /// <summary>The most recent proposal for a position that has not been discarded, or null.</summary>
     public async Task<TailoringDto?> LatestAsync(Guid positionId, CancellationToken ct)
     {
-        if (!await OwnedPositions.AnyAsync(p => p.Id == positionId, ct)) throw new NotFoundException("Position");
+        if (!await OwnedPositions.AnyAsync(p => p.Id == positionId, ct)) throw new NotFoundException("That job");
         var row = await db.PositionTailorings.AsNoTracking()
             .Where(t => t.PositionId == positionId && t.Status != TailoringStatus.Discarded)
             .OrderByDescending(t => t.CreatedAt).FirstOrDefaultAsync(ct);
@@ -58,7 +58,7 @@ public sealed class TailoringManager(
     /// </param>
     public async Task<TailoringDto> ProposeAsync(Guid positionId, CancellationToken ct, bool fresh = false)
     {
-        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         var profile = await db.Profiles.AsNoTracking().Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct);
         var stored = await LoadBaseResumeAsync(position.BaseResumeId, profile?.BaseResumeId, ct);
         // Positions the person added for this job are part of what is tailored, though not of the stored resume.
@@ -185,16 +185,16 @@ public sealed class TailoringManager(
     /// <summary>Creates a new resume from the base resume with the accepted changes applied, and records every decision.</summary>
     public async Task<TailoringDto> ApplyAsync(Guid positionId, Guid tailoringId, ApplyTailoringRequest request, CancellationToken ct)
     {
-        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         var row = await db.PositionTailorings.FirstOrDefaultAsync(t => t.Id == tailoringId && t.PositionId == position.Id, ct)
-            ?? throw new NotFoundException("Tailoring proposal");
+            ?? throw new NotFoundException("That tailoring proposal");
         if (row.Status != TailoringStatus.Proposed)
             throw new StateConflictException("invalid_state", "This proposal has already been used or replaced. Propose changes again.");
 
         var changes = JsonSerializer.Deserialize<List<TailoringChange>>(row.ChangesJson, Json) ?? [];
         var accepted = (request.Accepted ?? []).ToHashSet(StringComparer.Ordinal);
         if (accepted.Count == 0) throw ValidationFailedException.For("accepted", "Choose at least one change to use.");
-        if (!accepted.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("accepted", "Unknown change.");
+        if (!accepted.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("accepted", "That change is no longer in this proposal. Propose changes again.");
 
         var stored = await LoadBaseResumeAsync(row.BaseResumeId, ct);
         var baseResume = stored with { Content = JobExperiences.AddTo(stored.Content, JobExperiences.Read(position.ExtraExperienceJson)) };
@@ -245,20 +245,20 @@ public sealed class TailoringManager(
     /// </summary>
     public async Task<AdjustTailoringDto> AdjustAsync(Guid positionId, Guid tailoringId, AdjustTailoringRequest? request, CancellationToken ct)
     {
-        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await OwnedPositions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         if (request?.Accepted is null) throw ValidationFailedException.For("accepted", "Send the ids of the changes to use.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var row = await db.PositionTailorings
             .FromSqlInterpolated($"SELECT * FROM PositionTailorings WITH (UPDLOCK, ROWLOCK) WHERE Id = {tailoringId} AND PositionId = {position.Id}")
-            .FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Tailoring proposal");
+            .FirstOrDefaultAsync(ct) ?? throw new NotFoundException("That tailoring proposal");
         if (row.Status != TailoringStatus.Applied || row.ResultResumeId is not { } resultId)
             throw new StateConflictException("invalid_state", "Changes can only be adjusted once a tailored resume has been made from them.");
 
         var changes = JsonSerializer.Deserialize<List<TailoringChange>>(row.ChangesJson, Json) ?? [];
         var wanted = request.Accepted.ToHashSet(StringComparer.Ordinal);
-        if (!wanted.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("accepted", "Unknown change.");
+        if (!wanted.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("accepted", "That change is no longer in this proposal. Propose changes again.");
         var readd = (request.Readd ?? []).ToHashSet(StringComparer.Ordinal);
-        if (!readd.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("readd", "Unknown change.");
+        if (!readd.IsSubsetOf(changes.Select(c => c.Id))) throw ValidationFailedException.For("readd", "That change is no longer in this proposal. Propose changes again.");
 
         // The base resume is not needed: every change is taken back or put back from its own before and after.
         WithETag<ResumeDto> current;

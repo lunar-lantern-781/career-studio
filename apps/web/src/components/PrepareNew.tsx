@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
+import { NOTHING_TO_FIX } from "@/lib/formErrors";
 import { POSITION_LIMITS, mapPositionErrors, toCreateBody, validatePosition, type PositionErrors, type PositionForm } from "@/lib/jobs";
 
 export const EMPTY_PREPARE: PositionForm = { title: "", clientName: "", description: "", keywords: "", notes: "" };
@@ -45,7 +46,7 @@ export function PrepareNew({ form, onForm }: { form: PositionForm; onForm: (next
       if (err instanceof ApiError && err.status === 422) {
         const mapped = mapPositionErrors(err.errors);
         setErrors(mapped.errors);
-        setFormError(mapped.other.join(" ") || (Object.keys(mapped.errors).length === 0 ? err.message : null));
+        setFormError(mapped.other.join(" ") || (Object.keys(mapped.errors).length === 0 ? (Object.keys(err.errors).length > 0 ? NOTHING_TO_FIX : err.message) : null));
         focusFirstError();
       } else {
         setFormError(`Not saved. ${describeError(err)}`);

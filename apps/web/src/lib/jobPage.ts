@@ -6,10 +6,11 @@ import type { PipelineStage, SourceEmail, Tailoring } from "./jobs";
  * not come from an email), People, Prep. Which one opens first follows where the job stands.
  */
 export const TAB_IDS = ["job", "resume", "reply", "people", "prep"] as const;
-export type TabId = (typeof TAB_IDS)[number];
+/** "similar" is a sixth part on a phone only (Sprint 05, story 4): the list of jobs like this one. On a wide screen it is a card in the side column. */
+export type TabId = (typeof TAB_IDS)[number] | "similar";
 
 /** What the tab for a job is called; the reply of a job that did not come from an email is a note. */
-export const tabLabel = (id: TabId, fromEmail: boolean): string => (id === "job" ? "Job" : id === "resume" ? "Resume" : id === "reply" ? (fromEmail ? "Reply" : "Note") : id === "people" ? "People" : "Prep");
+export const tabLabel = (id: TabId, fromEmail: boolean): string => (id === "job" ? "Job" : id === "resume" ? "Resume" : id === "reply" ? (fromEmail ? "Reply" : "Note") : id === "people" ? "People" : id === "similar" ? "Similar" : "Prep");
 
 /** The tab a page address names (`/jobs/{id}#reply`). Older names still work: Tailor is Resume, Recruiters is People, Interview prep is Prep. */
 export function partFromHash(hash: string): TabId | null {
@@ -32,6 +33,8 @@ export function partFromHash(hash: string): TabId | null {
     case "prep":
     case "prepare":
       return "prep";
+    case "similar":
+      return "similar";
     default:
       return null;
   }

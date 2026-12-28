@@ -23,9 +23,11 @@ namespace CareerStudio.Modules.Jobs.Managers;
 /// </summary>
 public sealed class JobInventoryManager(
     CareerStudioDbContext db, IJobBoardReader reader, ICurrentUser currentUser, AccountManager accounts, JobIngestionQueue queue, EmployerDiscoveryQueue discovery,
-    IOptions<JobInventoryOptions> options, IOptions<JobSearchOptions> searchOptions, TimeProvider clock, ILogger<JobInventoryManager> logger)
+    IOptions<JobInventoryOptions> options, IOptions<JobSearchOptions> searchOptions, JobQueryEmbedder queryEmbedder, IOptions<JobSemanticOptions> semanticOptions,
+    TimeProvider clock, ILogger<JobInventoryManager> logger)
 {
     private readonly JobInventoryOptions _options = options.Value;
+    private readonly JobSemanticOptions _semantic = semanticOptions.Value;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     public bool Shown => _options.Enabled;
@@ -102,7 +104,7 @@ public sealed class JobInventoryManager(
         // "Only confirmed" leaves out the boards whose system did not say whose they are (found by discovery on Lever or Ashby).
         var changed = await db.Set<Employer>().Where(e => (id == null || e.Id == id) && (!confirmedOnly || e.NameConfirmed || e.Origin != EmployerOrigins.Discovery))
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.Enabled, enabled), ct);
-        if (id is not null && changed == 0) throw new NotFoundException("Employer");
+        if (id is not null && changed == 0) throw new NotFoundException("That employer");
         return await GetAsync(ct);
     }
 
@@ -441,14 +443,19 @@ public sealed class JobInventoryManager(
     /// The open jobs from employers' boards that a search for this title should show: those whose own title has
     /// the title's telling words, the ones with most of them first and the newest first among equals. Nothing
     /// is asked of any service: this reads only what was kept.
+    /// With <paramref name="byMeaning"/>, jobs whose numbers are close to the search's (ADR 0056) are added after those, under
+    /// the same filters and marked as found by meaning. Whatever is wrong with that (off, no key, slow, over the month's
+    /// allowance) leaves the answer by words alone.
     /// With them comes how many there are whenever they were posted: an employer's job stays open for weeks, so a
     /// search for the past day shows few of them, and the page can say how many more a longer period would.
     /// </summary>
-    public async Task<(IReadOnlyList<JobListing> Listings, int Open)> FindAsync(string title, string? place, bool remote, string when, CancellationToken ct, string? kind = null)
+    public async Task<(IReadOnlyList<JobListing> Listings, int Open)> FindAsync(string title, string? place, bool remote, string when, CancellationToken ct, string? kind = null, bool byMeaning = false)
     {
         if (!Shown) return ([], 0);
         var words = TitleWords(title);
         if (words.Count == 0) return ([], 0);
+        // Started now so that it runs beside the reading of titles below; it never fails.
+        var vector = byMeaning ? queryEmbedder.EmbedAsync(title, ct, currentUser.UserId) : Task.FromResult<float[]?>(null);
         var query = db.Set<InventoryJob>().AsNoTracking().Where(j => j.Active && db.Set<Employer>().Any(e => e.Id == j.EmployerId && e.Enabled));
         var country = _options.Country.Trim().ToUpperInvariant();
         if (country.Length == 2) query = query.Where(j => j.Country == null || j.Country == country);
@@ -463,17 +470,21 @@ public sealed class JobInventoryManager(
                 && (j.EmploymentType.Contains("full") || j.EmploymentType.Contains("permanent") || j.EmploymentType.Contains("regular"))),
             _ => query,
         };
+        // Jobs the person marked "Not for me" are left out of everything, so the counts stay true.
+        var dismissed = await DismissedJobsAsync(ct);
+        if (dismissed.Count > 0) query = query.Where(j => !dismissed.Contains(j.Id));
         var days = when switch { "today" => 1, "3days" => 3, "week" => 7, "month" => 30, _ => 0 };
         var since = days > 0 ? Now.AddDays(-days) : DateTime.MinValue;
         // The town or state asked for, or anywhere for a job done from home.
         var town = place?.Split(',')[0].Trim();
         if (!string.IsNullOrEmpty(town)) query = query.Where(j => j.Remote || (j.Location != null && j.Location.Contains(town)));
 
-        // Titles are short: the ones with any of the words are fetched by title alone, weighed here, and only the
-        // ones to show are then read in full.
+        // Titles are short: the ones with any of the words are fetched by title alone, in one request, weighed here, and only the
+        // ones to show are then read in full. Each word counts the newest 5,000 titles that have it, as when each was asked for on its own.
+        var titles = await query.Where(AnyTitleContains(words)).OrderByDescending(j => j.PostedAt).Select(j => new { j.Id, j.Title, j.PostedAt }).ToListAsync(ct);
         var scores = new Dictionary<Guid, (int Hits, DateTime Posted)>();
         foreach (var word in words)
-            foreach (var hit in await query.Where(j => j.Title.Contains(word)).OrderByDescending(j => j.PostedAt).Select(j => new { j.Id, j.Title, j.PostedAt }).Take(5000).ToListAsync(ct))
+            foreach (var hit in titles.Where(t => Culture.CompareInfo.IndexOf(t.Title, word, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0).Take(5000))
             {
                 // "Java" is not "JavaScript": the word has to stand as a word in the title.
                 if (!BusinessObjects.KeywordMatch.ContainsPhrase(hit.Title, word)) continue;
@@ -485,7 +496,10 @@ public sealed class JobInventoryManager(
         var fitting = scores.Where(s => s.Value.Hits >= needed).ToList();
         var chosen = fitting.Where(s => s.Value.Posted >= since).OrderByDescending(s => s.Value.Hits).ThenByDescending(s => s.Value.Posted)
             .Take(Math.Clamp(_options.SearchResults, 1, 200)).Select(s => s.Key).ToList();
-        if (chosen.Count == 0) return ([], fitting.Count);
+        var (meaning, meaningOpen) = await ByMeaningAsync(query, await vector, fitting.Select(f => f.Key).ToHashSet(), chosen.Count, fitting.Count, days > 0 ? since : null, Math.Max(0, Math.Clamp(_options.SearchResults, 1, 200) - chosen.Count), ct);
+        if (chosen.Count == 0 && meaning.Count == 0) return ([], fitting.Count + meaningOpen);
+        var meant = meaning.ToHashSet();
+        chosen = [.. chosen, .. meaning];
         var rows = await db.Set<InventoryJob>().AsNoTracking().Where(j => chosen.Contains(j.Id)).ToListAsync(ct);
         var contacts = await db.Set<Network.DataObjects.JobContact>().AsNoTracking().Where(l => chosen.Contains(l.InventoryJobId))
             .GroupBy(l => l.InventoryJobId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
@@ -497,8 +511,83 @@ public sealed class JobInventoryManager(
             return new JobListing($"cs-{j.Id:N}", j.Title, j.Company, j.Location, j.Remote, j.PostedAt, from, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, [from], Direct: true)
             {
                 Contacts = contacts.GetValueOrDefault(j.Id),
+                ByMeaning = meant.Contains(j.Id),
             };
-        }).ToList(), fitting.Count);
+        }).ToList(), fitting.Count + meaningOpen);
+    }
+
+    /// <summary>
+    /// The jobs close in meaning to the search that the words did not find, nearest first, under the filters already on
+    /// <paramref name="query"/>; and how many such jobs there are whenever they were posted. Exact comparison (ADR 0056).
+    /// </summary>
+    private async Task<(List<Guid> Shown, int Open)> ByMeaningAsync(IQueryable<InventoryJob> query, float[]? vector, HashSet<Guid> foundByWords, int exact, int foundCount, DateTime? since, int room, CancellationToken ct)
+    {
+        if (vector is null) return ([], 0);
+        try
+        {
+            var near = new Microsoft.Data.SqlTypes.SqlVector<float>(vector);
+            var model = _semantic.Model;
+            // The date, the word matches and the jobs marked "Not for me" are all left out in the query itself, before the nearest are
+            // cut and before one is kept for each employer and title, so an older copy of a role never takes the place of today's.
+            var wordIds = foundByWords.ToList();
+            async Task<List<(Guid Id, DateTime? PostedAt, string Title, string Company, double Distance)>> NearestAsync(IQueryable<InventoryJob> source)
+            {
+                var rows = await (from s in db.Set<JobEmbedding>().Where(e => e.Model == model).Select(BusinessObjects.JobMeaning.Scored(near, near))
+                                  join j in source.Where(j => !wordIds.Contains(j.Id)) on s.JobId equals j.Id
+                                  where s.Distance <= Math.Max(_semantic.MaxDistance, _semantic.FallbackDistance)
+                                  orderby s.Distance
+                                  select new { j.Id, j.PostedAt, j.Title, j.Company, s.Distance }).Take(200).AsNoTracking().ToListAsync(ct);
+                // One suggestion for each employer and title: the same role in three towns is one.
+                var kinds = new HashSet<string>(StringComparer.Ordinal);
+                return rows.Where(c => kinds.Add(BusinessObjects.JobKeys.Loose(c.Company, c.Title))).Select(c => (c.Id, c.PostedAt, c.Title, c.Company, c.Distance)).ToList();
+            }
+            // Whenever posted, for the count of open jobs; and within the period asked for, for the ones shown.
+            var added = await NearestAsync(query);
+            var dated = since is null ? added : await NearestAsync(query.Where(j => j.PostedAt != null && j.PostedAt >= since));
+            // Few, and close: within the limit and within a band of the best, and fewer where the words found plenty.
+            var most = Math.Clamp(_semantic.MaxExtraResults, 0, 100);
+            // Words found nothing and nothing is within the limit: the closest few within a little farther, rather than an empty page.
+            List<T> Pick<T>(List<T> from, Func<T, double> distance, int words, int most, int cap) =>
+                BusinessObjects.JobMeaning.ChooseOrClosest(from, distance, _semantic.MaxDistance, _semantic.Band, Math.Min(BusinessObjects.JobMeaning.Allowed(words, most), cap),
+                    pageIsEmpty: foundCount == 0 && exact == 0, _semantic.FallbackDistance, _semantic.FallbackCount);
+            var open = Pick(added, c => c.Distance, foundCount, most, int.MaxValue).Count;
+            // Together with the word results no more are shown than a search ever shows, and the count of open jobs only
+            // counts what could be shown, so "Show all 57" is 57 and "the newest 100" is not more than 100.
+            var shown = Pick(dated, c => c.Distance, exact, most, room).Select(c => c.Id).ToList();
+            return (shown, open);
+        }
+        catch (Exception e) when (e is Microsoft.Data.SqlClient.SqlException or InvalidOperationException or DbUpdateException)
+        {
+            // The words have answered; a database that cannot compare meaning does not take the search down.
+            logger.LogWarning(e, "Comparing jobs by meaning failed; the search is answered by words alone.");
+            return ([], 0);
+        }
+    }
+
+    private async Task<List<Guid>> DismissedJobsAsync(CancellationToken ct)
+    {
+        var ids = await db.Set<Jobs.DataObjects.JobListingSnapshot>().AsNoTracking()
+            .Where(s => s.UserId == currentUser.UserId && s.DismissedAt != null && s.PositionId == null && s.ListingId.StartsWith("cs-")).Select(s => s.ListingId).ToListAsync(ct);
+        return [.. ids.Select(i => Guid.TryParseExact(i.AsSpan(3), "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
+    }
+
+    private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    private sealed record Word(string Value);
+
+    /// <summary>A title that has any of the words, as one condition. Each word is a parameter of the request, never part of its text.</summary>
+    private static System.Linq.Expressions.Expression<Func<InventoryJob, bool>> AnyTitleContains(IReadOnlyList<string> words)
+    {
+        var job = System.Linq.Expressions.Expression.Parameter(typeof(InventoryJob), "j");
+        var contains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
+        System.Linq.Expressions.Expression? body = null;
+        foreach (var word in words)
+        {
+            var value = System.Linq.Expressions.Expression.Property(System.Linq.Expressions.Expression.Constant(new Word(word)), nameof(Word.Value));
+            var has = System.Linq.Expressions.Expression.Call(System.Linq.Expressions.Expression.Property(job, nameof(InventoryJob.Title)), contains, value);
+            body = body is null ? has : System.Linq.Expressions.Expression.OrElse(body, has);
+        }
+        return System.Linq.Expressions.Expression.Lambda<Func<InventoryJob, bool>>(body!, job);
     }
 
     private static DateTime? Utc(DateTime? value) => value is { } v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null;

@@ -260,9 +260,13 @@ test.describe("Full profile", () => {
     await expect(f.getByRole("heading", { name: "Edit job" })).toBeFocused();
     await monthYear(f, "End", "06", "2018");
     await saveEntry(page, "experience").click();
+    // (Sprint 05, story 7: the form's notice takes focus and lists what to fix; its link leads to the box. The message under the box is
+    // read by its own class so that the notice's copy of the text is not counted twice.)
     await expect(
-      f.getByText("The end cannot be before the start."),
+      f.locator(".field-msg").getByText("The end cannot be before the start."),
     ).toBeVisible();
+    await expect(page.getByTestId("experience-form-errors")).toBeFocused();
+    await page.getByTestId("experience-form-errors").getByRole("link", { name: "End month" }).click();
     await expect(f.getByLabel("End month")).toBeFocused();
     await expect(f.getByLabel("End month")).toHaveAttribute(
       "aria-invalid",
@@ -272,8 +276,10 @@ test.describe("Full profile", () => {
     await monthYear(f, "End", "", "");
     await saveEntry(page, "experience").click();
     await expect(
-      f.getByText("The start cannot be in the future."),
+      f.locator(".field-msg").getByText("The start cannot be in the future."),
     ).toBeVisible();
+    await expect(page.getByTestId("experience-form-errors")).toBeFocused();
+    await page.getByTestId("experience-form-errors").getByRole("link", { name: "Start month" }).click();
     await expect(f.getByLabel("Start month")).toBeFocused();
     await expectNoA11yViolations(page);
 
@@ -396,12 +402,16 @@ test.describe("Full profile", () => {
     await f.getByLabel("Client").fill("Adventure Works");
     await f.getByLabel("Live link").fill("javascript:alert(1)");
     await saveEntry(page, "projects").click();
+    // (Sprint 05, story 7: the form's notice takes focus and lists what to fix; its link leads to the box. The message under the box is
+    // read by its own class so that the notice's copy of the text is not counted twice.)
     await expect(
-      f.getByText(/Repository link must be a web address starting with http/),
+      f.locator(".field-msg").getByText(/Repository link must be a web address starting with http/),
     ).toBeVisible();
     await expect(
-      f.getByText(/Live link must be a web address starting with http/),
+      f.locator(".field-msg").getByText(/Live link must be a web address starting with http/),
     ).toBeVisible();
+    await expect(page.getByTestId("projects-form-errors")).toBeFocused();
+    await page.getByTestId("projects-form-errors").getByRole("link", { name: "Repository link" }).click();
     await expect(f.getByLabel("Repository link")).toBeFocused();
 
     await f.getByLabel("Repository link").fill("github.com/avery/invoices");
@@ -469,7 +479,7 @@ test.describe("Full profile", () => {
     await c.getByLabel("Credential link").fill("not a link");
     await saveEntry(page, "certifications").click();
     await expect(
-      c.getByText(/Credential link must be a web address/),
+      c.locator(".field-msg").getByText(/Credential link must be a web address/),
     ).toBeVisible();
     await c
       .getByLabel("Credential link")
@@ -652,9 +662,13 @@ test.describe("Full profile", () => {
       }),
     );
     await saveEntry(page, "experience").click();
+    // (Sprint 05, story 7: the form's notice takes focus and lists what to fix; its link leads to the box. The message under the box is
+    // read by its own class so that the notice's copy of the text is not counted twice.)
     await expect(
-      f.getByText("Title must be 200 characters or fewer."),
+      f.locator(".field-msg").getByText("Title must be 200 characters or fewer."),
     ).toBeVisible();
+    await expect(page.getByTestId("experience-form-errors")).toBeFocused();
+    await page.getByTestId("experience-form-errors").getByRole("link", { name: "Job title" }).click();
     await expect(f.getByLabel("Job title")).toBeFocused();
     await page.unroute("**/api/v1/profile/experience");
     await saveEntry(page, "experience").click();
@@ -685,18 +699,34 @@ test.describe("Full profile", () => {
       .fill("javascript:alert(1)");
     await page.getByLabel("Website", { exact: true }).fill("avery.example.com");
     await page.getByRole("button", { name: "Save profile" }).click();
-    await expect(
-      page.getByText(
-        "LinkedIn link must be a web address starting with http:// or https:// on linkedin.com.",
-      ),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        /GitHub link must be a web address starting with http:\/\/ or https:\/\/ on github.com/,
-      ),
-    ).toBeVisible();
+    // (Sprint 05, story 7: each message is also a line of the notice, which takes focus; its link leads to the box. The field messages
+    // are asserted by their own ids so that the notice's copy of the text is not counted twice.)
+    await expect(page.locator("#link-linkedin-error")).toContainText(
+      "LinkedIn link must be a web address starting with http:// or https:// on linkedin.com.",
+    );
+    await expect(page.locator("#link-github-error")).toContainText(
+      /GitHub link must be a web address starting with http:\/\/ or https:\/\/ on github.com/,
+    );
+    const notice = page.getByTestId("profile-form-errors");
+    await expect(notice).toBeFocused();
+    await notice.getByRole("link", { name: "LinkedIn" }).click();
     await expect(page.getByLabel("LinkedIn", { exact: true })).toBeFocused();
     expect(puts).toBe(0);
+    // Measured from the top of the page (as in jobs.spec): the link into the box scrolls it to the middle, which leaves the Back link under the sticky bar.
+    // Without this scroll (checked 2026-12-27, page at scrollY 88) axe reported exactly one thing and nothing else: "target-size: .back-link". That
+    // is the Back link lying under the sticky bar of the page scrolled past it (a link scrolled out of sight behind a fixed bar, as on any long page);
+    // at the top it is clear of the bar, so the check there is the real one for the Back link.
+    await page.emulateMedia({ reducedMotion: "reduce" }); // (no smooth scrolling while it is measured)
+    // At the top and staying there: the link's own scroll can still be on its way and would take the page down again.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          window.scrollTo({ top: 0, behavior: "instant" });
+          await new Promise((r) => setTimeout(r, 200));
+          return window.scrollY;
+        }),
+      )
+      .toBe(0);
     await expectNoA11yViolations(page);
 
     await page

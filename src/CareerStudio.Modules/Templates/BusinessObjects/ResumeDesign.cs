@@ -87,16 +87,16 @@ public static partial class DesignRules
     {
         var errors = new ValidationErrors();
 
-        if (!TemplateKeyPattern().IsMatch(d.TemplateId)) errors.Add("design.templateId", "Template is missing or malformed.");
+        if (!TemplateKeyPattern().IsMatch(d.TemplateId)) errors.Add("design.templateId", "Choose a template, a paper size (Letter or A4) and an accent colour from the pickers, then save again.");
         if (d.TemplateVersion < 1) errors.Add("design.templateVersion", "Template version must be 1 or greater.");
-        if (!PaperSizes.Contains(d.PaperSize)) errors.Add("design.paperSize", "Paper size must be 'letter' or 'a4'.");
+        if (!PaperSizes.Contains(d.PaperSize)) errors.Add("design.paperSize", "Choose a template, a paper size (Letter or A4) and an accent colour from the pickers, then save again.");
         if (!Fonts.Contains(d.FontFamily)) errors.Add("design.fontFamily", $"Font must be one of: {string.Join(", ", Fonts)}.");
         Range(errors, "design.bodyPt", d.BodyPt, BodyPtMin, BodyPtMax, "pt");
         Range(errors, "design.headingPt", d.HeadingPt, HeadingPtMin, HeadingPtMax, "pt");
         Range(errors, "design.marginsIn", d.MarginsIn, MarginsInMin, MarginsInMax, "in");
         Range(errors, "design.lineSpacing", d.LineSpacing, LineSpacingMin, LineSpacingMax, "");
         Range(errors, "design.paragraphSpacingPt", d.ParagraphSpacingPt, ParagraphSpacingPtMin, ParagraphSpacingPtMax, "pt");
-        if (!ColorPattern().IsMatch(d.AccentColor)) errors.Add("design.accentColor", "Accent color must be a #RRGGBB value.");
+        if (!ColorPattern().IsMatch(d.AccentColor)) errors.Add("design.accentColor", "Choose a template, a paper size (Letter or A4) and an accent colour from the pickers, then save again.");
         if (d.PageTarget is not (null or 1 or 2)) errors.Add("design.pageTarget", "Page target must be 1, 2 or flexible.");
 
         return errors;

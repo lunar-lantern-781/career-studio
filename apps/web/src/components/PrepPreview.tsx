@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ApiError, api, describeError, type PrepPreview as Preview } from "@/lib/api";
 import { Says } from "./Says";
 import { useSession } from "./Session";
+import { problemOf } from "@/lib/formErrors";
 
 /**
  * A start on interview preparation for someone without an account (ADR 0036): from a job description if they
@@ -29,7 +30,7 @@ export function PrepPreview({ topic, description, onDescription }: { topic: stri
       setPrep((await api.previewInterviewPrep({ description: description.trim(), topic: typed })).data);
     } catch (e) {
       setPrep(null);
-      setPrepProblem(e instanceof ApiError && e.status === 422 ? (Object.values(e.errors).flat()[0] ?? e.message) : describeError(e));
+      setPrepProblem(problemOf(e));
     } finally {
       setPrepBusy(false);
     }

@@ -112,16 +112,14 @@ test.describe("Accounts", () => {
       const nav = bar(page);
       await expect(nav.getByRole("link")).toHaveText(["Today", "Jobs", "Prepare"]); // (Sprint 04: the four places; a visitor has no Me)
       await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
-      // The name is there once on a wide screen and is a link to the start page; on a phone (Sprint 04: no strip for it any more) Today is the first place of the bar.
+      // The name is there once, in the horizon, and is a link to the start page; Today is also the first place of the bar.
       for (const width of [390, 900, 1360]) {
         await page.setViewportSize({ width, height: 800 });
-        if (width > 760) {
-          await expect(name).toHaveCount(1);
-          await expect(name).toHaveAttribute("href", PATH.today);
-        } else {
-          await expect(name).toHaveCount(0);
-          await expect(barLink(page, "today")).toHaveAttribute("href", PATH.today);
-        }
+        // Sprint 05, story 5: the sign-in pages have the horizon as their header with the logo in it, on a phone too (as the story asks); the bar of
+        // places is unchanged (along the bottom on a phone), and Today is still its first place.
+        await expect(name).toHaveCount(1);
+        await expect(name).toHaveAttribute("href", PATH.today);
+        if (width <= 760) await expect(barLink(page, "today")).toHaveAttribute("href", PATH.today);
         await expect(barLink(page, "jobs")).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
       }

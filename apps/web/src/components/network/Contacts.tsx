@@ -20,6 +20,8 @@ import {
 } from "@/lib/network";
 import { Avatar, type AvatarTone } from "../Avatar";
 import { Composer, OutreachCard } from "./Outreach";
+import { FormErrorNotice } from "../FormErrorNotice";
+import { CHECK_THIS, fixTitle, problemOf, type FormIssue } from "@/lib/formErrors";
 
 /** The pastel a contact takes from where it stands: sky saved, butter waiting for a reply, peach in conversation, mint a meeting, plain closed. */
 const CONTACT_TONE: Record<ContactStage, AvatarTone> = { saved: "sky", contacted: "butter", replied: "peach", meeting: "mint", closed: "plain" };
@@ -103,11 +105,15 @@ export function ContactsPanel({ contacts, jobs, selected, onSelect, onChanged, o
   );
 }
 
+const CONTACT_LABELS: Record<string, string> = { name: "Name", title: "Title", company: "Company", email: "Email", profileUrl: "Profile address", location: "Location", specialization: "Recruits for" };
+
 export function AddContact({ onAdded, onCancel, company }: { onAdded: (c: SavedContact) => void; onCancel?: () => void; company?: string | null }) {
   const [form, setForm] = useState<ContactForm>({ ...EMPTY_CONTACT, company: company ?? "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const toFix: FormIssue[] = Object.entries(CONTACT_LABELS).flatMap(([k, label]) => (errors[k] ? [{ id: `add-${k}`, label, message: errors[k]! }] : []));
   const set = (field: keyof ContactForm, value: string) => {
     setForm((f) => ({ ...f, [field]: value }));
     setErrors((e) => ({ ...e, [field]: "" }));
@@ -118,7 +124,7 @@ export function AddContact({ onAdded, onCancel, company }: { onAdded: (c: SavedC
     const local = contactProblems(form);
     setErrors(local as Record<string, string>);
     if (Object.keys(local).length > 0) {
-      queueMicrotask(() => document.querySelector<HTMLElement>('.net-add [aria-invalid="true"]')?.focus());
+      setAttempt((n) => n + 1);
       return;
     }
     setBusy(true);
@@ -126,8 +132,12 @@ export function AddContact({ onAdded, onCancel, company }: { onAdded: (c: SavedC
     try {
       onAdded((await api.addContact(form)).data);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) setErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v[0] ?? ""])));
-      else setProblem(describeError(err));
+      if (err instanceof ApiError && err.status === 422) {
+        const mine = Object.entries(err.errors).filter(([k]) => k in CONTACT_LABELS);
+        setErrors(Object.fromEntries(mine.map(([k, v]) => [k, v[0] ?? CHECK_THIS])));
+        if (mine.length > 0) setAttempt((n) => n + 1);
+        else setProblem(problemOf(err));
+      } else setProblem(describeError(err));
     } finally {
       setBusy(false);
     }
@@ -151,6 +161,7 @@ export function AddContact({ onAdded, onCancel, company }: { onAdded: (c: SavedC
       <h2 id="net-add-heading">Add someone</h2>
       <p className="hint">Someone you found yourself, for example on LinkedIn. Only what you type is kept: nothing is looked up.</p>
       <form className="stack" onSubmit={(e) => void submit(e)} noValidate>
+        <FormErrorNotice title={fixTitle("This person is not added yet.", toFix.length)} issues={toFix} attempt={attempt} testId="contact-form-errors" />
         <div className="field-row two">
           {field("name", "Name", { optional: false })}
           {field("title", "Title", { placeholder: "Technical Recruiter" })}
@@ -361,7 +372,7 @@ function ContactDetail({ contact, jobs, onChanged, onRemoved }: { contact: Saved
           <div role="group" aria-labelledby="net-history-heading">
             <h3 id="net-history-heading">Messages</h3>
             {messages === null ? (
-              <p className="muted">Loading…</p>
+              <p className="muted is-loading">Loading…</p>
             ) : messages.length === 0 ? (
               <p className="muted">None yet.</p>
             ) : (

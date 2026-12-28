@@ -98,7 +98,7 @@ public sealed class NetworkManager(
         (await ToDtosAsync([await db.Set<SavedContact>().AsNoTracking().FirstAsync(c => c.Id == id && c.UserId == Me, ct)], ct))[0];
 
     private async Task<SavedContact> MineAsync(Guid id, CancellationToken ct) =>
-        await db.Set<SavedContact>().FirstOrDefaultAsync(c => c.Id == id && c.UserId == Me, ct) ?? throw new NotFoundException("Contact");
+        await db.Set<SavedContact>().FirstOrDefaultAsync(c => c.Id == id && c.UserId == Me, ct) ?? throw new NotFoundException("That contact");
 
     /// <summary>Someone the person adds: a name, and whatever else they know. An address is kept only as it is written; nothing is filled in for them.</summary>
     public async Task<SavedContactDto> AddAsync(ContactRequest? request, CancellationToken ct)
@@ -194,7 +194,7 @@ public sealed class NetworkManager(
         Guid? positionId = request?.PositionId;
         if (request?.ContactId is { } publishedId)
         {
-            var published = await db.Set<RecruiterContact>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == publishedId, ct) ?? throw new NotFoundException("Contact");
+            var published = await db.Set<RecruiterContact>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == publishedId, ct) ?? throw new NotFoundException("That contact");
             contact = await db.Set<SavedContact>().FirstOrDefaultAsync(c => c.UserId == Me && c.ContactId == publishedId, ct);
             contact ??= Add(new SavedContact
             {
@@ -205,7 +205,7 @@ public sealed class NetworkManager(
         }
         else if (request?.LeadId is { } leadId)
         {
-            var lead = await db.Set<JobLead>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == leadId && l.UserId == Me, ct) ?? throw new NotFoundException("Job email");
+            var lead = await db.Set<JobLead>().AsNoTracking().FirstOrDefaultAsync(l => l.Id == leadId && l.UserId == Me, ct) ?? throw new NotFoundException("That job email");
             var address = ContactRules.CleanEmail(lead.FromAddress);
             contact = address is null ? null : await db.Set<SavedContact>().FirstOrDefaultAsync(c => c.UserId == Me && c.Email == address, ct);
             contact ??= Add(new SavedContact
@@ -237,7 +237,7 @@ public sealed class NetworkManager(
     {
         RequireAccount();
         var contact = await MineAsync(id, ct);
-        if (request?.PositionId is not { } positionId || !await db.Positions.AnyAsync(p => p.Id == positionId && p.UserId == Me, ct)) throw new NotFoundException("Position");
+        if (request?.PositionId is not { } positionId || !await db.Positions.AnyAsync(p => p.Id == positionId && p.UserId == Me, ct)) throw new NotFoundException("That job");
         var link = await db.Set<SavedContactJob>().FirstOrDefaultAsync(l => l.SavedContactId == id && l.PositionId == positionId, ct);
         if (request.Linked != false && link is null) db.Set<SavedContactJob>().Add(new SavedContactJob { SavedContactId = id, PositionId = positionId });
         if (request.Linked == false && link is not null) db.Set<SavedContactJob>().Remove(link);
@@ -318,7 +318,7 @@ public sealed class NetworkManager(
     public async Task<JobRecruitersDto> ForPositionAsync(Guid positionId, CancellationToken ct)
     {
         RequireAccount();
-        var position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == Me, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == Me, ct) ?? throw new NotFoundException("That job");
         var company = position.ClientName;
         var job = position.ApplyUrl is null ? null : await db.Set<InventoryJob>().AsNoTracking().Where(j => j.ApplyUrl == position.ApplyUrl).Select(j => new { j.Id, j.Location, j.EmployerId }).FirstOrDefaultAsync(ct);
         var confirmed = job is null ? [] : await Published.Where(r => db.Set<JobContact>().Any(l => l.ContactId == r.Id && l.InventoryJobId == job.Id)).Take(10).ToListAsync(ct);
@@ -376,7 +376,7 @@ public sealed class NetworkManager(
         var kind = request?.Kind ?? "";
         if (!OutreachKinds.All.Contains(kind)) throw ValidationFailedException.For("kind", "Choose which message to write.");
         Position? position = null;
-        if (request?.PositionId is { } pid) position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid && p.UserId == Me, ct) ?? throw new NotFoundException("Position");
+        if (request?.PositionId is { } pid) position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == pid && p.UserId == Me, ct) ?? throw new NotFoundException("That job");
 
         var (facts, _, fullName, phone, email) = await replies.FactsAsync(position, ct);
         var to = new OutreachTo(contact.Name, contact.Title, contact.Company, contact.Kind);
@@ -426,7 +426,7 @@ public sealed class NetworkManager(
     public async Task<OutreachDto> UpdateMessageAsync(Guid messageId, OutreachUpdateRequest? request, CancellationToken ct)
     {
         RequireAccount();
-        var message = await db.Set<OutreachMessage>().FirstOrDefaultAsync(m => m.Id == messageId && m.UserId == Me, ct) ?? throw new NotFoundException("Message");
+        var message = await db.Set<OutreachMessage>().FirstOrDefaultAsync(m => m.Id == messageId && m.UserId == Me, ct) ?? throw new NotFoundException("That message");
         var contact = await MineAsync(message.SavedContactId, ct);
         if (request?.ResponseNote is { } note)
         {
@@ -456,7 +456,7 @@ public sealed class NetworkManager(
     public async Task DeleteMessageAsync(Guid messageId, CancellationToken ct)
     {
         RequireAccount();
-        db.Set<OutreachMessage>().Remove(await db.Set<OutreachMessage>().FirstOrDefaultAsync(m => m.Id == messageId && m.UserId == Me, ct) ?? throw new NotFoundException("Message"));
+        db.Set<OutreachMessage>().Remove(await db.Set<OutreachMessage>().FirstOrDefaultAsync(m => m.Id == messageId && m.UserId == Me, ct) ?? throw new NotFoundException("That message"));
         await db.SaveChangesAsync(ct);
     }
 
@@ -467,7 +467,7 @@ public sealed class NetworkManager(
     public async Task<OutreachDto> DraftAsync(Guid messageId, CancellationToken ct)
     {
         RequireAccount();
-        var message = await db.Set<OutreachMessage>().FirstOrDefaultAsync(m => m.Id == messageId && m.UserId == Me, ct) ?? throw new NotFoundException("Message");
+        var message = await db.Set<OutreachMessage>().FirstOrDefaultAsync(m => m.Id == messageId && m.UserId == Me, ct) ?? throw new NotFoundException("That message");
         if (message.Kind == OutreachKinds.Connection) throw new StateConflictException("not_an_email", "A connection note is sent on LinkedIn, not by email: copy it there.");
         var contact = await MineAsync(message.SavedContactId, ct);
         if (contact.Email is null) throw new StateConflictException("no_address", "Add the contact's email address first: none is known for them.");
@@ -529,7 +529,7 @@ public sealed class NetworkManager(
     public async Task<ReminderDto> CompleteReminderAsync(Guid id, bool done, CancellationToken ct)
     {
         RequireAccount();
-        var reminder = await db.Set<ContactReminder>().FirstOrDefaultAsync(r => r.Id == id && r.UserId == Me, ct) ?? throw new NotFoundException("Reminder");
+        var reminder = await db.Set<ContactReminder>().FirstOrDefaultAsync(r => r.Id == id && r.UserId == Me, ct) ?? throw new NotFoundException("That reminder");
         reminder.DoneAt = done ? reminder.DoneAt ?? Now : null;
         await db.SaveChangesAsync(ct);
         var name = await db.Set<SavedContact>().Where(c => c.Id == reminder.SavedContactId).Select(c => c.Name).FirstAsync(ct);
@@ -539,7 +539,7 @@ public sealed class NetworkManager(
     public async Task DeleteReminderAsync(Guid id, CancellationToken ct)
     {
         RequireAccount();
-        db.Set<ContactReminder>().Remove(await db.Set<ContactReminder>().FirstOrDefaultAsync(r => r.Id == id && r.UserId == Me, ct) ?? throw new NotFoundException("Reminder"));
+        db.Set<ContactReminder>().Remove(await db.Set<ContactReminder>().FirstOrDefaultAsync(r => r.Id == id && r.UserId == Me, ct) ?? throw new NotFoundException("That reminder"));
         await db.SaveChangesAsync(ct);
     }
 }

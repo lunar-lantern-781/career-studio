@@ -7,9 +7,10 @@
  * Theming (Settings → Theme). Two independent choices, stored on <html>:
  *   data-mode  = "light" | "dark"                  (absent → follow the system)
  *   data-theme = "ocean" | "forest" | "graphite"   (absent → persimmon, the default)
- * The accent only recolours the main action and highlights (--primary / --accent*). The five pastels keep one
- * meaning each and never change with the accent: peach where you are, mint you have it, sky information,
- * butter waits for you, rose delete and danger only.
+ * The accent recolours the main action and highlights (--primary / --accent*) and "where you are": the logo, the current
+ * place, the next step and the banners; the page, quiet surfaces and lines carry a light touch of it (--l-* and --d-*). That tint is still named --peach, after the default, and takes --here-* of the
+ * chosen accent (owner, 2026-12-27). The other four pastels keep one meaning each and never change: mint you have it,
+ * sky information, butter waits for you, rose delete and danger only.
  * Old names (--accent, --border, --text-muted, --danger ...) stay as aliases of the D tokens so older rules keep working.
  * The dark set appears twice below (system dark, and data-mode="dark"): edit both copies.
  */
@@ -72,6 +73,33 @@
   --accent-d-hover: #f79d84;
   --accent-d-soft: #3e2518;
   --accent-d-contrast: #2a1209;
+  --here-l: #ffe4d4;
+  --here-l-ink: #8a3518;
+  --here-l-line: #f7c7ac;
+  --here-d: #3e2518;
+  --here-d-ink: #ffc3a6;
+  --here-d-line: #6a3b25;
+  /* A label that is data (applied, replied, a must) must differ from mint and sky in every theme */
+  --l-tag: #ffe4d4;
+  --l-tag-ink: #8a3518;
+  --l-tag-line: #f7c7ac;
+  --d-tag: #3e2518;
+  --d-tag-ink: #ffc3a6;
+  --d-tag-line: #6a3b25;
+  /* Page, quiet surfaces and lines: a light touch of the same colour */
+  --l-bg: #fbf7f2;
+  --l-surface-2: #f6f0e8;
+  --l-surface-3: #efe7dc;
+  --l-line: #ece2d6;
+  --l-line-strong: #d6c7b6;
+  --l-ring-track: #f1e7db;
+  --d-bg: #191513;
+  --d-surface: #231e1a;
+  --d-surface-2: #2b2520;
+  --d-surface-3: #342d27;
+  --d-line: #3a322b;
+  --d-line-strong: #52473d;
+  --d-ring-track: #352d27;
 }
 :root[data-theme="ocean"] {
   --w1: 30 95 168;
@@ -85,6 +113,33 @@
   --accent-d-hover: #9cc7f5;
   --accent-d-soft: #1b2c42;
   --accent-d-contrast: #0b1b2e;
+  --here-l: #dceafb;
+  --here-l-ink: #1e4c82;
+  --here-l-line: #b0cdf0;
+  --here-d: #1b2c42;
+  --here-d-ink: #aacbf4;
+  --here-d-line: #2f4c70;
+  /* A label that is data (applied, replied, a must) must differ from mint and sky in every theme */
+  --l-tag: #e9e1f8;
+  --l-tag-ink: #54408a;
+  --l-tag-line: #cfc0ec;
+  --d-tag: #2d2542;
+  --d-tag-ink: #cfbff3;
+  --d-tag-line: #4c3f6e;
+  /* Page, quiet surfaces and lines: a light touch of the same colour */
+  --l-bg: #f2f7fd;
+  --l-surface-2: #e9f0f9;
+  --l-surface-3: #dde7f3;
+  --l-line: #d6e2ef;
+  --l-line-strong: #b3c5d9;
+  --l-ring-track: #dfe9f4;
+  --d-bg: #11161d;
+  --d-surface: #19212b;
+  --d-surface-2: #202a36;
+  --d-surface-3: #283442;
+  --d-line: #2c3948;
+  --d-line-strong: #43566b;
+  --d-ring-track: #283442;
 }
 :root[data-theme="forest"] {
   --w1: 42 116 71;
@@ -98,6 +153,33 @@
   --accent-d-hover: #9bdcb6;
   --accent-d-soft: #1a3528;
   --accent-d-contrast: #0a2416;
+  --here-l: #daf1e3;
+  --here-l-ink: #1c5e3f;
+  --here-l-line: #addcc0;
+  --here-d: #1a3528;
+  --here-d-ink: #a3e2bf;
+  --here-d-line: #2f5c45;
+  /* A label that is data (applied, replied, a must) must differ from mint and sky in every theme */
+  --l-tag: #e9e1f8;
+  --l-tag-ink: #54408a;
+  --l-tag-line: #cfc0ec;
+  --d-tag: #2d2542;
+  --d-tag-ink: #cfbff3;
+  --d-tag-line: #4c3f6e;
+  /* Page, quiet surfaces and lines: a light touch of the same colour */
+  --l-bg: #f2f9f5;
+  --l-surface-2: #e8f3ec;
+  --l-surface-3: #dbebe2;
+  --l-line: #d4e6db;
+  --l-line-strong: #b0cabb;
+  --l-ring-track: #deede4;
+  --d-bg: #111814;
+  --d-surface: #19231d;
+  --d-surface-2: #202c25;
+  --d-surface-3: #28372e;
+  --d-line: #2b3b32;
+  --d-line-strong: #425a4c;
+  --d-ring-track: #28372e;
 }
 :root[data-theme="graphite"] {
   --w1: 59 64 72;
@@ -111,25 +193,55 @@
   --accent-d-hover: #dde1e6;
   --accent-d-soft: #2b2520;
   --accent-d-contrast: #1a1d21;
+  --here-l: #e4e2df;
+  --here-l-ink: #3b4048;
+  --here-l-line: #c8c6c2;
+  --here-d: #3a3d42;
+  --here-d-ink: #e3e7eb;
+  --here-d-line: #565b62;
+  /* A label that is data (applied, replied, a must) must differ from mint and sky in every theme */
+  --l-tag: #e9e1f8;
+  --l-tag-ink: #54408a;
+  --l-tag-line: #cfc0ec;
+  --d-tag: #2d2542;
+  --d-tag-ink: #cfbff3;
+  --d-tag-line: #4c3f6e;
+  /* Page, quiet surfaces and lines: a light touch of the same colour */
+  --l-bg: #f6f6f5;
+  --l-surface-2: #eeeeec;
+  --l-surface-3: #e5e4e2;
+  --l-line: #e0dfdc;
+  --l-line-strong: #c4c2be;
+  --l-ring-track: #e8e7e5;
+  --d-bg: #151617;
+  --d-surface: #1e1f21;
+  --d-surface-2: #26282a;
+  --d-surface-3: #303235;
+  --d-line: #35383b;
+  --d-line-strong: #4e5256;
+  --d-ring-track: #303235;
 }
 
 /* ---- Light tokens (default) ---- */
 :root {
-  --bg: #fbf7f2;
+  --bg: var(--l-bg);
   --surface: #ffffff;
-  --surface-2: #f6f0e8;
-  --surface-3: #efe7dc;
-  --line: #ece2d6;
-  --line-strong: #d6c7b6;
+  --surface-2: var(--l-surface-2);
+  --surface-3: var(--l-surface-3);
+  --line: var(--l-line);
+  --line-strong: var(--l-line-strong);
   --text: #2b2420;
   --text-2: #5c5048;
   --text-3: #6e6158;
   --ink: #2b2420;
   --on-ink: #fff8f1;
   --focus: #1f5fbf;
-  --peach: #ffe4d4;
-  --peach-ink: #8a3518;
-  --peach-line: #f7c7ac;
+  --peach: var(--here-l);
+  --peach-ink: var(--here-l-ink);
+  --peach-line: var(--here-l-line);
+  --tag: var(--l-tag);
+  --tag-ink: var(--l-tag-ink);
+  --tag-line: var(--l-tag-line);
   --mint: #daf1e3;
   --mint-ink: #1c5e3f;
   --mint-line: #addcc0;
@@ -142,7 +254,7 @@
   --rose: #fce1e5;
   --rose-ink: #8f2b45;
   --rose-line: #f2b7c3;
-  --ring-track: #f1e7db;
+  --ring-track: var(--l-ring-track);
   --shadow-1: 0 1px 2px rgb(74 48 24 / 6%), 0 2px 6px -2px rgb(74 48 24 / 6%);
   --shadow-2: 0 1px 2px rgb(74 48 24 / 5%), 0 12px 28px -14px rgb(74 48 24 / 22%);
   --shadow-3: 0 2px 4px rgb(74 48 24 / 5%), 0 24px 48px -20px rgb(74 48 24 / 30%);
@@ -167,6 +279,15 @@
   --shadow-lift: var(--shadow-2);
   /* Portfolio headline only (kept until story 5 restyles it) */
   --brand-gradient: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, rgb(var(--w2))));
+  /* Sign-in horizon (d-auth.css): flat fills mixed from the accent's own ingredients, so every accent gets its own hills. */
+  --hz-sky: color-mix(in srgb, rgb(var(--w3)) 55%, var(--bg));
+  --hz-sun: color-mix(in srgb, rgb(var(--w2)) 62%, rgb(var(--w3)));
+  --hz-1: color-mix(in srgb, rgb(var(--w3)) 72%, rgb(var(--w2)));
+  --hz-2: color-mix(in srgb, rgb(var(--w2)) 58%, rgb(var(--w3)));
+  --hz-3: color-mix(in srgb, rgb(var(--w2)) 70%, rgb(var(--w1)));
+  --hz-4: rgb(var(--w1));
+  --hz-line: color-mix(in srgb, rgb(var(--w1)) 30%, transparent);
+  --hz-front: var(--bg);
 }
 :root[data-mode="light"] {
   color-scheme: light;
@@ -175,21 +296,24 @@
 /* ---- Dark tokens: system dark (unless Light is chosen) or Dark chosen. Keep the two blocks identical. ---- */
 @media (prefers-color-scheme: dark) {
   :root:not([data-mode="light"]) {
-    --bg: #191513;
-    --surface: #231e1a;
-    --surface-2: #2b2520;
-    --surface-3: #342d27;
-    --line: #3a322b;
-    --line-strong: #52473d;
+    --bg: var(--d-bg);
+    --surface: var(--d-surface);
+    --surface-2: var(--d-surface-2);
+    --surface-3: var(--d-surface-3);
+    --line: var(--d-line);
+    --line-strong: var(--d-line-strong);
     --text: #f5ede5;
     --text-2: #d2c4b7;
     --text-3: #b4a496;
     --ink: #f5ede5;
     --on-ink: #1e1915;
     --focus: #8db8f5;
-    --peach: #3e2518;
-    --peach-ink: #ffc3a6;
-    --peach-line: #6a3b25;
+    --peach: var(--here-d);
+    --peach-ink: var(--here-d-ink);
+    --peach-line: var(--here-d-line);
+    --tag: var(--d-tag);
+    --tag-ink: var(--d-tag-ink);
+    --tag-line: var(--d-tag-line);
     --mint: #1a3528;
     --mint-ink: #a3e2bf;
     --mint-line: #2f5c45;
@@ -202,7 +326,7 @@
     --rose: #3b1f27;
     --rose-ink: #f5b2c1;
     --rose-line: #653342;
-    --ring-track: #352d27;
+    --ring-track: var(--d-ring-track);
     --shadow-1: 0 1px 2px rgb(0 0 0 / 30%);
     --shadow-2: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 28px -14px rgb(0 0 0 / 60%);
     --shadow-3: 0 2px 4px rgb(0 0 0 / 30%), 0 24px 48px -20px rgb(0 0 0 / 70%);
@@ -211,25 +335,37 @@
     --on-primary: var(--accent-d-contrast);
     --accent-soft: var(--accent-d-soft);
     --accent: var(--accent-d);
+    /* Sign-in horizon, night: the far hills catch the last light, the near ones fall toward the page colour but each stays at least 1.19:1 from its neighbour (every accent). */
+    --hz-sky: color-mix(in srgb, rgb(var(--w1)) 9%, var(--bg));
+    --hz-sun: color-mix(in srgb, var(--accent-d) 78%, var(--bg));
+    --hz-1: color-mix(in srgb, var(--accent-d) 40%, var(--bg));
+    --hz-2: color-mix(in srgb, var(--accent-d) 30%, var(--bg));
+    --hz-3: color-mix(in srgb, var(--accent-d) 21%, var(--bg));
+    --hz-4: color-mix(in srgb, var(--accent-d) 12%, var(--bg));
+    --hz-line: color-mix(in srgb, var(--accent-d) 26%, transparent);
+    --hz-front: var(--bg);
   }
 }
 :root[data-mode="dark"] {
   color-scheme: dark;
-  --bg: #191513;
-  --surface: #231e1a;
-  --surface-2: #2b2520;
-  --surface-3: #342d27;
-  --line: #3a322b;
-  --line-strong: #52473d;
+  --bg: var(--d-bg);
+  --surface: var(--d-surface);
+  --surface-2: var(--d-surface-2);
+  --surface-3: var(--d-surface-3);
+  --line: var(--d-line);
+  --line-strong: var(--d-line-strong);
   --text: #f5ede5;
   --text-2: #d2c4b7;
   --text-3: #b4a496;
   --ink: #f5ede5;
   --on-ink: #1e1915;
   --focus: #8db8f5;
-  --peach: #3e2518;
-  --peach-ink: #ffc3a6;
-  --peach-line: #6a3b25;
+  --peach: var(--here-d);
+  --peach-ink: var(--here-d-ink);
+  --peach-line: var(--here-d-line);
+  --tag: var(--d-tag);
+  --tag-ink: var(--d-tag-ink);
+  --tag-line: var(--d-tag-line);
   --mint: #1a3528;
   --mint-ink: #a3e2bf;
   --mint-line: #2f5c45;
@@ -242,7 +378,7 @@
   --rose: #3b1f27;
   --rose-ink: #f5b2c1;
   --rose-line: #653342;
-  --ring-track: #352d27;
+  --ring-track: var(--d-ring-track);
   --shadow-1: 0 1px 2px rgb(0 0 0 / 30%);
   --shadow-2: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 28px -14px rgb(0 0 0 / 60%);
   --shadow-3: 0 2px 4px rgb(0 0 0 / 30%), 0 24px 48px -20px rgb(0 0 0 / 70%);
@@ -251,6 +387,15 @@
   --on-primary: var(--accent-d-contrast);
   --accent-soft: var(--accent-d-soft);
   --accent: var(--accent-d);
+  /* Sign-in horizon, night: the far hills catch the last light, the near ones fall toward the page colour but each stays at least 1.19:1 from its neighbour (every accent). */
+  --hz-sky: color-mix(in srgb, rgb(var(--w1)) 9%, var(--bg));
+  --hz-sun: color-mix(in srgb, var(--accent-d) 78%, var(--bg));
+  --hz-1: color-mix(in srgb, var(--accent-d) 40%, var(--bg));
+  --hz-2: color-mix(in srgb, var(--accent-d) 30%, var(--bg));
+  --hz-3: color-mix(in srgb, var(--accent-d) 21%, var(--bg));
+  --hz-4: color-mix(in srgb, var(--accent-d) 12%, var(--bg));
+  --hz-line: color-mix(in srgb, var(--accent-d) 26%, transparent);
+  --hz-front: var(--bg);
 }
 
 *,

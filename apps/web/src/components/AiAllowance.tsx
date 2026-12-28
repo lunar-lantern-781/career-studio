@@ -2,6 +2,12 @@
 
 import { useAllowances } from "./useAllowances";
 
+/** The limits start again at midnight UTC; people read their own clock, so this is that moment in local time ("7:00 PM"). */
+const resetTime = () => {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+};
+
 const PARTS = { ai: true, searches: true, network: true } as const;
 
 /**
@@ -38,7 +44,7 @@ export function AiAllowance() {
           </li>
         )}
       </ul>
-      <p className="hint">Limits reset at midnight UTC (the monthly one at midnight UTC on the 1st).</p>
+      <p className="hint">Daily limits start again at {resetTime()} your time. The monthly one starts again at the start of each month.</p>
       <p className="hint">
         These keep Career Studio free. An AI run is one piece of AI work: reading a resume, analyzing a job, researching a company, tailoring, or
         writing a reply. When the AI runs are used up, built-in rules do the work instead and the page says so. Network messages are the AI-written

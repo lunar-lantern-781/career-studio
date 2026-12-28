@@ -1,0 +1,92 @@
+/* Loading (owner, 2026-12-27): wherever a page waits for its data, its frame is there with a turning ring and words that say what is coming.
+   One place for the whole app: every waiting block already says so with role="status", aria-busy and a label; the label is shown as the words.
+   Both are drawn over the first grey row, so nothing moves when they appear or go. */
+@layer legacy, base, shell, screens;
+@layer screens {
+  [role="status"][aria-busy="true"][aria-label]:has(> .skeleton),
+  .skeleton[role="status"][aria-label] {
+    position: relative;
+  }
+  [role="status"][aria-busy="true"][aria-label]:has(> .skeleton)::before,
+  .skeleton[role="status"][aria-label]::before {
+    /* The second value is what a screen reader gets: nothing, because it has the label itself. */
+    content: attr(aria-label) "…";
+    content: attr(aria-label) "…" / "";
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 52px;
+    right: var(--s-4);
+    overflow: hidden;
+    color: var(--text-2);
+    font-size: var(--t-sm);
+    font-weight: 600;
+    line-height: 62px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [role="status"][aria-busy="true"][aria-label]:has(> .skeleton)::after,
+  .skeleton[role="status"][aria-label]::after,
+  .is-loading::before {
+    content: "";
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    border: 3px solid color-mix(in srgb, var(--primary) 24%, transparent);
+    border-top-color: var(--primary);
+    border-radius: 50%;
+  }
+  [role="status"][aria-busy="true"][aria-label]:has(> .skeleton)::after,
+  .skeleton[role="status"][aria-label]::after {
+    position: absolute;
+    z-index: 1;
+    top: 21px;
+    left: 20px;
+  }
+  /* A whole page that waits: grey shapes where its parts will be. */
+  .page-loading {
+    display: grid;
+    gap: var(--s-4);
+  }
+  .page-loading > .is-tall {
+    height: 220px;
+    border-radius: var(--r-lg);
+  }
+  @media (min-width: 961px) {
+    .page-loading.is-job,
+    .page-loading.is-columns {
+      grid-template-columns: minmax(0, 1fr) 320px;
+    }
+    .page-loading.is-columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .page-loading.is-job > .skeleton:first-child,
+    .page-loading.is-columns > .skeleton:first-child {
+      grid-column: 1 / -1;
+    }
+  }
+  /* A line of words that waits ("Loading…"): the same ring in front of it. */
+  .is-loading {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .is-loading::before {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border-width: 2.5px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [role="status"][aria-busy="true"][aria-label]:has(> .skeleton)::after,
+    .skeleton[role="status"][aria-label]::after,
+    .is-loading::before {
+      animation: loading-turn 0.9s linear infinite;
+    }
+    @keyframes loading-turn {
+      to {
+        transform: rotate(1turn);
+      }
+    }
+  }
+}

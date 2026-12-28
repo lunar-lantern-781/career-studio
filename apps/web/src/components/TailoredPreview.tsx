@@ -13,8 +13,9 @@ import type { Bullet, Entry, Section } from "@/lib/types";
 import { DownloadControl } from "./DownloadControl";
 import { ResumeSheet } from "./ResumeSheet";
 import { Says } from "./Says";
+import { oneLine, toIssues } from "@/lib/formErrors";
 
-type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready" };
+type Load = { kind: "loading" } | { kind: "error"; message: string; gone: boolean } | { kind: "ready" };
 
 /** The parts of a resume that are changed most often after tailoring, and so are offered beside the preview. */
 const QUICK_TYPES = new Set<Section["type"]>(["summary", "skills", "experience", "projects"]);
@@ -79,7 +80,7 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
         setLoad({ kind: "ready" });
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setLoad({ kind: "error", message: describeError(e) });
+        if (!controller.signal.aborted) setLoad({ kind: "error", message: describeError(e), gone: e instanceof ApiError && e.status === 404 });
       });
     api
       .getSourceFile(resumeId, controller.signal)
@@ -130,7 +131,7 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
         e instanceof ApiError && e.status === 412
           ? "This resume was changed somewhere else since it was opened here, so your changes were not saved. Copy anything you need and reload the page."
           : e instanceof ApiError && e.status === 422
-            ? [...Object.values(e.errors).flat(), ...e.issues.filter((i) => i.severity === "error").map((i) => i.message)][0] ?? describeError(e)
+            ? oneLine([...toIssues(e.errors), ...e.issues.filter((i) => i.severity === "error").map((i) => ({ id: null, label: "This resume", message: i.message }))], describeError(e))
             : describeError(e);
       setProblem(message);
       announce(`Your changes could not be saved. ${message}`);
@@ -148,13 +149,13 @@ export function TailoredPreview({ resumeId, announce }: { resumeId: string; anno
           <DownloadControl resumeId={resumeId} announce={announce} plain />
         </div>
         {load.kind === "loading" ? (
-          <p className="hint">Loading the preview…</p>
+          <p className="hint is-loading">Loading the preview…</p>
         ) : (
           <div className="notice warning" role="status">
             <div>
               <strong>The preview could not be shown.</strong>
               <p>
-                <Says text={load.kind === "error" ? load.message : "The resume could not be read."} /> You can still download the resume above.
+                <Says text={load.kind === "error" ? load.message : "The resume could not be read."} />{load.kind === "error" && load.gone ? null : " You can still download the resume above."}
               </p>
             </div>
             <div className="actions">

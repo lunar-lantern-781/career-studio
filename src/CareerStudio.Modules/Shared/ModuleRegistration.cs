@@ -42,6 +42,7 @@ public static class ModuleRegistration
         services.AddScoped<DownloadManager>();
         services.AddScoped<IPageTargets, TailoringPageTargets>();
         services.AddSingleton(_ => RoleCatalog.Default);
+        services.AddSingleton(_ => EducationCatalog.Default);
         services.AddSingleton(_ => RelatedSkills.Default);
         services.AddScoped<ProfileManager>();
         services.AddScoped<CareerStudio.Modules.Jobs.Managers.PositionListingManager>();
@@ -58,6 +59,9 @@ public static class ModuleRegistration
         services.Configure<Identity.Managers.GuestOptions>(configuration.GetSection("Guests"));
         services.Configure<Identity.ExternalServices.EmailOptions>(configuration.GetSection("Email"));
         services.Configure<Identity.ExternalServices.ZeptoMailOptions>(configuration.GetSection("ZeptoMail"));
+        services.AddSingleton<Identity.ExternalServices.EmailQueue>();
+        services.AddSingleton<Identity.ExternalServices.IEmailQueue>(sp => sp.GetRequiredService<Identity.ExternalServices.EmailQueue>());
+        services.AddHostedService(sp => sp.GetRequiredService<Identity.ExternalServices.EmailQueue>());
         services.AddHttpClient<Identity.ExternalServices.IEmailSender, Identity.ExternalServices.ZeptoMailSender>();
         services.AddScoped<Identity.Managers.AccountManager>();
         services.Configure<Ai.Managers.AiBudgetOptions>(configuration.GetSection("Ai"));
@@ -85,6 +89,15 @@ public static class ModuleRegistration
         services.AddTransient<IJobSource, UsaJobsSource>();
         services.AddTransient<IJobSource, HackerNewsSource>();
         services.AddTransient<IJobBoardReader, JobBoardReader>();
+        // Finding jobs by meaning (ADR 0056): off unless switched on, and every part of it answers "nothing" rather than failing a search.
+        services.Configure<JobSemanticOptions>(configuration.GetSection(JobSemanticOptions.Section));
+        services.AddHttpClient<IJobEmbedder, OpenAiJobEmbedder>();
+        services.AddScoped<JobEmbeddingBudget>();
+        services.AddScoped<JobSemanticManager>();
+        services.AddSingleton<EmbeddingGuards>();
+        services.AddSingleton<JobQueryEmbedder>();
+        services.AddScoped<JobSimilarManager>();
+        services.AddHostedService<JobEmbeddingService>();
         services.AddSingleton<JobIngestionQueue>();
         services.AddHostedService<JobIngestionService>();
         services.AddHostedService<JobSyncScheduler>();

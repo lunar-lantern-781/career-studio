@@ -421,7 +421,7 @@ export function JobsAll({ onSearch, details, note }: { onSearch: () => void; /**
       <div className="job-filters" role="group" aria-label="Show">
         {JOB_FILTERS.map((f) => (
           <button key={f} type="button" className="chip" aria-pressed={filter === f} onClick={() => chosen(f)} data-testid={`filter-${f}`}>
-            {FILTER_LABELS[f]} <span className="job-count">{counts[f]}</span>
+            {FILTER_LABELS[f]} {(load.kind !== "loading" || counts.all > 0) && <span className="job-count">{counts[f]}</span>}
           </button>
         ))}
       </div>

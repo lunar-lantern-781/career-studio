@@ -12,6 +12,7 @@ import { BackLink } from "../BackLink";
 import { ConfirmDialog } from "../Dialog";
 import { useSession } from "../Session";
 import { useLessons } from "./useLessons";
+import { problemOf } from "@/lib/formErrors";
 
 const TOPIC = { min: 10, max: 600 };
 /** Courses whose lessons step through a program; the others are drawn as systems. */
@@ -81,7 +82,7 @@ export function LessonStudio() {
       setSaid(`“${r.data.title}” is written and waiting below as a draft.`);
       reload();
     } catch (err) {
-      const message = err instanceof ApiError && err.status === 422 ? (Object.values(err.errors).flat()[0] ?? err.message) : describeError(err);
+      const message = problemOf(err);
       setProblem(message);
       setSaid("");
     } finally {

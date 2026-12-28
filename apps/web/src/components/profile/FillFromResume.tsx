@@ -6,6 +6,9 @@ import type { ImportedRecords, ResumeImport } from "@/lib/profile";
 import { REVIEW_SECTIONS, applyCount, buildApply, defaultChecked, fieldKey, reviewRows, rowTicked, type ReviewBase, type ReviewRow, type ReviewSection } from "@/lib/profileRecords";
 import { Tabs } from "../Tabs";
 import type { RecordsContext } from "./RecordSection";
+import { describeFields, importLabel, toIssues, type FormIssue } from "@/lib/formErrors";
+import { FormErrorNotice } from "../FormErrorNotice";
+
 
 /** A changed item whose differences are all fields the resume leaves empty: there is nothing to tick. */
 const isNoop = (r: ReviewRow) => r.status === "changed" && r.diffs.length === 0 && r.section !== "links";
@@ -198,6 +201,9 @@ export function FillFromResume({ ctx, startToken, bare = false }: { ctx: Records
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // The items the server refused, one line each, and a count that goes up when Add fails (the notice takes focus).
+  const [refused, setRefused] = useState<FormIssue[]>([]);
+  const [attempt, setAttempt] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const request = useRef<AbortController | null>(null);
 
@@ -257,6 +263,7 @@ export function FillFromResume({ ctx, startToken, bare = false }: { ctx: Records
     if (applyCount(body) === 0) return;
     setApplying(true);
     setProblem(null);
+    setRefused([]);
     try {
       const r = await api.applyProfileImport(body, ctx.etag);
       ctx.changed(r.data, r.etag);
@@ -272,7 +279,11 @@ export function FillFromResume({ ctx, startToken, bare = false }: { ctx: Records
         setState({ ...state, stale: true });
         setProblem("Your profile was changed somewhere else. Nothing was added.");
       } else if (e instanceof ApiError && e.status === 422) {
-        setProblem(`Some items were rejected. ${e.message}`);
+        const lines = toIssues(e.errors, importLabel);
+        if (lines.length > 0) {
+          setRefused(lines);
+          setAttempt((n) => n + 1);
+        } else setProblem(`Nothing was added. ${describeFields(e, importLabel)}`);
       } else if (e instanceof NetworkError) {
         setProblem("Nothing was added. Could not reach the server; your ticks are kept, try again when you are back online.");
       } else setProblem(`Nothing was added. ${describeError(e)}`);
@@ -347,6 +358,7 @@ export function FillFromResume({ ctx, startToken, bare = false }: { ctx: Records
             Found in {base.name}
           </h3>
           <RecordsReview records={state.records} profile={ctx.profile} checked={checked} onChecked={setChecked} notes={state.records.notes} />
+          <FormErrorNotice title={`Nothing was added. ${refused.length} ${refused.length === 1 ? "item needs" : "items need"} a fix. Untick ${refused.length === 1 ? "it" : "them"} or change ${refused.length === 1 ? "it" : "them"} in your profile, then add again:`} issues={refused} attempt={attempt} testId="fill-refused" />
           {problem && (
             <div className="notice error" role="alert" data-testid="fill-problem">
               <div>{problem}</div>

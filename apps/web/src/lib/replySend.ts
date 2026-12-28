@@ -1,6 +1,7 @@
 // Sending a job-email reply on the person's click (Sprint 04b, story 2). Pure state logic: the contract is in
 // .squadwright/sprints/sprint-04b/build-notes-backend.md ("Send a reply (backend)"). Nothing here sends anything.
 import { ApiError } from "./api";
+import { oneLine, toIssues } from "./formErrors";
 
 export type Blocker =
   | "gmail_not_connected"
@@ -107,6 +108,15 @@ export type SendOutcome =
   | { kind: "fix"; message: string } // a field to correct
   | { kind: "other"; message: string; definite?: boolean }; // definite: the server refused (4xx), nothing was sent. Otherwise not answered: the same key may be tried again
 
+/**
+ * What is wrong with the reply, for the person to fix: only the subject and the message are theirs. Anything else the server names
+ * (the send's own key, its preview) is not something they can change, so it is not shown by name.
+ */
+export function fixMessage(e: { errors: Record<string, string[]>; message: string }): string {
+  const mine = toIssues(Object.fromEntries(Object.entries(e.errors).filter(([k]) => k === "subject" || k === "body")), { subject: "Subject", body: "Message" });
+  return mine.length > 0 ? oneLine(mine) : "The reply was not sent. Open the preview again, then press Send.";
+}
+
 /** What an error from the send call means for the page. */
 export function classifySendError(e: unknown, fallback: string): SendOutcome {
   if (!(e instanceof ApiError)) return { kind: "other", message: fallback };
@@ -137,7 +147,7 @@ export function classifySendError(e: unknown, fallback: string): SendOutcome {
     case "no_recipient":
       return { kind: "blocked", blocker: e.code };
     case "validation_failed":
-      return { kind: "fix", message: Object.values(e.errors).flat()[0] ?? e.message };
+      return { kind: "fix", message: fixMessage(e) };
     default:
       return { kind: "other", message: e.message || fallback, definite: e.status >= 400 && e.status < 500 };
   }

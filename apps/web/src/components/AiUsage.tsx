@@ -40,7 +40,7 @@ export function AiUsage() {
         Time and tokens for each call to OpenAI, recorded to compare models. Nothing that was sent or received is kept. Cost is an estimate from
         OpenAI&apos;s list prices on 1 December 2026; free allowances are not taken into account.
       </p>
-      {state.kind === "loading" && <p className="muted">Loading…</p>}
+      {state.kind === "loading" && <p className="muted is-loading">Loading…</p>}
       {state.kind === "error" && (
         <p className="field-msg error" role="alert">
           <span className="tag">Error:</span> {state.message}

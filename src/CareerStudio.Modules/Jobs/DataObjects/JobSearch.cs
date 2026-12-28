@@ -107,6 +107,8 @@ public sealed record JobListingDto(
 {
     /// <summary>How many recruiters or hiring contacts the employer named on this job.</summary>
     public int Contacts { get; init; }
+    /// <summary>True when the job was found by what it means and not by the words of its title (ADR 0056). Only said, never scored.</summary>
+    public bool FoundByMeaning { get; init; }
 }
 
 /// <param name="Configured">False when this copy has no listings service: there is nothing to search.</param>
@@ -115,7 +117,10 @@ public sealed record JobListingDto(
 /// <param name="HasMore">True when the service has results after these: the next page can be asked for.</param>
 /// <param name="SkillsCompared">How many profile skills the listings were compared with. They come ordered by how many each names; the page re-orders them by date by default.</param>
 /// <param name="EmployerJobsOpen">How many open jobs from employers' own boards fit this search whenever they were posted (ADR 0048): more than are shown when the search is for a short period.</param>
-public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared, int EmployerJobsOpen = 0)
+/// <summary>Why the listings service did not answer, when that would otherwise be lost: the same code and text as its refusal would have had.</summary>
+public sealed record SearchNote(string Code, string Text);
+
+public sealed record JobSearchDto(bool Configured, IReadOnlyList<JobListingDto> Items, bool FromKept, DateTime? FetchedAt, int SearchesLeftToday, int Page, bool HasMore, int SkillsCompared, int EmployerJobsOpen = 0, SearchNote? Note = null)
 {
     /// <summary>The kind of job searched for: all, fulltime, contract, parttime or internship.</summary>
     public string? Type { get; init; }

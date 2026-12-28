@@ -16,6 +16,7 @@ import type {
   SaveExperience,
   SaveProject,
 } from "./profile";
+import { CHECK_THIS } from "./formErrors";
 import { cleanName } from "./profile";
 
 // Pure logic for the profile's jobs, projects, education and certifications (ADR 0054): no React, no network.
@@ -358,7 +359,7 @@ export function mapServerErrors(server: Record<string, string[]>): { fields: Fie
   const fields: FieldErrors = {};
   for (const [path, messages] of Object.entries(server)) {
     const field = path.replace(/\[\d+\]$/, "");
-    fields[field] ??= messages[0] ?? "Invalid value.";
+    fields[field] ??= messages[0] ?? CHECK_THIS;
   }
   return { fields, other: [] };
 }

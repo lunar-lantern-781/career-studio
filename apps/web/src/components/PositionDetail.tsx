@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Tabs } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
@@ -9,11 +9,15 @@ import { relativeDay } from "@/lib/format";
 import { importanceLabel, isWebLink, matchLabel, methodLabel, splitRequirements, stageOf, type ClientBrief, type JobAnalysis, type Position, type Requirement, type Stage, type Tailoring } from "@/lib/jobs";
 import { TAB_IDS, cameFromEmail, defaultTab, nextCard, partFromHash, pipelineOf, tabLabel, type CardAction, type TabId } from "@/lib/jobPage";
 import type { InterviewPrep as Prep } from "@/lib/prep";
+import { PageLoading } from "./PageLoading";
 import { AppShell } from "./AppShell";
 import { JobRecruiters } from "./network/JobRecruiters";
 import { useSession } from "./Session";
 import { BackLink, TrailTitle } from "./BackLink";
-import { forgetPath } from "@/lib/navTrail";
+import { forgetPath, setTrailHash } from "@/lib/navTrail";
+import { mayAskForSimilar, SIDE_FIRST, takeScroll } from "@/lib/similarJobs";
+import { SimilarSideCard, SimilarTabPanel } from "./job/SimilarJobs";
+import { useSimilarJobs } from "./job/useSimilarJobs";
 import { invalidateNeeds } from "@/lib/needs";
 import { ConfirmDialog } from "./Dialog";
 import { JobResume } from "./JobResume";
@@ -112,20 +116,24 @@ export function PositionDetail() {
   const router = useRouter();
   const params = useSearchParams();
   // Recruiters are kept in an account's own list: a free try has the job's other parts.
-  const guest = useSession()?.guest === true;
+  const session = useSession();
+  const guest = session?.guest === true;
   const wide = useWide();
+  const pathname = usePathname();
   const autoGenerate = params.get("generate") === "1";
   const resumeUploadFailed = useRef(params.get("resume") === "failed").current;
+  // The job was saved, but the positions added on the form could not be saved with it.
+  const experienceFailed = useRef(params.get("experience") === "failed").current;
   // How "Tailor and download" on the new-job form ended, when it brought the person here.
   const quick = useRef(params.get("quick")).current;
   const confirmRecent = useRef(params.get("recent") === "1").current;
   // Arriving from "Prepare for the interview" on a listing: the preparation is made on arrival if there is none.
   const autoPrepare = useRef(params.get("prepare") === "1").current;
-  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed ? "resume" : autoPrepare ? "prep" : "job");
+  const [tab, setTab] = useState<TabId>(autoGenerate || quick || resumeUploadFailed || experienceFailed ? "resume" : autoPrepare ? "prep" : "job");
   // The preparation starts on arrival when asked for in the address, and when the next step says to start it.
   const [startPrep, setStartPrep] = useState(autoPrepare);
   // The address already named a part (arriving to tailor, to prepare): the stage does not choose over it.
-  const tabChosen = useRef(autoGenerate || Boolean(quick) || resumeUploadFailed || autoPrepare);
+  const tabChosen = useRef(autoGenerate || Boolean(quick) || resumeUploadFailed || experienceFailed || autoPrepare);
   const firstTailoring = useRef(true);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const choose = (next: TabId, focus = false) => {
@@ -143,6 +151,19 @@ export function PositionDetail() {
     }
   }, []);
   const [load, setLoad] = useState<LoadState>({ kind: "loading" });
+  // Jobs like this one (Sprint 05, story 4): asked for after the page is up, and only for an account. A computer asks at once; a phone, when the Similar tab is pressed.
+  const similarOk = mayAskForSimilar(session);
+  const onSimilarTab = !wide && tab === "similar";
+  const similar = useSimilarJobs("position", id, similarOk && load.kind === "ready" && (wide || onSimilarTab));
+  // The arrow back from a similar job returns to this page with the Similar tab open.
+  useEffect(() => setTrailHash(pathname, onSimilarTab ? "#similar" : ""), [pathname, onSimilarTab]);
+  // Back from a similar job: the same place on the page.
+  useEffect(() => {
+    // Once the list is drawn (the page is tall enough then); while it is still loading, the place would be cut short.
+    if (load.kind !== "ready" || similar.state.kind === "loading" || (onSimilarTab && similar.state.kind === "idle")) return;
+    const y = takeScroll(pathname);
+    if (y !== null) requestAnimationFrame(() => window.scrollTo(0, y));
+  }, [load.kind, similar.state.kind, onSimilarTab, pathname]);
   const [reloadToken, setReloadToken] = useState(0);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
   const [run, setRun] = useState<RunState>({ kind: "idle" });
@@ -374,9 +395,7 @@ export function PositionDetail() {
       <AppShell>
         <BackLink href="/jobs" to="Jobs" />
         {load.kind === "loading" && (
-          <div role="status" aria-busy="true" aria-label="Loading position">
-            <div className="skeleton" />
-          </div>
+          <PageLoading label="Loading the job" shape="job" />
         )}
         {load.kind === "missing" && (
           <div className="empty">
@@ -424,17 +443,20 @@ export function PositionDetail() {
     send: sendState,
     now: new Date(),
   });
+  const showSimilarTab = !wide && similarOk;
+  const tabs: TabId[] = [...TAB_IDS.filter((t) => !(guest && t === "people")), ...(showSimilarTab ? (["similar"] as const) : [])];
+  // A wide screen has no Similar tab: a page left on it (turned round, widened) shows the first part and keeps its choice for the way back.
+  const shownTab: TabId = tab === "similar" && !showSimilarTab ? "job" : tab;
   // One filled button on the page: when the tab on show has its own (Create and preview, Save while adjusting, Prepare), the next step is drawn plain.
-  const ownFilled = (tab === "resume" && panelFilled) || (tab === "prep" && prep === null) || (tab === "reply" && replyFilled);
-  const tabs = TAB_IDS.filter((t) => !(guest && t === "people"));
-  const tabNames = Object.fromEntries(TAB_IDS.map((t) => [t, tabLabel(t, email !== null)])) as Record<TabId, string>;
+  const ownFilled = (shownTab === "resume" && panelFilled) || (shownTab === "prep" && prep === null) || (shownTab === "reply" && replyFilled);
+  const tabNames = Object.fromEntries([...TAB_IDS, "similar" as const].map((t) => [t, tabLabel(t, email !== null)])) as Record<TabId, string>;
   const source = email ? "Email" : position.applyUrl || position.source ? "Search" : "Pasted";
 
   return (
     <AppShell>
       <BackLink href="/jobs" to="Jobs" />
       <TrailTitle title={position.title} />
-      <header className="job-top" data-tab={tab}>
+      <header className="job-top" data-tab={shownTab}>
         <div className="job-title">
           <div className="job-title-row">
             <h1>{position.title}</h1>
@@ -515,7 +537,7 @@ export function PositionDetail() {
           <Tabs
             label="This job"
             tabs={tabs.map((t) => ({ id: t, label: tabNames[t], note: t === "job" && analysis ? `${analysis.matchScore}%` : undefined }))}
-            value={tab}
+            value={shownTab}
             onChange={(t) => choose(t as TabId)}
             tabRef={(t, el) => {
               tabRefs.current[t as TabId] = el;
@@ -525,7 +547,7 @@ export function PositionDetail() {
           />
 
           {/* Every part stays on the page, hidden when not chosen, so nothing typed or ticked in one is lost by looking at another. */}
-          <div className="profile tab-panel" role="tabpanel" id="panel-job" aria-labelledby="tab-job" hidden={tab !== "job"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-job" aria-labelledby="tab-job" hidden={shownTab !== "job"}>
             <div className="job-actions-row">
               <button type="button" className="btn btn-sm btn-quiet" onClick={analyze} disabled={run.kind === "running"} aria-busy={run.kind === "running"}>
                 {run.kind === "running" ? "Analyzing…" : analysis ? "Analyze again" : "Analyze against my profile"}
@@ -739,15 +761,23 @@ export function PositionDetail() {
         </section>
           </div>
 
-          <div className="profile tab-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden={tab !== "resume"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden={shownTab !== "resume"}>
             {/* The set-up (which resume, how long, extra positions) is folded: the proposed changes and the one filled button show first. */}
-            <details className="job-setup" open={resumeUploadFailed || !position.baseResume} data-testid="tailor-setup">
+            <details className="job-setup" open={resumeUploadFailed || experienceFailed || !position.baseResume} data-testid="tailor-setup">
               <summary>
                 Set-up for this job <span className="muted">· {position.baseResume ? position.baseResume.name : "no resume chosen yet"}</span>
               </summary>
               <JobResume position={position} announce={setAnnouncement} uploadFailed={resumeUploadFailed} onChange={(next) => setLoad({ kind: "ready", position: next })} />
             </details>
 
+            {experienceFailed && (
+              <div className="notice warning" role="status" data-testid="experience-failed">
+                <div>
+                  <strong>This job is saved, but the positions you added were not.</strong>
+                  <p>Add them again in the set-up above. Nothing else was lost.</p>
+                </div>
+              </div>
+            )}
             {quick === "done" && (
               <div className="notice success" role="status">
                 <div>
@@ -797,22 +827,27 @@ export function PositionDetail() {
             />
           </div>
 
-          <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
-            <JobReply positionId={position.id} announce={setAnnouncement} active={tab === "reply"} tailoredKey={resumeId} writeSignal={writeSignal} onLoaded={setHasReply} onFilled={setReplyFilled} onSendMode={setSendState} onTailor={() => act({ id: "tailor", label: "Tailor my resume" })} onSent={() => setStage((st) => (st === "saved" ? "applied" : st))} />
+          <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={shownTab !== "reply"}>
+            <JobReply positionId={position.id} announce={setAnnouncement} active={shownTab === "reply"} tailoredKey={resumeId} writeSignal={writeSignal} onLoaded={setHasReply} onFilled={setReplyFilled} onSendMode={setSendState} onTailor={() => act({ id: "tailor", label: "Tailor my resume" })} onSent={() => setStage((st) => (st === "saved" ? "applied" : st))} />
           </div>
 
           {!guest && (
-            <div className="profile tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden={tab !== "people"}>
+            <div className="profile tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden={shownTab !== "people"}>
               {/* Looked for only when the part is on show. */}
-              {tab === "people" && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} compact />}
+              {shownTab === "people" && <JobRecruiters positionId={position.id} title={position.title} company={position.clientName} compact />}
             </div>
           )}
 
-          <div className="profile tab-panel" role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" hidden={tab !== "prep"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" hidden={shownTab !== "prep"}>
             <InterviewPrep positionId={position.id} title={position.title} announce={setAnnouncement} autoStart={startPrep} onPrep={setPrep} />
           </div>
+          {showSimilarTab && (
+            <div className="profile tab-panel" role="tabpanel" id="panel-similar" aria-labelledby="tab-similar" hidden={shownTab !== "similar"}>
+              {shownTab === "similar" && <SimilarTabPanel state={similar.state} title={position.title} onRetry={similar.retry} />}
+            </div>
+          )}
         </div>
-        {wide && <JobSide position={position} tailoring={tailoring} fromEmail={email ? cameFromEmail(email, relativeDay(email.receivedAt)) : null} onPeople={guest ? undefined : () => choose("people", true)} />}
+        {wide && <JobSide position={position} tailoring={tailoring} fromEmail={email ? cameFromEmail(email, relativeDay(email.receivedAt)) : null} onPeople={guest ? undefined : () => choose("people", true)} similar={similarOk ? <SimilarSideCard state={similar.state} title={position.title} limit={SIDE_FIRST} onRetry={similar.retry} /> : undefined} />}
       </div>
 
       <ConfirmDialog

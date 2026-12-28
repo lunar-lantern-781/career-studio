@@ -42,7 +42,7 @@ public sealed class SourceFileManager(ICareerStudioDb db, ResumeManager resumes,
     public async Task<SourceFileContent> ContentAsync(Guid resumeId, CancellationToken ct)
     {
         await resumes.GetAsync(resumeId, ct);
-        var row = await db.ResumeSourceFiles.AsNoTracking().FirstOrDefaultAsync(f => f.ResumeId == resumeId, ct) ?? throw new NotFoundException("File");
+        var row = await db.ResumeSourceFiles.AsNoTracking().FirstOrDefaultAsync(f => f.ResumeId == resumeId, ct) ?? throw new NotFoundException("That file");
         // The type is decided from the bytes, never from the stored name.
         return new SourceFileContent(row.Content, SourceFileKinds.Of(row.Content) == SourceFileKinds.Pdf ? PdfWriter.ContentType : DocxWriter.ContentType, row.FileName);
     }
@@ -179,7 +179,7 @@ public sealed class SourceFileManager(ICareerStudioDb db, ResumeManager resumes,
 
         (int Found, int Total) recognised;
         try { recognised = kind == ResumeFileKind.Docx ? DocxTailor.Recognise(content, resume.Content) : DocxTailor.Recognise(text, resume.Content); }
-        catch (Exception e) when (e is not OperationCanceledException) { throw new UnreadableFileException("This file could not be read."); }
+        catch (Exception e) when (e is not OperationCanceledException) { throw new UnreadableFileException("This file could not be read. It may be damaged or password-protected. Save it again as .docx or PDF and try again."); }
         if (recognised.Total > 0 && recognised.Found == 0)
             throw ValidationFailedException.For("file", "None of this resume's bullet points were found in that file. Attach the same resume you uploaded.");
 

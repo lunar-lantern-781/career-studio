@@ -34,7 +34,9 @@ test.describe("A free try without an account", () => {
     await page.getByLabel("Job title").fill("Senior Backend Engineer");
     await page.getByLabel("Job description").fill(DESCRIPTION);
     await page.getByRole("button", { name: "Tailor my resume" }).click();
-    await expect(page.getByText("Choose your resume file.")).toBeVisible();
+    // Said twice on purpose (clearer errors, Sprint 05): in the list of what to correct, and beside the field itself.
+    await expect(page.getByRole("listitem").filter({ hasText: "Choose your resume file." })).toBeVisible();
+    await expect(page.locator("#position-resume-error")).toContainText("Choose your resume file.");
 
     // The profile, the library and settings belong to an account.
     await page.goto(PATH.resumes);

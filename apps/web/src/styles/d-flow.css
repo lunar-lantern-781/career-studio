@@ -16,8 +16,8 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  background: var(--butter);
-  color: var(--butter-ink);
+  background: var(--primary);
+  color: var(--on-primary);
   font-size: 11.5px;
   font-weight: 750;
   line-height: 1;
