@@ -6,8 +6,11 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { Segmented } from "./Tabs";
 import { ApiError, api, describeError } from "@/lib/api";
-import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, type JobType, JOB_TYPES, postingOf } from "@/lib/jobSearch";
+import { problemOf } from "@/lib/formErrors";
+import { POSTED, SEARCH_LIMITS, employmentLabel, keepListing, listingsAside, noteAside, postedAgo, savedJobFor, searchProblems, searchQuery, sortListings, tabCounts, toHandoff, inTab, JOB_TABS, type JobTab, type JobListing, type ListingOrder, type SearchProblems, type JobSearch, type JobSearchForm, type JobType, JOB_TYPES, postingOf, meaningNote } from "@/lib/jobSearch";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
+import { takeSearchPress } from "@/lib/similarJobs";
+import { installBackSignal, takeBackSignal } from "@/lib/backSignal";
 import { AppShell } from "./AppShell";
 import { JobsNav } from "./PlaceNav";
 import { usePhone } from "./useWide";
@@ -36,6 +39,63 @@ const rememberedKind = (): JobType | null => {
   }
 };
 
+// The sort and the source tab are kept for the visit like the kind, so Back from a listing returns to the same view.
+const ORDER_KEY = "careerstudio:find-jobs-order";
+const TAB_KEY = "careerstudio:find-jobs-tab";
+const remembered = <T extends string>(key: string, allowed: readonly T[]): T | null => {
+  try {
+    const v = window.sessionStorage.getItem(key);
+    return allowed.includes(v as T) ? (v as T) : null;
+  } catch {
+    return null;
+  }
+};
+// Set when a listing is opened from the results; read once on the next arrival, so only Back from a listing brings the chosen source tab back.
+const LEFT_KEY = "careerstudio:find-jobs-left";
+installBackSignal();
+/** A listing was opened from here and the person has since come back the way Back works (not by the menu or a link). Both markers are used up. */
+const cameBack = (): boolean => {
+  let left = false;
+  try {
+    left = window.sessionStorage.getItem(LEFT_KEY) === "1";
+    window.sessionStorage.removeItem(LEFT_KEY);
+  } catch {
+    left = false;
+  }
+  return takeBackSignal() && left;
+};
+// The results this tab last got, kept in this tab only, so Back from a listing shows the same list (and its sort, tab and place) without asking again.
+// Written only by a search this tab ran, never from the address. The server's own cache lasts three hours and does not cover every part of an
+// answer, so it is not relied on for Back.
+const LAST_KEY = "careerstudio:find-jobs-last";
+const SCROLL_KEY = "careerstudio:find-jobs-scroll";
+const saveLast = (form: JobSearchForm, found: JobSearch, fresh: boolean) => {
+  try {
+    window.sessionStorage.setItem(LAST_KEY, JSON.stringify({ form, found }));
+    // Only a new search starts the set-aside jobs afresh; turning the page keeps them.
+    if (fresh) noteAside(null);
+  } catch {
+    // Too big or not allowed: Back then fills the box and waits for Search.
+  }
+};
+const loadLast = (): { form: JobSearchForm; found: JobSearch; y: number } | null => {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(LAST_KEY) ?? "null") as { form?: JobSearchForm; found?: JobSearch } | null;
+    if (!v?.form || !v.found || !Array.isArray(v.found.items)) return null;
+    const aside = listingsAside();
+    return { form: v.form, found: { ...v.found, items: v.found.items.filter((j) => !aside.includes(j.id)) }, y: Number(window.sessionStorage.getItem(SCROLL_KEY)) || 0 };
+  } catch {
+    return null;
+  }
+};
+const remember = (key: string, value: string) => {
+  try {
+    window.sessionStorage.setItem(key, value);
+  } catch {
+    // Not kept: the choice still works for this visit.
+  }
+};
+
 const EMPTY: JobSearchForm = { keywords: "", skills: "", location: "", remote: false, posted: "today" };
 
 /**
@@ -44,7 +104,7 @@ const EMPTY: JobSearchForm = { keywords: "", skills: "", location: "", remote: f
  * app and are shown as plain text.
  */
 /** `embedded` is the search inside the Jobs sheet: no page shell and no page heading (the sheet has its own). */
-export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
+export function FindJobs({ embedded = false, framed = false }: { embedded?: boolean; /** The page around it already has the AppShell. */ framed?: boolean } = {}) {
   const router = useRouter();
   const [form, setForm] = useState<JobSearchForm>(EMPTY);
   const [problems, setProblems] = useState<SearchProblems>({});
@@ -55,6 +115,7 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
   const [fromProfile, setFromProfile] = useState("");
   const [order, setOrder] = useState<ListingOrder>("recent");
   const [tab, setTab] = useState<JobTab>("all");
+  const restoreTab = useRef<JobTab | null>(null);
   // The kind of job: the profile's "Looking for" to begin with, then whatever was chosen here (kept for this browser session).
   const [kind, setKind] = useState<JobType>("all");
   const preferred = useRef<JobType>("all");
@@ -77,6 +138,27 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
   // Listings whose description is open (the toggle in the last row of each card).
   const [openJobs, setOpenJobs] = useState<string[]>([]);
   const toggleJob = (id: string) => setOpenJobs((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
+  // Opening a listing from here: remembered, so that Back (the arrow or the browser's) finds the results as they were.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const link = (e.target as Element | null)?.closest?.('a[href^="/jobs/search/"]') as HTMLAnchorElement | null;
+      // A plain press that opens it here; one that opens a new tab or window leaves this page as it is.
+      if (link && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && link.target !== "_blank") {
+        remember(LEFT_KEY, "1");
+        remember(SCROLL_KEY, String(Math.round(window.scrollY)));
+      }
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
+  // Back from a listing: the place the list was scrolled to, put back once the list is drawn.
+  const pendingScroll = useRef<number | null>(null);
+  useEffect(() => {
+    if (state.kind !== "results" || pendingScroll.current === null) return;
+    const y = pendingScroll.current;
+    pendingScroll.current = null;
+    requestAnimationFrame(() => window.scrollTo(0, y));
+  }, [state]);
   const keywordsRef = useRef<HTMLInputElement>(null);
   const skillsRef = useRef<HTMLInputElement>(null);
   const locationRef = useRef<HTMLInputElement>(null);
@@ -91,12 +173,16 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
     }
   }, [state]);
 
-  const run = async (wanted: JobSearchForm, page: number, focus: boolean) => {
+  const run = async (wanted: JobSearchForm, page: number, focus: boolean, paging = false) => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setState({ kind: "searching" });
-    setTab("all");
+    // A new search shows every source again, and that is what is kept; only Back from a listing restores the tab that was chosen.
+    const shown = restoreTab.current ?? "all";
+    setTab(shown);
+    remember(TAB_KEY, shown);
+    restoreTab.current = null;
     setSaid("Searching…");
     try {
       const r = await api.searchJobs(searchQuery(wanted, page), controller.signal);
@@ -104,12 +190,13 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
       if (!r.data.configured) return setState({ kind: "unavailable" });
       setLeft(r.data.searchesLeftToday);
       setState({ kind: "results", found: r.data });
+      saveLast(wanted, r.data, !paging);
       // With jobs found, focus moves to the "N jobs" heading, which says the same; the status speaks only when there is nothing to focus.
       setSaid(r.data.items.length === 0 ? "No jobs found." : "");
       focusResults.current = focus;
     } catch (e) {
       if (controller.signal.aborted) return;
-      const message = e instanceof ApiError && e.status === 422 ? (Object.values(e.errors).flat()[0] ?? e.message) : describeError(e);
+      const message = problemOf(e, { keywords: "Job title or skills", skills: "Skills", location: "Place" });
       setState({ kind: "error", message });
       setSaid(`The search did not work. ${message}`);
     }
@@ -127,13 +214,50 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
         setFromProfile(r.data.skillWords ?? "");
         preferred.current = r.data.jobType ?? "all";
         const chosen = rememberedKind() ?? preferred.current;
+        setOrder(remembered<ListingOrder>(ORDER_KEY, ["recent", "skills"]) ?? "recent");
+        // "Search for (title)" pressed in the app comes first: it is a new search, never a return.
+        const asked = new URLSearchParams(window.location.search).get("keywords");
+        const fromLink = asked === null ? "" : asked.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, SEARCH_LIMITS.keywords).trim();
+        const linkOk = fromLink.length >= 2 && !new URLSearchParams(window.location.search).get("job");
+        const pressed = linkOk && takeSearchPress(fromLink);
+        const comeBack = cameBack();
+        const back = comeBack && !pressed;
+        restoreTab.current = back ? remembered<JobTab>(TAB_KEY, JOB_TABS.map((t) => t.value)) : null;
         setKind(chosen);
         // The server uses the profile's choice when none is sent, so only a different one is asked for.
         const first: JobSearchForm = { ...EMPTY, keywords: r.data.keywords ?? "", skills: r.data.skillWords ?? "", location: r.data.location ?? "", ...(chosen !== preferred.current ? { type: chosen } : {}) };
         setForm(first);
+        // Back from a listing: the list this tab had, with its words, sort and tab; no search is made.
+        const last = back ? loadLast() : null;
+        if (last) {
+          setForm(last.form);
+          setState({ kind: "results", found: last.found });
+          setTab(restoreTab.current ?? "all");
+          restoreTab.current = null;
+          pendingScroll.current = last.y;
+          return;
+        }
+        // /jobs/search?keywords=<title> (from "Jobs like this one") searches for that title alone. The text is only ever
+        // shown as text: trimmed, stripped of control characters and cut to the box's own limit.
+        if (linkOk) {
+          const linked: JobSearchForm = { ...EMPTY, keywords: fromLink, ...(chosen !== preferred.current ? { type: chosen } : {}) };
+          setForm(linked);
+          // A link searches by itself only when it was pressed inside the app (a one-time marker, not the address): typed, bookmarked, opened from
+          // outside, reloaded or come back to, it fills the box and waits for Search, so no link can use up someone's searches.
+          // With no searches left, the form is filled and the person presses Search.
+          if (!pressed || r.data.searchesLeftToday === 0) {
+            restoreTab.current = null;
+            setState({ kind: "idle" });
+          }
+          else void run(linked, 1, false);
+          return;
+        }
         const normal = () => {
           if (first.keywords.trim().length >= 2 || first.skills.trim().length >= 2) void run(first, 1, false);
-          else setState({ kind: "idle" });
+          else {
+            restoreTab.current = null;
+            setState({ kind: "idle" });
+          }
         };
         // /find-jobs?job=<id> is the old address of a listing's own page.
         const wanted = new URLSearchParams(window.location.search).get("job");
@@ -249,7 +373,10 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
     results && results.skillsCompared > 0 && results.items.length > 1 ? (
       <div className="find-sort">
         <label htmlFor="find-sort">Sort by</label>
-        <select id="find-sort" className="input" value={order} onChange={(e) => setOrder(e.target.value as ListingOrder)}>
+        <select id="find-sort" className="input" value={order} onChange={(e) => {
+            setOrder(e.target.value as ListingOrder);
+            remember(ORDER_KEY, e.target.value);
+          }}>
           <option value="recent">Most recent</option>
           <option value="skills">Best match for my skills</option>
         </select>
@@ -310,7 +437,10 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
             ),
           }))}
           value={tab}
-          onChange={(id) => setTab(id as JobTab)}
+          onChange={(id) => {
+            setTab(id as JobTab);
+            remember(TAB_KEY, id);
+          }}
         />
       </div>
     ) : null;
@@ -324,7 +454,7 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
   ].filter(Boolean);
   const refineLabel = on.length > 0 ? `Sort and filter: ${on.join(", ")}` : "Sort and filter";
 
-  const Shell = embedded ? Fragment : AppShell;
+  const Shell = embedded || framed ? Fragment : AppShell;
   return (
     <Shell>
       {!embedded && <JobsNav />}
@@ -504,6 +634,11 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
                 {!phone && sortEl}
                 {!phone && countEl}
               </div>
+              {results.note && (
+                <p className="notice warning" role="note" data-testid="search-note">
+                  {results.note.text}
+                </p>
+              )}
               {(() => {
                 // An employer's job stays open for weeks, so a search for the past day shows few of them. Say how
                 // many are open in all, and offer them in one press.
@@ -524,7 +659,7 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
                     <div className="actions">
                       <button
                         type="button"
-                        className="btn btn-sm btn-primary"
+                        className="btn btn-sm"
                         disabled={busy}
                         onClick={() => {
                           const wider = { ...form, posted: "all" as const };
@@ -564,8 +699,17 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
                   {shown.map((job, index) => {
                     const facts = [job.company, job.remote ? (job.location ? `${job.location} · Remote` : "Remote") : job.location, employmentLabel(job.employmentType), job.salary].filter(Boolean);
                     const when = postedAgo(job.postedAt);
+                    // Jobs found by meaning follow the exact ones as a group of their own, under a heading.
+                    const startsSimilar = job.foundByMeaning === true && !shown[index - 1]?.foundByMeaning;
                     return (
-                      <li key={job.id} className="card find-job is-row">
+                      <Fragment key={job.id}>
+                      {startsSimilar && (
+                        <li className="find-group">
+                          <h3>Similar roles</h3>
+                          <p className="muted">Close in meaning to what you typed, though the title uses other words.</p>
+                        </li>
+                      )}
+                      <li className="card find-job is-row">
                         <Avatar name={job.company ?? job.title} tone="sky" />
                         <div className="find-title">
                           <h3>
@@ -574,6 +718,7 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
                             </Link>
                           </h3>
                           {job.fromEmployer && <p className="find-direct">Direct from the employer</p>}
+                          {meaningNote(job) && <p className="find-direct">{meaningNote(job)}</p>}
                         </div>
                         {(job.contacts ?? 0) > 0 && (
                           <p className="find-contact">
@@ -675,6 +820,7 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
                           </div>
                         )}
                       </li>
+                      </Fragment>
                     );
                   })}
                 </ul>
@@ -682,12 +828,12 @@ export function FindJobs({ embedded = false }: { embedded?: boolean } = {}) {
               {(results.page > 1 || results.hasMore) && (
                 <div className="reply-actions find-pages">
                   {results.page > 1 && (
-                    <button type="button" className="btn" onClick={() => void run(form, results.page - 1, true)}>
+                    <button type="button" className="btn" onClick={() => void run(form, results.page - 1, true, true)}>
                       Previous page
                     </button>
                   )}
                   {results.hasMore && results.page < SEARCH_LIMITS.maxPage && (
-                    <button type="button" className="btn" onClick={() => void run(form, results.page + 1, true)}>
+                    <button type="button" className="btn" onClick={() => void run(form, results.page + 1, true, true)}>
                       Next page
                     </button>
                   )}

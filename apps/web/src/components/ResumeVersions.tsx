@@ -70,7 +70,7 @@ export function ResumeVersions({
             <div>{problem}</div>
           </div>
         )}
-        {!versions && !problem && <p className="muted">Loading…</p>}
+        {!versions && !problem && <p className="muted is-loading">Loading…</p>}
         {versions && (
           <div className="versions-layout">
             <div>

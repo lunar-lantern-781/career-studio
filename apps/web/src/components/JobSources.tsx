@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError, type JobInventory } from "@/lib/api";
 import { useSession } from "./Session";
+import { issueText, toIssues } from "@/lib/formErrors";
+
+/** The boxes of the add-an-employer form, by the names the server uses. */
+const SOURCE_LABELS = { name: "Employer name", ats: "Hiring system", boardId: "Board name" };
 
 export const SYSTEM: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters", usajobs: "USAJobs", hackernews: "Hacker News" };
 const number = (n: number) => n.toLocaleString("en-US");
@@ -88,7 +92,7 @@ export function JobSources() {
       setSaid(`${form.name.trim()} was added, switched off.`);
       setForm({ name: "", ats: form.ats, boardId: "" });
     } catch (err) {
-      setFormErrors(err instanceof ApiError && err.status === 422 ? Object.values(err.errors).flat() : [describeError(err)]);
+      setFormErrors(err instanceof ApiError && err.status === 422 ? toIssues(err.errors, SOURCE_LABELS).map(issueText) : [describeError(err)]);
     } finally {
       setBusy(false);
     }
@@ -108,7 +112,7 @@ export function JobSources() {
           </div>
         </div>
       )}
-      {!data && !problem && <p className="muted">Loading…</p>}
+      {!data && !problem && <p className="muted is-loading">Loading…</p>}
       {data && (
         <>
           {!data.shown && (

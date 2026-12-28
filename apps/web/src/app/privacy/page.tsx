@@ -64,11 +64,17 @@ export default function Page() {
             very long). The text can include names, email addresses and phone numbers from signatures and quoted replies. Nothing from your profile.
           </li>
           <li>
+            <strong>Finding jobs by meaning:</strong> the words in the job search box, which you type or which are filled in from your target role, and
+            the public title and description of a job you open from the search. For a job you added yourself or from an email, only its title is sent,
+            with any email address, phone number or link taken out. Its description, your notes and the recruiter&apos;s details are not sent. OpenAI
+            turns the text into numbers that Career Studio uses to compare jobs. Your name, contact details and resume are not sent.
+          </li>
+          <li>
             <strong>Writing lessons (the site owner only):</strong> the course, module, topic and titles of existing lessons. No personal data.
           </li>
         </ul>
         <p>
-          OpenAI is asked not to store any of these requests. We keep a record of how long each AI call took and how many tokens it used. What was sent and what came back is not kept in that record.
+          OpenAI is asked not to store these requests, except those for finding jobs by meaning, where that setting is not used. We keep a record of how long each AI call took and how many tokens it used. What was sent and what came back is not kept in that record.
         </p>
       </section>
 

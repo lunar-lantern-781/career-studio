@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { hasAccount } from "@/lib/account";
-import { ACCOUNT_LIMITS, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext } from "@/lib/account";
+import { ACCOUNT_LIMITS, SESSION_ENDED, confirmProblem, emailProblem, newPasswordProblem, passwordChecks, safeNext } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
+import { AuthPanel, WithIcon, shakeOnce } from "./AuthPanel";
 
 type Kind = "signin" | "signup";
 const nextFromAddress = () => safeNext(new URLSearchParams(window.location.search).get("next"));
@@ -21,13 +22,16 @@ export function AuthForm({ kind }: { kind: Kind }) {
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);
   const [query, setQuery] = useState("");
+  const [ended, setEnded] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const againRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const signup = kind === "signup";
 
   useEffect(() => {
     setQuery(window.location.search);
+    setEnded(new URLSearchParams(window.location.search).get("ended") === "1");
     const controller = new AbortController();
     api
       .getSession(controller.signal)
@@ -70,6 +74,8 @@ export function AuthForm({ kind }: { kind: Kind }) {
         return;
       }
       setProblem(e instanceof ApiError && e.status === 429 && e.code === "rate_limited" ? "Too many tries. Wait a minute and try again." : describeError(e));
+      // A failed sign-in: the form moves once, gently, with the notice.
+      if (!signup) shakeOnce(formRef.current);
     }
   };
 
@@ -99,8 +105,8 @@ export function AuthForm({ kind }: { kind: Kind }) {
   return (
     <AppShell>
       <div className="auth-page">
-      <div className="auth-card card">
-        <h1>{signup ? "Create your account" : "Sign in"}</h1>
+      <AuthPanel>
+        <h1 tabIndex={-1}>{signup ? "Create your account" : "Sign in"}</h1>
         <p className="muted">
           {signup ? "Your profile, jobs and resumes are kept under your own account. Nobody else can see them." : "Welcome back. Sign in to open your resumes and jobs."}
         </p>
@@ -113,7 +119,15 @@ export function AuthForm({ kind }: { kind: Kind }) {
             </div>
           </div>
         ) : (
-          <form className="stack" onSubmit={submit} noValidate>
+          <form ref={formRef} className="stack" onSubmit={submit} noValidate>
+            {!signup && ended && !problem && (
+              <div className="notice warning" role="status" data-testid="auth-ended">
+                <div>
+                  <strong>You were signed out.</strong>
+                  <p>{SESSION_ENDED}</p>
+                </div>
+              </div>
+            )}
             {problem && (
               <div className="notice error" role="alert">
                 <div>
@@ -124,7 +138,8 @@ export function AuthForm({ kind }: { kind: Kind }) {
             )}
             <div className="field">
               <label htmlFor="auth-email">Email address</label>
-              <input
+              <WithIcon icon="mail">
+<input
                 ref={emailRef}
                 id="auth-email"
                 className="input"
@@ -141,11 +156,13 @@ export function AuthForm({ kind }: { kind: Kind }) {
                 }}
                 {...field("email")}
               />
+              </WithIcon>
               {error("email")}
             </div>
             <div className="field">
               <label htmlFor="auth-password">Password</label>
-              <input
+              <WithIcon icon="lock">
+<input
                 ref={passwordRef}
                 id="auth-password"
                 className="input"
@@ -160,6 +177,7 @@ export function AuthForm({ kind }: { kind: Kind }) {
                 }}
                 {...field("password")}
               />
+              </WithIcon>
               {error("password")}
               {signup && (
                 <ul id="auth-password-rules" className="password-rules" aria-label="Password rules">
@@ -175,7 +193,8 @@ export function AuthForm({ kind }: { kind: Kind }) {
               {signup && (
                 <>
                   <label htmlFor="auth-again">Confirm password</label>
-                  <input
+                  <WithIcon icon="lock">
+<input
                     ref={againRef}
                     id="auth-again"
                     className="input"
@@ -189,6 +208,7 @@ export function AuthForm({ kind }: { kind: Kind }) {
                     }}
                     {...field("again")}
                   />
+                  </WithIcon>
                   {error("again")}
                 </>
               )}
@@ -196,7 +216,11 @@ export function AuthForm({ kind }: { kind: Kind }) {
                 <label className="choice">
                   <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} /> Show password{signup ? "s" : ""}
                 </label>
-                {!signup && <Link href="/forgot-password">Forgot your password?</Link>}
+                {!signup && (
+                  <Link href="/forgot-password" transitionTypes={["auth-back"]}>
+                    Forgot your password?
+                  </Link>
+                )}
               </div>
             </div>
             <button type="submit" className="btn btn-primary" disabled={busy} aria-busy={busy}>
@@ -208,7 +232,10 @@ export function AuthForm({ kind }: { kind: Kind }) {
         <p className="auth-switch">
           {signup ? (
             <>
-              Already have an account? <Link href={`/signin${query}`}>Sign in</Link>
+              Already have an account?{" "}
+              <Link href={`/signin${query}`} transitionTypes={["auth-back"]}>
+                Sign in
+              </Link>
             </>
           ) : closed ? (
             "New accounts are closed on this copy of Career Studio."
@@ -218,7 +245,7 @@ export function AuthForm({ kind }: { kind: Kind }) {
             </>
           )}
         </p>
-      </div>
+      </AuthPanel>
     </div>
     </AppShell>
   );

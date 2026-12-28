@@ -28,11 +28,19 @@ public sealed record AiBudgetDto(int? Limit, int Used, int? Remaining, DateTime 
 /// </summary>
 public sealed class AiBudget(CareerStudioDbContext db, ICurrentUser currentUser, AccountManager accounts, IOptions<GuestOptions> guestOptions, IOptions<AiBudgetOptions> options, TimeProvider clock, ILogger<AiBudget> logger)
 {
-    public const string AccountLimitMessage = "Today's AI limit for your account is used up, so the built-in rules were used instead. The limit starts again at midnight UTC.";
+    /// <summary>When the day's limit starts again, said as time left rather than as a time zone the person has to convert.</summary>
+    public static string ResetsIn(DateTimeOffset now)
+    {
+        var left = now.UtcDateTime.Date.AddDays(1) - now.UtcDateTime;
+        var hours = Math.Max(1, (int)Math.Ceiling(left.TotalHours));
+        return hours == 1 ? "in about 1 hour" : $"in about {hours} hours";
+    }
+
+    private string AccountLimitMessage => $"Today's AI limit for your account is used up, so the built-in rules were used instead. The limit starts again {ResetsIn(clock.GetUtcNow())}.";
     public const string UnconfirmedMessage = "Confirm your email address to use the AI features: open the link we emailed you. Until then the built-in rules are used instead.";
     public const string GuestLimitMessage = "Your free try has used its AI allowance, so the built-in rules were used instead. Create an account to carry on: it is free.";
     public const string GuestsTotalMessage = "Today's free tries have used their AI allowance, so the built-in rules were used instead. Create an account to use the AI features.";
-    public const string TotalLimitMessage = "Career Studio's AI limit for today is used up, so the built-in rules were used instead. It starts again at midnight UTC.";
+    private string TotalLimitMessage => $"Career Studio's AI limit for today is used up, so the built-in rules were used instead. It starts again {ResetsIn(clock.GetUtcNow())}.";
 
     private readonly AiBudgetOptions _options = options.Value;
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);

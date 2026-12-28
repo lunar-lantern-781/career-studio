@@ -19,6 +19,8 @@ export interface JobListing {
   matchedTopStrengths: number;
   /** True when it was read from the employer's own job board: its address is the employer's own application page. */
   fromEmployer?: boolean;
+  /** True when it was added because it means something like the search, not because its title has the words (ADR 0056). Never a score. */
+  foundByMeaning?: boolean;
   /** How many recruiters or hiring contacts the employer named on this job (ADR 0051). */
   contacts?: number;
   /** Every site the listing was found on, the main one first. */
@@ -58,6 +60,8 @@ export interface JobSearch {
   type?: JobType;
   /** How many of this page's listings fall under each kind; a listing with no stated kind is under "all" only. */
   typeCounts?: Record<JobType, number>;
+  /** Why the listings service gave nothing, when only similar roles could be shown (searches used up, address not confirmed). */
+  note?: { code: string; text: string } | null;
 }
 
 export interface JobSearchDefaults {
@@ -115,10 +119,10 @@ export function searchProblems(form: JobSearchForm): SearchProblems {
   const keywords = form.keywords.trim();
   const skills = form.skills.trim();
   // Either is a search on its own: a title, or the skills a job should mention.
-  if (keywords.length < 2 && skills.length < 2) problems.keywords = "Enter a job title or some skills.";
-  else if (keywords.length > SEARCH_LIMITS.keywords) problems.keywords = `Keep this to ${SEARCH_LIMITS.keywords} characters.`;
-  if (skills.length > SEARCH_LIMITS.skills) problems.skills = `Keep this to ${SEARCH_LIMITS.skills} characters.`;
-  if (form.location.trim().length > SEARCH_LIMITS.location) problems.location = `Keep this to ${SEARCH_LIMITS.location} characters.`;
+  if (keywords.length < 2 && skills.length < 2) problems.keywords = 'Enter a job title or some skills, for example "data analyst" or "SQL".';
+  else if (keywords.length > SEARCH_LIMITS.keywords) problems.keywords = `Keep this to ${SEARCH_LIMITS.keywords} characters. It is now ${keywords.length}.`;
+  if (skills.length > SEARCH_LIMITS.skills) problems.skills = `Keep this to ${SEARCH_LIMITS.skills} characters. It is now ${skills.length}.`;
+  if (form.location.trim().length > SEARCH_LIMITS.location) problems.location = `Keep this to ${SEARCH_LIMITS.location} characters. It is now ${form.location.trim().length}.`;
   return problems;
 }
 
@@ -180,6 +184,11 @@ export interface JobHandoff {
 /** The longest posting address and "where it was found" a job keeps (the server's limits). */
 export const POSTING_LIMITS = { applyUrl: 2000, source: 100 };
 
+/** What a job found by meaning says about itself, in plain words; nothing for one found by its title's words. */
+export function meaningNote(job: Pick<JobListing, "foundByMeaning">): string | null {
+  return job.foundByMeaning === true ? "Similar role" : null;
+}
+
 type PostingOf = Partial<Pick<JobListing, "applyUrl" | "source" | "fromEmployer">>;
 
 /**
@@ -227,7 +236,15 @@ export function sortListings(items: JobListing[], order: ListingOrder): JobListi
   const byTime = (a: JobListing, b: JobListing) => (time(a) === time(b) ? 0 : time(b) > time(a) ? 1 : -1);
   const fit = (job: JobListing) => job.matchedSkills.length + job.matchedTopStrengths;
   const bySkills = (a: JobListing, b: JobListing) => fit(b) - fit(a);
-  return [...items].sort((a, b) => (order === "recent" ? byTime(a, b) || bySkills(a, b) : bySkills(a, b) || byTime(a, b)));
+  const ordered = (group: JobListing[]) => [...group].sort((a, b) => (order === "recent" ? byTime(a, b) || bySkills(a, b) : bySkills(a, b) || byTime(a, b)));
+  // Exact matches come first in every order. Similar roles follow as a group of their own, in the order the server gave: closest first.
+  return [...ordered(items.filter((job) => !job.foundByMeaning)), ...items.filter((job) => job.foundByMeaning)];
+}
+
+/** What a page learns about jobs like another: here they are, nothing is close enough (offer a search), or not available (draw nothing). */
+export interface SimilarJobs {
+  state: "found" | "none" | "unavailable";
+  items: Pick<JobListing, "id" | "title" | "company" | "location" | "remote" | "postedAt" | "employmentType" | "salary">[];
 }
 
 export const toHandoff = (job: Pick<JobListing, "title" | "company" | "description"> & PostingOf): JobHandoff => ({
@@ -300,6 +317,37 @@ export function keptListing(id: string, storage: Pick<Storage, "getItem"> = wind
     return value as JobListing;
   } catch {
     return null;
+  }
+}
+
+const ASIDE_KEY = "careerstudio:find-jobs-aside";
+
+/** The listings set aside since the last search, so the results kept for Back leave them out as a new search would. */
+export function listingsAside(storage: Pick<Storage, "getItem"> = window.sessionStorage): string[] {
+  try {
+    const ids = JSON.parse(storage.getItem(ASIDE_KEY) ?? "[]") as unknown;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Notes "Not for me" on a listing (or its undo) for the kept results; `null` starts afresh, after a new search. */
+export function noteAside(id: string | null, undo = false, storage: Pick<Storage, "getItem" | "setItem"> = window.sessionStorage) {
+  try {
+    const rest = id === null ? [] : listingsAside(storage).filter((x) => x !== id);
+    storage.setItem(ASIDE_KEY, JSON.stringify(id === null || undo ? rest : [...rest, id]));
+  } catch {
+    // Not kept: the next search leaves the job out anyway.
+  }
+}
+
+/** Forgets everything this tab kept: after signing out it belongs to the person who left. */
+export function clearTabMemory(storage: Storage | undefined = typeof window === "undefined" ? undefined : window.sessionStorage) {
+  try {
+    for (const key of Array.from({ length: storage?.length ?? 0 }, (_, i) => storage!.key(i))) if (key?.startsWith("careerstudio")) storage!.removeItem(key);
+  } catch {
+    // Storage is not allowed here, so nothing was kept.
   }
 }
 

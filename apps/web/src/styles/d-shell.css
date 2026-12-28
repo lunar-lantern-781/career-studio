@@ -847,7 +847,7 @@
 }
 .learn-courses li:nth-child(5n + 1) { --course: var(--sky-ink); --course-bg: var(--sky); --course-line: var(--sky-line); }
 .learn-courses li:nth-child(5n + 2) { --course: var(--butter-ink); --course-bg: var(--butter); --course-line: var(--butter-line); }
-.learn-courses li:nth-child(5n + 3) { --course: var(--peach-ink); --course-bg: var(--peach); --course-line: var(--peach-line); }
+.learn-courses li:nth-child(5n + 3) { --course: var(--tag-ink); --course-bg: var(--tag); --course-line: var(--tag-line); }
 .learn-courses li:nth-child(5n + 4) { --course: var(--mint-ink); --course-bg: var(--mint); --course-line: var(--mint-line); }
 .learn-courses li:nth-child(5n + 5) { --course: var(--sky-ink); --course-bg: var(--sky); --course-line: var(--sky-line); }
 .learn-course,
@@ -894,7 +894,7 @@
 .scene-stage .scene-node.is-goal,
 .scene-stage .scene-node.is-task { --k: var(--sky-ink); }
 .scene-stage .scene-node.is-balancer,
-.scene-stage .scene-node.is-gateway { --k: var(--peach-ink); }
+.scene-stage .scene-node.is-gateway { --k: var(--tag-ink); }
 .scene-stage .scene-node.is-database,
 .scene-stage .scene-node.is-doc,
 .scene-stage .scene-node.is-new,
@@ -1037,6 +1037,11 @@
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-1), 0 0 0 1px var(--line);
+  /* A sign that is not colour: the selected tab is underlined in the text colour, which stands out from the strip in every theme
+     and accent (the pill alone, surface on surface, is under 3:1 in the dark theme). */
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
 }
 .tabs-strip [role="tab"]:disabled {
   opacity: 0.5;
@@ -1520,8 +1525,8 @@
 .hm-count {
   padding: 1px 9px;
   border-radius: var(--r-pill);
-  background: var(--butter);
-  color: var(--butter-ink);
+  background: var(--primary);
+  color: var(--on-primary);
   font-size: var(--t-xs);
   font-weight: 750;
 }
@@ -1827,6 +1832,38 @@ button.back-link {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A link that ends in an arrow keeps its ::after for the arrow, so its ::before stretches over the tile instead. */
+.is-row .link-go.row-main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.is-row .link-go.row-main::after {
+  position: static;
+}
+.is-row .link-go.row-main {
+  color: var(--accent);
+}
+.is-row .hm-side.row-main {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* A tile whose one control is a button (owner, 2026-12-27: the whole tile opens it, everywhere). The button keeps its look, and does not move:
+   a moved button would become what its ::after stretches over, and the tile would stop answering. */
+.is-row .btn.row-main,
+.is-row .btn.row-main:hover {
+  translate: none;
+  transform: none;
+  text-decoration: none;
+}
+.is-row .btn-primary.row-main {
+  color: var(--on-primary);
+}
+.is-row.hm-next:hover {
+  background-color: var(--peach);
+}
 .is-row:has(.row-main:focus-visible) {
   box-shadow: 0 0 0 2px var(--primary);
 }
@@ -1879,14 +1916,6 @@ button.back-link {
   cursor: not-allowed;
 }
 
-/* Text people copy (a company, a sender, a date) sits above the row's link, so it can be selected without opening the row. */
-.is-row .lead-what,
-.is-row .hm-d {
-  position: relative;
-  z-index: 1;
-  width: fit-content;
-  max-width: 100%;
-  justify-self: start;
-  cursor: text;
-}
+/* The words of a tile (a company, a date, the skills) are part of the tile: a press on them opens it too (owner, 2026-12-27). They used to sit
+   above the link so that they could be copied; the page that opens has the same words to copy. */
 }

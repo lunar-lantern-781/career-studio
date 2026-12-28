@@ -370,7 +370,7 @@ export function TailoringPanel({
         Tailored resume
       </h2>
 
-      {load.kind === "loading" && <p className="hint">Loading…</p>}
+      {load.kind === "loading" && <p className="hint is-loading">Loading…</p>}
       {load.kind === "error" && (
         <div className="notice error" role="alert">
           <div>

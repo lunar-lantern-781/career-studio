@@ -33,7 +33,7 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
     public Task<WithETag<ProfileDto>> UpdateExperienceAsync(Guid id, SaveExperienceRequest? request, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, pruned) =>
         {
-            var existing = await db.ProfileExperiences.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Experience");
+            var existing = await db.ProfileExperiences.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That job entry");
             var clean = Valid(ProfileRecordRules.Experience(Body(request), Today));
             await StageExperienceAsync(p, existing, clean, existing.Source, pruned, ct);
         }, ct);
@@ -41,7 +41,7 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
     public Task<WithETag<ProfileDto>> DeleteExperienceAsync(Guid id, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, pruned) =>
         {
-            var existing = await db.ProfileExperiences.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Experience");
+            var existing = await db.ProfileExperiences.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That job entry");
             pruned.UnionWith(await db.ProfileExperienceSkills.Where(x => x.ExperienceId == id).Select(x => x.ProfileSkillId).ToListAsync(ct));
             // The projects done in this job stay; they just no longer name it.
             foreach (var project in await db.ProfileProjects.Where(x => x.ExperienceId == id).ToListAsync(ct)) project.ExperienceId = null;
@@ -64,7 +64,7 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
     public Task<WithETag<ProfileDto>> UpdateProjectAsync(Guid id, SaveProjectRequest? request, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, pruned) =>
         {
-            var existing = await db.ProfileProjects.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Project");
+            var existing = await db.ProfileProjects.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That project");
             var clean = Valid(ProfileRecordRules.Project(Body(request), Today));
             await StageProjectAsync(p, existing, clean, existing.Source, clean.ExperienceId, pruned, ct);
         }, ct);
@@ -72,7 +72,7 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
     public Task<WithETag<ProfileDto>> DeleteProjectAsync(Guid id, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, pruned) =>
         {
-            var existing = await db.ProfileProjects.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Project");
+            var existing = await db.ProfileProjects.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That project");
             pruned.UnionWith(await db.ProfileProjectSkills.Where(x => x.ProjectId == id).Select(x => x.ProfileSkillId).ToListAsync(ct));
             db.ProfileProjects.Remove(existing);
         }, ct);
@@ -93,13 +93,13 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
     public Task<WithETag<ProfileDto>> UpdateEducationAsync(Guid id, SaveEducationRequest? request, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, _) =>
         {
-            var existing = await db.ProfileEducation.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Education");
+            var existing = await db.ProfileEducation.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That education entry");
             await StageEducationAsync(p, existing, Valid(ProfileRecordRules.Education(Body(request))), existing.Source, ct);
         }, ct);
 
     public Task<WithETag<ProfileDto>> DeleteEducationAsync(Guid id, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, _) =>
-            db.ProfileEducation.Remove(await db.ProfileEducation.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Education")), ct);
+            db.ProfileEducation.Remove(await db.ProfileEducation.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That education entry")), ct);
 
     public Task<WithETag<ProfileDto>> ReorderEducationAsync(ReorderRequest? request, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, (p, _) => ReorderAsync(db.ProfileEducation, p, request, ct), ct);
@@ -117,13 +117,13 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
     public Task<WithETag<ProfileDto>> UpdateCertificationAsync(Guid id, SaveCertificationRequest? request, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, _) =>
         {
-            var existing = await db.ProfileCertifications.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Certification");
+            var existing = await db.ProfileCertifications.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That certification");
             await StageCertificationAsync(p, existing, Valid(ProfileRecordRules.Certification(Body(request))), existing.Source, ct);
         }, ct);
 
     public Task<WithETag<ProfileDto>> DeleteCertificationAsync(Guid id, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, async (p, _) =>
-            db.ProfileCertifications.Remove(await db.ProfileCertifications.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Certification")), ct);
+            db.ProfileCertifications.Remove(await db.ProfileCertifications.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That certification")), ct);
 
     public Task<WithETag<ProfileDto>> ReorderCertificationsAsync(ReorderRequest? request, string? ifMatch, CancellationToken ct) =>
         WriteAsync(ifMatch, (p, _) => ReorderAsync(db.ProfileCertifications, p, request, ct), ct);
@@ -254,7 +254,7 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
             var key = related.Canonical(name);
             if (!byName.TryGetValue(key, out var skill))
             {
-                if (p.Skills.Count >= ProfileLimits.MaxSkills) throw ValidationFailedException.For("skills", $"A profile can hold at most {ProfileLimits.MaxSkills} skills.");
+                if (p.Skills.Count >= ProfileLimits.MaxSkills) throw ValidationFailedException.For("skills", $"You can keep at most {ProfileLimits.MaxSkills} skills. Delete one you no longer need to add another.");
                 skill = new ProfileSkill
                 {
                     Id = Guid.CreateVersion7(), ProfileId = p.Id, Name = name, Kind = SkillKinds.Technology, Level = SkillLevels.Intermediate,
@@ -321,9 +321,12 @@ public sealed class ProfileRecordsManager(ICareerStudioDb db, Identity.Managers.
         return Math.Max(saved, pending) + 1;
     }
 
+    /// <summary>What the person calls the records at a path, for "You can keep at most 50 jobs".</summary>
+    internal static string Noun(string path) => path switch { "experience" => "jobs", "projects" => "projects", "education" => "education entries", "certifications" => "certifications", _ => "of these" };
+
     private static async Task RequireRoomAsync<T>(DbSet<T> set, Profile p, int max, string path, CancellationToken ct) where T : class, IProfileRecord
     {
-        if (await set.CountAsync(x => x.ProfileId == p.Id, ct) >= max) throw ValidationFailedException.For(path, $"You can keep at most {max} here.");
+        if (await set.CountAsync(x => x.ProfileId == p.Id, ct) >= max) throw ValidationFailedException.For(path, $"You can keep at most {max} {Noun(path)}. Delete one you no longer need to add another.");
     }
 
     internal static T Body<T>(T? request) where T : class => request ?? throw ValidationFailedException.For("body", "Send the details to save.");

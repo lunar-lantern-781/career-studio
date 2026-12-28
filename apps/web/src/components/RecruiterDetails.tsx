@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { REPLY_LIMITS, toDetailsBody } from "@/lib/reply";
+import { problemOf } from "@/lib/formErrors";
 
 const EMPTY = { workAuthorization: "", availability: "", location: "" };
 type Details = typeof EMPTY;
@@ -97,10 +98,7 @@ export function RecruiterDetails() {
       moveFocus.current = "button";
       setEditing(false);
     } catch (err) {
-      const message =
-        err instanceof ApiError && err.status === 422
-          ? (Object.values(err.errors).flat()[0] ?? err.message)
-          : describeError(err);
+      const message = problemOf(err);
       setProblem(message);
       firstRef.current?.focus();
     } finally {

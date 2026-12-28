@@ -31,8 +31,13 @@ test.describe("Network", () => {
       await page.getByRole("button", { name: "Add someone" }).click();
       await add.getByLabel("Email").fill("not an address");
       await add.getByRole("button", { name: "Add" }).click();
-      await expect(add.getByText("Give the person's name.")).toBeVisible();
-      await expect(add.getByText("Enter an email address like name@example.com.")).toBeVisible();
+      // (Sprint 05, story 7: the notice at the top of the form takes focus and lists both; its link leads to the box. The messages under the
+      // boxes are read by their own class so the notice's copy is not counted twice.)
+      await expect(add.locator(".field-msg").getByText("Give the person's name.")).toBeVisible();
+      await expect(add.locator(".field-msg").getByText("Enter an email address like name@example.com.")).toBeVisible();
+      await expect(add.getByTestId("contact-form-errors")).toBeFocused();
+      await expect(add.getByTestId("contact-form-errors")).toContainText("This person is not added yet. 2 things to fix:");
+      await add.getByTestId("contact-form-errors").getByRole("link", { name: "Name" }).click();
       await expect(add.getByLabel("Name")).toBeFocused();
       await expectNoA11yViolations(page);
       await add.getByLabel("Name").fill("Priya Example");

@@ -19,7 +19,7 @@ public sealed class ProfileImportRecordsManager(
     {
         ProfileRecordsManager.RequireAccount(currentUser);
         var current = (await profiles.GetAsync(ct)).Value;
-        if (current.BaseResume is null) throw new NotFoundException("Base resume");
+        if (current.BaseResume is null) throw new NotFoundException("Your base resume");
         var content = (await resumes.GetAsync(current.BaseResume.Id, ct)).Value.Content;
         var mapped = ProfileImportRecords.FromResume(content, text => scanner.FindMentions(text).Select(m => m.Name).ToList());
         var marked = ProfileImportRecords.Mark(mapped.Records, current);
@@ -34,7 +34,7 @@ public sealed class ProfileImportRecordsManager(
         {
             null or "" or RecordSources.Resume => RecordSources.Resume,
             RecordSources.BaseResume => RecordSources.BaseResume,
-            _ => throw ValidationFailedException.For("source", "Unknown source."),
+            _ => throw ValidationFailedException.For("source", "Choose where this comes from, from the list."),
         };
         var now = clock.GetUtcNow().UtcDateTime;
         var today = new Resumes.BusinessObjects.YearMonth(now.Year, now.Month);
@@ -61,24 +61,24 @@ public sealed class ProfileImportRecordsManager(
             var jobIds = new Dictionary<string, Guid>(StringComparer.Ordinal);
             foreach (var (item, clean) in exp)
             {
-                var existing = item.ReplaceId is { } id ? await db.ProfileExperiences.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Experience") : null;
+                var existing = item.ReplaceId is { } id ? await db.ProfileExperiences.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That job entry") : null;
                 var row = await records.StageExperienceAsync(p, existing, clean, existing?.Source ?? source, pruned, ct, Chosen(item.Fields));
                 if (item.Key is { Length: > 0 } key) jobIds[key] = row.Id;
             }
             foreach (var (item, clean) in proj)
             {
-                var existing = item.ReplaceId is { } id ? await db.ProfileProjects.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Project") : null;
+                var existing = item.ReplaceId is { } id ? await db.ProfileProjects.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That project") : null;
                 var job = item.ExperienceKey is { } k && jobIds.TryGetValue(k, out var found) ? found : clean.ExperienceId;
                 await records.StageProjectAsync(p, existing, clean, existing?.Source ?? source, job, pruned, ct, Chosen(item.Fields));
             }
             foreach (var (item, clean) in edu)
             {
-                var existing = item.ReplaceId is { } id ? await db.ProfileEducation.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Education") : null;
+                var existing = item.ReplaceId is { } id ? await db.ProfileEducation.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That education entry") : null;
                 await records.StageEducationAsync(p, existing, clean, existing?.Source ?? source, ct, Chosen(item.Fields));
             }
             foreach (var (item, clean) in cert)
             {
-                var existing = item.ReplaceId is { } id ? await db.ProfileCertifications.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("Certification") : null;
+                var existing = item.ReplaceId is { } id ? await db.ProfileCertifications.FirstOrDefaultAsync(x => x.Id == id && x.ProfileId == p.Id, ct) ?? throw new NotFoundException("That certification") : null;
                 await records.StageCertificationAsync(p, existing, clean, existing?.Source ?? source, ct, Chosen(item.Fields));
             }
         }, ct);
@@ -92,7 +92,7 @@ public sealed class ProfileImportRecordsManager(
     {
         var ok = new List<(ApplyItem<T>, T)>();
         items ??= [];
-        if (existing + items.Count(i => i.ReplaceId is null) > max) errors.Add(path, $"You can keep at most {max} here.");
+        if (existing + items.Count(i => i.ReplaceId is null) > max) errors.Add(path, $"You can keep at most {max} {ProfileRecordsManager.Noun(path)}. Delete one you no longer need to add another.");
         for (var n = 0; n < items.Count; n++)
         {
             if (items[n]?.Item is not { } item) { errors.Add($"{path}[{n}]", "Send the details to add."); continue; }

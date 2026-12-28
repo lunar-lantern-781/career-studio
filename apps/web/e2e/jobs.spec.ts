@@ -128,10 +128,15 @@ test.describe("Jobs", () => {
     await expect(page.getByRole("heading", { name: "Jobs you have added" })).toBeVisible(); // still beside it
     await expectNoA11yViolations(page);
 
-    // Empty form: errors in place, focus on the first, nothing sent.
+    // Empty form: errors in place and listed in the notice, which takes focus (Sprint 05, story 7: it used to focus the first box;
+    // the first line of the notice now leads there in one more step), nothing sent.
     await page.getByRole("button", { name: "Save only" }).click();
-    await expect(page.getByText("Enter the job title.")).toBeVisible();
-    await expect(page.getByText("Paste the job description (at least a few sentences).")).toBeVisible();
+    await expect(page.locator("#position-title-error")).toContainText("Enter the job title.");
+    await expect(page.locator("#position-description-error")).toContainText(
+      "Paste the job description: at least 50 characters, about three sentences. It has 0 now.",
+    );
+    await expect(page.getByTestId("job-form-errors")).toBeFocused();
+    await page.getByTestId("job-form-errors").getByRole("link", { name: "Job title" }).click();
     await expect(page.getByLabel("Job title")).toBeFocused();
     expect(posts).toBe(0);
     await expectNoA11yViolations(page);
@@ -233,7 +238,10 @@ test.describe("Jobs", () => {
       if (r.method() === "POST" && r.url().endsWith("/api/v1/positions")) saved++;
     });
     await page.getByRole("button", { name: "Tailor my resume" }).click();
-    await expect(page.getByText("Upload your resume: one is needed to tailor it to this job.")).toBeVisible();
+    await expect(page.locator("#position-resume-error")).toContainText("Upload your resume: one is needed to tailor it to this job.");
+    // (Sprint 05, story 7: the notice takes focus and its line leads to the file box.)
+    await expect(page.getByTestId("job-form-errors")).toBeFocused();
+    await page.getByTestId("job-form-errors").getByRole("link", { name: "Your resume" }).click();
     await expect(page.getByLabel("Your resume")).toBeFocused();
     await expect(page.getByLabel("Your resume")).toHaveAttribute("aria-invalid", "true");
     expect(saved).toBe(0);
@@ -732,7 +740,9 @@ test.describe("Jobs", () => {
     await page.getByLabel(/Job description/).fill(DESCRIPTION);
     await page.getByRole("radio", { name: "A resume I upload for this job" }).check();
     await page.getByRole("button", { name: "Save only" }).click();
-    await expect(page.getByText("Choose the resume file to use for this job, or use your base resume.")).toBeVisible();
+    await expect(page.locator("#position-resume-error")).toContainText("Choose the resume file to use for this job, or use your base resume.");
+    await expect(page.getByTestId("job-form-errors")).toBeFocused();
+    await page.getByTestId("job-form-errors").getByRole("link", { name: "Resume file" }).click();
     await expect(page.getByLabel("Resume file")).toBeFocused();
 
     // No AI key in tests: the job is saved, and its page says the resume could not be used.
@@ -909,12 +919,20 @@ test.describe("Jobs", () => {
       // Creating it downloads nothing. The format is asked for beside the preview, and Word is the answer unless changed.
       let downloaded = false;
       page.on("download", () => (downloaded = true));
+      const shown = /\/api\/v1\/resumes\/[0-9a-f-]{36}$/;
+      await page.route(shown, (route) => (route.request().method() === "GET" ? route.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Server error", status: 500 }) }) : route.fallback()));
       await panel.getByRole("button", { name: "Create and preview" }).click();
       const formats = panel.getByRole("group", { name: "Download as" });
       await expect(formats.getByRole("radio", { name: /Word/ })).toBeChecked();
       await expect(formats.getByRole("radio", { name: /PDF/ })).not.toBeChecked();
-      // This resume exists only in this test's answers, so it cannot be shown: the page says so and still offers the file.
-      await expect(panel.getByRole("status").filter({ hasText: "The preview could not be shown." })).toContainText("You can still download the resume above.");
+      // The server cannot show it just now: the page says so and still offers the file.
+      const noPreview = panel.getByRole("status").filter({ hasText: "The preview could not be shown." });
+      await expect(noPreview).toContainText("You can still download the resume above.");
+      // This resume exists only in this test's answers, so the server then says it is not there: a download is not promised for it.
+      await page.unroute(shown);
+      await noPreview.getByRole("button", { name: "Try again" }).click();
+      await expect(noPreview).toContainText("That resume was not found.");
+      await expect(noPreview).not.toContainText("You can still download");
       expect(downloaded).toBe(false);
       const download = page.waitForEvent("download");
       await panel.getByRole("button", { name: "Download Word" }).click();

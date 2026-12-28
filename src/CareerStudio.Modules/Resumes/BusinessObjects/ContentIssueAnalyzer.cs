@@ -60,11 +60,11 @@ public static partial class ContentIssueAnalyzer
         if (c.FullName.Length == 0)
             issues.Add(new("contact.name_required", IssueSeverity.Error, "Add your name before exporting.", Field: "fullName"));
         if (c.Email.Length > 0 && !EmailPattern().IsMatch(c.Email))
-            issues.Add(new("contact.email_invalid", IssueSeverity.Warning, "Email address does not look valid.", Field: "email"));
+            issues.Add(new("contact.email_invalid", IssueSeverity.Warning, "The email address does not look right. Use a format like name@example.com.", Field: "email"));
         if (c.Linkedin.Length > 0 && !IsWebUrl(c.Linkedin))
-            issues.Add(new("contact.linkedin_invalid", IssueSeverity.Warning, "LinkedIn URL does not look valid.", Field: "linkedin"));
+            issues.Add(new("contact.linkedin_invalid", IssueSeverity.Warning, "The LinkedIn address does not look right. Use a full link like https://www.linkedin.com/in/your-name.", Field: "linkedin"));
         if (c.Portfolio.Length > 0 && !IsWebUrl(c.Portfolio))
-            issues.Add(new("contact.portfolio_invalid", IssueSeverity.Warning, "Portfolio URL does not look valid.", Field: "portfolio"));
+            issues.Add(new("contact.portfolio_invalid", IssueSeverity.Warning, "The portfolio address does not look right. Use a full link like https://example.com.", Field: "portfolio"));
     }
 
     private static void AnalyzeExperience(ResumeSection section, List<ContentIssue> issues)
@@ -76,16 +76,16 @@ public static partial class ContentIssueAnalyzer
             if (e.IsBlank()) continue;
 
             if (e.Field(SectionTypes.Fields.Employer).Length == 0)
-                issues.Add(new("experience.employer_missing", IssueSeverity.Warning, "Employer is missing.", section.Id, e.Id, SectionTypes.Fields.Employer));
+                issues.Add(new("experience.employer_missing", IssueSeverity.Warning, "Add the employer's name.", section.Id, e.Id, SectionTypes.Fields.Employer));
             if (e.Field(SectionTypes.Fields.Title).Length == 0)
-                issues.Add(new("experience.title_missing", IssueSeverity.Warning, "Job title is missing.", section.Id, e.Id, SectionTypes.Fields.Title));
+                issues.Add(new("experience.title_missing", IssueSeverity.Warning, "Add the job title.", section.Id, e.Id, SectionTypes.Fields.Title));
 
             var hasStart = YearMonth.TryParse(e.Field(SectionTypes.Fields.Start), out var start);
             var hasEnd = YearMonth.TryParse(e.Field(SectionTypes.Fields.End), out var end);
             var current = e.Field(SectionTypes.Fields.Current) == "true";
 
             if (!hasStart)
-                issues.Add(new("experience.start_missing", IssueSeverity.Warning, "Start month is missing.", section.Id, e.Id, SectionTypes.Fields.Start));
+                issues.Add(new("experience.start_missing", IssueSeverity.Warning, "Add the start month.", section.Id, e.Id, SectionTypes.Fields.Start));
             if (!hasEnd && !current)
                 issues.Add(new("experience.end_missing", IssueSeverity.Warning, "Add an end month or mark this as your current role.", section.Id, e.Id, SectionTypes.Fields.End));
             if (hasStart && hasEnd && start > end)
@@ -132,7 +132,7 @@ public static partial class ContentIssueAnalyzer
         foreach (var e in section.Entries.Where(e => !e.IsBlank()))
         {
             if (e.Field(SectionTypes.Fields.Institution).Length == 0)
-                issues.Add(new("education.institution_missing", IssueSeverity.Warning, "Institution is missing.", section.Id, e.Id, SectionTypes.Fields.Institution));
+                issues.Add(new("education.institution_missing", IssueSeverity.Warning, "Add the institution.", section.Id, e.Id, SectionTypes.Fields.Institution));
         }
     }
 
@@ -141,7 +141,7 @@ public static partial class ContentIssueAnalyzer
         foreach (var e in section.Entries.Where(e => !e.IsBlank()))
         {
             if (e.Field(SectionTypes.Fields.Name).Length == 0)
-                issues.Add(new("projects.name_missing", IssueSeverity.Warning, "Project name is missing.", section.Id, e.Id, SectionTypes.Fields.Name));
+                issues.Add(new("projects.name_missing", IssueSeverity.Warning, "Add the project name.", section.Id, e.Id, SectionTypes.Fields.Name));
 
             if (YearMonth.TryParse(e.Field(SectionTypes.Fields.Start), out var start)
                 && YearMonth.TryParse(e.Field(SectionTypes.Fields.End), out var end) && start > end)
@@ -158,7 +158,7 @@ public static partial class ContentIssueAnalyzer
         foreach (var e in section.Entries.Where(e => !e.IsBlank()))
         {
             if (e.Field(SectionTypes.Fields.Name).Length == 0)
-                issues.Add(new("certifications.name_missing", IssueSeverity.Warning, "Certification name is missing.", section.Id, e.Id, SectionTypes.Fields.Name));
+                issues.Add(new("certifications.name_missing", IssueSeverity.Warning, "Add the certification name.", section.Id, e.Id, SectionTypes.Fields.Name));
 
             if (YearMonth.TryParse(e.Field(SectionTypes.Fields.Earned), out var earned)
                 && YearMonth.TryParse(e.Field(SectionTypes.Fields.Expires), out var expires) && earned > expires)
@@ -166,7 +166,7 @@ public static partial class ContentIssueAnalyzer
 
             var url = e.Field(SectionTypes.Fields.CredentialUrl);
             if (url.Length > 0 && !IsWebUrl(url))
-                issues.Add(new("certifications.url_invalid", IssueSeverity.Warning, "Credential URL does not look valid.", section.Id, e.Id, SectionTypes.Fields.CredentialUrl));
+                issues.Add(new("certifications.url_invalid", IssueSeverity.Warning, "The credential address does not look right. Use a full link like https://example.com/credential.", section.Id, e.Id, SectionTypes.Fields.CredentialUrl));
         }
     }
 

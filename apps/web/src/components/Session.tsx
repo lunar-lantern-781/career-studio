@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { isPublicPage, signInUrl, type Session } from "@/lib/account";
 import { api } from "@/lib/api";
+import { clearTabMemory } from "@/lib/jobSearch";
 import { clearTrail } from "@/lib/navTrail";
 
 const SessionContext = createContext<Session | null>(null);
@@ -60,6 +61,7 @@ export async function signOutAndLeave() {
   } finally {
     // Unsaved resume edits kept for recovery belong to the person who typed them.
     clearTrail();
+    clearTabMemory();
     clearAllDrafts(typeof window === "undefined" ? undefined : window.localStorage);
     window.location.assign("/signin");
   }

@@ -44,14 +44,14 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
     private static string? Clean(string? value, string field)
     {
         var text = TextSanitizer.SingleLine(value);
-        if (text.Length > ReplyDetails.MaxLength) throw ValidationFailedException.For(field, $"Keep this to {ReplyDetails.MaxLength} characters.");
+        if (text.Length > ReplyDetails.MaxLength) throw ValidationFailedException.For(field, $"Keep this to {ReplyDetails.MaxLength} characters. It is now {text.Length}.");
         return text.Length == 0 ? null : text;
     }
 
     /// <summary>The recruiter's email and the stored reply for a position, with the resume to attach as it stands now.</summary>
     public async Task<PositionReplyDto> GetAsync(Guid positionId, CancellationToken ct)
     {
-        var position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         var stored = position.ReplyJson is null ? null : JsonSerializer.Deserialize<StoredReply>(position.ReplyJson, Json);
         var source = await PositionSourceEmail.LoadAsync(db, currentUser.UserId, positionId, ct);
         var (sentState, earlierSends) = await PositionSourceEmail.SentAsync(db, currentUser.UserId, positionId, stored?.CreatedAt, ct);
@@ -69,7 +69,7 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
     public async Task<PositionReplyDto> SetSentAsync(Guid positionId, SetReplySentRequest? request, CancellationToken ct)
     {
         if (request?.Sent is null) throw ValidationFailedException.For("sent", "Say whether you sent it.");
-        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         if (position.ReplyJson is null) throw new StateConflictException("no_reply", "There is no reply for this job yet. Write one first.");
         var now = clock.GetUtcNow().UtcDateTime;
         if (request.Sent == true)
@@ -86,7 +86,7 @@ public sealed class ReplyManager(ICareerStudioDb db, ICurrentUser currentUser, I
     /// <summary>Writes a reply for the position and keeps it (with the recruiter's email, if one was given) in place of any earlier one.</summary>
     public async Task<ReplyDto> WriteAsync(Guid positionId, WriteReplyRequest request, CancellationToken ct)
     {
-        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         var recruiterEmail = TextSanitizer.MultiLine(request.RecruiterEmail).Trim();
         if (recruiterEmail.Length > ReplyAgent.MaxRecruiterEmail)
             throw ValidationFailedException.For("recruiterEmail", $"The email is too long. Paste at most {ReplyAgent.MaxRecruiterEmail:N0} characters: the part with their questions is enough.");

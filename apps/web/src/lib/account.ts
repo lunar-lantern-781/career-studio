@@ -116,8 +116,15 @@ export function safeNext(next: string | null | undefined): string {
   return next;
 }
 
-/** The sign-in page's address, remembering the page the person was on. */
-export function signInUrl(from: string | null): string {
+/**
+ * The sign-in page's address, remembering the page the person was on. `ended` marks a session that ended while the app
+ * was open: the page says so. It carries no account detail, only that flag.
+ */
+export function signInUrl(from: string | null, ended = false): string {
   const next = safeNext(from);
-  return next === "/today" ? "/signin" : `/signin?next=${encodeURIComponent(next)}`;
+  const query = [next === "/today" ? "" : `next=${encodeURIComponent(next)}`, ended ? "ended=1" : ""].filter(Boolean).join("&");
+  return query ? `/signin?${query}` : "/signin";
 }
+
+/** What the sign-in page says to someone sent back because their session ended. Nothing about any account. */
+export const SESSION_ENDED = "Sign in again to carry on where you were. Anything you typed and had not saved may need typing again.";

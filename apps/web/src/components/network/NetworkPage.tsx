@@ -28,10 +28,29 @@ export function NetworkPage() {
   const [jobs, setJobs] = useState<{ id: string; title: string; clientName: string | null }[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // Parts of the page that did not load while the rest did: said out loud, with a way to ask again.
+  const [partial, setPartial] = useState<{ totals: boolean; jobs: boolean }>({ totals: false, jobs: false });
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
 
   const load = useCallback((signal?: AbortSignal) => {
-    api.networkOverview(signal).then((r) => setOverview(r.data)).catch(() => undefined);
+    api
+      .networkOverview(signal)
+      .then((r) => {
+        setOverview(r.data);
+        setPartial((p) => ({ ...p, totals: false }));
+      })
+      .catch(() => {
+        if (!signal?.aborted) setPartial((p) => ({ ...p, totals: true }));
+      });
+    api
+      .listPositions(signal)
+      .then((r) => {
+        setJobs(r.data.items.map((p) => ({ id: p.id, title: p.title, clientName: p.clientName })));
+        setPartial((p) => ({ ...p, jobs: false }));
+      })
+      .catch(() => {
+        if (!signal?.aborted) setPartial((p) => ({ ...p, jobs: true }));
+      });
     return api
       .networkContacts(signal)
       .then((r) => {
@@ -51,10 +70,6 @@ export function NetworkPage() {
     const named = TABS.find((t) => `#${t.id}` === hash);
     if (named) setTab(named.id);
     void load(controller.signal);
-    api
-      .listPositions(controller.signal)
-      .then((r) => setJobs(r.data.items.map((p) => ({ id: p.id, title: p.title, clientName: p.clientName }))))
-      .catch(() => undefined);
     return () => controller.abort();
   }, [load]);
 
@@ -112,6 +127,23 @@ export function NetworkPage() {
           </div>
         </div>
       )}
+      {(partial.totals || partial.jobs) && (
+        <div className="notice warning" role="status" data-testid="network-partial">
+          <div>
+            <strong>{partial.totals && partial.jobs ? "The totals and your jobs could not be loaded." : partial.totals ? "The totals above could not be loaded." : "Your jobs could not be loaded."}</strong>
+            <p>
+              {partial.jobs
+                ? "Your contacts are safe, but you cannot link a contact to a job until your jobs load. Choose Try again."
+                : "Your contacts are safe. Choose Try again to show the totals."}
+            </p>
+          </div>
+          <div className="actions">
+            <button type="button" className="btn btn-sm" onClick={() => void load()}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="tab-panel" role="tabpanel" id="net-panel-contacts" aria-labelledby="net-tab-contacts" hidden={tab !== "contacts"}>
         {contacts === null ? (
@@ -145,7 +177,7 @@ function AllMessages({ contacts, onOpen }: { contacts: SavedContact[]; onOpen: (
     api.outreachMessages(undefined, controller.signal).then((r) => setItems(r.data.items)).catch(() => setItems([]));
     return () => controller.abort();
   }, []);
-  if (items === null) return <p className="muted">Loading…</p>;
+  if (items === null) return <p className="muted is-loading">Loading…</p>;
   if (items.length === 0) return <section className="card"><p className="muted">No messages yet. Open a contact and write one.</p></section>;
   return (
     <section className="card" aria-labelledby="net-all-heading">
@@ -170,7 +202,7 @@ function Reminders({ onOpen, onChange }: { onOpen: (contactId: string) => void; 
   useEffect(() => {
     void load();
   }, []);
-  if (items === null) return <p className="muted">Loading…</p>;
+  if (items === null) return <p className="muted is-loading">Loading…</p>;
   const open = items.filter((r) => !r.doneAt);
   return (
     <section className="card" aria-labelledby="net-reminders-heading">
@@ -182,7 +214,7 @@ function Reminders({ onOpen, onChange }: { onOpen: (contactId: string) => void; 
           {open.map((r) => {
             const late = new Date(r.dueAt).getTime() < Date.now();
             return (
-              <li key={r.id} className={late ? "is-late" : undefined}>
+              <li key={r.id} className={`is-row${late ? " is-late" : ""}`}>
                 <label className="choice">
                   <input type="checkbox" onChange={() => void api.completeReminder(r.id, true).then(load).then(onChange)} />
                   <span>
@@ -190,7 +222,7 @@ function Reminders({ onOpen, onChange }: { onOpen: (contactId: string) => void; 
                     <span className="sr-only"> ({r.contactName}), done</span>
                   </span>
                 </label>
-                <button type="button" className="btn btn-sm btn-quiet" onClick={() => onOpen(r.contactId)}>
+                <button type="button" className="btn btn-sm btn-quiet row-main" onClick={() => onOpen(r.contactId)}>
                   {r.contactName}
                 </button>
                 <span className={late ? "field-msg error" : "hint"}>{late ? `Was due ${dueLabel(r.dueAt)}` : `Due ${dueLabel(r.dueAt)}`}</span>

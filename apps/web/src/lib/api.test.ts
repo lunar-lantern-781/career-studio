@@ -68,6 +68,17 @@ describe("request", () => {
 describe("parseProblem", () => {
   it("never throws on unexpected shapes", () => {
     expect(parseProblem(500, null)).toMatchObject({ status: 500, code: "unexpected_error" });
-    expect(parseProblem(400, "text").message).toBe("Something went wrong. Try again.");
+    expect(parseProblem(400, "text").message).toBe("That could not be understood. Copy anything you typed, then reload the page and try again.");
+    expect(parseProblem(500, null).message).toBe(
+      "Career Studio could not finish that. Wait a minute, then try again. If it keeps happening, copy anything you typed, then reload the page.",
+    );
+  });
+  it("gives a status word with no detail words a person can act on", () => {
+    expect(parseProblem(403, { title: "Forbidden" }).message).toBe("You cannot do that. If you think you should be able to, sign out and sign in again.");
+    expect(parseProblem(404, { title: "Not Found" }).message).toBe("That could not be found. It may have been deleted. Go back and open it again.");
+    expect(parseProblem(405, { title: "Method Not Allowed" }).message).toBe(parseProblem(415, {}).message);
+  });
+  it("keeps the server's own words when it sends them", () => {
+    expect(parseProblem(409, { detail: "That name is taken. Choose another." }).message).toBe("That name is taken. Choose another.");
   });
 });

@@ -28,14 +28,14 @@ public sealed class InterviewPrepManager(
     public async Task<InterviewPrepDto?> GetAsync(Guid positionId, CancellationToken ct)
     {
         var json = await db.Positions.AsNoTracking().Where(p => p.Id == positionId && p.UserId == currentUser.UserId).Select(p => new { p.PrepJson }).FirstOrDefaultAsync(ct)
-            ?? throw new NotFoundException("Position");
+            ?? throw new NotFoundException("That job");
         return json.PrepJson is null ? null : ToDto(JsonSerializer.Deserialize<Stored>(json.PrepJson, Json));
     }
 
     /// <summary>Makes the preparation for a position from the profile as it is now, and keeps it in place of any earlier one.</summary>
     public async Task<InterviewPrepDto> PrepareAsync(Guid positionId, CancellationToken ct)
     {
-        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         var profile = await db.Profiles.AsNoTracking().Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct);
         var skills = (profile?.Skills ?? []).OrderBy(s => s.Position).ToList();
         if (skills.Count == 0)
@@ -98,7 +98,7 @@ public sealed class InterviewPrepManager(
     /// </summary>
     public async Task<InterviewPrepDto> ExplainAsync(Guid positionId, ExplainTopicRequest? request, CancellationToken ct)
     {
-        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         var stored = (position.PrepJson is null ? null : JsonSerializer.Deserialize<Stored>(position.PrepJson, Json))
             ?? throw new StateConflictException("no_preparation", "Prepare for the interview first; then any topic can be explained.");
         var wanted = TextSanitizer.SingleLine(request?.Topic);
@@ -113,7 +113,7 @@ public sealed class InterviewPrepManager(
 
         if (!model.IsConfigured) throw new AiUnavailableException("Detailed explanations are written by the AI agent, which is not set up on this copy.");
         if (await aiBudget.TryUseAsync(ct) is not null)
-            throw new AccountException(429, "ai_limit_reached", "Today's AI allowance is used up, so this cannot be explained just now. It starts again at midnight UTC.");
+            throw new AccountException(429, "ai_limit_reached", $"Today's AI allowance is used up, so this cannot be explained just now. It starts again {Ai.Managers.AiBudget.ResetsIn(clock.GetUtcNow())}.");
 
         var seniority = await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId).Select(p => p.Seniority).FirstOrDefaultAsync(ct);
         PrepTopicDetailDto detail;
@@ -150,14 +150,14 @@ public sealed class InterviewPrepManager(
     /// </summary>
     public async Task<InterviewPrepDto> MoreAsync(Guid positionId, MorePrepRequest? request, CancellationToken ct)
     {
-        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         var stored = (position.PrepJson is null ? null : JsonSerializer.Deserialize<Stored>(position.PrepJson, Json))
             ?? throw new StateConflictException("no_preparation", "Prepare for the interview first; then you can ask for more.");
         var what = request?.What?.Trim().ToLowerInvariant();
         if (what is not (PrepMoreAgent.Questions or PrepMoreAgent.Topics)) throw ValidationFailedException.For("what", "Ask for more questions or more topics.");
         var kind = request!.Kind?.Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(kind)) kind = null;
-        if (kind is not null && (what != PrepMoreAgent.Questions || !InterviewPrepRules.Kinds.Contains(kind))) throw ValidationFailedException.For("kind", "Unknown kind of question.");
+        if (kind is not null && (what != PrepMoreAgent.Questions || !InterviewPrepRules.Kinds.Contains(kind))) throw ValidationFailedException.For("kind", "Choose a kind of question from the list.");
         var prep = stored.Prep;
         var (count, most) = what == PrepMoreAgent.Questions ? (prep.Questions.Count, InterviewPrepRules.MaxTotalQuestions) : (prep.Topics.Count, InterviewPrepRules.MaxTotalTopics);
         if (count >= most) throw ValidationFailedException.For("what", $"This preparation already has {most} {what}, which is as many as it can hold.");
@@ -169,7 +169,7 @@ public sealed class InterviewPrepManager(
 
         if (!model.IsConfigured) throw new AiUnavailableException("More is written by the AI agent, which is not set up on this copy.");
         if (await aiBudget.TryUseAsync(ct) is not null)
-            throw new AccountException(429, "ai_limit_reached", "Today's AI allowance is used up, so no more can be added just now. It starts again at midnight UTC.");
+            throw new AccountException(429, "ai_limit_reached", $"Today's AI allowance is used up, so no more can be added just now. It starts again {Ai.Managers.AiBudget.ResetsIn(clock.GetUtcNow())}.");
         try
         {
             var raw = await PrepMoreAgent.RunAsync(model, what, kind, facts, prep, position.Title, position.ClientName, position.Description, ct);
@@ -211,7 +211,7 @@ public sealed class InterviewPrepManager(
     /// </summary>
     public async Task<InterviewPrepDto> AnswerAsync(Guid positionId, AnswerQuestionRequest? request, CancellationToken ct)
     {
-        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("Position");
+        var position = await db.Positions.FirstOrDefaultAsync(p => p.Id == positionId && p.UserId == currentUser.UserId, ct) ?? throw new NotFoundException("That job");
         var stored = (position.PrepJson is null ? null : JsonSerializer.Deserialize<Stored>(position.PrepJson, Json))
             ?? throw new StateConflictException("no_preparation", "Prepare for the interview first; then any question can be answered.");
         var wanted = TextSanitizer.SingleLine(request?.Question);
@@ -220,7 +220,7 @@ public sealed class InterviewPrepManager(
 
         if (!model.IsConfigured) throw new AiUnavailableException("Full answers are written by the AI agent, which is not set up on this copy.");
         if (await aiBudget.TryUseAsync(ct) is not null)
-            throw new AccountException(429, "ai_limit_reached", "Today's AI allowance is used up, so this cannot be answered just now. It starts again at midnight UTC.");
+            throw new AccountException(429, "ai_limit_reached", $"Today's AI allowance is used up, so this cannot be answered just now. It starts again {Ai.Managers.AiBudget.ResetsIn(clock.GetUtcNow())}.");
 
         var seniority = await db.Profiles.AsNoTracking().Where(p => p.UserId == currentUser.UserId).Select(p => p.Seniority).FirstOrDefaultAsync(ct);
         var topic = stored.Prep.Topics.FirstOrDefault(t => string.Equals(t.Topic, question.Topic, StringComparison.OrdinalIgnoreCase));
@@ -270,7 +270,7 @@ public sealed class InterviewPrepManager(
         if (description.Length == 0 && topic.Length < 2) errors["topic"] = ["Paste a job description, or say the role, skill or topic you are preparing for."];
         if (description.Length is > 0 and < PositionLimits.MinDescription) errors["description"] = [$"That is too short to be a job description. Paste at least {PositionLimits.MinDescription} characters, or leave it empty."];
         if (description.Length > PositionLimits.MaxDescription) errors["description"] = [$"Paste at most {PositionLimits.MaxDescription:N0} characters."];
-        if (topic.Length > MaxTopic) errors["topic"] = [$"Keep this to {MaxTopic} characters."];
+        if (topic.Length > MaxTopic) errors["topic"] = [$"Keep this to {MaxTopic} characters. It is now {topic.Length}."];
         if (errors.Count > 0) throw new ValidationFailedException(errors);
 
         var fromDescription = description.Length > 0;

@@ -107,6 +107,9 @@ Health (unversioned, unauthenticated): `GET /health/live`, `GET /health/ready`.
 | POST | `/profile/import/apply` | `If-Match` required. Adds the reviewed items, or merges them into an existing record (`replaceId`), in one save; never deletes or removes a skill link. Item: `{ replaceId?, key?, item, experienceKey?, fields? }`; on a merge a value already there is kept unless its camelCase field name is in `fields`, blanks are filled, skills are only added. Guests: 403 `account_required` on every record and import endpoint. Returns the profile. |
 | GET | `/roles?search=` | Up to 10 roles whose job titles contain every query word. Fewer than 2 characters returns no items. |
 | GET | `/roles/{code}/skills` | Suggested skills for a role, in-demand technologies first. 404 for an unknown code. |
+| GET | `/institutions?search=` | Universities and colleges (ROR, ADR 0057) for the Education box. `{ "items": [{ "name": "Massachusetts Institute of Technology", "detail": "United States" }] }`: at most 10, best first (exact short name such as "MIT", starts with, every word starts a word, contains; case, accents, dots and hyphens ignored; secondary schools after universities). Fewer than 2 characters returns no items; the query is cut at 100 characters. Signed in only (401). |
+| GET | `/degrees?search=` | The same shape for degrees; `detail` is the short form (`{ "name": "Bachelor of Technology", "detail": "B.Tech." }`). "btech", "b.tech", "b tech" and "bachelor of tech" all find it. |
+| GET | `/fields-of-study?search=` | The same shape for fields of study (`detail` is null): "cs", "comp sci" find Computer Science. |
 
 ```jsonc
 // Profile
@@ -355,6 +358,22 @@ Accounts only (`403 account_required` for a free try).
   (`categories`: any of `linkedin`, `indeed`, `dice`, `monster`, and at most one of `vendor`, `government`, `direct`)
   (plain text; `applyUrl` is http(s) or null). `keywords` (job title) and `skills` are sent to the service as one search and either alone will do. `422` with `errors.keywords` / `skills` / `location` / `posted` / `page`;
   `429 search_limit_reached`; `503 ai_unavailable` when the service cannot be reached and nothing was kept.
+  Also on the answer: `employerJobsOpen` (how many open jobs on employers' own sites fit the search whenever they were posted, words and
+  meaning together, without jobs marked "Not for me"; at most what a page can show), and on an item `foundByMeaning` (true: not found by
+  the words of the title but close in meaning; ADR 0056). Items found by the words come first in every order, `foundByMeaning` ones
+  follow as a group, closest first (never on page 2 and later; at most 4 where the words found 1 to 9, fewer where they found more, none for 30 or more;
+  the closest 3 where the words found nothing). Jobs marked "Not for me" are left out of both.
+  `note?: { code: "search_limit_reached" | "email_unconfirmed" | "ai_unavailable", text: string } | null` (additive; absent or null for old clients to ignore):
+  present when the listings service refused or could not answer and the items are only `foundByMeaning` ones, so the person can be told why there are few
+  (with any exact match the refusal stays unsaid, as before). Never an error status.
+- `GET /job-search/listings/{id}/similar` and `GET /positions/{id}/similar` (ADR 0056) → `{ state, items }`, signed-in accounts only
+  (`403 account_required` for a visitor; listings rate limit, 60 a minute). `state` is `found` (1 to 6 items), `none` (nothing close
+  enough) or `unavailable` (feature off, no key, the month's allowance used, slow or failed; `items` empty). An item:
+  `id` (`cs-...`, opens with the listing page), `title, company, location, remote, postedAt, employmentType, salary`. `{id}` is an employer's
+  job (`cs-...`, answered from stored numbers, no call) or a listing from elsewhere the person opened; or, for positions, one of the person's own
+  (someone else's or unknown: `404 not_found`). A kept job from an email or typed never has its text sent: its title only, or the stored numbers of an
+  employer's job with the same title and employer. One job for each employer and title; never the job itself, one marked "Not for me", a disabled
+  employer's, a closed job or one outside the country.
 
 ## AI allowance (ADR 0024)
 `GET /ai-budget` → `{ limit, used, remaining, resetsAt }` for the caller today (UTC); `limit` and `remaining`

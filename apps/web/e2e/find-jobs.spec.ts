@@ -167,7 +167,8 @@ test.describe("Find jobs", () => {
   test("a job kept from a listing offers its next steps: apply at the posting, update where it stands, or reply to the recruiter", async ({ page, request, context }) => {
     const headers = { "X-CareerStudio-Client": "web" };
     const title = `Next steps ${Date.now().toString(36)}`;
-    await standIn(page, [job("n1", { title }), job("n2", { title: `${title} direct`, fromEmployer: true, applyUrl: "https://careers.example/apply/n2" })]);
+    // The second is plainly older: the list is newest first, and two made in the same moment could come in either order.
+    await standIn(page, [job("n1", { title }), job("n2", { title: `${title} direct`, postedAt: new Date(Date.now() - 5 * 3_600_000).toISOString(), fromEmployer: true, applyUrl: "https://careers.example/apply/n2" })]);
     // The postings are other sites: they are not opened in tests.
     await context.route("https://jobs.example/**", (route) => route.fulfill({ body: "posting" }));
     await context.route("https://careers.example/**", (route) => route.fulfill({ body: "posting" }));
@@ -367,7 +368,7 @@ test.describe("Find jobs", () => {
     await page.getByLabel("Job title", { exact: true }).fill(" ");
     await page.getByLabel(/Skills or keywords/).fill("");
     await page.getByRole("button", { name: "Search" }).click();
-    await expect(page.getByText("Enter a job title or some skills.")).toBeVisible();
+    await expect(page.getByText('Enter a job title or some skills, for example "data analyst" or "SQL".')).toBeVisible();
     await expect(page.getByLabel("Job title", { exact: true })).toBeFocused();
     expect(asked).toHaveLength(1);
 
@@ -399,6 +400,59 @@ test.describe("Find jobs", () => {
     await expect(page.getByRole("search")).toHaveCount(0);
     await expectNoA11yViolations(page);
   });
+  test("a link with ?keywords= searches for that title alone, as text only, cut to the box's limit, and Back from a listing returns to it", async ({ page }) => {
+    const asked: string[] = [];
+    await standIn(page, [job("1")], asked);
+    await page.goto(`${PATH.findJobs}?keywords=${encodeURIComponent("  Site   Manager  ")}`);
+    await expect(page.getByLabel("Job title", { exact: true })).toHaveValue("Site Manager");
+    await expect(page.getByLabel(/Skills or keywords/)).toHaveValue("");
+    // (Sprint 05 security review, L2: an address alone only fills the box. It searches by itself only after "Search for (title)" was pressed in the app.)
+    expect(asked).toHaveLength(0);
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "1 job" })).toBeVisible();
+    expect(asked).toHaveLength(1);
+    expect(new URLSearchParams(asked[0]).get("keywords")).toBe("Site Manager");
+    expect(new URLSearchParams(asked[0]).get("skills")).toBeNull();
+    // Into a listing and back: the same words are searched again.
+    await page.getByRole("link", { name: /Senior Backend Engineer/ }).first().click();
+    await page.waitForURL(/\/jobs\/search\/1$/);
+    await page.goBack();
+    await page.waitForURL(/keywords=/);
+    await expect(page.getByLabel("Job title", { exact: true })).toHaveValue("Site Manager");
+  });
+
+  test("a ?keywords= link that is too long is cut to the box's limit, and markup is shown as plain text and never run", async ({ page }) => {
+    const asked: string[] = [];
+    await standIn(page, [], asked);
+    await page.goto(`${PATH.findJobs}?keywords=${encodeURIComponent("x".repeat(300))}`);
+    await expect(page.getByLabel("Job title", { exact: true })).toHaveValue("x".repeat(120));
+    expect(asked).toHaveLength(0); // an address alone does not search (L2)
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect.poll(() => asked.length).toBe(1);
+    expect(new URLSearchParams(asked[0]).get("keywords")).toBe("x".repeat(120));
+
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await page.goto(`${PATH.findJobs}?keywords=${encodeURIComponent("<img src=x onerror=alert(1)> Planner")}`);
+    await expect(page.getByLabel("Job title", { exact: true })).toHaveValue("<img src=x onerror=alert(1)> Planner");
+    await expect(page.locator("main img[src='x']")).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+  });
+
+  test("a ?keywords= link does not use a search when none is left: the box is filled and nothing is sent until Search is pressed", async ({ page }) => {
+    const asked: string[] = [];
+    await standIn(page, [job("1")], asked);
+    await page.route("**/api/v1/job-search/defaults", (route) =>
+      route.fulfill({ json: { configured: true, keywords: "Backend Engineer", location: "", skillWords: "", searchesLeftToday: 0, skills: 0, jobType: "all" } }),
+    );
+    await page.goto(`${PATH.findJobs}?keywords=Site%20Manager`);
+    await expect(page.getByLabel("Job title", { exact: true })).toHaveValue("Site Manager");
+    await expect(page.getByRole("button", { name: /^Search$/ })).toBeVisible();
+    expect(asked).toEqual([]);
+  });
 });
 
 test.describe("Find jobs without an account", () => {
@@ -414,5 +468,6 @@ test.describe("Find jobs without an account", () => {
     // The full search itself is refused by the server, whatever the page shows.
     expect((await page.request.get("/api/v1/job-search?keywords=Backend%20Engineer")).status()).toBe(403);
   });
+
 
 });

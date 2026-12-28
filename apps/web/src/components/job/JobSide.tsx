@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { relativeDay } from "@/lib/format";
 import type { Position, Tailoring } from "@/lib/jobs";
 
@@ -20,8 +21,8 @@ function rowsFor(position: Position, tailoring: Tailoring | null | undefined, fr
   return rows;
 }
 
-/** The side column beside the tabs on a wide screen: where it stands, in the dates the person knows, and a way to the people. */
-export function JobSide({ position, tailoring, fromEmail, onPeople }: { position: Position; tailoring: Tailoring | null | undefined; fromEmail: string | null; onPeople?: () => void }) {
+/** The side column beside the tabs on a wide screen: where it stands, in the dates the person knows, jobs like this one (Sprint 05, story 4), and a way to the people. */
+export function JobSide({ position, tailoring, fromEmail, onPeople, similar }: { position: Position; tailoring: Tailoring | null | undefined; fromEmail: string | null; onPeople?: () => void; similar?: ReactNode }) {
   const rows = rowsFor(position, tailoring, fromEmail);
   return (
     <aside className="job-side" aria-label="About this job">
@@ -38,13 +39,14 @@ export function JobSide({ position, tailoring, fromEmail, onPeople }: { position
           ))}
         </ol>
       </section>
+      {similar}
       {onPeople && (
-        <section className="card">
+        <section className="card is-row">
           <div className="card-h">
             <h2>People</h2>
           </div>
           <p className="small muted">Who hires for this team: look them up, keep them, write to them after you apply.</p>
-          <button type="button" className="btn btn-sm" onClick={onPeople} data-testid="side-people">
+          <button type="button" className="btn btn-sm row-main" onClick={onPeople} data-testid="side-people">
             Find recruiters
           </button>
         </section>

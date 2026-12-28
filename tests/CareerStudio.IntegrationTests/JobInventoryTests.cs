@@ -33,7 +33,7 @@ public sealed class FakeBoards : IJobBoardReader
         Identities.TryGetValue($"{ats}/{boardId}", out var found) ? Task.FromResult(found) : throw new JobBoardException("There is no board with that name.") { NotFound = true };
 }
 
-public sealed class JobInventoryFactory : JobSearchFactory
+public class JobInventoryFactory : JobSearchFactory
 {
     public FakeBoards Boards { get; } = new();
 

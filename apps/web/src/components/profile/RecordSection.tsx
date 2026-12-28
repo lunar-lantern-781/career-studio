@@ -7,6 +7,8 @@ import { firstProblem, mapServerErrors, removedSkills, skillsOnlyNamedBy, type F
 import { Avatar, type AvatarTone } from "../Avatar";
 import { ConfirmDialog } from "../Dialog";
 import { MoreDetails } from "./fields";
+import { FormErrorNotice } from "../FormErrorNotice";
+import { fixTitle, humanize, type FormIssue } from "@/lib/formErrors";
 
 /** What every record tab needs from the profile page. */
 export interface RecordsContext {
@@ -70,6 +72,14 @@ interface Props<T extends { id: string }, F> {
   /** A second heading level: in a column beside another section the heading is an h3. */
   headingLevel?: 2 | 3;
 }
+
+/** The words for each box of the four record forms. */
+const RECORD_LABELS: Record<string, string> = {
+  employer: "Employer", title: "Job title", start: "Start month", end: "End month", client: "Client", location: "Location", bullets: "Points",
+  skills: "Skills", kind: "Type", repositoryUrl: "Repository link", liveUrl: "Live link", role: "Your role", experienceId: "Related job",
+  description: "Description", institution: "Institution", degree: "Degree", field: "Field of study", graduation: "Graduation month",
+  honors: "Honors", name: "Certification name", issuer: "Issuer", earned: "Earned", expires: "Expires", credentialUrl: "Credential link",
+};
 
 type Mode<F> = { kind: "list" } | { kind: "form"; id: string | null; form: F; initial: string };
 
@@ -159,6 +169,7 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
     setRemoved(null);
     setMode({ kind: "form", id: item.id, form, initial: JSON.stringify(form) });
   };
+  const [attempt, setAttempt] = useState(0);
   const set = (patch: Partial<F>) => {
     setMode((m) => (m.kind === "form" ? { ...m, form: { ...m.form, ...patch } } : m));
     setErrors((e) => {
@@ -172,13 +183,14 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
 
   const showProblems = (found: FieldErrors) => {
     setErrors(found);
-    const field = firstProblem(found, p.fieldOrder);
-    // The details disclosure opens first (through detailsError), then the field is focused.
-    setTimeout(() => {
-      const el = field ? formRef.current?.querySelector<HTMLElement>(`#${CSS.escape(`${uid}-${field}`)}`) : null;
-      el?.focus();
-    }, 30);
+    // The notice at the top of the form takes focus; each of its lines leads to a box (the details disclosure opens for those inside it).
+    setAttempt((n) => n + 1);
   };
+  const toFix = (): FormIssue[] =>
+    [...p.fieldOrder, ...Object.keys(errors).filter((k) => !p.fieldOrder.includes(k))]
+      .filter((k) => errors[k])
+      // A project's box is "Project name", and a key that has no box in this form (a full list) is plain text: there is nothing to go to.
+      .map((k) => ({ id: p.fieldOrder.includes(k) ? `${uid}-${k}` : null, label: (p.section === "projects" && k === "title" ? "Project name" : RECORD_LABELS[k]) ?? humanize(k), message: errors[k]! }));
 
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -187,7 +199,6 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
     setProblem(null);
     if (Object.keys(local).length > 0) {
       showProblems(local);
-      ctx.announce(`Not saved. Fix ${Object.keys(local).length} ${Object.keys(local).length === 1 ? "problem" : "problems"} first.`);
       return;
     }
     setErrors({});
@@ -210,7 +221,6 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
         const mapped = mapServerErrors(err.errors);
         if (Object.keys(mapped.fields).length > 0) {
           showProblems(mapped.fields);
-          ctx.announce("Not saved. Some values were rejected.");
         } else setProblem(err.message);
       } else if (err instanceof NetworkError) {
         setProblem("Not saved. Could not reach the server. Your entry is still here; try again when you are back online.");
@@ -298,18 +308,9 @@ export function RecordSection<T extends { id: string }, F>(p: Props<T, F>) {
             </Heading>
           </div>
 
+          <FormErrorNotice title={fixTitle(`This ${p.noun} is not saved yet.`, count)} issues={toFix()} attempt={attempt} testId={`${p.name}-form-errors`} />
           {p.render({ form: mode.form, set, errors, idp: uid, detailsError, isNew })}
 
-          {count > 0 && (
-            <div className="notice error" role="alert">
-              <div>
-                <strong>
-                  Not saved: {count} {count === 1 ? "problem" : "problems"} to fix.
-                </strong>
-                <p>Each one is marked next to its field.</p>
-              </div>
-            </div>
-          )}
           {conflict === "stale" && (
             <div className="notice error" role="alert" data-testid={`${p.name}-conflict`}>
               <div>

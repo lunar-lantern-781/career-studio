@@ -14,6 +14,8 @@ public sealed record JobListing(
 {
     /// <summary>How many recruiters or hiring contacts the employer named on this job (ADR 0051).</summary>
     public int Contacts { get; init; }
+    /// <summary>True when the job was added because it means something like the search, not because its title has the words (ADR 0056).</summary>
+    public bool ByMeaning { get; init; }
 }
 
 /// <param name="Posted">all, today, 3days, week or month.</param>

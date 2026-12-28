@@ -31,6 +31,9 @@ function HomeSkills({ skills }: { skills: string[] }) {
   );
 }
 
+/** Rows on the start page: enough to choose from, never a page to scroll. The rest are one press away in Jobs. */
+const SHOWN = 6;
+
 /** What today's search already found (it costs nothing to read). Null until known, and when nothing can be shown. */
 export function useLatestJobs() {
   const [latest, setLatest] = useState<JobLatest | null>(null);
@@ -150,6 +153,9 @@ export function HomeNewJobs({ latest, onLatest, leads = [], onLeads, variant, pr
   const listingsOn = Boolean(latest && latest.configured && latest.canSearch);
   if (!latest || (!listingsOn && leads.length === 0)) return null;
   const checked = listingsOn && latest.fetchedAt !== null;
+  // Half the places each for emails and listings; places one of them does not need go to the other.
+  const listings = listingsOn ? latest.items.slice(0, Math.max(SHOWN / 2, SHOWN - leads.length)) : [];
+  const emails = leads.slice(0, SHOWN - listings.length);
   const row = variant === "row";
   // The kind of job the person looks for leads the subtitle ("Full time · Backend engineer"); "All" is no preference and is not said.
   const kindLabel = jobType !== "all" ? JOB_TYPES.find((t) => t.value === jobType)?.label : undefined;
@@ -199,17 +205,18 @@ export function HomeNewJobs({ latest, onLatest, leads = [], onLeads, variant, pr
         )}
         {listingsOn && checked && latest.items.length === 0 && leads.length === 0 && <p className="muted">No new jobs were posted for your role in the past day.</p>}
         {listingsOn && !checked && !busy && leads.length === 0 && <p className="muted">Today's jobs for your role have not been checked yet.</p>}
-        {busy && <p className="muted">Checking…</p>}
+        {busy && <p className="muted is-loading">Checking…</p>}
       </div>
       {leads.length > 0 && (
         <ul className="hm-items" aria-label="New job emails">
-          {leads.map((lead, i) => (
+          {emails.map((lead, i) => (
             <li key={lead.id} className="hm-item is-row">
               <Avatar name={lead.company ?? lead.title} tone={toneOf(lead.company ?? lead.title)} />
               <p className="hm-t">
-                <Link href="/jobs#email" className="row-main">
+                {/* The same as the button: the tile opens the job, not the list it is in. */}
+                <button type="button" className="row-main hm-open" onClick={() => void openLead(lead)} aria-busy={opening === lead.id}>
                   <strong>{lead.title}</strong>
-                </Link>
+                </button>
               </p>
               <p className="hm-d">
                 <span className="hm-tag is-plain">Email · {lead.fromName || lead.fromAddress}</span>
@@ -227,9 +234,9 @@ export function HomeNewJobs({ latest, onLatest, leads = [], onLeads, variant, pr
           ))}
         </ul>
       )}
-      {listingsOn && latest.items.length > 0 && (
+      {listings.length > 0 && (
         <ul className={row ? "hm-jobrow" : "hm-items"} aria-label="New jobs for you">
-          {latest.items.map((job, i) => (
+          {listings.map((job, i) => (
             <li key={job.id} className={`${row ? "hm-jobcard" : "hm-item"} is-row`}>
               <Avatar name={job.company ?? job.title} tone={toneOf(job.company ?? job.title)} />
               <p className="hm-t">
@@ -259,9 +266,14 @@ export function HomeNewJobs({ latest, onLatest, leads = [], onLeads, variant, pr
         </ul>
       )}
       <div className="hm-col-foot">
+        {leads.length > emails.length && (
+          <Link href="/jobs#email" className="link-go">
+            See all {leads.length} from your email
+          </Link>
+        )}
         {checked ? (
           <Link href="/jobs/search" className="link-go">
-            {latest.total > latest.items.length ? `See all ${latest.total} in Search jobs` : "Open Search jobs"}
+            {latest.total > listings.length ? `See all ${latest.total} in Search jobs` : "Open Search jobs"}
           </Link>
         ) : (
           <>

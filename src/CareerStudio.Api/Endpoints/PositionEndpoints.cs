@@ -22,6 +22,11 @@ public static class PositionEndpoints
             .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
         api.MapDelete("/job-search/listings/{id}/dismiss", async (string id, JobSearchManager svc, CancellationToken ct) => Results.Ok(await svc.DismissListingAsync(id, false, ct)))
             .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
+        // Open jobs like this one (ADR 0056): for a listing, and for a job the person keeps. Never an error for "not available": the answer says so.
+        api.MapGet("/job-search/listings/{id}/similar", async (string id, JobSimilarManager svc, CancellationToken ct) => Results.Ok(await svc.ForListingAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
+        api.MapGet("/positions/{id:guid}/similar", async (Guid id, JobSimilarManager svc, CancellationToken ct) => Results.Ok(await svc.ForPositionAsync(id, ct)))
+            .RequireRateLimiting(ProfileEndpoints.ListingRateLimitPolicy);
         api.MapGet("/job-search/dismissed", async (JobSearchManager svc, CancellationToken ct) => Results.Ok(new { items = await svc.DismissedAsync(ct) }));
         // What needs the person and what is new, in numbers (the bar's count and the page agree). endOfDay: where the person's day ends, as an ISO time.
         // The one list of the person's jobs, every source in one query: ?filter=all|search|email|saved|closed&kind=direct|vendor|government&dismissed=true&page=1&pageSize=50.

@@ -62,7 +62,7 @@ public static class ResumeTextReader
         if (text.Length < 40)
             throw new UnreadableFileException(kind == ResumeFileKind.Pdf
                 ? "No text was found in this PDF. If it is a scan, upload the Word version instead."
-                : "No text was found in this document.");
+                : "No text was found in this document. If it is made of images, upload a Word version or a PDF with selectable text.");
         return text;
     }
 
@@ -71,7 +71,7 @@ public static class ResumeTextReader
         CheckDocx(content);
 
         using var doc = WordprocessingDocument.Open(new MemoryStream(content, writable: false), isEditable: false);
-        var main = doc.MainDocumentPart ?? throw new UnreadableFileException("This document has no content.");
+        var main = doc.MainDocumentPart ?? throw new UnreadableFileException("No text was found in this document. If it is made of images, upload a Word version or a PDF with selectable text.");
         var sb = new StringBuilder();
 
         // Names and contact details are often placed in the page header.

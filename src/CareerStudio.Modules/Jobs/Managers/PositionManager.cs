@@ -71,7 +71,7 @@ public sealed class PositionManager(
 
     public async Task<PositionDto> GetAsync(Guid id, CancellationToken ct)
     {
-        var position = await Owned.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         var analysis = await db.PositionAnalyses.AsNoTracking().Where(a => a.PositionId == id)
             .OrderByDescending(a => a.CreatedAt).FirstOrDefaultAsync(ct);
         var baseResume = await BaseResumeAsync(position, ct);
@@ -114,7 +114,7 @@ public sealed class PositionManager(
             if (stage is PositionStages.Applied or PositionStages.Offer or PositionStages.Closed && on > now.AddDays(1))
                 throw ValidationFailedException.For("on", "That cannot be a day that has not come yet. Use the date it happened.");
         }
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         var before = (position.Stage, position.AppliedAt, position.InterviewAt, position.OfferAt, position.ClosedAt);
         position.Stage = stage;
         switch (stage)
@@ -149,7 +149,7 @@ public sealed class PositionManager(
     /// </summary>
     private async Task<PositionDto> ReopenAsync(Guid id, CancellationToken ct)
     {
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         if (position.Stage == PositionStages.Closed)
         {
             position.Stage = position.OfferAt is not null ? PositionStages.Offer
@@ -224,7 +224,7 @@ public sealed class PositionManager(
     {
         // A free try has a small number of jobs: one cannot be deleted to make room for another.
         if (currentUser.IsGuest) throw new AccountException(403, "account_required", "Create an account to manage your jobs: it is free.");
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         var resumeIds = withResumes ? (await ResumeLinksAsync(ct)).Links.Where(l => l.PositionId == id).Select(l => l.ResumeId).Distinct().ToList() : [];
         db.Positions.Remove(position);
         // The opened search result behind a deleted job goes with it: left behind, it would come back in the Jobs list as "opened".
@@ -240,7 +240,7 @@ public sealed class PositionManager(
     /// <summary>Compares the position with the caller's current profile and stores the result as a new analysis.</summary>
     public async Task<JobAnalysisDto> AnalyzeAsync(Guid id, CancellationToken ct)
     {
-        var position = await Owned.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         var profile = await db.Profiles.AsNoTracking().Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct);
         var skills = (profile?.Skills ?? []).OrderBy(s => s.Position).ToList();
         if (skills.Count == 0)
@@ -333,14 +333,14 @@ public sealed class PositionManager(
     /// </summary>
     public async Task<JobAnalysisDto> ConfirmExperienceAsync(Guid id, ConfirmExperienceRequest request, CancellationToken ct)
     {
-        var position = await Owned.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         var latest = await db.PositionAnalyses.AsNoTracking().Where(a => a.PositionId == id).OrderByDescending(a => a.CreatedAt).FirstOrDefaultAsync(ct)
             ?? throw new StateConflictException("not_analysed", "Analyse this position first.");
         var analysis = JsonSerializer.Deserialize<CheckedAnalysis>(latest.ResultJson, Json) ?? throw new InvalidOperationException("Stored analysis is empty.");
 
         var gaps = analysis.Requirements.Where(r => r.Status == JobAnalysisRules.Missing).Select(r => r.Skill).ToHashSet(StringComparer.Ordinal);
         var chosen = (request.Have ?? []).Where(h => h is not null).Select(h => h!).Distinct(StringComparer.Ordinal).ToList();
-        if (chosen.Count == 0) throw ValidationFailedException.For("have", "Tick at least one.");
+        if (chosen.Count == 0) throw ValidationFailedException.For("have", "Tick at least one skill you have, then save.");
         if (!chosen.All(gaps.Contains)) throw ValidationFailedException.For("have", "That is not one of this position's gaps. Analyse again.");
 
         var profile = await db.Profiles.Include(p => p.Skills).FirstOrDefaultAsync(p => p.UserId == currentUser.UserId, ct)
@@ -395,7 +395,7 @@ public sealed class PositionManager(
     /// </param>
     public async Task<ClientBriefDto> ResearchClientAsync(Guid id, CancellationToken ct, bool fresh = false)
     {
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == id, ct) ?? throw new NotFoundException("That job");
         if (string.IsNullOrWhiteSpace(position.ClientName))
             throw new StateConflictException("client_missing", "This position has no company name to research.");
 

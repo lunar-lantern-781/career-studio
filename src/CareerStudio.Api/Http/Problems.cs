@@ -56,13 +56,13 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
 
             case BadHttpRequestException bad:
                 problem.Status = bad.StatusCode is >= 400 and < 500 ? bad.StatusCode : 400;
-                problem.Detail = problem.Status == 413 ? "The request is too large." : "The request could not be read. Check the JSON body and parameters.";
+                problem.Detail = problem.Status == 413 ? "That is too large to send. Shorten the text or choose a smaller file, then try again." : "That could not be understood. Copy anything you typed, then reload the page and try again.";
                 problem.Extensions["code"] = ProblemCodes.ForStatus(problem.Status.Value);
                 break;
 
             case UnauthorizedAccessException:
                 problem.Status = 401;
-                problem.Detail = "Authentication is required.";
+                problem.Detail = "Sign in to continue.";
                 problem.Extensions["code"] = "unauthenticated";
                 break;
 
@@ -73,7 +73,7 @@ public sealed class ProblemExceptionHandler(IProblemDetailsService problems, ILo
                 // Message only — exception data may contain user content and is not logged in full detail elsewhere.
                 logger.LogError(exception, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
                 problem.Status = 500;
-                problem.Detail = "Something went wrong. Try again.";
+                problem.Detail = "Career Studio could not finish that. Wait a minute, then try again. If it keeps happening, copy anything you typed, then reload the page.";
                 problem.Extensions["code"] = "unexpected_error";
                 break;
         }

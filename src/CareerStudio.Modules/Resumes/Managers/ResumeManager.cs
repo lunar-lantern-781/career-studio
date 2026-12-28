@@ -70,23 +70,23 @@ public sealed class ResumeManager(
     public async Task<WithETag<ResumeDto>> GetAsync(Guid id, CancellationToken ct)
     {
         var resume = await Owned.AsNoTracking().Include(r => r.CurrentRevision)
-            .FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("Resume");
+            .FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("That resume");
         return new(ToDto(resume, resume.CurrentRevision!), ETag.From(resume.RowVersion));
     }
 
     /// <summary>One version of a resume the person owns, as it was saved. Versions are never changed.</summary>
     public async Task<RevisionContentDto> GetRevisionAsync(Guid id, Guid revisionId, CancellationToken ct)
     {
-        if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("Resume");
+        if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("That resume");
         var revision = await db.ResumeRevisions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == revisionId && v.ResumeId == id, ct)
-            ?? throw new NotFoundException("Revision");
+            ?? throw new NotFoundException("That version");
         return new RevisionContentDto(revision.Id, revision.RevisionNo, DateTime.SpecifyKind(revision.CreatedAt, DateTimeKind.Utc),
             ContentJson.DeserializeContent(revision.ContentJson), ContentJson.DeserializeDesign(revision.DesignJson));
     }
 
     public async Task<IReadOnlyList<RevisionDto>> ListRevisionsAsync(Guid id, CancellationToken ct)
     {
-        if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("Resume");
+        if (!await Owned.AnyAsync(r => r.Id == id, ct)) throw new NotFoundException("That resume");
         return await db.ResumeRevisions.AsNoTracking()
             .Where(v => v.ResumeId == id)
             .OrderByDescending(v => v.RevisionNo)
@@ -112,7 +112,7 @@ public sealed class ResumeManager(
             ? request.Design?.TemplateId is { Length: > 0 } fromDesign ? fromDesign : TemplateCatalog.DefaultKey
             : request.TemplateKey.Trim();
         var template = await templates.FindLatestAsync(templateKey, ct)
-            ?? throw ValidationFailedException.For("templateKey", "Unknown template.");
+            ?? throw ValidationFailedException.For("templateKey", "That template is no longer available. Choose another from the list.");
 
         var content = request.Content ?? ContentFactory.Blank();
         var design = request.Design ?? template.Defaults;
@@ -127,7 +127,7 @@ public sealed class ResumeManager(
         {
             // Lost a race with a concurrent request carrying the same key (e.g. a double click).
             db.ChangeTracker.Clear();
-            return await FindByIdempotencyKeyAsync(idempotencyKey, ct) ?? throw new StateConflictException("invalid_state", "The resume could not be created. Try again.");
+            return await FindByIdempotencyKeyAsync(idempotencyKey, ct) ?? throw new StateConflictException("invalid_state", "The resume could not be created just now. Wait a minute, then try again.");
         }
     }
 
@@ -135,7 +135,7 @@ public sealed class ResumeManager(
     {
         var expected = RequireIfMatch(ifMatch);
         var resume = await Owned.Include(r => r.CurrentRevision).FirstOrDefaultAsync(r => r.Id == id, ct)
-            ?? throw new NotFoundException("Resume");
+            ?? throw new NotFoundException("That resume");
 
         if (!resume.RowVersion.AsSpan().SequenceEqual(expected)) throw new StaleETagException();
         if (resume.Status == ResumeStatus.Archived)
@@ -190,7 +190,7 @@ public sealed class ResumeManager(
     {
         var expected = RequireIfMatch(ifMatch);
         var resume = await Owned.Include(r => r.CurrentRevision).FirstOrDefaultAsync(r => r.Id == id, ct)
-            ?? throw new NotFoundException("Resume");
+            ?? throw new NotFoundException("That resume");
         if (!resume.RowVersion.AsSpan().SequenceEqual(expected)) throw new StaleETagException();
 
         if (request.Name is not null) resume.Name = ValidateName(request.Name);
@@ -204,14 +204,14 @@ public sealed class ResumeManager(
     public async Task<WithETag<ResumeDto>> DuplicateAsync(Guid id, DuplicateResumeRequest? request, CancellationToken ct)
     {
         var source = await Owned.AsNoTracking().Include(r => r.CurrentRevision).FirstOrDefaultAsync(r => r.Id == id, ct)
-            ?? throw new NotFoundException("Resume");
+            ?? throw new NotFoundException("That resume");
 
         var revision = source.CurrentRevision!;
         if (request?.RevisionId is { } revisionId && revisionId != revision.Id)
         {
             revision = await db.ResumeRevisions.AsNoTracking()
                 .FirstOrDefaultAsync(v => v.Id == revisionId && v.ResumeId == source.Id, ct)
-                ?? throw new NotFoundException("Revision");
+                ?? throw new NotFoundException("That version");
         }
 
         var name = ValidateName(request?.Name ?? CopyName(source.Name));
@@ -239,7 +239,7 @@ public sealed class ResumeManager(
     /// </param>
     public async Task DeleteAsync(Guid id, CancellationToken ct, bool evenIfActive = false)
     {
-        var resume = await Owned.FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("Resume");
+        var resume = await Owned.FirstOrDefaultAsync(r => r.Id == id, ct) ?? throw new NotFoundException("That resume");
         if (resume.Status != ResumeStatus.Archived && !evenIfActive)
             throw new StateConflictException("not_archived", "Archive this resume before deleting it permanently.");
 
@@ -268,7 +268,7 @@ public sealed class ResumeManager(
     private async Task<ResumeSummaryDto> SetStatusAsync(Guid id, string status, CancellationToken ct)
     {
         var resume = await Owned.Include(r => r.CurrentRevision).FirstOrDefaultAsync(r => r.Id == id, ct)
-            ?? throw new NotFoundException("Resume");
+            ?? throw new NotFoundException("That resume");
 
         if (resume.Status != status)
         {
@@ -292,11 +292,11 @@ public sealed class ResumeManager(
 
         if (errors.IsValid && !allowRetiredTemplate
             && !await templates.ExistsAsync(normalizedDesign.TemplateId, normalizedDesign.TemplateVersion, ct))
-            errors.Add("design.templateId", "Unknown template.");
+            errors.Add("design.templateId", "That template is no longer available. Choose another from the list.");
 
         var contentJson = ContentJson.Serialize(normalizedContent);
         if (System.Text.Encoding.UTF8.GetByteCount(contentJson) > ContentLimits.MaxContentBytes)
-            errors.Add("content", "The resume is too large to save.");
+            errors.Add("content", "This resume is too long to save. Shorten the longest sections or remove an old role, then save again.");
 
         if (!errors.IsValid) throw new ValidationFailedException(errors.ToDictionary());
 

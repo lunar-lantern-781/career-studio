@@ -8,6 +8,9 @@ import { ApiError, api, describeError } from "@/lib/api";
 import { checkResumeFile } from "@/lib/profile";
 import { AuthForm } from "./AuthForm";
 import { AppShell } from "./AppShell";
+import { useSession } from "./Session";
+import { AuthPanel, SentTick, WithIcon } from "./AuthPanel";
+import { useAuthSent } from "./AuthFrame";
 
 const RESUME = { maxBytes: 5 * 1024 * 1024, accepted: [".docx", ".pdf"] };
 type Field = "firstName" | "lastName" | "email" | "location" | "resume";
@@ -20,7 +23,10 @@ const ORDER: Field[] = ["firstName", "lastName", "email", "location", "resume"];
  * password. Where it cannot, they choose the password here.
  */
 export function SignUp() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // The answer the page already has (asked once for the whole app) is used at once, so that opening this screen from another one shows the form
+  // in the same moment, and the card can slide in; the answer is asked again below for the redirect and in case it has changed.
+  const known = useSession();
+  const [session, setSession] = useState<Session | null | undefined>(known && !hasAccount(known) ? known : undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -40,7 +46,9 @@ export function SignUp() {
     return (
       <AppShell>
       <div className="auth-page">
-        <p className="hint">Loading…</p>
+        <AuthPanel>
+          <p className="hint is-loading">Loading…</p>
+        </AuthPanel>
       </div>
     </AppShell>
     );
@@ -61,6 +69,8 @@ function SignUpByEmail() {
   useEffect(() => {
     if (sentTo) doneRef.current?.focus();
   }, [sentTo]);
+  // The link is sent: the sun rises.
+  useAuthSent(sentTo !== null);
 
   const problemOf = (name: Field): string | null =>
     name === "firstName"
@@ -125,6 +135,7 @@ function SignUpByEmail() {
       <label htmlFor={`signup-${name}`}>
         {label} {options.optional && <span className="optional">(optional)</span>}
       </label>
+      <WithIcon icon={name === "email" ? "mail" : undefined}>
       <input
         ref={(el) => {
           refs.current[name] = el;
@@ -147,6 +158,7 @@ function SignUpByEmail() {
         }}
         onBlur={() => values[name] && setErrors((er) => ({ ...er, [name]: problemOf(name) ?? undefined }))}
       />
+      </WithIcon>
       {options.hint && !errors[name] && (
         <span id={`signup-${name}-hint`} className="hint">
           {options.hint}
@@ -164,13 +176,16 @@ function SignUpByEmail() {
     return (
       <AppShell>
       <div className="auth-page">
-        <div className="auth-card card">
+        <AuthPanel>
           <h1 ref={doneRef} tabIndex={-1}>
             Check your email
           </h1>
-          <p>
-            We sent a link to <strong>{sentTo}</strong>. Open it to choose a password and finish creating your account.
-          </p>
+          <div className="auth-done">
+            <SentTick />
+            <p>
+              We sent a link to <strong>{sentTo}</strong>. Open it to choose a password and finish creating your account.
+            </p>
+          </div>
           <p className="muted">
             The link works for 3 days. Until you open it no account is made; if you never do, what you entered{resume ? " and your resume are" : " is"} deleted.
           </p>
@@ -185,7 +200,7 @@ function SignUpByEmail() {
           <p className="save-status" role="status">
             {resent}
           </p>
-        </div>
+        </AuthPanel>
       </div>
     </AppShell>
     );
@@ -193,8 +208,8 @@ function SignUpByEmail() {
   return (
     <AppShell>
       <div className="auth-page">
-      <div className="auth-card card signup-card">
-        <h1>Create your account</h1>
+      <AuthPanel className="signup-card">
+        <h1 tabIndex={-1}>Create your account</h1>
         <p className="muted">
           Tell us who you are and we will email you a link. Your account is made, and these details saved, only when you open that link and choose a
           password.
@@ -248,9 +263,12 @@ function SignUpByEmail() {
           </button>
         </form>
         <p className="auth-switch">
-          Already have an account? <Link href="/signin">Sign in</Link>
+          Already have an account?{" "}
+          <Link href="/signin" transitionTypes={["auth-back"]}>
+            Sign in
+          </Link>
         </p>
-      </div>
+      </AuthPanel>
     </div>
     </AppShell>
   );

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api, describeError } from "@/lib/api";
 import { relativeDay } from "@/lib/format";
 import { GMAIL_DRAFTS_URL, checkedAgo, leadPlace, leadSender, preparingLabel, type JobLead, type MailStatus } from "@/lib/mail";
+import { problemOf } from "@/lib/formErrors";
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: MailStatus; leads: JobLead[] };
 
@@ -52,7 +53,7 @@ export function JobEmails({ onNewCount }: { onNewCount?: (count: number) => void
     try {
       await work();
     } catch (e) {
-      setProblem(e instanceof ApiError && e.status === 422 ? (Object.values(e.errors).flat()[0] ?? e.message) : describeError(e));
+      setProblem(problemOf(e));
     } finally {
       setBusy(null);
     }

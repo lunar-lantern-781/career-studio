@@ -49,7 +49,7 @@ public static partial class ContentValidator
 
             if (!SectionTypes.All.TryGetValue(section.Type, out var def))
             {
-                errors.Add($"{sp}.type", $"Unknown section type '{Truncate(section.Type)}'.");
+                errors.Add($"{sp}.type", "This resume could not be read as saved. Copy anything you typed, then reload the page and try again. If it still fails, restore an earlier version from Versions.");
                 continue;
             }
 
@@ -81,7 +81,7 @@ public static partial class ContentValidator
                     if (SectionTypes.MonthFields.Contains(key))
                     {
                         if (!YearMonth.TryParse(value, out _))
-                            errors.Add(fp, "Use a month in YYYY-MM format.");
+                            errors.Add(fp, "Use a month like 2024-03.");
                     }
                     else if (key == SectionTypes.Fields.EmploymentEntryId)
                     {
@@ -115,9 +115,9 @@ public static partial class ContentValidator
         return errors;
     }
 
-    private static void CheckLength(ValidationErrors errors, string path, string value, int max)
+    internal static void CheckLength(ValidationErrors errors, string path, string value, int max)
     {
-        if (value.Length > max) errors.Add(path, $"Must be {max} characters or fewer.");
+        if (value.Length > max) errors.Add(path, $"Must be {max} characters or fewer. It is now {value.Length}.");
     }
 
     private static string Truncate(string? value) =>

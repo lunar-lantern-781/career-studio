@@ -46,6 +46,9 @@ services:
       JobSearch__ApiKey: ${JOBSEARCH_API_KEY:-}
       # Whether Find jobs shows the jobs read from employers' own boards (ADR 0048). Off unless set to true.
       JobInventory__Enabled: ${JOB_INVENTORY:-false}
+      # Search by meaning and "Jobs like this one" (ADR 0056): job titles and public postings go to OpenAI, at most $1 a month (capped in code).
+      # JOB_SEMANTIC=false in .env switches it off; searches then match words only.
+      JobSemantic__Enabled: ${JOB_SEMANTIC:-true}
       CodeRunner__ApiKey: ${CODERUNNER_API_KEY:-}
       CodeRunner__MainUrl: ${CODERUNNER_MAIN_URL:-}
       CodeRunner__ExtraUrl: ${CODERUNNER_EXTRA_URL:-}

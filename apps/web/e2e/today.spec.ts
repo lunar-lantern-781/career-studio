@@ -102,6 +102,25 @@ test.describe("Today", () => {
     await expectNoA11yViolations(page);
   });
 
+  test("New for you shows six at most, shared by emails and listings; the rest are one press away", async ({ page }) => {
+    const leads = Array.from({ length: 9 }, (_, i) => lead(i + 1));
+    const listings = Array.from({ length: 5 }, (_, i) => listing(`l${i + 1}`, `Backend Engineer ${i + 1}`));
+    await ready(page, { jobs: [job(3, "applied")], leads, listings, today: todayBody(0, 5, 9) });
+    await page.goto(PATH.today);
+    const fresh = page.getByRole("region", { name: "New for you" });
+    const emails = fresh.getByRole("list", { name: "New job emails" }).getByRole("listitem");
+    const found = fresh.getByRole("list", { name: "New jobs for you" }).getByRole("listitem");
+    await expect(emails).toHaveCount(3);
+    await expect(found).toHaveCount(3);
+    await expect(fresh.getByRole("link", { name: "See all 5 in Search jobs" })).toHaveAttribute("href", PATH.findJobs);
+    await expect(fresh.getByRole("link", { name: "See all 9 from your email" })).toHaveAttribute("href", "/jobs#email");
+    // One set aside: the next takes its place.
+    await fresh.getByRole("button", { name: "Not for me: Backend Engineer 1", exact: true }).click();
+    await expect(found).toHaveCount(3);
+    await expect(found.nth(2)).toContainText("Backend Engineer 4");
+    await expectNoA11yViolations(page);
+  });
+
   test("an email job opens its job page in one click (it is saved the moment it is acted on)", async ({ page }) => {
     const calls = await ready(page, { jobs: [job(3, "applied")], leads: [lead(1)], today: todayBody(0, 0, 1) });
     await page.goto(PATH.today);

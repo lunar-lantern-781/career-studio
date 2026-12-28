@@ -57,6 +57,8 @@ export default defineConfig({
         // Jobs read from employers' boards are off here, whatever the development settings say: nothing in these
         // tests may depend on what a real board happened to list.
         JobInventory__Enabled: "false",
+        // Finding jobs by meaning sends text to OpenAI: never from browser tests, whatever the development settings say.
+        JobSemantic__Enabled: "false",
         CodeRunner__ApiKey: "",
         // Nor send real email.
         ZeptoMail__ApiKey: "",

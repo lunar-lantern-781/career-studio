@@ -73,8 +73,17 @@ public static class ProfileEndpoints
         api.MapGet("/roles", (string? search, RoleCatalog roles) =>
             Results.Ok(new { items = roles.Search(search) }));
 
+        // Suggestions while typing in Profile > Education (ADR 0057). Reference data, in memory; the typed text is never
+        // logged or sent anywhere, and the same global rate limit as /roles applies.
+        api.MapGet("/institutions", (string? search, EducationCatalog education) =>
+            Results.Ok(new { items = education.Institutions.Search(search) }));
+        api.MapGet("/degrees", (string? search, EducationCatalog education) =>
+            Results.Ok(new { items = education.Degrees.Search(search) }));
+        api.MapGet("/fields-of-study", (string? search, EducationCatalog education) =>
+            Results.Ok(new { items = education.FieldsOfStudy.Search(search) }));
+
         api.MapGet("/roles/{code}/skills", (string code, RoleCatalog roles) =>
-            Results.Ok(roles.SkillsFor(code) ?? throw new NotFoundException("Role")));
+            Results.Ok(roles.SkillsFor(code) ?? throw new NotFoundException("That role")));
 
         // POST because the list of names can be long; it reads only and changes nothing.
         api.MapPost("/skills/related", (RelatedSkillsRequest body, RelatedSkills related) =>

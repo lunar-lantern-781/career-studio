@@ -3,6 +3,9 @@ import { expectNoA11yViolations } from "./helpers";
 import { PATH } from "./routes";
 
 test.describe("Your allowances", () => {
+  // A fixed place on the clock: midnight UTC is 6:00 PM in Chicago in winter and 7:00 PM in summer.
+  test.use({ timezoneId: "America/Chicago" });
+
   test("shows what the existing endpoints report and says when the limits reset", async ({ page }) => {
     await page.route("**/api/v1/job-search/defaults", (route) =>
       route.fulfill({ json: { configured: true, keywords: null, skillWords: null, location: null, searchesLeftToday: 12, skills: 0, limit: 15 } }));
@@ -13,7 +16,7 @@ test.describe("Your allowances", () => {
     await expect(card.getByTestId("allowance-searches")).toHaveText("Job searches: 3 of 15 used today");
     await expect(card.getByTestId("allowance-ai")).toHaveText(/^AI runs: \d+ of \d+ used today$/);
     await expect(card.getByTestId("allowance-network")).toHaveText("Network messages: 2 of 30 used this month");
-    await expect(card).toContainText("Limits reset at midnight UTC");
+    await expect(card).toContainText(/Daily limits start again at [67]:00 PM your time\. The monthly one starts again at the start of each month\./);
     await expectNoA11yViolations(page);
   });
 

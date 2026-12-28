@@ -4,8 +4,10 @@ import { useRef, useState, type FormEvent } from "react";
 import { ACCOUNT_LIMITS, confirmProblem, newPasswordProblem } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { clearAllDrafts } from "@/lib/editor/draft";
+import { clearTabMemory } from "@/lib/jobSearch";
 import { Dialog } from "./Dialog";
 import { signOutAndLeave, useSession } from "./Session";
+import { problemOf } from "@/lib/formErrors";
 
 /** The account in use: its email address, a way to change the password, sign out, and deleting the account for good. */
 export function AccountSettings() {
@@ -40,9 +42,10 @@ export function AccountSettings() {
     try {
       await api.deleteAccount(deletePassword);
       clearAllDrafts(window.localStorage);
+      clearTabMemory();
       window.location.assign("/today");
     } catch (err) {
-      setDeleteProblem(err instanceof ApiError && err.status === 422 ? (Object.values(err.errors).flat()[0] ?? err.message) : describeError(err));
+      setDeleteProblem(problemOf(err));
       setDeleteBusy(false);
       deleteRef.current?.focus();
     }

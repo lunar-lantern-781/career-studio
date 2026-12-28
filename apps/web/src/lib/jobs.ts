@@ -1,4 +1,5 @@
 // Positions (jobs being considered) and their analysis. Pure helpers; mirrors docs/contracts/api-v1.md.
+import { CHECK_THIS, issueText, toIssues } from "./formErrors";
 
 export interface AnalysisSummary {
   matchScore: number;
@@ -326,6 +327,15 @@ export function parseKeywords(text: string): string[] {
   return result;
 }
 
+/** The words for each field of the new job form, as the person sees them. */
+export const POSITION_LABELS: Record<keyof PositionForm, string> = {
+  title: "Job title",
+  clientName: "Company",
+  description: "Job description",
+  keywords: "Keywords",
+  notes: "Notes",
+};
+
 export type PositionErrors = Partial<Record<keyof PositionForm, string>>;
 
 export function validatePosition(form: PositionForm): PositionErrors {
@@ -336,15 +346,16 @@ export function validatePosition(form: PositionForm): PositionErrors {
   else if (title.length > POSITION_LIMITS.maxTitle) errors.title = `Job title must be ${POSITION_LIMITS.maxTitle} characters or fewer.`;
   if (form.clientName.trim().length > POSITION_LIMITS.maxClient)
     errors.clientName = `Company name must be ${POSITION_LIMITS.maxClient} characters or fewer.`;
-  if (description.length < POSITION_LIMITS.minDescription) errors.description = "Paste the job description (at least a few sentences).";
+  if (description.length < POSITION_LIMITS.minDescription)
+    errors.description = `Paste the job description: at least ${POSITION_LIMITS.minDescription} characters, about three sentences. It has ${description.length} now.`;
   else if (description.length > POSITION_LIMITS.maxDescription)
-    errors.description = `The job description must be ${POSITION_LIMITS.maxDescription.toLocaleString("en-US")} characters or fewer.`;
+    errors.description = `The job description must be ${POSITION_LIMITS.maxDescription.toLocaleString("en-US")} characters or fewer. It has ${description.length.toLocaleString("en-US")} now.`;
   const keywords = parseKeywords(form.keywords);
   if (keywords.length > POSITION_LIMITS.maxKeywords) errors.keywords = `Give at most ${POSITION_LIMITS.maxKeywords} keywords.`;
   else if (keywords.some((k) => k.length > POSITION_LIMITS.maxKeyword))
     errors.keywords = `Each keyword must be ${POSITION_LIMITS.maxKeyword} characters or fewer.`;
   if (form.notes.trim().length > POSITION_LIMITS.maxNotes)
-    errors.notes = `Notes must be ${POSITION_LIMITS.maxNotes.toLocaleString("en-US")} characters or fewer.`;
+    errors.notes = `Notes must be ${POSITION_LIMITS.maxNotes.toLocaleString("en-US")} characters or fewer. They have ${form.notes.trim().length.toLocaleString("en-US")} now.`;
   return errors;
 }
 
@@ -356,16 +367,19 @@ export const toCreateBody = (form: PositionForm) => ({
   notes: form.notes.trim() || null,
 });
 
-/** Server field errors (keyed like the request body) onto the form's fields; anything else is returned as general messages. */
+/**
+ * Server field errors (keyed like the request body) onto the form's fields; any other field is returned as a line that names it
+ * ("Resume file: ..."), and a key only the server knows (an internal one) is not shown at all.
+ */
 export function mapPositionErrors(server: Record<string, string[]>): { errors: PositionErrors; other: string[] } {
   const errors: PositionErrors = {};
-  const other: string[] = [];
+  const rest: Record<string, string[]> = {};
   for (const [path, messages] of Object.entries(server)) {
-    const message = messages[0] ?? "Invalid value.";
+    const message = messages[0] ?? CHECK_THIS;
     if (path === "title" || path === "clientName" || path === "description" || path === "keywords" || path === "notes") errors[path] = message;
-    else other.push(message);
+    else rest[path] = messages;
   }
-  return { errors, other };
+  return { errors, other: toIssues(rest).map(issueText) };
 }
 
 /** Requirements split for display: what the profile covers and what it does not, required ones first in each. */

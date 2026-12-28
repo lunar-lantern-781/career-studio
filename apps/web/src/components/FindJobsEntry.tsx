@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hasAccount } from "@/lib/account";
 import { AppShell } from "./AppShell";
+import { PageWaiting } from "./PageLoading";
 import { FindJobs } from "./FindJobs";
 import { JobsPreview } from "./JobsPreview";
 import { PrepPreview } from "./PrepPreview";
@@ -34,8 +35,8 @@ export function FindJobsEntry() {
     if (window.location.hash === "#prepare") setTab("prep");
   }, []);
 
-  if (!session) return <AppShell>{null}</AppShell>;
-  if (session.mode !== "accounts" || hasAccount(session)) return <FindJobs />;
+  if (!session) return <AppShell><PageWaiting label="Loading job search" /></AppShell>;
+  if (session.mode !== "accounts" || hasAccount(session)) return <AppShell><FindJobs framed /></AppShell>;
 
   const choose = (next: Tab, focus = false) => {
     setTab(next);

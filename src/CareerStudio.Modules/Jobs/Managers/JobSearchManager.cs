@@ -134,10 +134,10 @@ public sealed class JobSearchManager(
         var when = string.IsNullOrWhiteSpace(posted) ? "all" : posted.Trim().ToLowerInvariant();
         var number = page ?? 1;
         var errors = new Dictionary<string, string[]>();
-        if (what.Length < 2) errors["keywords"] = ["Enter a job title or some skills."];
-        if (title.Length > MaxKeywords) errors["keywords"] = [$"Keep this to {MaxKeywords} characters."];
-        if (extra.Length > MaxSkills) errors["skills"] = [$"Keep this to {MaxSkills} characters."];
-        if (where is { Length: > MaxLocation }) errors["location"] = [$"Keep this to {MaxLocation} characters."];
+        if (what.Length < 2) errors["keywords"] = ["Enter a job title or some skills, for example \"data analyst\" or \"SQL\"."];
+        if (title.Length > MaxKeywords) errors["keywords"] = [$"Keep this to {MaxKeywords} characters. It is now {title.Length}."];
+        if (extra.Length > MaxSkills) errors["skills"] = [$"Keep this to {MaxSkills} characters. It is now {extra.Length}."];
+        if (where is { Length: > MaxLocation }) errors["location"] = [$"Keep this to {MaxLocation} characters. It is now {where!.Length}."];
         if (!PostedChoices.Contains(when)) errors["posted"] = ["Choose when the job was posted from the list."];
         if (number is < 1 or > MaxPage) errors["page"] = [$"Choose a page from 1 to {MaxPage}."];
         if (errors.Count > 0) throw new ValidationFailedException(errors);
@@ -146,7 +146,7 @@ public sealed class JobSearchManager(
         // Jobs read from employers' own boards come first and cost nothing to show (ADR 0048). They are on the
         // first page only, and are still shown when the listings service is not set up, has no searches left
         // or does not answer: only when there are none does the person hear about that.
-        var (direct, open) = number == 1 ? await inventory.FindAsync(title, where, remote, when, ct, kind) : ([], 0);
+        var (direct, open) = number == 1 ? await inventory.FindAsync(title, where, remote, when, ct, kind, byMeaning: true) : ([], 0);
         if (direct.Count == 0)
         {
             // With employers' boards being read there is a search, whether or not a listings service is set up; and
@@ -170,12 +170,16 @@ public sealed class JobSearchManager(
         catch (AppException e) when (e is AiUnavailableException || e.Code is "search_limit_reached" or "email_unconfirmed")
         {
             found = new JobSearchDto(true, [], true, null, await LeftTodayAsync(ct), number, false, skills.Count);
+            // Only exact matches let the refusal go unsaid. With only similar roles to show, the person is told, beside them, why there are so few.
+            if (!direct.Any(j => !j.ByMeaning)) found = found with { Note = new SearchNote(e.Code, e.Message) };
         }
         // A job the employer lists itself is shown once, from the employer: the same employer and title, written
         // plainly ("Contoso, Inc." is "Contoso"; "Sr." is "Senior"), whatever the listing service calls them.
         static string Same(string title, string? company) => BusinessObjects.JobKeys.Loose(company, title);
         var theirs = direct.Select(j => Same(j.Title, j.Company)).ToHashSet(StringComparer.Ordinal);
-        return found with { Configured = true, EmployerJobsOpen = open, Items = [.. Rank(direct, skills), .. found.Items.Where(j => !theirs.Contains(Same(j.Title, j.Company)))] };
+        // Exact matches always come first, whatever the person's skills; jobs found by meaning follow as a group of their own, the closest first (as they were given).
+        var similar = direct.Where(j => j.ByMeaning).ToList();
+        return found with { Configured = true, EmployerJobsOpen = open, Items = [.. Rank(direct.Where(j => !j.ByMeaning).ToList(), skills), .. found.Items.Where(j => !theirs.Contains(Same(j.Title, j.Company))), .. Rank(similar, skills, reorder: false)] };
     }
 
     private async Task<JobSearchDto> FromServiceAsync(string what, string? where, bool remote, string when, int number, IReadOnlyList<Skill> skills, CancellationToken ct, string? kind = null)
@@ -267,9 +271,9 @@ public sealed class JobSearchManager(
         var what = Clean(keywords, int.MaxValue) ?? "";
         var where = Clean(location, int.MaxValue);
         var errors = new Dictionary<string, string[]>();
-        if (what.Length < 2) errors["keywords"] = ["Enter a job title or a skill."];
-        if (what.Length > MaxKeywords) errors["keywords"] = [$"Keep this to {MaxKeywords} characters."];
-        if (where is { Length: > MaxLocation }) errors["location"] = [$"Keep this to {MaxLocation} characters."];
+        if (what.Length < 2) errors["keywords"] = ["Enter a job title or some skills, for example \"data analyst\" or \"SQL\"."];
+        if (what.Length > MaxKeywords) errors["keywords"] = [$"Keep this to {MaxKeywords} characters. It is now {what.Length}."];
+        if (where is { Length: > MaxLocation }) errors["location"] = [$"Keep this to {MaxLocation} characters. It is now {where!.Length}."];
         if (errors.Count > 0) throw new ValidationFailedException(errors);
         if (!provider.IsConfigured) return new JobSearchPreviewDto(false, [], 0, false, 0);
 
@@ -334,9 +338,9 @@ public sealed class JobSearchManager(
         var what = Clean(keywords, MaxKeywords) ?? "";
         var where = Clean(location, MaxLocation);
         var wanted = (id ?? "").Trim();
-        if (what.Length < 2 || wanted.Length is 0 or > 300) throw new NotFoundException("Listing");
+        if (what.Length < 2 || wanted.Length is 0 or > 300) throw new NotFoundException("That listing");
         var kept = await db.Set<JobSearchResult>().AsNoTracking().FirstOrDefaultAsync(r => r.QueryKey == Key(what, where, false, "week", 1), ct);
-        var job = (kept is null ? [] : Shown(ReadKept(kept.ResultsJson))).FirstOrDefault(j => j.Id == wanted) ?? throw new NotFoundException("Listing");
+        var job = (kept is null ? [] : Shown(ReadKept(kept.ResultsJson))).FirstOrDefault(j => j.Id == wanted) ?? throw new NotFoundException("That listing");
 
         var limit = Math.Max(0, _options.VisitorOpens);
         var left = limit;
@@ -469,7 +473,7 @@ public sealed class JobSearchManager(
     /// Each listing with the profile skills it names, the best fit first: a top strength counts twice; listings that fit
     /// as many stay in the order the service gave. A skill counts when the listing names it or another name for it.
     /// </summary>
-    private IReadOnlyList<JobListingDto> Rank(IReadOnlyList<JobListing> listings, IReadOnlyList<Skill> skills)
+    private IReadOnlyList<JobListingDto> Rank(IReadOnlyList<JobListing> listings, IReadOnlyList<Skill> skills, bool reorder = true)
     {
         if (skills.Count == 0) return listings.Select(j => ToDto(j, [], 0)).ToList();
         return listings.Select(j =>
@@ -480,12 +484,12 @@ public sealed class JobSearchManager(
             var matched = skills.Where(s => named.Contains(related.Canonical(s.Name)) || KeywordMatch.ContainsPhrase(text, s.Name))
                 .DistinctBy(s => related.Canonical(s.Name), StringComparer.Ordinal).ToList();
             return ToDto(j, matched.Select(s => s.Name).ToList(), matched.Count(s => s.Top));
-        }).OrderByDescending(j => j.MatchedSkills.Count + j.MatchedTopStrengths).ToList();
+        }).OrderByDescending(j => reorder ? j.MatchedSkills.Count + j.MatchedTopStrengths : 0).ToList();
     }
 
     private static JobListingDto ToDto(JobListing j, IReadOnlyList<string> matched, int top) =>
         new(j.Id, j.Title, j.Company, j.Location, j.Remote, j.PostedAt is { } at ? Utc(at) : null, j.Source, j.ApplyUrl, j.Description, j.EmploymentType, j.Salary, matched, top,
-            j.Sources ?? (j.Source is null ? [] : [j.Source]), j.Direct ? [.. JobCategories.For(j), JobCategories.Employer] : JobCategories.For(j), j.Direct) { Contacts = j.Contacts };
+            j.Sources ?? (j.Source is null ? [] : [j.Source]), j.Direct ? [.. JobCategories.For(j), JobCategories.Employer] : JobCategories.For(j), j.Direct) { Contacts = j.Contacts, FoundByMeaning = j.ByMeaning };
 
     // ---- Listings opened and listings dismissed (flow v2) ----
 
@@ -569,7 +573,7 @@ public sealed class JobSearchManager(
         var key = ListingKey(id);
         var snapshot = await MySnapshots.FirstOrDefaultAsync(s => s.ListingId == key, ct);
         var live = await FindLiveAsync(key, ct, haveSnapshot: snapshot is not null);
-        if (live is null && snapshot is null) throw new NotFoundException("Listing");
+        if (live is null && snapshot is null) throw new NotFoundException("That listing");
         if (live is not null) snapshot = await StoreSnapshotAsync(snapshot, key, live, ct);
         else snapshot!.LastOpenedAt = Now;
         try { await db.SaveChangesAsync(ct); }
@@ -584,7 +588,7 @@ public sealed class JobSearchManager(
 
     private async Task<ListingViewDto> ViewAsync(JobListingSnapshot snapshot, JobListing? live, CancellationToken ct)
     {
-        var listing = live ?? JsonSerializer.Deserialize<JobListing>(snapshot.ListingJson, Json) ?? throw new NotFoundException("Listing");
+        var listing = live ?? JsonSerializer.Deserialize<JobListing>(snapshot.ListingJson, Json) ?? throw new NotFoundException("That listing");
         // A job that has since been deleted no longer holds the listing.
         if (snapshot.PositionId is { } kept && !await db.Positions.AnyAsync(p => p.Id == kept && p.UserId == currentUser.UserId, ct))
         {
@@ -603,7 +607,7 @@ public sealed class JobSearchManager(
         var snapshot = await MySnapshots.FirstOrDefaultAsync(s => s.ListingId == key, ct);
         if (snapshot is null)
         {
-            var live = await FindLiveAsync(key, ct) ?? throw new NotFoundException("Listing");
+            var live = await FindLiveAsync(key, ct) ?? throw new NotFoundException("That listing");
             snapshot = await StoreSnapshotAsync(null, key, live, ct);
         }
         if (snapshot.PositionId is { } kept && await db.Positions.AnyAsync(p => p.Id == kept && p.UserId == currentUser.UserId, ct))

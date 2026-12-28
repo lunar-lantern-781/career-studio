@@ -5,6 +5,7 @@ import { useState } from "react";
 import { hasAccount, keptFor } from "@/lib/account";
 import { ApiError, api, describeError } from "@/lib/api";
 import { AppShell } from "./AppShell";
+import { PageWaiting } from "./PageLoading";
 import { HomePage } from "./HomePage";
 import { HeroProof } from "./HeroProof";
 import { Icon } from "./icons";
@@ -38,8 +39,12 @@ import { Says } from "./Says";
 /** The start page: the usual one for an account, and an introduction with a free try for everyone else. */
 export function HomeEntry() {
   const session = useSession();
-  if (!session) return <AppShell>{null}</AppShell>;
-  return hasAccount(session) || session.mode === "local" ? <HomePage /> : <Landing />;
+  // One frame for all three, so the bar at the top is not rebuilt when it becomes known who is there.
+  return (
+    <AppShell>
+      {!session ? <PageWaiting label="Loading Today" shape="columns" /> : hasAccount(session) || session.mode === "local" ? <HomePage /> : <Landing />}
+    </AppShell>
+  );
 }
 
 function Landing() {
@@ -67,8 +72,7 @@ function Landing() {
   };
 
   return (
-    <AppShell>
-      <div className="landing">
+    <div className="landing">
         <section className="dh-hero landing-hero" aria-labelledby="landing-heading">
           <div className="dh-hero-text">
           <h1 id="landing-heading">
@@ -318,7 +322,6 @@ function Landing() {
             </div>
           </div>
         </section>
-      </div>
-    </AppShell>
+    </div>
   );
 }

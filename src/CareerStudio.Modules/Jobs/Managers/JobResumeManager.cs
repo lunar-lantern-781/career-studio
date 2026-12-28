@@ -29,7 +29,7 @@ public sealed class JobResumeManager(
 
     public async Task<PositionDto> UploadAsync(Guid positionId, byte[] content, string? fileName, CancellationToken ct)
     {
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         // A file that is already kept with one of this person's resumes has been read before: what was read then is
         // used again, so the same resume uploaded for another job costs no AI call.
         var known = await AlreadyReadAsync(content, ct);
@@ -72,7 +72,7 @@ public sealed class JobResumeManager(
     /// <summary>Goes back to the profile's base resume. The uploaded resume stays in the library.</summary>
     public async Task<PositionDto> ClearAsync(Guid positionId, CancellationToken ct)
     {
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         await SetAsync(position, null, ct);
         return await positions.GetAsync(position.Id, ct);
     }
@@ -81,7 +81,7 @@ public sealed class JobResumeManager(
     public async Task<PositionDto> SetPageTargetAsync(Guid positionId, int? pages, CancellationToken ct)
     {
         if (pages is < 1 or > Exports.BusinessObjects.PageFit.MaxPages) throw ValidationFailedException.For("pages", "Choose 1, 2 or 3 pages.");
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         position.PageTarget = pages;
         await SetAsync(position, position.BaseResumeId, ct);
         return await positions.GetAsync(position.Id, ct);
@@ -91,7 +91,7 @@ public sealed class JobResumeManager(
     public async Task<PositionDto> SetExperiencesAsync(Guid positionId, SetExperiencesRequest request, CancellationToken ct)
     {
         var experiences = BusinessObjects.JobExperiences.Validate(request.Experiences);
-        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("Position");
+        var position = await Owned.FirstOrDefaultAsync(p => p.Id == positionId, ct) ?? throw new NotFoundException("That job");
         position.ExtraExperienceJson = BusinessObjects.JobExperiences.Write(experiences);
         position.ExperienceChangedAt = clock.GetUtcNow().UtcDateTime;
         await SetAsync(position, position.BaseResumeId, ct);

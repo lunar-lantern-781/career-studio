@@ -53,7 +53,7 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
         var normalized = ProfileRules.Normalize(request);
         var errors = ProfileRules.Validate(normalized);
         if (normalized.RoleCode is not null && !roles.Contains(normalized.RoleCode))
-            errors.Add("roleCode", "Unknown role.");
+            errors.Add("roleCode", "That role is not in the list. Choose one from the list.");
         (ProfileLinksDto Clean, ValidationErrors Errors)? links = request.Links is null ? null : ProfileRecordRules.Links(request.Links);
         if (links is { } l) errors.Merge(l.Errors);
         var jobType = request.JobType?.Trim().ToLowerInvariant();
@@ -109,7 +109,7 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
         catch (DbUpdateConcurrencyException) { throw new StaleETagException(StaleMessage); }
 
         db.ChangeTracker.Clear();
-        return await ToResultAsync(await FindAsync(ct) ?? throw new NotFoundException("Profile"), ct);
+        return await ToResultAsync(await FindAsync(ct) ?? throw new NotFoundException("Your profile"), ct);
     }
 
     /// <summary>The caller's own profile with its skills (tracked), made empty first if there is none.</summary>
@@ -132,7 +132,7 @@ public sealed class ProfileManager(ICareerStudioDb db, ICurrentUser currentUser,
         {
             // Two first reads raced; the unique index on UserId let only one through.
             db.ChangeTracker.Clear();
-            return await FindAsync(ct) ?? throw new StateConflictException("invalid_state", "The profile could not be created. Try again.");
+            return await FindAsync(ct) ?? throw new StateConflictException("invalid_state", "The profile could not be created just now. Wait a minute, then try again.");
         }
     }
 

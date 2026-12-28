@@ -135,7 +135,7 @@ public static class AuthEndpoints
         auth.MapPost("/forgot-password", async (ForgotPasswordRequest body, AccountManager svc, CancellationToken ct) =>
         {
             RequireAccounts(accounts);
-            if (!svc.CanSendEmail) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio, so a password cannot be reset here.");
+            if (!svc.CanSendEmail) throw new AccountException(503, "email_unavailable", "Email cannot be sent from this copy of Career Studio, so this cannot finish. Ask whoever runs it to set up email.");
             await svc.ForgotPasswordAsync(body.Email, ct);
             return Results.NoContent();
         }).AllowAnonymous().RequireRateLimiting(RateLimitPolicy);

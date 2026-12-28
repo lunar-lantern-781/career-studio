@@ -97,7 +97,7 @@ public static class ProfileRules
                 errors.Add(path, $"{label} must be {ProfileLimits.MaxPersonText} characters or fewer.");
         }
         if (request.Seniority is not null && !Seniorities.All.Contains(request.Seniority))
-            errors.Add("seniority", "Unknown seniority.");
+            errors.Add("seniority", "Choose a seniority level from the list.");
 
         var skills = request.Skills ?? [];
         if (skills.Count > ProfileLimits.MaxSkills)
@@ -118,9 +118,9 @@ public static class ProfileRules
 
             if (s.Group is { Length: > ProfileLimits.MaxSkillGroup })
                 errors.Add($"{path}.group", $"Group must be {ProfileLimits.MaxSkillGroup} characters or fewer.");
-            if (!SkillKinds.All.Contains(s.Kind)) errors.Add($"{path}.kind", "Unknown skill kind.");
-            if (!SkillLevels.All.Contains(s.Level)) errors.Add($"{path}.level", "Unknown skill level.");
-            if (!SkillSources.All.Contains(s.Source)) errors.Add($"{path}.source", "Unknown skill source.");
+            if (!SkillKinds.All.Contains(s.Kind)) errors.Add($"{path}.kind", "Choose a kind of skill from the list.");
+            if (!SkillLevels.All.Contains(s.Level)) errors.Add($"{path}.level", "Choose a skill level from the list.");
+            if (!SkillSources.All.Contains(s.Source)) errors.Add($"{path}.source", "Choose where the skill comes from, from the list.");
             if (s.Years is < 0 or > ProfileLimits.MaxYears)
                 errors.Add($"{path}.years", $"Years must be between 0 and {ProfileLimits.MaxYears}.");
         }

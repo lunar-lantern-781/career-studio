@@ -32,7 +32,7 @@
   height: 64px;
   font-size: 22px;
 }
-.avatar.tone-peach { background: var(--peach); color: var(--peach-ink); }
+.avatar.tone-peach { background: var(--tag); color: var(--tag-ink); }
 .avatar.tone-mint { background: var(--mint); color: var(--mint-ink); }
 .avatar.tone-sky { background: var(--sky); color: var(--sky-ink); }
 .avatar.tone-butter { background: var(--butter); color: var(--butter-ink); }
@@ -179,10 +179,6 @@
 .find-facts {
   color: var(--text-2);
   font-size: var(--t-sm);
-  position: relative;
-  z-index: 1;
-  width: fit-content;
-  user-select: text;
 }
 .find-facts .co-name {
   font-weight: 650;
@@ -395,7 +391,7 @@
 }
 .input.stage-select.is-saved { background-color: var(--sky); color: var(--sky-ink); border-color: var(--sky-line); }
 .input.stage-select.is-applied,
-.input.stage-select.is-interviewing { background-color: var(--peach); color: var(--peach-ink); border-color: var(--peach-line); }
+.input.stage-select.is-interviewing { background-color: var(--tag); color: var(--tag-ink); border-color: var(--tag-line); }
 .input.stage-select.is-offer { background-color: var(--mint); color: var(--mint-ink); border-color: var(--mint-line); }
 .input.stage-select.is-closed { background-color: var(--surface-2); color: var(--text-2); border-color: var(--line-strong); }
 
@@ -650,8 +646,8 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
   font-weight: 700;
 }
 .req-list .badge.must {
-  background: var(--peach);
-  color: var(--peach-ink);
+  background: var(--tag);
+  color: var(--tag-ink);
 }
 .skill-label {
   border: 0;
@@ -787,7 +783,7 @@ html[data-mode="dark"] .jobs-panel .tailor-actions {
 /* A badge for where a contact stands keeps the same meaning as its tile. */
 .net-stage.is-saved { background: var(--sky); color: var(--sky-ink); }
 .net-stage.is-contacted { background: var(--butter); color: var(--butter-ink); }
-.net-stage.is-replied { background: var(--peach); color: var(--peach-ink); }
+.net-stage.is-replied { background: var(--tag); color: var(--tag-ink); }
 .net-stage.is-meeting { background: var(--mint); color: var(--mint-ink); }
 .net-row[aria-current="true"] .net-stage.is-saved,
 .net-row[aria-current="true"] .net-stage.is-contacted,
@@ -1542,4 +1538,28 @@ section.card[aria-labelledby="analysis-heading"] {
     display: none;
   }
 }
+}
+
+/* Error notice at the top of a form (Sprint 05, story 7): what is not saved, then each thing to fix as a link to its box. */
+@layer screens {
+  .notice.form-errors ul {
+    margin: var(--s-2) 0 0;
+    padding-left: var(--s-5);
+    display: grid;
+    gap: var(--s-1);
+  }
+  .notice.form-errors a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .notice.form-errors {
+    /* Focus brings it into view below the sticky bar, not under it. */
+    scroll-margin-top: 96px;
+  }
+  .notice.form-errors:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }

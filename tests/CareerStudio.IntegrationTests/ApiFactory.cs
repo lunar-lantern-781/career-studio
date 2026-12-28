@@ -33,6 +33,12 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Stands in for the real mail sender in every test host: records what would have been sent, and reaches nothing.</summary>
     public FakeMailSender MailSender { get; } = new();
 
+    /// <summary>
+    /// Stands in for OpenAI's embeddings in every test host, so no test can reach it. Finding jobs by meaning is off in
+    /// every host unless a test switches it on, and then nothing fills in the background: a test asks for a round.
+    /// </summary>
+    public FakeJobEmbedder Embedder { get; } = new();
+
     /// <summary>False for the tests of real sign-in, which must not have the header shortcut available.</summary>
     protected virtual bool HeaderSignIn => true;
 
@@ -60,10 +66,16 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("JobInventory:Schedule", "false");
         // Old send records are removed when a test asks, not on the clock.
         builder.UseSetting("Mail:CleanupSchedule", "false");
+        builder.UseSetting("JobSemantic:Enabled", "false");
+        builder.UseSetting("JobSemantic:Schedule", "false");
         builder.UseSetting("JobInventory:RetryBaseMilliseconds", "0");
         builder.UseSetting("JobInventory:HostGapMilliseconds", "0");
         foreach (var (k, v) in ExtraSettings) builder.UseSetting(k, v);
-        builder.ConfigureTestServices(services => services.AddSingleton<CareerStudio.Modules.Inbox.ExternalServices.IMailSender>(MailSender));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<CareerStudio.Modules.Inbox.ExternalServices.IMailSender>(MailSender);
+            services.AddSingleton<CareerStudio.Modules.Jobs.ExternalServices.IJobEmbedder>(Embedder);
+        });
         if (HeaderSignIn) builder.ConfigureTestServices(services =>
         {
             services.AddAuthentication(TestAuthHandler.SchemeName)

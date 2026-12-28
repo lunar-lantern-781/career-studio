@@ -43,6 +43,8 @@ import {
   type SkillKind,
   type SkillLevel,
 } from "@/lib/profile";
+import { FormErrorNotice } from "./FormErrorNotice";
+import { fixTitle, type FormIssue } from "@/lib/formErrors";
 import Link from "next/link";
 import { AppShell } from "./AppShell";
 import { ConfirmDialog } from "./Dialog";
@@ -91,6 +93,8 @@ export function ProfileEditor() {
   const [mode, setMode] = useState<"view" | "edit">("edit");
   // A new profile starts on the resume, which can fill in everything else at once.
   const [part, setPart] = useState<Part>("about");
+  // Goes up each time Save finds something to fix: the notice at the end of the page takes focus.
+  const [attempt, setAttempt] = useState(0);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [related, setRelated] = useState<RelatedSkill[]>([]);
   const [baseResume, setBaseResume] = useState<BaseResume | null>(null);
@@ -403,14 +407,23 @@ export function ProfileEditor() {
     switchMode("view");
   };
 
-  // The first field with a problem may be on another tab: that tab is opened, then the field is focused.
-  const revealFirstProblem = () =>
-    setTimeout(() => {
-      const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
-      const panel = field?.closest('[role="tabpanel"]')?.id.replace("profile-panel-", "");
-      if (panel && PARTS.some((p) => p.id === panel)) setPart(panel as Part);
-      requestAnimationFrame(() => field?.focus());
-    }, 0);
+  // What is to fix, each line a link to its box, on whichever tab holds it.
+  const toFix = (): FormIssue[] => {
+    const lines: FormIssue[] = [];
+    for (const { field, label } of PERSON_FIELDS)
+      if (errors[field]) lines.push({ id: `about-${field}`, label, message: errors[field]!, reveal: () => setPart("about") });
+    for (const l of LINK_FIELDS)
+      if (errors.links[l.field]) lines.push({ id: `link-${l.field}`, label: l.label, message: errors.links[l.field]!, reveal: () => setPart("about") });
+    if (errors.targetRole) lines.push({ id: "target-role", label: "Job title", message: errors.targetRole, reveal: () => setPart("role") });
+    for (const s of draft?.skills ?? []) {
+      const row = errors.skills[s.key];
+      const name = s.name.trim() || "new skill";
+      if (row?.name) lines.push({ id: `${s.key}-name`, label: `Skill ${name}`, message: row.name, reveal: () => setPart("skills") });
+      if (row?.years) lines.push({ id: `${s.key}-years`, label: `Years with ${name}`, message: row.years, reveal: () => setPart("skills") });
+    }
+    return lines;
+  };
+  const revealFirstProblem = () => setAttempt((n) => n + 1);
   const showSuggestions = () => {
     setSkillsView("suggest");
     setPart("skills");
@@ -429,7 +442,6 @@ export function ProfileEditor() {
     setErrors(local);
     setFormMessages([]);
     if (local.count > 0) {
-      setAnnouncement(`Not saved. Fix ${local.count} ${local.count === 1 ? "problem" : "problems"} first.`);
       revealFirstProblem();
       return;
     }
@@ -457,7 +469,6 @@ export function ProfileEditor() {
         setErrors(mapped.errors);
         setFormMessages(mapped.other.length > 0 || mapped.errors.count > 0 ? mapped.other : [e.message]);
         if (mapped.errors.count > 0) revealFirstProblem();
-        setAnnouncement("Not saved. Some values were rejected.");
       } else {
         setFormMessages([`Not saved. ${describeError(e)}`]);
         setAnnouncement(`Not saved. ${describeError(e)}`);
@@ -699,6 +710,10 @@ export function ProfileEditor() {
       )}
 
       <div ref={formRef} className="profile">
+        {/* At the top of the form, above the tabs, whichever tab the problem is on. */}
+        {errors.count > 0 && (
+          <FormErrorNotice title={fixTitle("Your profile is not saved yet.", toFix().length)} issues={toFix()} attempt={attempt} testId="profile-form-errors" />
+        )}
         <Tabs
           label="Parts of your profile"
           tabs={PARTS.map((p) => ({ id: p.id, label: p.label, note: p.id === "skills" ? draft.skills.length : undefined }))}
@@ -879,7 +894,6 @@ export function ProfileEditor() {
                         aria-selected={i === activeRole}
                         // Keep focus in the input so choosing with the mouse does not close the list first.
                         onMouseDown={(e) => e.preventDefault()}
-                        onMouseEnter={() => setActiveRole(i)}
                         onClick={() => chooseRole(m)}
                       >
                         <strong>
@@ -1073,6 +1087,7 @@ export function ProfileEditor() {
                       <div className="field">
                         <input
                           className="input"
+                          id={`${s.key}-name`}
                           aria-label={`Name of ${label}`}
                           value={s.name}
                           maxLength={LIMITS.maxSkillName}
@@ -1104,6 +1119,7 @@ export function ProfileEditor() {
                         <input
                           className="input"
                           inputMode="numeric"
+                          id={`${s.key}-years`}
                           aria-label={`Years of experience with ${label}`}
                           value={s.years}
                           maxLength={3}
@@ -1219,7 +1235,7 @@ export function ProfileEditor() {
               </fieldset>
             )}
 
-            {draft.roleCode && suggestions.kind === "loading" && <p className="hint">Loading suggestions for the role…</p>}
+            {draft.roleCode && suggestions.kind === "loading" && <p className="hint is-loading">Loading suggestions for the role…</p>}
             {draft.roleCode && suggestions.kind === "error" && (
               <div className="notice error" role="alert">
                 <div>
@@ -1350,16 +1366,6 @@ export function ProfileEditor() {
                   <button type="button" className="btn btn-sm" onClick={() => setReloadToken((n) => n + 1)}>
                     Reload profile
                   </button>
-                </div>
-              </div>
-            )}
-            {errors.count > 0 && (
-              <div className="notice error" role="alert">
-                <div>
-                  <strong>
-                    Not saved: {errors.count} {errors.count === 1 ? "problem" : "problems"} to fix.
-                  </strong>
-                  <p>Each one is marked next to its field.</p>
                 </div>
               </div>
             )}

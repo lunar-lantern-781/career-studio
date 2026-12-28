@@ -16,7 +16,8 @@ import type { Portfolio, PortfolioContent } from "./portfolio";
 import type { PositionReply, Reply, ReplyDetails } from "./reply";
 import type { SourceFile } from "./download";
 import { signInUrl, type Session } from "./account";
-import type { JobLatest, JobSearch, JobSearchDefaults, JobType } from "./jobSearch";
+import type { Suggestion } from "./suggest";
+import type { JobLatest, JobSearch, JobSearchDefaults, JobType, SimilarJobs } from "./jobSearch";
 import type { JobLead, MailStatus } from "./mail";
 import type { ReplySendPreview, ReplySendResult } from "./replySend";
 import type { JobFilter, JobList, KindOfJob, PrepareStatus } from "./jobsList";
@@ -79,7 +80,7 @@ export class ApiError extends Error {
 
 /** The request never produced a usable response (offline, server down, proxy error). */
 export class NetworkError extends Error {
-  constructor(message = "Could not reach the server.") {
+  constructor(message = "Could not reach the server. Check your internet connection, then try again.") {
     super(message);
     this.name = "NetworkError";
   }
@@ -104,11 +105,35 @@ interface RequestOptions {
 
 const BASE = "/api/v1";
 
+/**
+ * Whether this page was open while a person was signed in. Only then is a 401 "you were signed out"; for someone who was never
+ * signed in (an old link, a new browser) it is just the way to the sign-in page.
+ */
+let wasSignedIn = false;
+
+/** The words for a failure the server gave no words for, or whose words are for a developer. Nothing here blames the person. */
+export const COULD_NOT_FINISH =
+  "Career Studio could not finish that. Wait a minute, then try again. If it keeps happening, copy anything you typed, then reload the page.";
+/** The proxy answered for the API, which is not running or not answering. */
+export const NOT_ANSWERING = "Career Studio is not answering right now. Wait a minute, then try again.";
+
+/** What a status says when the body has no wording of its own (the framework sends only a title such as "Forbidden"). */
+export function messageForStatus(status: number): string {
+  if (status === 401) return "Sign in to continue.";
+  if (status === 403) return "You cannot do that. If you think you should be able to, sign out and sign in again.";
+  if (status === 404) return "That could not be found. It may have been deleted. Go back and open it again.";
+  if (status === 405 || status === 415) return "That could not be done. Copy anything you typed, then reload the page and try again.";
+  if (status === 400) return "That could not be understood. Copy anything you typed, then reload the page and try again.";
+  if (status === 413) return "That is too large to send. Shorten the text or choose a smaller file, then try again.";
+  if (status === 422) return "Some details need a fix. Check what you entered, then try again.";
+  if (status === 429) return "You are doing that too often. Wait a minute, then try again.";
+  return COULD_NOT_FINISH;
+}
+
 export function parseProblem(status: number, body: unknown): ApiError {
   const p = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   const code = typeof p.code === "string" ? p.code : "unexpected_error";
-  const message =
-    typeof p.detail === "string" ? p.detail : typeof p.title === "string" ? p.title : "Something went wrong. Try again.";
+  const message = typeof p.detail === "string" && p.detail.trim() ? p.detail : messageForStatus(status);
   const errors = (p.errors && typeof p.errors === "object" ? p.errors : {}) as Record<string, string[]>;
   const issues = Array.isArray(p.issues) ? (p.issues as Issue[]) : [];
   return new ApiError(status, code, message, errors, issues, typeof p.traceId === "string" ? p.traceId : undefined);
@@ -141,11 +166,11 @@ export async function request<T>(method: string, path: string, options: RequestO
 
   if (!response.ok) {
     // A gateway error without a problem body means the API itself is unreachable behind the proxy.
-    if (!isJson && response.status >= 500) throw new NetworkError("The server is unavailable.");
+    if (!isJson && response.status >= 500) throw new NetworkError(NOT_ANSWERING);
     const body: unknown = isJson ? await response.json().catch(() => null) : null;
     // The session ended (signed out elsewhere, password changed, or it expired): go and sign in, then come back.
     if (response.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
-      window.location.assign(signInUrl(window.location.pathname + window.location.search + window.location.hash));
+      window.location.assign(signInUrl(window.location.pathname + window.location.search + window.location.hash, wasSignedIn));
     }
     const problem = parseProblem(response.status, body);
     const wait = Number(response.headers.get("retry-after"));
@@ -154,6 +179,7 @@ export async function request<T>(method: string, path: string, options: RequestO
   }
 
   const data = response.status === 204 || !isJson ? (undefined as T) : ((await response.json()) as T);
+  if (path === "/auth/session" && (data as { signedIn?: boolean } | undefined)?.signedIn === true) wasSignedIn = true;
   return { data, etag: response.headers.get("etag"), status: response.status };
 }
 
@@ -326,6 +352,10 @@ export const api = {
   /** `query` is built by searchQuery. An identical search within a few hours is answered from what was kept. */
   searchJobs(query: string, signal?: AbortSignal) {
     return request<JobSearch>("GET", `/job-search?${query}`, { signal });
+  },
+  /** Open jobs like a listing (by its id) or like a job the person keeps. Never an error for "not available": the answer's state says so. */
+  getSimilarJobs(kind: "listing" | "position", id: string, signal?: AbortSignal) {
+    return request<SimilarJobs>("GET", kind === "listing" ? `/job-search/listings/${encodeURIComponent(id)}/similar` : `/positions/${encodeURIComponent(id)}/similar`, { signal });
   },
   getAiBudget(signal?: AbortSignal) {
     return request<AiBudget>("GET", "/ai-budget", { signal });
@@ -651,6 +681,16 @@ export const api = {
   searchRoles(search: string, signal?: AbortSignal) {
     return request<{ items: RoleMatch[] }>("GET", `/roles?search=${encodeURIComponent(search)}`, { signal });
   },
+  /** Suggestions while typing in Profile > Education (ADR 0057). The typed text goes to our own server only. */
+  searchInstitutions(search: string, signal?: AbortSignal) {
+    return request<{ items: Suggestion[] }>("GET", `/institutions?search=${encodeURIComponent(search)}`, { signal });
+  },
+  searchDegrees(search: string, signal?: AbortSignal) {
+    return request<{ items: Suggestion[] }>("GET", `/degrees?search=${encodeURIComponent(search)}`, { signal });
+  },
+  searchFieldsOfStudy(search: string, signal?: AbortSignal) {
+    return request<{ items: Suggestion[] }>("GET", `/fields-of-study?search=${encodeURIComponent(search)}`, { signal });
+  },
   getRoleSkills(code: string, signal?: AbortSignal) {
     return request<RoleSkills>("GET", `/roles/${encodeURIComponent(code)}/skills`, { signal });
   },
@@ -893,5 +933,5 @@ export const SLOW_DOWN = "Too many at once. Try again in a minute.";
 
 export function describeError(e: unknown): string {
   if (e instanceof ApiError || e instanceof NetworkError) return e.message;
-  return "Something went wrong. Try again.";
+  return COULD_NOT_FINISH;
 }

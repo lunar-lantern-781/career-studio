@@ -1,5 +1,5 @@
 // Downloading a resume as a file. The server makes the file on request; nothing is stored.
-import { NetworkError, parseProblem } from "./api";
+import { NOT_ANSWERING, NetworkError, parseProblem } from "./api";
 
 export type DownloadFormat = "docx" | "pdf";
 
@@ -39,7 +39,7 @@ export async function fetchSourceFile(resumeId: string): Promise<Blob> {
   }
   if (!response.ok) {
     const isJson = (response.headers.get("content-type") ?? "").includes("json");
-    if (!isJson && response.status >= 500) throw new NetworkError("The server is unavailable.");
+    if (!isJson && response.status >= 500) throw new NetworkError(NOT_ANSWERING);
     throw parseProblem(response.status, isJson ? await response.json().catch(() => null) : null);
   }
   return response.blob();
@@ -119,7 +119,7 @@ export async function downloadResume(resumeId: string, format: DownloadFormat): 
   }
   if (!response.ok) {
     const isJson = (response.headers.get("content-type") ?? "").includes("json");
-    if (!isJson && response.status >= 500) throw new NetworkError("The server is unavailable.");
+    if (!isJson && response.status >= 500) throw new NetworkError(NOT_ANSWERING);
     throw parseProblem(response.status, isJson ? await response.json().catch(() => null) : null);
   }
 

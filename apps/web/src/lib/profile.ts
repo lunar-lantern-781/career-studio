@@ -1,4 +1,5 @@
 import type { ResumeContent } from "./types";
+import { CHECK_THIS } from "./formErrors";
 import { validateLinks } from "./profileRecords";
 
 // Pure profile-editing logic (no React, no network) so it can be unit-tested directly.
@@ -475,7 +476,7 @@ export function applyServerErrors(draft: ProfileDraft, server: Record<string, st
   const errors: DraftErrors = { skills: {}, links: {}, count: 0 };
   const other: string[] = [];
   for (const [path, messages] of Object.entries(server)) {
-    const message = messages[0] ?? "Invalid value.";
+    const message = messages[0] ?? CHECK_THIS;
     const match = /^skills\[(\d+)\]\.(name|years)$/.exec(path);
     const skill = match ? draft.skills[Number(match[1])] : undefined;
     if (match && skill) {

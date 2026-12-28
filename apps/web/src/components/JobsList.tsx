@@ -11,6 +11,7 @@ import {
   PAGE_CHOICES,
   POSITION_LIMITS,
   mapPositionErrors,
+  POSITION_LABELS,
   pageChoiceLabel,
   stepState,
   tailorSteps,
@@ -42,6 +43,8 @@ import { Tabs } from "./Tabs";
 import { JobExperiences } from "./JobExperiences";
 import { useSession } from "./Session";
 import { Says } from "./Says";
+import { FormErrorNotice } from "./FormErrorNotice";
+import { fixTitle, NOTHING_TO_FIX, type FormIssue } from "@/lib/formErrors";
 
 const AI_NOTE = "Analysis is done by the AI agent. The job description and your skills are sent to OpenAI; your name and your own current company are not. The job's company name is sent.";
 const BASIC_NOTE = "Analysis uses basic reading on this computer: it compares the skills named in the description with your profile. Nothing is sent anywhere.";
@@ -63,6 +66,8 @@ export function JobsList() {
   const [form, setForm] = useState<PositionForm>(EMPTY);
   const [errors, setErrors] = useState<PositionErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Goes up each time Save finds something to fix: the notice at the top of the form takes focus.
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState("");
   // The steps of the run in progress and the one being done, shown in place of the form while it works.
@@ -221,7 +226,16 @@ export function JobsList() {
     setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
-  const focusFirstError = () => queueMicrotask(() => formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+  const focusFirstError = () => setAttempt((n) => n + 1);
+  // What is to fix, each with the box it is about; Options opens for the boxes inside it.
+  const toFix: FormIssue[] = [
+    ...(Object.keys(POSITION_LABELS) as (keyof PositionForm)[]).flatMap((k): FormIssue[] =>
+      errors[k]
+        ? [{ id: k === "clientName" ? "position-client" : `position-${k}`, label: POSITION_LABELS[k], message: errors[k]!, reveal: k === "keywords" || k === "notes" ? () => setOptionsOpen(true) : undefined }]
+        : [],
+    ),
+    ...(resumeError ? [{ id: "position-resume", label: mustUpload ? "Your resume" : "Resume file", message: resumeError }] : []),
+  ];
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -278,7 +292,7 @@ export function JobsList() {
       if (err instanceof ApiError && err.status === 422) {
         const mapped = mapPositionErrors(err.errors);
         setErrors(mapped.errors);
-        setFormError(mapped.other.join(" ") || (Object.keys(mapped.errors).length === 0 ? err.message : null));
+        setFormError(mapped.other.join(" ") || (Object.keys(mapped.errors).length === 0 ? (Object.keys(err.errors).length > 0 ? NOTHING_TO_FIX : err.message) : null));
         if (mapped.errors.keywords || mapped.errors.notes) setOptionsOpen(true);
         focusFirstError();
       } else {
@@ -306,7 +320,7 @@ export function JobsList() {
       try {
         await api.setExperiences(createdId, experiences);
       } catch {
-        router.push(job);
+        router.push(`${job}?experience=failed`);
         return;
       }
     }
@@ -669,6 +683,8 @@ export function JobsList() {
           )}
           <form ref={formRef} className="stack" onSubmit={submit} noValidate hidden={saving || guestUsed}>
             {/* A visitor who came from a listing has the job filled in: the one thing left is the resume, so it comes first. */}
+            {/* At the top of the form, where Save was pressed from and where a phone's first screen is. */}
+            <FormErrorNotice title={fixTitle("This job is not saved yet.", toFix.length)} issues={toFix} attempt={attempt} testId="job-form-errors" />
             {guest && fromListing && resumeBlock}
             <div className="field-row two">
               <div className="field">

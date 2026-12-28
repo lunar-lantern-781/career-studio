@@ -8,6 +8,7 @@ import { SENDING_NOT_ON_YET } from "@/lib/legal";
 import { browserTimeZone, gmailReturnMessage, hourLabel, isGoogleConsentUrl, isGoogleMailLink, type MailStatus } from "@/lib/mail";
 import { ConfirmDialog } from "./Dialog";
 import { Tabs } from "./Tabs";
+import { problemOf } from "@/lib/formErrors";
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: MailStatus };
 
@@ -64,7 +65,7 @@ export function MailSettings() {
     try {
       await work();
     } catch (e) {
-      setProblem(e instanceof ApiError && e.status === 422 ? (Object.values(e.errors).flat()[0] ?? e.message) : describeError(e));
+      setProblem(problemOf(e));
     } finally {
       setBusy(null);
     }

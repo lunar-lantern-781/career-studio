@@ -428,6 +428,31 @@ test.describe("The return prompt", () => {
     await expect(page.getByTestId("return-prompt")).toHaveCount(0);
   });
 
+  test("on a phone (390 by 844) the return prompt is on screen with both answers reachable above the bar, and passes axe", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { puts } = await job(page, request, "saved");
+    const popup = page.waitForEvent("popup");
+    await page.getByTestId("next-step").click();
+    await (await popup).close();
+    await returned(page);
+    const prompt = page.getByTestId("return-prompt");
+    await expect(prompt).toContainText("Did you apply?");
+    await prompt.scrollIntoViewIfNeeded();
+    const bar = await page.locator(".sidebar").boundingBox();
+    for (const answer of [prompt.getByRole("button", { name: "Yes, I applied" }), prompt.getByTestId("return-not-yet")]) {
+      const box = (await answer.boundingBox())!;
+      expect(box.x, "inside the width").toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, "inside the width").toBeLessThanOrEqual(390);
+      // (To a hundredth of a pixel: the browser can report 44 as 43.99998.)
+      expect(Math.round(box.height * 100) / 100, "a target of at least 44 px").toBeGreaterThanOrEqual(44);
+      if (bar && bar.y > 200) expect(box.y + box.height, "above the bar along the bottom").toBeLessThanOrEqual(bar.y);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await expectNoA11yViolations(page);
+    await prompt.getByRole("button", { name: "Yes, I applied" }).click();
+    await expect.poll(() => puts.length).toBe(1);
+  });
+
   test("Not yet changes nothing, and the prompt is not asked again in the same visit", async ({ page, request }) => {
     const { puts } = await job(page, request, "saved");
     const popup = page.waitForEvent("popup");

@@ -1,23 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SLOW_DOWN, api, describeError, isRateLimited } from "@/lib/api";
 import { POSITION_LIMITS, type PositionSummary } from "@/lib/jobs";
-import { employmentLabel, keptListing, postedAgo, postingOf, savedJobFor, toHandoff, type JobListing } from "@/lib/jobSearch";
+import { employmentLabel, keptListing, postedAgo, postingOf, savedJobFor, toHandoff, type JobListing, noteAside } from "@/lib/jobSearch";
+import { PageLoading } from "./PageLoading";
 import { AppShell } from "./AppShell";
 import { Avatar } from "./Avatar";
 import { BackLink, TrailTitle } from "./BackLink";
 import { freshSaved, tailorFromListing } from "@/lib/tailorListing";
 import { invalidateNeeds } from "@/lib/needs";
 import { Tabs } from "./Tabs";
+import { useWide } from "./useWide";
+import { useSession } from "./Session";
+import { setTrailHash } from "@/lib/navTrail";
+import { mayAskForSimilar, takeScroll } from "@/lib/similarJobs";
+import { SimilarSideCard, SimilarTabPanel } from "./job/SimilarJobs";
+import { useSimilarJobs } from "./job/useSimilarJobs";
 import { StageTrack } from "./job/StageTrack";
 import { NextStepCard } from "./job/NextStepCard";
 import type { CardAction } from "@/lib/jobPage";
 
 type Load = { kind: "loading" } | { kind: "found"; job: JobListing } | { kind: "missing" };
-type Tab = "job" | "resume" | "reply" | "people" | "prep";
+type Tab = "job" | "resume" | "reply" | "people" | "prep" | "similar";
 
 /**
  * One listing from Find jobs, with everything the listing says. It is shown from what Find jobs or Home left in this
@@ -39,6 +46,32 @@ export function FindJobListing() {
   const [hidden, setHidden] = useState<"idle" | "busy" | "done">("idle");
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<Tab>("job");
+  // Jobs like this one (Sprint 05, story 4): a side card on a computer, a sixth tab on a phone. Asked for after the page is up and the listing is
+  // opened (the server knows a listing from elsewhere only once it is), and only for an account.
+  const session = useSession();
+  const wide = useWide();
+  const pathname = usePathname();
+  const [opened, setOpened] = useState(false);
+  const similarOk = mayAskForSimilar(session);
+  const onSimilarTab = !wide && tab === "similar";
+  const similar = useSimilarJobs("listing", id, similarOk && load.kind === "found" && opened && (wide || onSimilarTab));
+  const pick = (next: Tab) => {
+    setTab(next);
+    // Kept in the address so the arrow back from a similar job returns to this tab (a tab change adds no step to the back arrow).
+    if (next === "similar") window.history.replaceState(null, "", "#similar");
+    else if (window.location.hash === "#similar") window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  };
+  useEffect(() => {
+    if (window.location.hash === "#similar") setTab("similar");
+  }, []);
+  useEffect(() => setTrailHash(pathname, onSimilarTab ? "#similar" : ""), [pathname, onSimilarTab]);
+  // Back from a similar job: the same place on the page.
+  useEffect(() => {
+    // Once the list is drawn (the page is tall enough then); while it is still loading, the place would be cut short.
+    if (load.kind !== "found" || similar.state.kind === "loading" || (onSimilarTab && similar.state.kind === "idle")) return;
+    const y = takeScroll(pathname);
+    if (y !== null) requestAnimationFrame(() => window.scrollTo(0, y));
+  }, [load.kind, similar.state.kind, onSimilarTab, pathname]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +91,9 @@ export function FindJobListing() {
         if (isRateLimited(e) && !controller.signal.aborted) setSlow(true);
         return null;
       });
+    void snapshot.then(() => {
+      if (!controller.signal.aborted) setOpened(true);
+    });
     if (kept) setLoad({ kind: "found", job: kept });
     else
       api
@@ -82,9 +118,7 @@ export function FindJobListing() {
       <AppShell>
         <BackLink href="/jobs/search" to="Search jobs" />
         {load.kind === "loading" ? (
-          <div role="status" aria-busy="true" aria-label="Loading the listing">
-            <div className="skeleton" />
-          </div>
+          <PageLoading label="Loading the job" shape="job" />
         ) : slow ? (
           <div className="empty" data-testid="slow-down">
             <h1>Too many at once</h1>
@@ -107,6 +141,9 @@ export function FindJobListing() {
   }
 
   const job = load.job;
+  const showSimilarTab = !wide && similarOk;
+  // A wide screen has no Similar tab: a page left on it (widened) shows the first part and keeps the choice for the way back.
+  const shownTab: Tab = tab === "similar" && !showSimilarTab ? "job" : tab;
   const kept = savedJobFor(job, saved);
   const when = postedAgo(job.postedAt);
   const place = job.remote ? (job.location ? `${job.location} · Remote` : "Remote") : job.location;
@@ -168,6 +205,7 @@ export function FindJobListing() {
     setHidden("busy");
     try {
       await api.dismissListing(job.id, undo);
+      noteAside(job.id, undo);
       invalidateNeeds();
       setHidden(undo ? "idle" : "done");
     } catch (e) {
@@ -281,13 +319,14 @@ export function FindJobListing() {
               { id: "reply", label: "Note" },
               { id: "people", label: "People" },
               { id: "prep", label: "Prep" },
+              ...(showSimilarTab ? [{ id: "similar", label: "Similar" }] : []),
             ]}
-            value={tab}
-            onChange={(t) => setTab(t as Tab)}
+            value={shownTab}
+            onChange={(t) => pick(t as Tab)}
             tabPrefix="tab"
             panelPrefix="panel"
           />
-          <div className="profile tab-panel" role="tabpanel" id="panel-job" aria-labelledby="tab-job" hidden={tab !== "job"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-job" aria-labelledby="tab-job" hidden={shownTab !== "job"}>
             <section className="card listing-main" aria-labelledby="listing-skills-h">
               <dl className="listing-facts">
                 {place && (
@@ -352,19 +391,29 @@ export function FindJobListing() {
               <p className="hint find-note">Career Studio does not check listings: confirm the details on the listing itself before you apply.</p>
             </section>
           </div>
-          <div className="profile tab-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden={tab !== "resume"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-resume" aria-labelledby="tab-resume" hidden={shownTab !== "resume"}>
             <section className="card">{note("Your tailored resume for this job is made here. Tailor my resume keeps the job and proposes the changes, each listed before anything is made.")}</section>
           </div>
-          <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={tab !== "reply"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-reply" aria-labelledby="tab-reply" hidden={shownTab !== "reply"}>
             <section className="card">{note("A short note, if their form asks for one, is written here once the job is kept.")}</section>
           </div>
-          <div className="profile tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden={tab !== "people"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-people" aria-labelledby="tab-people" hidden={shownTab !== "people"}>
             <section className="card">{note("Recruiters for this job are found here once the job is kept.")}</section>
           </div>
-          <div className="profile tab-panel" role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" hidden={tab !== "prep"}>
+          <div className="profile tab-panel" role="tabpanel" id="panel-prep" aria-labelledby="tab-prep" hidden={shownTab !== "prep"}>
             <section className="card">{note("Interview preparation is made here once the job is kept. Prepare for the interview keeps it now.")}</section>
           </div>
+          {showSimilarTab && (
+            <div className="profile tab-panel" role="tabpanel" id="panel-similar" aria-labelledby="tab-similar" hidden={shownTab !== "similar"}>
+              {shownTab === "similar" && <SimilarTabPanel state={similar.state.kind === "idle" ? { kind: "loading" } : similar.state} title={job.title} onRetry={similar.retry} />}
+            </div>
+          )}
         </div>
+        {wide && similarOk && similar.state.kind !== "idle" && similar.state.kind !== "unavailable" && (
+          <aside className="job-side" aria-label="Similar jobs">
+            <SimilarSideCard state={similar.state} title={job.title} limit={null} onRetry={similar.retry} />
+          </aside>
+        )}
       </div>
     </AppShell>
   );

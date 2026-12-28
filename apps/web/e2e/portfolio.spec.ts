@@ -70,7 +70,9 @@ test.describe("Portfolio", () => {
 
     // A link that is not a web address is refused, and said where it is, with its part of the form opened; nothing was saved.
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    const problems = page.getByRole("alert").filter({ hasText: "needs putting right" });
+    // (Sprint 05, story 7: the shared notice, a labelled group that takes focus, replaces the alert so it is read once; its line is a link.)
+    const problems = page.getByTestId("portfolio-form-errors");
+    await expect(problems).toContainText("Your portfolio is not saved yet. 1 thing to fix:");
     await expect(problems).toContainText("Link 1: Enter a web address");
     await expect(problems).toBeFocused();
     await expect(page.getByRole("tab", { name: "Contact", exact: true })).toHaveAttribute("aria-selected", "true");
